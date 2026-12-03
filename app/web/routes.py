@@ -3,11 +3,12 @@
 from pathlib import Path
 from urllib.parse import parse_qs
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
 from app.config.tenants import PERSONAS
+from app.db.session import tenant_tx
 from app.web.auth import COOKIE_NAME, TOKEN_SECONDS, Persona, issue_token, read_token
 
 router = APIRouter()
@@ -87,5 +88,27 @@ def logout():
     summary="Home: who you are, the pod notes and candidates RLS lets you see",
     responses={401: {"description": "No valid persona cookie; body is the picker"}},
 )
-def home(persona: Persona = Depends(current_persona)):
-    raise HTTPException(501, "not built yet (C-00-009)")
+def home(request: Request, persona: Persona = Depends(current_persona)):
+    # No WHERE tenant_id / pod_id / role here on purpose: RLS does all the filtering.
+    with tenant_tx(persona) as conn:
+        notes = conn.execute("select pod_id, body from pod_notes order by created_at").fetchall()
+        candidates = conn.execute(
+            "select full_name, skills, seniority, availability from candidates"
+            " where confidentiality_tier = 'standard' order by full_name"
+        ).fetchall()
+        restricted = conn.execute(
+            "select full_name, confidentiality_tier from candidates"
+            " where confidentiality_tier <> 'standard' order by full_name"
+        ).fetchall()
+    return templates.TemplateResponse(
+        request,
+        "home.html",
+        {
+            "personas": PERSONAS,
+            "persona": persona,
+            "notes": notes,
+            "candidates": candidates,
+            "restricted": restricted,
+            "visible_count": len(candidates) + len(restricted),
+        },
+    )
