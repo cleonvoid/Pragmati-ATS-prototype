@@ -4,21 +4,26 @@
 **Intent:** INTENT-01 · **Mode:** fast lane (INTENT + SPEC in one STOP)
 
 Decided Dec 3: python-multipart allowed; needs-review rows are show-only plus Discard; contacts are logged from the profile.
-At approval (Dec 3): no visibility bypass for the worker (rows the uploader can't see → `restricted_match`, HR exec only);
+At approval (Dec 3): the worker runs as role `system`, scoped to one tenant and settable only by the worker process; rows
+matching a candidate the uploader can't see → `restricted_match`, HR exec only;
 consent is never invented (`consent_at` NULL, `consent_source = 'board_export_unverified'`).
 
 **Change (Dec 3, before PLAN):** dedupe matches against **every email and phone ever seen** for a candidate, kept per
 board row in `candidate_sources` (no new table). `candidates` keeps the newest contacts for display. Adds the
 "email changer" fixture and AC-01-19; expected numbers updated (42 / 21 / 2; recruiter 57, HR exec 58).
+
+**Change (Dec 3, before PLAN):** the worker runs as `system` (DB role `pragmati_worker`, one tenant), not as the
+uploader. The accepted limit on old hidden contacts is removed and is now AC-01-21; AC-01-22 covers the role.
+Expected numbers rechecked by simulation: unchanged (42 / 21 / 2, 0 restricted; recruiter 57, HR exec 58).
 CLAUDE.md Rules win over anything here.
 
 ## Requirements
 | FR | Requirement | ← OUT |
 | --- | --- | --- |
 | FR-01-01 | `POST /v1/candidates/import` (multipart: `board` + `file`, header `Idempotency-Key`) stores the file and one outbox row in **one transaction**, emits `import_started`, and returns `202` with `job_id` at once. It never parses inline. A repeated key with the same file returns the same `job_id`. | OUT-01-01 |
-| FR-01-02 | Outbox + worker loop (`app/core/outbox.py`, `app/worker.py`). For each tenant in `tenants.py`: open a transaction as `pragmati_app` with only `app.tenant_id` set, claim one due row with `FOR UPDATE SKIP LOCKED`, run its handler, and mark it `done`. Unexpected errors retry with 1 s / 2 s / 4 s backoff; after 3 failed attempts the row is `dead`. Safe to run two workers. Rows 02 and 03 add handlers. | OUT-01-01 |
+| FR-01-02 | Outbox + worker loop (`app/core/outbox.py`, `app/worker.py`). For each tenant in `tenants.py`: connect as the worker's own DB role **`pragmati_worker`** and open a transaction with `app.tenant_id` = that tenant and `app.role = 'system'`, claim one due row with `FOR UPDATE SKIP LOCKED`, run its handler, and mark it `done`. Unexpected errors retry with 1 s / 2 s / 4 s backoff; after 3 failed attempts the row is `dead`. Safe to run two workers. Rows 02 and 03 add handlers. | OUT-01-01 |
 | FR-01-03 | Board parsers in the unified import adapter (`app/adapters/inbound/boards.py`): ITviec JSON **or a ZIP holding it** (stdlib `zipfile`), TopDev CSV, LinkedIn CSV → a list of rows `{row_no, raw, name, email, phone, skills, years, cv_text, external_ref}`. A file that can't be read, or doesn't match the board's shape, fails the job with a code; nothing is imported. | OUT-01-01 |
-| FR-01-04 | `app/core/pool.py` imports each row in order, inside the job's transaction, **with the uploader's own tenant, pod and role** (stored on the job), so the worker sees exactly what the uploader can see. There is no role that sees more. Normalize the contacts. A row with no name and no email or phone → `needs_review` (`missing_name_and_contact`). Find candidates in the tenant whose `email_norm` **or** `phone_norm` matches **any email or phone ever seen for them**: the current ones on `candidates` and every one kept on `candidate_sources`. 0 matches → create (a row with no name → `needs_review` `missing_name`). 1 match → merge: this import is the newest source, so each **non-empty** field on `candidates` overwrites (the display copy); the old contacts stay matchable through `candidate_sources`. Contacts pointing to 2 different candidates (through either table) → `needs_review` (`matches_two_candidates`). Each row runs in a savepoint: if it collides with a record the uploader can't see (the unique index on `email_norm` / `phone_norm` fires, e.g. the `exec_band_L9` candidate), it is rolled back and filed as `needs_review` `restricted_match`, visible only to `hr_exec`. The uploader sees only "N rows held for HR review". The hidden record is never changed. Every imported row adds a `candidate_sources` row with the email and phone **exactly as that board gave them**, plus `email_norm` / `phone_norm`. Every row is kept in `import_rows` with its raw fields, status, reason and `candidate_id`. | OUT-01-01 |
+| FR-01-04 | `app/core/pool.py` imports each row in order, inside the job's transaction, as **`system`** (it sees every candidate and source in this tenant, including `exec_band_L9`; never another tenant). Normalize the contacts. A row with no name and no email or phone → `needs_review` (`missing_name_and_contact`). Find candidates in the tenant whose `email_norm` **or** `phone_norm` matches **any email or phone ever seen for them**: the current ones on `candidates` and every one kept on `candidate_sources`. 0 matches → create (a row with no name → `needs_review` `missing_name`). 1 match → merge: this import is the newest source, so each **non-empty** field on `candidates` overwrites (the display copy); the old contacts stay matchable through `candidate_sources`. Contacts pointing to 2 different candidates (through either table) → `needs_review` (`matches_two_candidates`). **Restricted match first:** if any matched candidate is one the uploader couldn't see (the job stores `uploaded_by_role`; the check mirrors the candidates policy: tier `standard`, or role `hr_exec`), the row is filed as `needs_review` `restricted_match`, visible only to `hr_exec`, and nothing is created or changed. This catches a match on the hidden record's current **or old** contacts. Every imported row adds a `candidate_sources` row with the email and phone **exactly as that board gave them**, plus `email_norm` / `phone_norm`. Every row is kept in `import_rows` with its raw fields, status, reason and `candidate_id`. | OUT-01-01 |
 | FR-01-05 | The job ends `done` with counts `rows`, `created`, `merged`, `needs_review`, `held_for_hr`, clears its stored file bytes (the raw rows stay in `import_rows`), and emits `import_completed`. An unreadable file → `failed` with `error_code`, and emits `import_failed`. | OUT-01-01 |
 | FR-01-06 | Import pages: `/imports` (upload form + recent jobs; a queued or running job polls its status every 1 s) and `/imports/{job_id}` (counts; needs-review rows with raw fields and reason; **Discard** → status `discarded`, kept for audit, emits `import_row_discarded`). `GET /v1/imports/{job_id}` returns the status as JSON for curl. | OUT-01-01 |
 | FR-01-07 | Pool search: `/pool` (form: skill, seniority, availability, name contains) → results fragment. The query runs across the whole tenant (all pods) under RLS. Each result shows skills, seniority, availability (+ from date), pods with active submittals, and **"contacted this week by Pod X"** (any pod's `submittals.contacted_at` in the last 7 days). Emits `pool_search` (`latency_ms`, `pods_covered`, `results`). | OUT-01-02 |
@@ -29,12 +34,13 @@ CLAUDE.md Rules win over anything here.
 ## Data (migration `db/migrations/003_shared_pool.sql`)
 | Table / change | Columns | RLS |
 | --- | --- | --- |
-| `import_jobs` (new) | `id` uuid, `tenant_id`, `uploaded_by_pod`, `uploaded_by_role` (the worker imports with these), `idempotency_key`, `board`, `file_name`, `file_sha256`, `file_bytes` bytea (nulled when done), `status` (`queued` / `running` / `done` / `failed`), `rows`, `created`, `merged`, `needs_review`, `held_for_hr`, `error_code`, `created_at`, `started_at`, `finished_at`; unique (`tenant_id`, `idempotency_key`) | tenant |
-| `import_rows` (new) | `id` uuid, `tenant_id`, `job_id`, `row_no`, `raw` jsonb (the source row, PII), `status` (`imported` / `merged` / `needs_review` / `discarded`), `reason`, `candidate_id`, `created_at`, `discarded_at` | tenant AND (reason ≠ `restricted_match` OR role = `hr_exec`) |
+| `import_jobs` (new) | `id` uuid, `tenant_id`, `uploaded_by_pod`, `uploaded_by_role` (decides what counts as a restricted match), `idempotency_key`, `board`, `file_name`, `file_sha256`, `file_bytes` bytea (nulled when done), `status` (`queued` / `running` / `done` / `failed`), `rows`, `created`, `merged`, `needs_review`, `held_for_hr`, `error_code`, `created_at`, `started_at`, `finished_at`; unique (`tenant_id`, `idempotency_key`) | tenant |
+| `import_rows` (new) | `id` uuid, `tenant_id`, `job_id`, `row_no`, `raw` jsonb (the source row, PII), `status` (`imported` / `merged` / `needs_review` / `discarded`), `reason`, `candidate_id`, `created_at`, `discarded_at` | tenant AND (reason ≠ `restricted_match` OR role = `hr_exec` OR worker-system) |
 | `outbox` (new) | `id` uuid, `tenant_id`, `kind` (`import.parse`; rows 02–03 add theirs), `idempotency_key` (unique; `import:<job_id>` for imports), `payload` jsonb (**IDs only**, e.g. `{"job_id": …}`), `status` (`pending` / `done` / `held` / `dead`), `attempts`, `next_try_at`, `last_error` (a code), `created_at`, `updated_at`; index on (`status`, `next_try_at`) | tenant |
-| `candidates` | unchanged policy (row 00). New column `consent_source` text (`board_export_unverified` for imports). Keeps the newest email / phone for display; unique indexes stay. | tenant + tier |
+| `candidates` | policy `tenant_and_tier` gains **worker-system**: tenant AND (tier = `standard` OR role = `hr_exec` OR (role = `system` AND `current_user = 'pragmati_worker'`)). New column `consent_source` text (`board_export_unverified` for imports). Keeps the newest email / phone for display; unique indexes stay. | tenant + tier + worker-system |
 | `candidate_sources` | new columns `email`, `phone` (as the board gave them), `email_norm`, `phone_norm`; non-unique indexes on (`tenant_id`, `email_norm`) and (`tenant_id`, `phone_norm`). Migration backfills seeded rows from `candidates`; the seed fills them from now on. **Policy tightened:** tenant AND the candidate is visible (`exists (select 1 from candidates c where c.id = candidate_id)`, which applies the candidates tier rule), so a recruiter can't read an `exec_band_L9` candidate's contacts through their sources. | tenant + candidate visible |
-| grants | `pragmati_app`: S/I/U/D on the three new tables. `sim_role`: none. | |
+| role `pragmati_worker` (new) | LOGIN, NOSUPERUSER, NOBYPASSRLS, owns nothing; password from `WORKER_DB_PASSWORD`; only the `worker` service has it. Same grants as `pragmati_app` on ATS tables; none on `sim_*`. **"worker-system"** in a policy means `current_setting('app.role', true) = 'system' AND current_user = 'pragmati_worker'`: the web app (`pragmati_app`) setting `system` gains nothing, and the tenant clause still applies, so it is never cross-tenant. | |
+| grants | `pragmati_app` and `pragmati_worker`: S/I/U/D on the three new tables. `sim_role`: none. | |
 
 Consent: the mock exports carry no consent field, so an imported candidate gets `consent_at` NULL and
 `consent_source = 'board_export_unverified'`; a merge never overwrites an existing consent. `candidate_sources.seen_at`
@@ -46,7 +52,8 @@ records each board's upload time.
 2. **Worker:** claim `import.parse` → job `running` → parse → import the rows one by one (dedupe in the same transaction,
    so duplicates *within* a file merge too) → counts → job `done` → `import_completed` → outbox `done` → commit.
 3. **Review:** `/imports/{job_id}` lists the needs-review rows (raw fields + reason) → **Discard** → `discarded`.
-   A recruiter sees "N rows held for HR review" for `restricted_match` rows, with no details; the HR exec sees them in full.
+   A recruiter's job summary says only "N rows held for HR review": no name, no tier, no hint of which candidate. The HR
+   exec sees those rows in full.
 4. **Search (clinic task 3, half):** `/pool` → skill "Go", seniority "senior", availability "available" → results across
    every pod, with the contacted-this-week flag → open the profile.
 5. **Profile:** read the shared fields and contacts → add a pod note (visible only to this pod) → **Log contact**.
@@ -75,7 +82,6 @@ Every HTML error fragment is returned deliberately (htmx 4 swaps 4xx/5xx by defa
 | Row whose email matches A and phone matches B | now | `needs_review` `matches_two_candidates`; never auto-merged |
 | Same person twice in one file / across boards | now (Rules) | merged into one record; one `candidate_sources` row per board row |
 | A newer export changes the email (matched by phone); a later export has only the old email | now | matched through `candidate_sources` → one candidate (AC-01-19) |
-| An old contact that only a hidden (`exec_band_L9`) record ever had | later (accepted limit) | the uploader can't see that record's sources, so the row creates a separate visible candidate; nothing about the hidden record is revealed |
 | Same file uploaded again (new key) | now | all rows merge; `created = 0` |
 | Same `Idempotency-Key` twice (double-click, retry) | now | same `job_id`; one job, one outbox row (unique constraints) |
 | Same key, different file | now | `409`, nothing stored |
@@ -83,7 +89,7 @@ Every HTML error fragment is returned deliberately (htmx 4 swaps 4xx/5xx by defa
 | Worker crashes mid-job | now | the transaction rolls back; the row is retried (1/2/4 s), `dead` after 3 |
 | 60-row and 150-row files | now (Rules, CB-F3) | `202` in < 1.2 s; the job finishes without errors |
 | Unreadable file or wrong board shape | now | job `failed`, code shown, nothing imported |
-| Import row matches a record the uploader can't see (`exec_band_L9`) | now | savepoint rolled back; `needs_review` `restricted_match`, visible to `hr_exec` only; the uploader sees "1 row held for HR review"; the hidden record is unchanged. An HR exec's own upload merges normally |
+| Import row matches a record the uploader can't see (`exec_band_L9`) | now | the worker (system) sees the match on the current or an old contact; `needs_review` `restricted_match`, visible to `hr_exec` only; the uploader sees "1 row held for HR review" and nothing else; nothing created or changed. An HR exec's own upload merges normally |
 | Profile URL for another tenant / L9 as recruiter | now | `404` |
 | Discard a row twice / discard a non-review row | now | `409` |
 | Edit a needs-review row | later (parked) | – |
@@ -91,6 +97,8 @@ Every HTML error fragment is returned deliberately (htmx 4 swaps 4xx/5xx by defa
 | Pod notes visible to another pod | now (Rules) | RLS: never |
 
 ## Security
+- Role `system` exists only for the worker: it needs the DB role `pragmati_worker` (only the `worker` service has its
+  password), a persona JWT can't carry it (personas are whitelisted), and every policy still requires the tenant match.
 - Every page and API runs in `tenant_tx` (RLS). Ids in URLs are checked by RLS, not by code: an id from another tenant
   simply isn't found (`404`).
 - Uploads: max 10 MB; parsed only by the worker; never executed. ZIP: only the first `.json` member is read, and
@@ -117,10 +125,12 @@ Every HTML error fragment is returned deliberately (htmx 4 swaps 4xx/5xx by defa
 | AC-01-13 | The collision engineer shows "contacted this week by Pod A" in Pod B's search; Log contact as Pod C → Pod A's search shows "contacted this week by Pod C" | FR-01-07, FR-01-08 |
 | AC-01-14 | Profile as Pod A shows Pod A's note on it, not Pod B's; a note added by Pod A is invisible to Pod B | FR-01-08 |
 | AC-01-15 | `/candidates/<L9 id>` as CB recruiter → 404, as HR exec → 200; `/candidates/<silico id>` as CB → 404; `/v1/imports/<CB job>` as Silico → 404 | FR-01-08, FR-01-06 |
-| AC-01-17 | CB recruiter uploads a file with a row carrying the `exec_band_L9` candidate's email → that row is `needs_review` `restricted_match`; job `held_for_hr = 1`; the recruiter's job page says "1 row held for HR review" and shows none of its fields; the HR exec's job page shows the row and reason; the L9 record is unchanged; no candidate created. The same file uploaded by the HR exec merges into the L9 record | FR-01-04, FR-01-05 |
+| AC-01-17 | CB recruiter uploads a file with a row carrying the `exec_band_L9` candidate's email → that row is `needs_review` `restricted_match`; job `held_for_hr = 1`; the recruiter's job page says exactly "1 row held for HR review" and shows no name, no field, no tier and no candidate link; the HR exec's job page shows the row and reason; the L9 record is unchanged; no candidate created. The same file uploaded by the HR exec merges into the L9 record | FR-01-04, FR-01-05 |
 | AC-01-18 | An imported candidate's profile shows "Consent not verified"; a seeded one shows its consent date | FR-01-08 |
 | AC-01-19 | The email changer (ITviec: email A + phone; TopDev: new email B + same phone; LinkedIn: only email A) ends as **one** candidate showing email B, with 3 `candidate_sources` rows keeping A, B and A as given. Its profile lists both emails under sources. A planted row whose old email points to one candidate and phone to another → `matches_two_candidates` | FR-01-04 |
 | AC-01-20 | CB recruiter can't read the `exec_band_L9` candidate's `candidate_sources` rows (0 rows); HR exec can | FR-01-04 |
+| AC-01-21 | An import row carrying **only an old contact** of the `exec_band_L9` candidate (one kept on its `candidate_sources`, no longer on `candidates`), uploaded by the CB recruiter → `restricted_match`; **no new candidate is created**; the L9 record and its sources are unchanged | FR-01-04 |
+| AC-01-22 | `pragmati_worker` is not superuser, has no BYPASSRLS, owns nothing. As `pragmati_app` with `app.role = 'system'`: the L9 candidate is invisible. As `pragmati_worker` with tenant `carbon_bank` + `system`: L9 visible, 0 Silico rows in any table. A JWT whose role is `system` → `401` | FR-01-02 |
 | AC-01-16 | `tests/test_no_core_branching.py` still passes (`app/core/pool.py`, `outbox.py` have no tenant names) | FR-01-02, FR-01-04 |
 
 ## Research (2026-12-03)
