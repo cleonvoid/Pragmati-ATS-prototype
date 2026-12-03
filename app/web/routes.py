@@ -1,21 +1,48 @@
-"""Pages and the dev-login picker. API contract from SPEC-00 (stubs until C-00-006 / C-00-009)."""
+"""Pages and the dev-login picker (SPEC-00 API contract)."""
 
-from fastapi import APIRouter, HTTPException
-from fastapi.responses import HTMLResponse
+from pathlib import Path
+from urllib.parse import parse_qs
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.templating import Jinja2Templates
+
+from app.config.tenants import PERSONAS
+from app.web.auth import COOKIE_NAME, TOKEN_SECONDS, Persona, issue_token, read_token
 
 router = APIRouter()
+templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
 
-NOT_YET = "not built yet (SPEC-00 contract stub)"
+
+class NotLoggedIn(Exception):
+    """No valid persona cookie. Turned into a 401 picker page by app.main."""
+
+
+def current_persona(request: Request) -> Persona:
+    """FastAPI dependency: the persona from the cookie, or 401. Runs before any DB access."""
+    persona = read_token(request.cookies.get(COOKIE_NAME))
+    if persona is None:
+        raise NotLoggedIn()
+    return persona
+
+
+def render_picker(request: Request, status_code: int, error: str | None = None) -> HTMLResponse:
+    return templates.TemplateResponse(
+        request,
+        "login.html",
+        {"personas": PERSONAS, "persona": None, "error": error},
+        status_code=status_code,
+    )
 
 
 @router.get("/healthz", summary="Liveness check, no auth")
 def healthz() -> dict:
-    raise HTTPException(501, NOT_YET)
+    return {"ok": True}
 
 
 @router.get("/login", response_class=HTMLResponse, summary="Persona picker page, no auth")
-def login_page():
-    raise HTTPException(501, NOT_YET)
+def login_page(request: Request):
+    return render_picker(request, 200)
 
 
 @router.post(
@@ -24,8 +51,22 @@ def login_page():
     summary="Pick a persona: sets the dev JWT cookie and redirects to /",
     responses={303: {"description": "Cookie set, redirect to /"}, 400: {"description": "Unknown persona"}},
 )
-def login():
-    raise HTTPException(501, NOT_YET)
+async def login(request: Request):
+    # A plain urlencoded form; parsed by hand so we don't need python-multipart.
+    form = parse_qs((await request.body()).decode("utf-8"))
+    key = form.get("persona", [""])[0]
+    if key not in PERSONAS:
+        return render_picker(request, 400, error="Unknown persona.")
+    response = RedirectResponse("/", status_code=303)
+    response.set_cookie(
+        COOKIE_NAME,
+        issue_token(key),
+        max_age=TOKEN_SECONDS,
+        httponly=True,
+        samesite="lax",
+        path="/",
+    )
+    return response
 
 
 @router.post(
@@ -35,7 +76,9 @@ def login():
     responses={303: {"description": "Redirect to /login"}},
 )
 def logout():
-    raise HTTPException(501, NOT_YET)
+    response = RedirectResponse("/login", status_code=303)
+    response.delete_cookie(COOKIE_NAME, path="/")
+    return response
 
 
 @router.get(
@@ -44,5 +87,5 @@ def logout():
     summary="Home: who you are, the pod notes and candidates RLS lets you see",
     responses={401: {"description": "No valid persona cookie; body is the picker"}},
 )
-def home():
-    raise HTTPException(501, NOT_YET)
+def home(persona: Persona = Depends(current_persona)):
+    raise HTTPException(501, "not built yet (C-00-009)")

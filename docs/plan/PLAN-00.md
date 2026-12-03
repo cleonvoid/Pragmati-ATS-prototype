@@ -1,6 +1,6 @@
 # PLAN-00: Foundation (stack, tenancy, RLS, ports, seed)
 
-**Status:** Building (C-00-006) — next: JWT auth, login/logout, tenant_tx
+**Status:** Building (C-00-007) — next: board fixtures generator
 **Spec:** SPEC-00 · **Branch:** feat/00-foundation
 
 ## Context
@@ -56,7 +56,7 @@ emit helper, fixtures and the seed. On approval it is written to `docs/plan/PLAN
 | C-00-003 | **Roles, migrations, schema, RLS, grants:** `migrate.py`, `001`, `002`; roles `pragmati_owner`, `pragmati_app`, `sim_role`; ENABLE + FORCE on tenant tables; `pod_notes` by pod; `candidates` tier rule; no app grants on `sim_*` and no sim grants on ATS tables | 03, 04, 17 | `pytest -k "roles or fail_closed or sim_boundary"` passes | done |
 | C-00-004 | **Core helpers:** `identity.py` (normalize email, VN phone → E.164, SHA-256) and `events.py` `emit()` with the PII guard | 12, 13 (functions) | `pytest -k "identity or emit"` passes | done |
 | C-00-005 | **Config and ports:** `tenants.py` (2 tenants, 4 pods, 5 personas, adapter names), 3 Protocol ports + `__init__` doc for Scoring/Storage, `test_no_core_branching.py` (including the planted-file check) | 11, 16 | `pytest -k "core_branching or ports"` passes | done |
-| C-00-006 | **Auth and tenant transaction:** `auth.py` (issue / verify), `POST /login`, `POST /logout`, `GET /login`, `tenant_tx` dependency, a `401` handler that renders the picker | 08, 09, 10 | `pytest -k "login or jwt or parallel"` passes | todo |
+| C-00-006 | **Auth and tenant transaction:** `auth.py` (issue / verify), `POST /login`, `POST /logout`, `GET /login`, `tenant_tx` dependency, a `401` handler that renders the picker | 08, 09, 10 | `pytest -k "login or jwt or parallel"` passes | done |
 | C-00-007 | **Fixtures:** `scripts/make_fixtures.py` (fixed random seed) writes the 3 board files: ~62 rows, ~10 cross-board people with case and phone-format variants, 2 rows with no name or contact, bilingual 4–9-page CVs, all `@example.vn`, CCCD prefix `999` | 14 (fixtures) | `pytest -k fixtures` passes; I show one row from each file | todo |
 | C-00-008 | **Seed:** `app/seed.py` (default: migrate + seed if empty; `--reset`), with the Carbon Bank data (42 branches, 15 existing candidates of whom 5 overlap the fixtures, L9, 3 hires, 30 PeopleCore workers) and Silico data (40 engineers + ERP mirror, 5 roll-offs incl. 1 Senior Go, collision submittals), 1 note per pod | 02, 13 (hashes only), 14 | `pytest -k "seed"` passes; `python -m app.seed` on a seeded DB changes no counts | todo |
 | C-00-009 | **Pages:** `base.html` (header picker on every page, loads `/static/htmx-4.0.2.min.js`), `login.html`, `home.html` (persona, visible notes, visible candidates + L9 row); vendor htmx from the pinned URL and record its SHA-256 | 05, 06, 07, 15 | `pytest -k "notes or exec_band or tenant_isolation or htmx"` passes | todo |

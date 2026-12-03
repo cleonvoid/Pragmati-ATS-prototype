@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Pragmati ATS (prototype){% endblock %}</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0; color: #1d2330; }
+    header { display: flex; gap: 1rem; align-items: center; padding: .6rem 1rem; background: #1d2330; color: #fff; }
+    header strong { margin-right: auto; }
+    header form { display: flex; gap: .4rem; align-items: center; margin: 0; }
+    main { padding: 1rem 1.5rem; max-width: 60rem; }
+    .note { background: #fff7e0; border-left: 4px solid #d4a000; padding: .5rem .8rem; margin: .4rem 0; }
+    .muted { color: #667; }
+    .error { color: #b00020; }
+    table { border-collapse: collapse; } td, th { padding: .25rem .6rem; border-bottom: 1px solid #e3e6ee; text-align: left; }
+  </style>
+</head>
+<body>
+  <header>
+    <strong>Pragmati ATS · prototype</strong>
+    <span>{% if persona %}You are: {{ persona.label }}{% else %}Not signed in{% endif %}</span>
+    <form method="post" action="/login">
+      <label for="persona-picker">Switch persona</label>
+      <select id="persona-picker" name="persona">
+        {% for key, p in personas.items() %}
+          <option value="{{ key }}" {% if persona and persona.key == key %}selected{% endif %}>{{ p.label }}</option>
+        {% endfor %}
+      </select>
+      <button type="submit">Go</button>
+    </form>
+    {% if persona %}
+      <form method="post" action="/logout"><button type="submit">Sign out</button></form>
+    {% endif %}
+  </header>
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>
