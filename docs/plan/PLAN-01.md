@@ -103,7 +103,7 @@ For each tenant in `TENANTS`: connect as `pragmati_worker` and set `app.tenant_i
 7. Job `running` is set inside the work transaction, so other sessions see `queued` → `done` / `failed`. That's acceptable
    because a 150-row job takes well under a second. I'll say so in the README.
 8. **For SPEC-03 (note only, not built here):** Log contact creates an `active` submittal, so row 03's collision block
-   must also cover Log contact.
+   must also cover Log contact. The withdrawn notice reads "withdrawn: placed by another pod" (CLAUDE.md rule, Dec 4).
 9. Time: 12 cards in 5 h. If C-01-009 starts after 12:00, cut C-01-011 (cut list item 2, the contacted flag).
 
 ## Cards
@@ -120,12 +120,12 @@ For each tenant in `TENANTS`: connect as `pragmati_worker` and set `app.tenant_i
 | C-01-009 | **Pool search:** `/pool` + `/pool/results`, tenant-wide under RLS, `pool_search` event; nav in `base.html` | 12, 11 (pool_search) | `pytest -k "pool_search"` passes; Pod B "Go · senior · available" → 0, `pods_covered = 3` | todo |
 | C-01-010 | **Profile + pod notes:** `/candidates/{id}` (fields, consent, sources with both emails, submittals, this pod's notes), add note, `pod_note_added` | 14, 15, 18, 19 (profile) | `pytest -k "profile or notes"` passes; L9 → 404 for the recruiter, 200 for the HR exec | todo |
 | C-01-011 | **"Contacted this week" + Log contact** (cut list item 2): flag in search and profile; `INSERT … ON CONFLICT (candidate_id, pod_id) WHERE status = 'active' DO UPDATE SET contacted_at = now()`; `contact_logged` | 13, 11 (contact_logged) | `pytest -k "contacted"` passes | todo |
-| C-01-012 | **README + full run:** README sections, full suite on a clean volume (the SPEC/CLAUDE.md one-liners went in with this PLAN) | 16 + all (regression) | `docker compose down -v && up --build -d`; `smoke_00.sh` passes; `pytest` all green | todo |
+| C-01-012 | **README + full run:** README sections, full suite on a clean volume (the SPEC/CLAUDE.md one-liners went in with this PLAN) | 16, 23 + all (regression) | `docker compose down -v && up --build -d`; `smoke_00.sh` passes; `pytest` all green | todo |
 
 ## Trace check
 - [x] Every AC has at least one card: 01→005 · 02→005 · 03→003, 007 · 04→006, 007 · 05, 06→007 · 07→006, 007 ·
   08, 09→004 · 10→008 · 11→007, 009, 010, 011 · 12→009 · 13→011 · 14→010 · 15→005, 010 · 16→004, 012 ·
-  17→007, 008 · 18→010 · 19→007, 010 · 20→003 · 21→007 · 22→003, 004.
+  17→007, 008 · 18→010 · 19→007, 010 · 20→003 · 21→007 · 22→003, 004 · 23→012.
 - [x] Every card names its ACs.
 - [x] C-01-001 is the acceptance tests; C-01-002 sets the API contract (OpenAPI) before any handler.
 - [x] It follows the Stack, Architecture and Rules in CLAUDE.md:

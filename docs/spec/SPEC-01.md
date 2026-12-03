@@ -16,11 +16,13 @@ board row in `candidate_sources` (no new table). `candidates` keeps the newest c
 uploader. The accepted limit on old hidden contacts is removed and is now AC-01-21; AC-01-22 covers the role.
 Expected numbers rechecked by simulation: unchanged (42 / 21 / 2, 0 restricted; recruiter 57, HR exec 58).
 
-**Change (Dec 4, during C-01-001):** the contacted flag never names a pod. A pod name is a client account, and naming
-the pod that is working an engineer leaks that pod's demand (the SI-F3 problem). The flag reads **"contacted this week
-by your pod"** for the viewer's own pod and **"contacted this week by another pod"** for any other pod (one flag
-however many other pods). FR-01-07, AC-01-13, Security and INTENT-01 OUT-01-02 changed. Not decided yet: whether
-"pods with active submittals" on results and the profile should also stop naming pods (see Open question below).
+**Change (Dec 4, during C-01-001 and C-01-002):** the UI never shows another pod's name. A pod name is a client
+account, and naming the pod that is working an engineer leaks that pod's demand (the SI-F3 problem). The contacted flag
+reads **"contacted this week by your pod"** and/or **"contacted this week by another pod"** (one "another pod" flag
+however many other pods). Results and the profile show **"active in your pod"** and/or **"active in N other pods"**
+("1 other pod" for one). FR-01-07, FR-01-08, AC-01-13, new AC-01-23, Security, the edge cases and INTENT-01 OUT-01-02
+changed. Row 03 follows the same rule: a withdrawn submittal reads "withdrawn: placed by another pod". Pod ids stored in
+`events` are unchanged (see the note in Security).
 CLAUDE.md Rules win over anything here.
 
 ## Requirements
@@ -32,8 +34,8 @@ CLAUDE.md Rules win over anything here.
 | FR-01-04 | `app/core/pool.py` imports each row in order, inside the job's transaction, as **`system`** (it sees every candidate and source in this tenant, including `exec_band_L9`; never another tenant). Normalize the contacts. A row with no name and no email or phone → `needs_review` (`missing_name_and_contact`). Find candidates in the tenant whose `email_norm` **or** `phone_norm` matches **any email or phone ever seen for them**: the current ones on `candidates` and every one kept on `candidate_sources`. 0 matches → create (a row with no name → `needs_review` `missing_name`). 1 match → merge: this import is the newest source, so each **non-empty** field on `candidates` overwrites (the display copy); the old contacts stay matchable through `candidate_sources`. Contacts pointing to 2 different candidates (through either table) → `needs_review` (`matches_two_candidates`). **Restricted match first:** if any matched candidate is one the uploader couldn't see (the job stores `uploaded_by_role`; the check mirrors the candidates policy: tier `standard`, or role `hr_exec`), the row is filed as `needs_review` `restricted_match`, visible only to `hr_exec`, and nothing is created or changed. This catches a match on the hidden record's current **or old** contacts. Every imported row adds a `candidate_sources` row with the email and phone **exactly as that board gave them**, plus `email_norm` / `phone_norm`. Every row is kept in `import_rows` with its raw fields, status, reason and `candidate_id`. | OUT-01-01 |
 | FR-01-05 | The job ends `done` with counts `rows`, `created`, `merged`, `needs_review`, `held_for_hr`, clears its stored file bytes (the raw rows stay in `import_rows`), and emits `import_completed`. An unreadable file → `failed` with `error_code`, and emits `import_failed`. | OUT-01-01 |
 | FR-01-06 | Import pages: `/imports` (upload form + recent jobs; a queued or running job polls its status every 1 s) and `/imports/{job_id}` (counts; needs-review rows with raw fields and reason; **Discard** → status `discarded`, kept for audit, emits `import_row_discarded`). `GET /v1/imports/{job_id}` returns the status as JSON for curl. | OUT-01-01 |
-| FR-01-07 | Pool search: `/pool` (form: skill, seniority, availability, name contains) → results fragment. The query runs across the whole tenant (all pods) under RLS. Each result shows skills, seniority, availability (+ from date), pods with active submittals, and the contacted flag (any pod's `submittals.contacted_at` in the last 7 days): **"contacted this week by your pod"** and/or **"contacted this week by another pod"**, never a pod name. Emits `pool_search` (`latency_ms`, `pods_covered`, `results`). | OUT-01-02 |
-| FR-01-08 | Profile `/candidates/{id}`: shared fields including email and phone (tenant-scoped by RLS), consent (**"Consent not verified"** when `consent_at` is NULL, with its `consent_source`), sources (boards and when seen), submittals by pod, the contacted flag, **this pod's notes only** (RLS), an add-note form (emits `pod_note_added`), and **Log contact**, which sets `contacted_at = now()` on this pod's submittal, creating an `active` one if there isn't one (emits `contact_logged`). A candidate the persona can't see (other tenant, or `exec_band_L9` for a recruiter) → `404`, the same as a missing one. | OUT-01-02, OUT-01-03 |
+| FR-01-07 | Pool search: `/pool` (form: skill, seniority, availability, name contains) → results fragment. The query runs across the whole tenant (all pods) under RLS. Each result shows skills, seniority, availability (+ from date), **"active in your pod"** and/or **"active in N other pods"** (an active submittal; "1 other pod" for one), and the contacted flag (any pod's `submittals.contacted_at` in the last 7 days): **"contacted this week by your pod"** and/or **"contacted this week by another pod"**, never a pod name. Emits `pool_search` (`latency_ms`, `pods_covered`, `results`). | OUT-01-02 |
+| FR-01-08 | Profile `/candidates/{id}`: shared fields including email and phone (tenant-scoped by RLS), consent (**"Consent not verified"** when `consent_at` is NULL, with its `consent_source`), sources (boards and when seen), the same "active in your pod" / "active in N other pods" line, the contacted flag, **this pod's notes only** (RLS), an add-note form (emits `pod_note_added`), and **Log contact**, which sets `contacted_at = now()` on this pod's submittal, creating an `active` one if there isn't one (emits `contact_logged`). A candidate the persona can't see (other tenant, or `exec_band_L9` for a recruiter) → `404`, the same as a missing one. | OUT-01-02, OUT-01-03 |
 | FR-01-09 | `emit()` allowlist (row 00) is extended: `import_completed` gains `created` and `held_for_hr`; new `import_failed` {job_id, reason}, `import_row_discarded` {job_id, row_id}, `pod_note_added` {candidate_id}, `contact_logged` {candidate_id, pod_id}; new reason codes `file_unreadable`, `wrong_board_format`. Events, outbox payloads and worker logs carry IDs and counts only. | OUT-01-01, OUT-01-02 |
 | FR-01-10 | `scripts/make_fixtures.py` also writes `fixtures/itviec_export.zip` (deterministic) and the "email changer" person (row 01 fixture change; 65 rows) so the clinic uploads "the whole ZIP, as it comes". Header nav: Home · Import · Pool. | OUT-01-01 |
 
@@ -101,6 +103,7 @@ Every HTML error fragment is returned deliberately (htmx 4 swaps 4xx/5xx by defa
 | Edit a needs-review row | later (parked) | – |
 | ITviec 48 h link expiry | n/a | that's the board's download link, not our file |
 | Pod notes visible to another pod | now (Rules) | RLS: never |
+| Another pod's name on any page (results, profile, import pages) | now | never: "your pod", "another pod", "N other pods" |
 
 ## Security
 - Role `system` exists only for the worker: it needs the DB role `pragmati_worker` (only `app/worker.py` connects as it;
@@ -113,7 +116,8 @@ Every HTML error fragment is returned deliberately (htmx 4 swaps 4xx/5xx by defa
 - PII stays in the DB: `raw` rows and contacts live in tenant-RLS tables. Events, `outbox.payload` and worker log lines
   carry IDs and counts only. Row-00 AC-00-18 scans events and `outbox.payload` after this row's tests.
 - Notes are pod-private by RLS (row 00). Note bodies never go into events.
-- The contacted flag says "your pod" or "another pod", never a pod name: pod names are client accounts.
+- The UI never shows another pod's name: it says "your pod", "another pod" or "N other pods" (pod names are client accounts).
+  Pod ids stay in `events` (`tenant_context`, `contact_logged`); see Open question 1.
 
 ## Acceptance checks
 | AC | Check | ← FR |
@@ -130,7 +134,7 @@ Every HTML error fragment is returned deliberately (htmx 4 swaps 4xx/5xx by defa
 | AC-01-10 | Job page lists the 2 needs-review rows with raw fields and reason; Discard → `discarded`, still in `import_rows`, `import_row_discarded` emitted; second Discard → `409` | FR-01-06 |
 | AC-01-11 | `import_started`, `import_completed` (rows, created, merged, needs_review, duration_sec), `pool_search`, `pod_note_added`, `contact_logged`, `import_row_discarded` emitted with allowlisted properties; outbox payloads hold only `job_id`; worker stdout for a job contains no imported name, email or phone | FR-01-09 |
 | AC-01-12 | As Pod B, search `skill=Go&seniority=senior&availability=available` → 0 results (before row 03); `skill=Go` → every Go engineer in Silico, whichever pod (if any) has them; `pool_search` has `pods_covered = 3` | FR-01-07 |
-| AC-01-13 | The collision engineer (active in Pod A, contacted 2 days ago, and Pod B, 9 days ago) shows "contacted this week by another pod" and not "by your pod" in Pod B's search; Log contact as Pod C → Pod C sees "by your pod" and "by another pod"; Pod A sees "by your pod" and "by another pod" (one "another pod" flag, not one per pod); the flag text never contains a pod name | FR-01-07, FR-01-08 |
+| AC-01-13 | The collision engineer (active in Pod A, contacted 2 days ago, and Pod B, 9 days ago) shows "active in your pod" and "active in 1 other pod" in Pod B's search (Pod C sees "active in 2 other pods"), and shows "contacted this week by another pod" and not "by your pod" in Pod B's search; Log contact as Pod C → Pod C sees "by your pod" and "by another pod"; Pod A sees "by your pod" and "by another pod" (one "another pod" flag, not one per pod); the flag text never contains a pod name | FR-01-07, FR-01-08 |
 | AC-01-14 | Profile as Pod A shows Pod A's note on it, not Pod B's; a note added by Pod A is invisible to Pod B | FR-01-08 |
 | AC-01-15 | `/candidates/<L9 id>` as CB recruiter → 404, as HR exec → 200; `/candidates/<silico id>` as CB → 404; `/v1/imports/<CB job>` as Silico → 404 | FR-01-08, FR-01-06 |
 | AC-01-17 | CB recruiter uploads a file with a row carrying the `exec_band_L9` candidate's email → that row is `needs_review` `restricted_match`; job `held_for_hr = 1`; the recruiter's job page says exactly "1 row held for HR review" and shows no name, no field, no tier and no candidate link; the HR exec's job page shows the row and reason; the L9 record is unchanged; no candidate created. The same file uploaded by the HR exec merges into the L9 record | FR-01-04, FR-01-05 |
@@ -139,7 +143,13 @@ Every HTML error fragment is returned deliberately (htmx 4 swaps 4xx/5xx by defa
 | AC-01-20 | CB recruiter can't read the `exec_band_L9` candidate's `candidate_sources` rows (0 rows); HR exec can | FR-01-04 |
 | AC-01-21 | An import row carrying **only an old contact** of the `exec_band_L9` candidate (one kept on its `candidate_sources`, no longer on `candidates`), uploaded by the CB recruiter → `restricted_match`; **no new candidate is created**; the L9 record and its sources are unchanged | FR-01-04 |
 | AC-01-22 | `pragmati_worker` is not superuser, has no BYPASSRLS, owns nothing. As `pragmati_app` with `app.role = 'system'`: the L9 candidate is invisible. As `pragmati_worker` with tenant `carbon_bank` + `system`: L9 visible, 0 Silico rows in any table. A JWT whose role is `system` → `401` | FR-01-02 |
+| AC-01-23 | As Pod B, no page's main content (home, import pages, pool search and results, profile) contains another pod's name or id (`Pod A`, `pod-a`, `Pod C`, `pod-c`), even for jobs, submittals and contacts that belong to those pods | FR-01-06, FR-01-07, FR-01-08 |
 | AC-01-16 | `tests/test_no_core_branching.py` still passes (`app/core/pool.py`, `outbox.py` have no tenant names) | FR-01-02, FR-01-04 |
+
+## Open questions
+1. **Event console shows pod ids.** `/events/recent` (row 04) lists the tenant's events with `tenant_context` and
+   `properties`, so a Pod B recruiter sees `pod_id: pod-a` on Pod A's `contact_logged`. Stored ids are fine; the console is
+   the UI. Options: show only your own pod's events, or show other pods' ids as "another-pod". Not decided.
 
 ## Research (2026-12-03)
 - htmx 4: file uploads need `hx-encoding="multipart/form-data"` (sent as `FormData`); `hx-headers='{"Idempotency-Key": "…"}'`

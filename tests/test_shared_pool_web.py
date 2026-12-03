@@ -9,8 +9,9 @@ contacted (011).
 Markup these tests pin (decided here, so a card may propose a change):
 - every candidate in /pool/results starts with the attribute data-candidate-id="<uuid>"; the text up to
   the next such attribute belongs to that candidate;
-- the contacted flag reads "contacted this week by your pod" and/or "contacted this week by another pod" (one
-  "another pod" flag however many pods); it never contains a pod name (a pod name is a client account);
+- the UI never shows another pod's name (a pod name is a client account). The contacted flag reads "contacted this
+  week by your pod" and/or "contacted this week by another pod" (one "another pod" flag however many pods); results and
+  the profile say "active in your pod" and/or "active in N other pods" ("1 other pod" for one);
 - dates on pages are ISO (YYYY-MM-DD);
 - a needs-review row on /imports/{job_id} shows its reason code and a Discard action posting to
   /imports/{job_id}/rows/{row_id}/discard;
@@ -65,6 +66,18 @@ def result_block(page: str, candidate_id: str) -> str:
     start = page.index(marker)
     nxt = page.find("data-candidate-id=", start + 1)
     return page[start: nxt if nxt != -1 else len(page)]
+
+
+# A pod's name or id as it could leak: "Pod A", "pod-a", "Pod  C" ...
+NAMES_A_POD = re.compile(r"\bpod[\s_-]*[a-c]\b", re.IGNORECASE)
+
+
+def main_of(page: str) -> str:
+    """What is inside <main>: the page without the header (whose persona picker lists every persona)
+    and without the event console."""
+    match = re.search(r"<main>(.*?)</main>", page, re.DOTALL)
+    assert match, "page has no <main>"
+    return match.group(1)
 
 
 def search_page(client, persona, **params) -> str:
@@ -275,7 +288,9 @@ def test_pool_search_result_shows_skills_seniority_availability_and_pods(client,
     for shown in ("Huỳnh Bảo An", ".NET", "C#", "Azure"):
         assert shown in block, shown
     assert "junior" in block.lower() and "assigned" in block.lower()
-    assert "Pod A" in block and "Pod B" in block, "the pods with an active submittal"
+    assert "active in your pod" in block and "active in 1 other pod" in block, "Pod B and one other pod (Pod A)"
+    assert not NAMES_A_POD.search(block)
+    assert "active in 2 other pods" in result_block(search_page(client, "silico_pod_c", skill=".NET"), collision)
 
     # An available engineer shows the date from which he or she is free.
     go = search_page(client, "silico_pod_b", skill="Go", availability="available")
@@ -339,6 +354,8 @@ def test_contacted_flag_says_your_pod_or_another_pod_and_log_contact_from_pod_c_
     for persona in ("silico_pod_a", "silico_pod_c"):  # each sees its own contact and the other pod's
         block = result_block(search_page(client, persona, skill=".NET"), cid)
         assert flags(block) == {YOURS, OTHER}, (persona, flags(block))
+        assert "active in your pod" in block and "active in 2 other pods" in block, "three pods are active now"
+        assert not NAMES_A_POD.search(block)
     # Pod B's own contact is still old, so Pod B sees only "another pod" (two other pods contacted, one flag).
     block = result_block(search_page(client, "silico_pod_b", skill=".NET"), cid)
     assert flags(block) == {OTHER}, flags(block)
@@ -366,14 +383,20 @@ def profile(client, candidate_id):
     return client.get(f"/candidates/{candidate_id}")
 
 
-def test_profile_shows_submittals_by_pod_and_the_contacted_flag(client, admin_conn):
-    cid = engineer_id(admin_conn, "ERP-ENG-136")
-    login(client, "silico_pod_c")
-    page = text_of(profile(client, cid))
-    assert "Huỳnh Bảo An" in page
-    assert "Pod A" in page and "Pod B" in page
-    assert OTHER in page and YOURS not in page, "Pod C has not contacted him or her"
-    assert not re.search(r"contacted this week by pod", page, re.IGNORECASE), "the flag names no pod"
+def test_profile_shows_how_many_other_pods_are_active_and_the_contacted_flag(client, admin_conn):
+    cid = engineer_id(admin_conn, "ERP-ENG-136")  # active in Pod A and Pod B; Pod A contacted 2 days ago
+    # persona -> (what its profile must say, what it must not). Pod B's own contact is 9 days old: no "your pod" flag.
+    expected = {
+        "silico_pod_c": (["active in 2 other pods", OTHER], ["active in your pod"]),
+        "silico_pod_b": (["active in your pod", "active in 1 other pod", OTHER], [YOURS]),
+    }
+    for persona, (must, must_not) in expected.items():
+        login(client, persona)
+        page = main_of(text_of(profile(client, cid)))
+        assert "Huỳnh Bảo An" in page
+        assert all(line in page for line in must), (persona, must)
+        assert not any(line in page for line in must_not), (persona, must_not)
+        assert not NAMES_A_POD.search(page), f"{persona}: the profile names a pod"
 
 
 def test_profile_notes_are_private_to_each_pod(fresh_db, client, admin_conn):
@@ -481,3 +504,34 @@ def test_profile_lists_both_emails_of_a_changed_email(fresh_db, client, admin_co
     assert a in page and b in page
     for board in ("itviec", "topdev", "linkedin"):
         assert board in page.lower(), f"{board} is listed as a source"
+
+
+# ---------------------------------------------------------------------------------------------
+# AC-01-23: the UI never shows another pod's name. A guard across every page; it needs all the
+# pages, so it goes green with the last of them (C-01-012 runs it), not with one card.
+# ---------------------------------------------------------------------------------------------
+
+
+def test_ui_never_shows_another_pods_name(fresh_db, client, admin_conn):
+    cid = engineer_id(admin_conn, "ERP-ENG-136")       # active in Pod A and Pod B, contacted by both
+    login(client, "silico_pod_a")
+    job_id = upload_ok(client, "topdev", topdev_csv(make_people(2)), "from_pod_a.csv")  # a job Pod A uploaded
+    assert client.post(f"/candidates/{cid}/notes", data={"body": "Pod A only"}, follow_redirects=False).status_code == 303
+    login(client, "silico_pod_c")
+    assert client.post(f"/candidates/{cid}/contact", follow_redirects=False).status_code == 303  # Pod C contacts too
+
+    login(client, "silico_pod_b")
+    pages = {
+        "/": client.get("/"),
+        "/imports": client.get("/imports"),
+        f"/imports/{job_id}": client.get(f"/imports/{job_id}"),
+        "/pool": client.get("/pool"),
+        "/pool/results (.NET)": client.get("/pool/results", params={"skill": ".NET"}),
+        "/pool/results (Go)": client.get("/pool/results", params={"skill": "Go"}),
+        "/candidates/<collision>": client.get(f"/candidates/{cid}"),
+    }
+    for where, response in pages.items():
+        assert response.status_code == 200, (where, response.status_code)
+        content = main_of(text_of(response)) if "<main>" in response.text else text_of(response)
+        for other in ("Pod A", "pod-a", "Pod C", "pod-c"):
+            assert other.lower() not in content.lower(), f"{where} shows {other!r} to Pod B"
