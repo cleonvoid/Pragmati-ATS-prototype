@@ -238,76 +238,50 @@
       "in_board_exports": true
     },
     {
-      "name": "Trần Minh Hùng",
-      "email": "test.tran.minh.hung@example.vn",
-      "phone": "0900000147",
-      "skills": [
-        "Audit",
-        "COSO",
-        "Risk Assessment"
-      ],
-      "seniority": null,
-      "cv": "--- Trang 1 / Page 1 ---\nHọ tên / Name: Trần Minh Hùng\nVị trí mong muốn / Target role: Kiểm toán viên Nội bộ / Internal Auditor\nSố năm kinh nghiệm / Years of experience: 6\nKỹ năng / Skills: Audit, COSO, Risk Assessment\nTóm tắt: Ứng viên có nền tảng vững, chủ động và cẩn thận trong công việc.\nSummary: Solid foundation, proactive and careful at work. (Test data.)\n\n--- Trang 2 / Page 2 ---\nKinh nghiệm làm việc / Work Experience\nCông ty TNHH Thử Nghiệm Số 28 / Test Co. No. 28 (2020–nay / present)\n- Đảm nhiệm vai trò Kiểm toán viên Nội bộ, phối hợp với các phòng ban liên quan.\n- Worked as Internal Auditor, coordinating with related departments.\n- Ứng dụng Audit để cải thiện quy trình, giảm 20% thời gian xử lý.\n- Applied Audit to improve a process, cutting handling time by 20%.\n\n--- Trang 3 / Page 3 ---\nHọc vấn / Education\nĐại học Thử Nghiệm Quốc gia / National Test University, 2016\nChuyên ngành / Major: Kinh tế / Economics\nChứng chỉ / Certificates: AWS SAA (test)\n\n--- Trang 4 / Page 4 ---\nThành tích / Achievements\n- Dự án nội bộ số 30: triển khai Audit cho nhóm 6 người.\n- Internal project no. 49: rolled out COSO for a team of 5.\n- Tham gia đào tạo nội bộ, hướng dẫn nhân sự mới. / Ran internal training and onboarding.\n\n--- Trang 5 / Page 5 ---\nThành tích / Achievements\n- Dự án nội bộ số 1: triển khai Audit cho nhóm 4 người.\n- Internal project no. 42: rolled out Audit for a team of 12.\n- Tham gia đào tạo nội bộ, hướng dẫn nhân sự mới. / Ran internal training and onboarding.\n\n--- Trang 6 / Page 6 ---\nThành tích / Achievements\n- Dự án nội bộ số 14: triển khai COSO cho nhóm 6 người.\n- Internal project no. 8: rolled out Risk Assessment for a team of 9.\n- Tham gia đào tạo nội bộ, hướng dẫn nhân sự mới. / Ran internal training and onboarding.\n\n--- Trang 7 / Page 7 ---\nKinh nghiệm bổ sung / Additional Experience\n- Dự án nội bộ số 46: triển khai COSO cho nhóm 9 người.\n- Internal project no. 40: rolled out Audit for a team of 12.\n- Tham gia đào tạo nội bộ, hướng dẫn nhân sự mới. / Ran internal training and onboarding.\n\n--- Trang 8 / Page 8 ---\nThành tích / Achievements\n- Dự án nội bộ số 1: triển khai COSO cho nhóm 11 người.\n- Internal project no. 42: rolled out Audit for a team of 7.\n- Tham gia đào tạo nội bộ, hướng dẫn nhân sự mới. / Ran internal training and onboarding.",
-      "in_board_exports": false
-    },
-    {
-      "name": "Nguyễn Thị Thảo",
-      "email": "test.nguyen.thi.thao@example.vn",
+      "name": "Hồ Văn Trang",
+      "email": "test.ho.van.trang@example.vn",
       "phone": "0900000148",
       "skills": [
-        "Audit",
-        "COSO",
-        "Risk Assessment"
+        "Credit Risk",
+        "Excel",
+        "IFRS 9",
+        "SQL"
       ],
       "seniority": null,
-      "cv": "--- Trang 1 / Page 1 ---\nHọ tên / Name: Nguyễn Thị Thảo\nVị trí mong muốn / Target role: Kiểm toán viên Nội bộ / Internal Auditor\nSố năm kinh nghiệm / Years of experience: 5\nKỹ năng / Skills: Audit, COSO, Risk Assessment\nTóm tắt: Ứng viên có nền tảng vững, chủ động và cẩn thận trong công việc.\nSummary: Solid foundation, proactive and careful at work. (Test data.)\n\n--- Trang 2 / Page 2 ---\nKinh nghiệm làm việc / Work Experience\nCông ty TNHH Thử Nghiệm Số 18 / Test Co. No. 18 (2021–nay / present)\n- Đảm nhiệm vai trò Kiểm toán viên Nội bộ, phối hợp với các phòng ban liên quan.\n- Worked as Internal Auditor, coordinating with related departments.\n- Ứng dụng Audit để cải thiện quy trình, giảm 20% thời gian xử lý.\n- Applied Audit to improve a process, cutting handling time by 20%.\n\n--- Trang 3 / Page 3 ---\nHọc vấn / Education\nĐại học Thử Nghiệm Quốc gia / National Test University, 2017\nChuyên ngành / Major: Kỹ thuật phần mềm / Software Engineering\nChứng chỉ / Certificates: IELTS 7.0 (test)\n\n--- Trang 4 / Page 4 ---\nHoạt động / Activities\n- Dự án nội bộ số 45: triển khai Audit cho nhóm 12 người.\n- Internal project no. 3: rolled out Risk Assessment for a team of 12.\n- Tham gia đào tạo nội bộ, hướng dẫn nhân sự mới. / Ran internal training and onboarding.\n\n--- Trang 5 / Page 5 ---\nDự án / Projects\n- Dự án nội bộ số 48: triển khai Audit cho nhóm 3 người.\n- Internal project no. 34: rolled out Risk Assessment for a team of 10.\n- Tham gia đào tạo nội bộ, hướng dẫn nhân sự mới. / Ran internal training and onboarding.\n\n--- Trang 6 / Page 6 ---\nDự án / Projects\n- Dự án nội bộ số 15: triển khai Audit cho nhóm 5 người.\n- Internal project no. 5: rolled out COSO for a team of 12.\n- Tham gia đào tạo nội bộ, hướng dẫn nhân sự mới. / Ran internal training and onboarding.\n\n--- Trang 7 / Page 7 ---\nThành tích / Achievements\n- Dự án nội bộ số 13: triển khai Audit cho nhóm 3 người.\n- Internal project no. 18: rolled out COSO for a team of 3.\n- Tham gia đào tạo nội bộ, hướng dẫn nhân sự mới. / Ran internal training and onboarding.",
+      "cv": "--- Trang 1 / Page 1 ---\nHọ tên / Name: Hồ Văn Trang\nVị trí mong muốn / Target role: Chuyên viên Phân tích Tín dụng / Credit Analyst\nSố năm kinh nghiệm / Years of experience: 9\nKỹ năng / Skills: Credit Risk, Excel, IFRS 9, SQL\nTóm tắt: Ứng viên có nền tảng vững, chủ động và cẩn thận trong công việc.\nSummary: Solid foundation, proactive and careful at work. (Test data.)\n\n--- Trang 2 / Page 2 ---\nKinh nghiệm làm việc / Work Experience\nCông ty TNHH Thử Nghiệm Số 1 / Test Co. No. 1 (2017–nay / present)\n- Đảm nhiệm vai trò Chuyên viên Phân tích Tín dụng, phối hợp với các phòng ban liên quan.\n- Worked as Credit Analyst, coordinating with related departments.\n- Ứng dụng Credit Risk để cải thiện quy trình, giảm 20% thời gian xử lý.\n- Applied Credit Risk to improve a process, cutting handling time by 20%.\n\n--- Trang 3 / Page 3 ---\nHọc vấn / Education\nĐại học Thử Nghiệm Quốc gia / National Test University, 2013\nChuyên ngành / Major: Tài chính / Finance\nChứng chỉ / Certificates: IELTS 7.0 (test)\n\n--- Trang 4 / Page 4 ---\nKinh nghiệm bổ sung / Additional Experience\n- Dự án nội bộ số 5: triển khai Excel cho nhóm 6 người.\n- Internal project no. 12: rolled out Credit Risk for a team of 9.\n- Tham gia đào tạo nội bộ, hướng dẫn nhân sự mới. / Ran internal training and onboarding.\n\n--- Trang 5 / Page 5 ---\nThành tích / Achievements\n- Dự án nội bộ số 13: triển khai Credit Risk cho nhóm 3 người.\n- Internal project no. 18: rolled out SQL for a team of 3.\n- Tham gia đào tạo nội bộ, hướng dẫn nhân sự mới. / Ran internal training and onboarding.\n\n--- Trang 6 / Page 6 ---\nThành tích / Achievements\n- Dự án nội bộ số 40: triển khai Excel cho nhóm 8 người.\n- Internal project no. 3: rolled out Excel for a team of 3.\n- Tham gia đào tạo nội bộ, hướng dẫn nhân sự mới. / Ran internal training and onboarding.\n\n--- Trang 7 / Page 7 ---\nHoạt động / Activities\n- Dự án nội bộ số 19: triển khai Excel cho nhóm 3 người.\n- Internal project no. 43: rolled out IFRS 9 for a team of 4.\n- Tham gia đào tạo nội bộ, hướng dẫn nhân sự mới. / Ran internal training and onboarding.\n\n--- Trang 8 / Page 8 ---\nDự án / Projects\n- Dự án nội bộ số 13: triển khai IFRS 9 cho nhóm 4 người.\n- Internal project no. 34: rolled out IFRS 9 for a team of 6.\n- Tham gia đào tạo nội bộ, hướng dẫn nhân sự mới. / Ran internal training and onboarding.",
       "in_board_exports": false
     },
     {
-      "name": "Huỳnh Gia Trang",
-      "email": "test.huynh.gia.trang@example.vn",
+      "name": "Hồ Ngọc Quân",
+      "email": "test.ho.ngoc.quan@example.vn",
       "phone": "0900000149",
       "skills": [
-        "Java",
-        "Spring",
-        "Oracle",
-        "Microservices"
+        "Python",
+        "SQL",
+        "Power BI",
+        "Statistics"
       ],
       "seniority": null,
-      "cv": "--- Trang 1 / Page 1 ---\nHọ tên / Name: Huỳnh Gia Trang\nVị trí mong muốn / Target role: Kỹ sư Phần mềm / Software Engineer\nSố năm kinh nghiệm / Years of experience: 6\nKỹ năng / Skills: Java, Spring, Oracle, Microservices\nTóm tắt: Ứng viên có nền tảng vững, chủ động và cẩn thận trong công việc.\nSummary: Solid foundation, proactive and careful at work. (Test data.)\n\n--- Trang 2 / Page 2 ---\nKinh nghiệm làm việc / Work Experience\nCông ty TNHH Thử Nghiệm Số 17 / Test Co. No. 17 (2020–nay / present)\n- Đảm nhiệm vai trò Kỹ sư Phần mềm, phối hợp với các phòng ban liên quan.\n- Worked as Software Engineer, coordinating with related departments.\n- Ứng dụng Java để cải thiện quy trình, giảm 20% thời gian xử lý.\n- Applied Java to improve a process, cutting handling time by 20%.\n\n--- Trang 3 / Page 3 ---\nHọc vấn / Education\nĐại học Thử Nghiệm Quốc gia / National Test University, 2016\nChuyên ngành / Major: Tài chính / Finance\nChứng chỉ / Certificates: TOEIC 850 (test)\n\n--- Trang 4 / Page 4 ---\nThành tích / Achievements\n- Dự án nội bộ số 40: triển khai Spring cho nhóm 3 người.\n- Internal project no. 43: rolled out Oracle for a team of 4.\n- Tham gia đào tạo nội bộ, hướng dẫn nhân sự mới. / Ran internal training and onboarding.",
+      "cv": "--- Trang 1 / Page 1 ---\nHọ tên / Name: Hồ Ngọc Quân\nVị trí mong muốn / Target role: Chuyên viên Phân tích Dữ liệu / Data Analyst\nSố năm kinh nghiệm / Years of experience: 4\nKỹ năng / Skills: Python, SQL, Power BI, Statistics\nTóm tắt: Ứng viên có nền tảng vững, chủ động và cẩn thận trong công việc.\nSummary: Solid foundation, proactive and careful at work. (Test data.)\n\n--- Trang 2 / Page 2 ---\nKinh nghiệm làm việc / Work Experience\nCông ty TNHH Thử Nghiệm Số 76 / Test Co. No. 76 (2022–nay / present)\n- Đảm nhiệm vai trò Chuyên viên Phân tích Dữ liệu, phối hợp với các phòng ban liên quan.\n- Worked as Data Analyst, coordinating with related departments.\n- Ứng dụng Python để cải thiện quy trình, giảm 20% thời gian xử lý.\n- Applied Python to improve a process, cutting handling time by 20%.\n\n--- Trang 3 / Page 3 ---\nHọc vấn / Education\nĐại học Thử Nghiệm Quốc gia / National Test University, 2018\nChuyên ngành / Major: Tài chính / Finance\nChứng chỉ / Certificates: TOEIC 850 (test)\n\n--- Trang 4 / Page 4 ---\nHoạt động / Activities\n- Dự án nội bộ số 37: triển khai Python cho nhóm 10 người.\n- Internal project no. 8: rolled out SQL for a team of 7.\n- Tham gia đào tạo nội bộ, hướng dẫn nhân sự mới. / Ran internal training and onboarding.\n\n--- Trang 5 / Page 5 ---\nThành tích / Achievements\n- Dự án nội bộ số 17: triển khai SQL cho nhóm 6 người.\n- Internal project no. 17: rolled out Python for a team of 12.\n- Tham gia đào tạo nội bộ, hướng dẫn nhân sự mới. / Ran internal training and onboarding.",
       "in_board_exports": false
     },
     {
-      "name": "Trần Đức Linh",
-      "email": "test.tran.duc.linh@example.vn",
+      "name": "Lê Thanh Khánh",
+      "email": "test.le.thanh.khanh@example.vn",
       "phone": "0900000150",
-      "skills": [
-        "Sales",
-        "KYC",
-        "CRM",
-        "Negotiation"
-      ],
-      "seniority": null,
-      "cv": "--- Trang 1 / Page 1 ---\nHọ tên / Name: Trần Đức Linh\nVị trí mong muốn / Target role: Chuyên viên Quan hệ Khách hàng / Relationship Manager\nSố năm kinh nghiệm / Years of experience: 9\nKỹ năng / Skills: Sales, KYC, CRM, Negotiation\nTóm tắt: Ứng viên có nền tảng vững, chủ động và cẩn thận trong công việc.\nSummary: Solid foundation, proactive and careful at work. (Test data.)\n\n--- Trang 2 / Page 2 ---\nKinh nghiệm làm việc / Work Experience\nCông ty TNHH Thử Nghiệm Số 30 / Test Co. No. 30 (2017–nay / present)\n- Đảm nhiệm vai trò Chuyên viên Quan hệ Khách hàng, phối hợp với các phòng ban liên quan.\n- Worked as Relationship Manager, coordinating with related departments.\n- Ứng dụng Sales để cải thiện quy trình, giảm 20% thời gian xử lý.\n- Applied Sales to improve a process, cutting handling time by 20%.\n\n--- Trang 3 / Page 3 ---\nHọc vấn / Education\nĐại học Thử Nghiệm Quốc gia / National Test University, 2013\nChuyên ngành / Major: Kinh tế / Economics\nChứng chỉ / Certificates: CFA L1 (test)\n\n--- Trang 4 / Page 4 ---\nKinh nghiệm bổ sung / Additional Experience\n- Dự án nội bộ số 14: triển khai KYC cho nhóm 12 người.\n- Internal project no. 6: rolled out KYC for a team of 5.\n- Tham gia đào tạo nội bộ, hướng dẫn nhân sự mới. / Ran internal training and onboarding.\n\n--- Trang 5 / Page 5 ---\nDự án / Projects\n- Dự án nội bộ số 32: triển khai Sales cho nhóm 5 người.\n- Internal project no. 18: rolled out CRM for a team of 7.\n- Tham gia đào tạo nội bộ, hướng dẫn nhân sự mới. / Ran internal training and onboarding.\n\n--- Trang 6 / Page 6 ---\nHoạt động / Activities\n- Dự án nội bộ số 14: triển khai CRM cho nhóm 3 người.\n- Internal project no. 38: rolled out KYC for a team of 11.\n- Tham gia đào tạo nội bộ, hướng dẫn nhân sự mới. / Ran internal training and onboarding.",
-      "in_board_exports": false
-    },
-    {
-      "name": "Phạm Hoài Nhi",
-      "email": "test.pham.hoai.nhi@example.vn",
-      "phone": "0900000151",
       "skills": [
         "Cash Handling",
         "Customer Service",
         "Core Banking"
       ],
       "seniority": null,
-      "cv": "--- Trang 1 / Page 1 ---\nHọ tên / Name: Phạm Hoài Nhi\nVị trí mong muốn / Target role: Giao dịch viên / Bank Teller\nSố năm kinh nghiệm / Years of experience: 12\nKỹ năng / Skills: Cash Handling, Customer Service, Core Banking\nTóm tắt: Ứng viên có nền tảng vững, chủ động và cẩn thận trong công việc.\nSummary: Solid foundation, proactive and careful at work. (Test data.)\n\n--- Trang 2 / Page 2 ---\nKinh nghiệm làm việc / Work Experience\nCông ty TNHH Thử Nghiệm Số 8 / Test Co. No. 8 (2014–nay / present)\n- Đảm nhiệm vai trò Giao dịch viên, phối hợp với các phòng ban liên quan.\n- Worked as Bank Teller, coordinating with related departments.\n- Ứng dụng Cash Handling để cải thiện quy trình, giảm 20% thời gian xử lý.\n- Applied Cash Handling to improve a process, cutting handling time by 20%.\n\n--- Trang 3 / Page 3 ---\nHọc vấn / Education\nĐại học Thử Nghiệm Quốc gia / National Test University, 2010\nChuyên ngành / Major: Kỹ thuật phần mềm / Software Engineering\nChứng chỉ / Certificates: AWS SAA (test)\n\n--- Trang 4 / Page 4 ---\nDự án / Projects\n- Dự án nội bộ số 35: triển khai Core Banking cho nhóm 3 người.\n- Internal project no. 29: rolled out Cash Handling for a team of 6.\n- Tham gia đào tạo nội bộ, hướng dẫn nhân sự mới. / Ran internal training and onboarding.\n\n--- Trang 5 / Page 5 ---\nThành tích / Achievements\n- Dự án nội bộ số 11: triển khai Core Banking cho nhóm 10 người.\n- Internal project no. 4: rolled out Core Banking for a team of 9.\n- Tham gia đào tạo nội bộ, hướng dẫn nhân sự mới. / Ran internal training and onboarding.\n\n--- Trang 6 / Page 6 ---\nDự án / Projects\n- Dự án nội bộ số 2: triển khai Customer Service cho nhóm 11 người.\n- Internal project no. 14: rolled out Customer Service for a team of 6.\n- Tham gia đào tạo nội bộ, hướng dẫn nhân sự mới. / Ran internal training and onboarding.\n\n--- Trang 7 / Page 7 ---\nDự án / Projects\n- Dự án nội bộ số 32: triển khai Cash Handling cho nhóm 6 người.\n- Internal project no. 9: rolled out Cash Handling for a team of 6.\n- Tham gia đào tạo nội bộ, hướng dẫn nhân sự mới. / Ran internal training and onboarding.",
+      "cv": "--- Trang 1 / Page 1 ---\nHọ tên / Name: Lê Thanh Khánh\nVị trí mong muốn / Target role: Giao dịch viên / Bank Teller\nSố năm kinh nghiệm / Years of experience: 12\nKỹ năng / Skills: Cash Handling, Customer Service, Core Banking\nTóm tắt: Ứng viên có nền tảng vững, chủ động và cẩn thận trong công việc.\nSummary: Solid foundation, proactive and careful at work. (Test data.)\n\n--- Trang 2 / Page 2 ---\nKinh nghiệm làm việc / Work Experience\nCông ty TNHH Thử Nghiệm Số 8 / Test Co. No. 8 (2014–nay / present)\n- Đảm nhiệm vai trò Giao dịch viên, phối hợp với các phòng ban liên quan.\n- Worked as Bank Teller, coordinating with related departments.\n- Ứng dụng Cash Handling để cải thiện quy trình, giảm 20% thời gian xử lý.\n- Applied Cash Handling to improve a process, cutting handling time by 20%.\n\n--- Trang 3 / Page 3 ---\nHọc vấn / Education\nĐại học Thử Nghiệm Quốc gia / National Test University, 2010\nChuyên ngành / Major: Kỹ thuật phần mềm / Software Engineering\nChứng chỉ / Certificates: AWS SAA (test)\n\n--- Trang 4 / Page 4 ---\nDự án / Projects\n- Dự án nội bộ số 35: triển khai Core Banking cho nhóm 3 người.\n- Internal project no. 29: rolled out Cash Handling for a team of 6.\n- Tham gia đào tạo nội bộ, hướng dẫn nhân sự mới. / Ran internal training and onboarding.\n\n--- Trang 5 / Page 5 ---\nThành tích / Achievements\n- Dự án nội bộ số 11: triển khai Core Banking cho nhóm 10 người.\n- Internal project no. 4: rolled out Core Banking for a team of 9.\n- Tham gia đào tạo nội bộ, hướng dẫn nhân sự mới. / Ran internal training and onboarding.\n\n--- Trang 6 / Page 6 ---\nDự án / Projects\n- Dự án nội bộ số 2: triển khai Customer Service cho nhóm 11 người.\n- Internal project no. 14: rolled out Customer Service for a team of 6.\n- Tham gia đào tạo nội bộ, hướng dẫn nhân sự mới. / Ran internal training and onboarding.\n\n--- Trang 7 / Page 7 ---\nDự án / Projects\n- Dự án nội bộ số 32: triển khai Cash Handling cho nhóm 6 người.\n- Internal project no. 9: rolled out Cash Handling for a team of 6.\n- Tham gia đào tạo nội bộ, hướng dẫn nhân sự mới. / Ran internal training and onboarding.",
       "in_board_exports": false
     },
     {
       "name": "Hoàng Thu Linh",
       "email": "test.hoang.thu.linh@example.vn",
-      "phone": "0900000152",
+      "phone": "0900000151",
       "skills": [
         "Credit Risk",
         "Excel",
@@ -321,7 +295,7 @@
     {
       "name": "Lý Bảo Yến",
       "email": "test.ly.bao.yen@example.vn",
-      "phone": "0900000153",
+      "phone": "0900000152",
       "skills": [
         "Python",
         "SQL",
@@ -335,7 +309,7 @@
     {
       "name": "Phạm Hoài Dũng",
       "email": "test.pham.hoai.dung@example.vn",
-      "phone": "0900000154",
+      "phone": "0900000153",
       "skills": [
         "AML",
         "Basel III",
@@ -348,7 +322,7 @@
     {
       "name": "Đặng Đức Linh",
       "email": "test.dang.duc.linh@example.vn",
-      "phone": "0900000155",
+      "phone": "0900000154",
       "skills": [
         "Credit Risk",
         "Excel",
@@ -362,7 +336,7 @@
     {
       "name": "Hồ Thị Trang",
       "email": "test.ho.thi.trang@example.vn",
-      "phone": "0900000156",
+      "phone": "0900000155",
       "skills": [
         "Sales",
         "KYC",
@@ -372,23 +346,50 @@
       "seniority": null,
       "cv": "--- Trang 1 / Page 1 ---\nHọ tên / Name: Hồ Thị Trang\nVị trí mong muốn / Target role: Chuyên viên Quan hệ Khách hàng / Relationship Manager\nSố năm kinh nghiệm / Years of experience: 9\nKỹ năng / Skills: Sales, KYC, CRM, Negotiation\nTóm tắt: Ứng viên có nền tảng vững, chủ động và cẩn thận trong công việc.\nSummary: Solid foundation, proactive and careful at work. (Test data.)\n\n--- Trang 2 / Page 2 ---\nKinh nghiệm làm việc / Work Experience\nCông ty TNHH Thử Nghiệm Số 61 / Test Co. No. 61 (2017–nay / present)\n- Đảm nhiệm vai trò Chuyên viên Quan hệ Khách hàng, phối hợp với các phòng ban liên quan.\n- Worked as Relationship Manager, coordinating with related departments.\n- Ứng dụng Sales để cải thiện quy trình, giảm 20% thời gian xử lý.\n- Applied Sales to improve a process, cutting handling time by 20%.\n\n--- Trang 3 / Page 3 ---\nHọc vấn / Education\nĐại học Thử Nghiệm Quốc gia / National Test University, 2013\nChuyên ngành / Major: Kỹ thuật phần mềm / Software Engineering\nChứng chỉ / Certificates: CFA L1 (test)\n\n--- Trang 4 / Page 4 ---\nDự án / Projects\n- Dự án nội bộ số 19: triển khai KYC cho nhóm 6 người.\n- Internal project no. 47: rolled out CRM for a team of 10.\n- Tham gia đào tạo nội bộ, hướng dẫn nhân sự mới. / Ran internal training and onboarding.\n\n--- Trang 5 / Page 5 ---\nKinh nghiệm bổ sung / Additional Experience\n- Dự án nội bộ số 31: triển khai Sales cho nhóm 8 người.\n- Internal project no. 12: rolled out CRM for a team of 7.\n- Tham gia đào tạo nội bộ, hướng dẫn nhân sự mới. / Ran internal training and onboarding.",
       "in_board_exports": false
+    },
+    {
+      "name": "Hồ Hải Khánh",
+      "email": "test.ho.hai.khanh@example.vn",
+      "phone": "0900000156",
+      "skills": [
+        "Credit Risk",
+        "Excel",
+        "IFRS 9",
+        "SQL"
+      ],
+      "seniority": null,
+      "cv": "--- Trang 1 / Page 1 ---\nHọ tên / Name: Hồ Hải Khánh\nVị trí mong muốn / Target role: Chuyên viên Phân tích Tín dụng / Credit Analyst\nSố năm kinh nghiệm / Years of experience: 10\nKỹ năng / Skills: Credit Risk, Excel, IFRS 9, SQL\nTóm tắt: Ứng viên có nền tảng vững, chủ động và cẩn thận trong công việc.\nSummary: Solid foundation, proactive and careful at work. (Test data.)\n\n--- Trang 2 / Page 2 ---\nKinh nghiệm làm việc / Work Experience\nCông ty TNHH Thử Nghiệm Số 64 / Test Co. No. 64 (2016–nay / present)\n- Đảm nhiệm vai trò Chuyên viên Phân tích Tín dụng, phối hợp với các phòng ban liên quan.\n- Worked as Credit Analyst, coordinating with related departments.\n- Ứng dụng Credit Risk để cải thiện quy trình, giảm 20% thời gian xử lý.\n- Applied Credit Risk to improve a process, cutting handling time by 20%.\n\n--- Trang 3 / Page 3 ---\nHọc vấn / Education\nĐại học Thử Nghiệm Quốc gia / National Test University, 2012\nChuyên ngành / Major: Công nghệ thông tin / IT\nChứng chỉ / Certificates: CFA L1 (test)\n\n--- Trang 4 / Page 4 ---\nHoạt động / Activities\n- Dự án nội bộ số 49: triển khai Excel cho nhóm 12 người.\n- Internal project no. 39: rolled out Excel for a team of 8.\n- Tham gia đào tạo nội bộ, hướng dẫn nhân sự mới. / Ran internal training and onboarding.\n\n--- Trang 5 / Page 5 ---\nThành tích / Achievements\n- Dự án nội bộ số 5: triển khai Excel cho nhóm 4 người.\n- Internal project no. 4: rolled out SQL for a team of 9.\n- Tham gia đào tạo nội bộ, hướng dẫn nhân sự mới. / Ran internal training and onboarding.\n\n--- Trang 6 / Page 6 ---\nKinh nghiệm bổ sung / Additional Experience\n- Dự án nội bộ số 31: triển khai IFRS 9 cho nhóm 10 người.\n- Internal project no. 7: rolled out Excel for a team of 9.\n- Tham gia đào tạo nội bộ, hướng dẫn nhân sự mới. / Ran internal training and onboarding.\n\n--- Trang 7 / Page 7 ---\nHoạt động / Activities\n- Dự án nội bộ số 40: triển khai Credit Risk cho nhóm 6 người.\n- Internal project no. 16: rolled out Credit Risk for a team of 7.\n- Tham gia đào tạo nội bộ, hướng dẫn nhân sự mới. / Ran internal training and onboarding.\n\n--- Trang 8 / Page 8 ---\nKinh nghiệm bổ sung / Additional Experience\n- Dự án nội bộ số 45: triển khai Credit Risk cho nhóm 4 người.\n- Internal project no. 2: rolled out Excel for a team of 3.\n- Tham gia đào tạo nội bộ, hướng dẫn nhân sự mới. / Ran internal training and onboarding.",
+      "in_board_exports": false
+    },
+    {
+      "name": "Phan Thị Trang",
+      "email": "test.phan.thi.trang@example.vn",
+      "phone": "0900000157",
+      "skills": [
+        "SIEM",
+        "ISO 27001",
+        "Incident Response"
+      ],
+      "seniority": null,
+      "cv": "--- Trang 1 / Page 1 ---\nHọ tên / Name: Phan Thị Trang\nVị trí mong muốn / Target role: Chuyên viên An ninh Mạng / Security Analyst\nSố năm kinh nghiệm / Years of experience: 4\nKỹ năng / Skills: SIEM, ISO 27001, Incident Response\nTóm tắt: Ứng viên có nền tảng vững, chủ động và cẩn thận trong công việc.\nSummary: Solid foundation, proactive and careful at work. (Test data.)\n\n--- Trang 2 / Page 2 ---\nKinh nghiệm làm việc / Work Experience\nCông ty TNHH Thử Nghiệm Số 10 / Test Co. No. 10 (2022–nay / present)\n- Đảm nhiệm vai trò Chuyên viên An ninh Mạng, phối hợp với các phòng ban liên quan.\n- Worked as Security Analyst, coordinating with related departments.\n- Ứng dụng SIEM để cải thiện quy trình, giảm 20% thời gian xử lý.\n- Applied SIEM to improve a process, cutting handling time by 20%.\n\n--- Trang 3 / Page 3 ---\nHọc vấn / Education\nĐại học Thử Nghiệm Quốc gia / National Test University, 2018\nChuyên ngành / Major: Tài chính / Finance\nChứng chỉ / Certificates: TOEIC 850 (test)\n\n--- Trang 4 / Page 4 ---\nDự án / Projects\n- Dự án nội bộ số 35: triển khai Incident Response cho nhóm 10 người.\n- Internal project no. 17: rolled out Incident Response for a team of 11.\n- Tham gia đào tạo nội bộ, hướng dẫn nhân sự mới. / Ran internal training and onboarding.\n\n--- Trang 5 / Page 5 ---\nDự án / Projects\n- Dự án nội bộ số 49: triển khai SIEM cho nhóm 12 người.\n- Internal project no. 46: rolled out ISO 27001 for a team of 12.\n- Tham gia đào tạo nội bộ, hướng dẫn nhân sự mới. / Ran internal training and onboarding.\n\n--- Trang 6 / Page 6 ---\nKinh nghiệm bổ sung / Additional Experience\n- Dự án nội bộ số 17: triển khai SIEM cho nhóm 7 người.\n- Internal project no. 16: rolled out SIEM for a team of 12.\n- Tham gia đào tạo nội bộ, hướng dẫn nhân sự mới. / Ran internal training and onboarding.\n\n--- Trang 7 / Page 7 ---\nDự án / Projects\n- Dự án nội bộ số 34: triển khai Incident Response cho nhóm 8 người.\n- Internal project no. 46: rolled out SIEM for a team of 6.\n- Tham gia đào tạo nội bộ, hướng dẫn nhân sự mới. / Ran internal training and onboarding.",
+      "in_board_exports": false
     }
   ],
   "exec_band_L9": {
     "name": "Vũ Minh Khải",
     "email": "test.vu.minh.khai.exec@example.vn",
-    "phone": "0900000157",
+    "phone": "0900000158",
     "skills": [
       "Treasury",
       "ALM",
       "Executive Leadership"
     ],
-    "cv": "--- Trang 1 / Page 1 ---\nHọ tên / Name: Vũ Minh Khải\nVị trí mong muốn / Target role: Giám đốc Khối Nguồn vốn / Head of Treasury\nSố năm kinh nghiệm / Years of experience: 18\nKỹ năng / Skills: Treasury, ALM, Executive Leadership\nTóm tắt: Ứng viên có nền tảng vững, chủ động và cẩn thận trong công việc.\nSummary: Solid foundation, proactive and careful at work. (Test data.)\n\n--- Trang 2 / Page 2 ---\nKinh nghiệm làm việc / Work Experience\nCông ty TNHH Thử Nghiệm Số 60 / Test Co. No. 60 (2008–nay / present)\n- Đảm nhiệm vai trò Giám đốc Khối Nguồn vốn, phối hợp với các phòng ban liên quan.\n- Worked as Head of Treasury, coordinating with related departments.\n- Ứng dụng Treasury để cải thiện quy trình, giảm 20% thời gian xử lý.\n- Applied Treasury to improve a process, cutting handling time by 20%.\n\n--- Trang 3 / Page 3 ---\nHọc vấn / Education\nĐại học Thử Nghiệm Quốc gia / National Test University, 2004\nChuyên ngành / Major: Công nghệ thông tin / IT\nChứng chỉ / Certificates: IELTS 7.0 (test)\n\n--- Trang 4 / Page 4 ---\nKinh nghiệm bổ sung / Additional Experience\n- Dự án nội bộ số 15: triển khai ALM cho nhóm 11 người.\n- Internal project no. 16: rolled out Treasury for a team of 12.\n- Tham gia đào tạo nội bộ, hướng dẫn nhân sự mới. / Ran internal training and onboarding.\n\n--- Trang 5 / Page 5 ---\nHoạt động / Activities\n- Dự án nội bộ số 24: triển khai Executive Leadership cho nhóm 8 người.\n- Internal project no. 5: rolled out Executive Leadership for a team of 6.\n- Tham gia đào tạo nội bộ, hướng dẫn nhân sự mới. / Ran internal training and onboarding.\n\n--- Trang 6 / Page 6 ---\nDự án / Projects\n- Dự án nội bộ số 4: triển khai ALM cho nhóm 9 người.\n- Internal project no. 43: rolled out ALM for a team of 10.\n- Tham gia đào tạo nội bộ, hướng dẫn nhân sự mới. / Ran internal training and onboarding.\n\n--- Trang 7 / Page 7 ---\nThành tích / Achievements\n- Dự án nội bộ số 50: triển khai ALM cho nhóm 4 người.\n- Internal project no. 38: rolled out Treasury for a team of 9.\n- Tham gia đào tạo nội bộ, hướng dẫn nhân sự mới. / Ran internal training and onboarding.\n\n--- Trang 8 / Page 8 ---\nHoạt động / Activities\n- Dự án nội bộ số 40: triển khai Treasury cho nhóm 6 người.\n- Internal project no. 16: rolled out Treasury for a team of 7.\n- Tham gia đào tạo nội bộ, hướng dẫn nhân sự mới. / Ran internal training and onboarding.\n\n--- Trang 9 / Page 9 ---\nKinh nghiệm bổ sung / Additional Experience\n- Dự án nội bộ số 45: triển khai Executive Leadership cho nhóm 4 người.\n- Internal project no. 47: rolled out Treasury for a team of 3.\n- Tham gia đào tạo nội bộ, hướng dẫn nhân sự mới. / Ran internal training and onboarding."
+    "cv": "--- Trang 1 / Page 1 ---\nHọ tên / Name: Vũ Minh Khải\nVị trí mong muốn / Target role: Giám đốc Khối Nguồn vốn / Head of Treasury\nSố năm kinh nghiệm / Years of experience: 18\nKỹ năng / Skills: Treasury, ALM, Executive Leadership\nTóm tắt: Ứng viên có nền tảng vững, chủ động và cẩn thận trong công việc.\nSummary: Solid foundation, proactive and careful at work. (Test data.)\n\n--- Trang 2 / Page 2 ---\nKinh nghiệm làm việc / Work Experience\nCông ty TNHH Thử Nghiệm Số 30 / Test Co. No. 30 (2008–nay / present)\n- Đảm nhiệm vai trò Giám đốc Khối Nguồn vốn, phối hợp với các phòng ban liên quan.\n- Worked as Head of Treasury, coordinating with related departments.\n- Ứng dụng Treasury để cải thiện quy trình, giảm 20% thời gian xử lý.\n- Applied Treasury to improve a process, cutting handling time by 20%.\n\n--- Trang 3 / Page 3 ---\nHọc vấn / Education\nĐại học Thử Nghiệm Quốc gia / National Test University, 2004\nChuyên ngành / Major: Công nghệ thông tin / IT\nChứng chỉ / Certificates: TOEIC 850 (test)\n\n--- Trang 4 / Page 4 ---\nKinh nghiệm bổ sung / Additional Experience\n- Dự án nội bộ số 49: triển khai Treasury cho nhóm 3 người.\n- Internal project no. 37: rolled out Treasury for a team of 4.\n- Tham gia đào tạo nội bộ, hướng dẫn nhân sự mới. / Ran internal training and onboarding.\n\n--- Trang 5 / Page 5 ---\nHoạt động / Activities\n- Dự án nội bộ số 16: triển khai Executive Leadership cho nhóm 11 người.\n- Internal project no. 17: rolled out ALM for a team of 11.\n- Tham gia đào tạo nội bộ, hướng dẫn nhân sự mới. / Ran internal training and onboarding.\n\n--- Trang 6 / Page 6 ---\nKinh nghiệm bổ sung / Additional Experience\n- Dự án nội bộ số 12: triển khai Executive Leadership cho nhóm 10 người.\n- Internal project no. 6: rolled out ALM for a team of 8.\n- Tham gia đào tạo nội bộ, hướng dẫn nhân sự mới. / Ran internal training and onboarding.\n\n--- Trang 7 / Page 7 ---\nThành tích / Achievements\n- Dự án nội bộ số 34: triển khai Treasury cho nhóm 8 người.\n- Internal project no. 40: rolled out ALM for a team of 6.\n- Tham gia đào tạo nội bộ, hướng dẫn nhân sự mới. / Ran internal training and onboarding."
   },
   "hires": [
     {
       "pool_index": 5,
-      "national_id": "999077907987",
+      "national_id": "999292724925",
       "branch_code": "CB-HN-01",
       "start_in_days": 14,
       "case": "valid"
@@ -402,7 +403,7 @@
     },
     {
       "pool_index": 7,
-      "national_id": "999059137562",
+      "national_id": "999913941750",
       "branch_code": "CB-DN-02",
       "start_in_days": 21,
       "case": "payroll_lock_demo"
@@ -410,38 +411,8 @@
   ],
   "peoplecore_workers": [
     {
-      "national_id": "999882061987",
-      "name": "Phạm Quang Châu",
-      "branch_code": "CB-QN-01"
-    },
-    {
-      "national_id": "999183187480",
-      "name": "Ngô Minh Trang",
-      "branch_code": "CB-HP-04"
-    },
-    {
-      "national_id": "999998741432",
-      "name": "Bùi Văn Tâm",
-      "branch_code": "CB-HCM-09"
-    },
-    {
-      "national_id": "999137333870",
-      "name": "Nguyễn Gia Bình",
-      "branch_code": "CB-HN-07"
-    },
-    {
-      "national_id": "999238846896",
-      "name": "Lê Hoài Quân",
-      "branch_code": "CB-HN-06"
-    },
-    {
-      "national_id": "999655825953",
-      "name": "Ngô Bảo Vy",
-      "branch_code": "CB-HN-08"
-    },
-    {
-      "national_id": "999618562657",
-      "name": "Ngô Bảo Linh",
+      "national_id": "999161856265",
+      "name": "Vũ Bảo Linh",
       "branch_code": "CB-DN-03"
     },
     {
@@ -558,6 +529,36 @@
       "national_id": "999947810217",
       "name": "Lý Văn Dũng",
       "branch_code": "CB-HN-09"
+    },
+    {
+      "national_id": "999077907987",
+      "name": "Nguyễn Ngọc Tuấn",
+      "branch_code": "CB-HN-08"
+    },
+    {
+      "national_id": "999375626652",
+      "name": "Huỳnh Minh Thảo",
+      "branch_code": "CB-HCM-11"
+    },
+    {
+      "national_id": "999574926998",
+      "name": "Hoàng Đức Châu",
+      "branch_code": "CB-HUE-01"
+    },
+    {
+      "national_id": "999627509845",
+      "name": "Lý Thị Tuấn",
+      "branch_code": "CB-HCM-10"
+    },
+    {
+      "national_id": "999020056076",
+      "name": "Ngô Ngọc An",
+      "branch_code": "CB-HCM-04"
+    },
+    {
+      "national_id": "999848902612",
+      "name": "Huỳnh Hoài Vy",
+      "branch_code": "CB-DN-01"
     }
   ]
 }

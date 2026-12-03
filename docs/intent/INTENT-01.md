@@ -26,8 +26,9 @@
 
 ## What "better" looks like
 - A 150-row export uploads in one request; the reply comes back in under 1.2 s with `202` and a `job_id`. No 504.
-- The three fixture exports import into Carbon Bank as **41 new, 19 merged, 2 need review**, with no duplicate people.
-  Afterwards the **CB recruiter sees 56 candidates and the HR exec sees 57** (the extra one is the `exec_band_L9` candidate).
+- The three fixture exports import into Carbon Bank as **42 new, 21 merged, 2 need review**, with no duplicate people,
+  even for someone whose email changed between exports. Afterwards the **CB recruiter sees 57 candidates and the HR exec
+  sees 58** (the extra one is the `exec_band_L9` candidate).
 - Uploading the same file again creates nothing new.
 - As Silico Pod B, one search for "Go · senior · available" answers in milliseconds across all 3 pods. (Before row 03's
   roll-off it finds no one. After it, it finds exactly the Senior Go engineer.)

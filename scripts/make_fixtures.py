@@ -163,7 +163,7 @@ def make_person(role=None, email_domain="example.vn") -> dict:
 # --- board exports ---------------------------------------------------------------------------
 
 def build_board_exports():
-    """46 real people + 2 malformed rows over 3 boards = 62 rows; 10 people on 2-3 boards."""
+    """46 real people + the email changer + 2 malformed rows = 65 rows; 11 people on 2-3 boards."""
     people = [make_person() for _ in range(46)]
     boards = {"itviec": [], "topdev": [], "linkedin": []}
     order = ["itviec", "topdev", "linkedin"]
@@ -188,6 +188,13 @@ def build_board_exports():
     for p in singles:
         board = min(targets, key=lambda b: len(boards[b]) - targets[b])
         boards[board].append(dict(p))
+    # The email changer (SPEC-01, AC-01-19): matched by phone, the newer TopDev export brings a NEW email;
+    # the later LinkedIn export has only the OLD email and no phone. Dedupe must still find one person,
+    # because it matches against every email and phone ever seen (candidate_sources), not just the newest.
+    changer = make_person()
+    boards["itviec"].append(dict(changer))
+    boards["topdev"].append(dict(changer, email=changer["email"].replace("@", ".new@")))
+    boards["linkedin"].append(dict(changer, phone=""))
     for board in ("topdev", "linkedin"):
         cv = cv_text("(không rõ / unknown)", "Không rõ", "Unknown", ["N/A"], 0)
         boards[board].append({"name": "", "email": "", "phone": "", "skills": [], "years": 0,
