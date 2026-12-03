@@ -36,7 +36,7 @@ CLAUDE.md Rules win over anything here.
 | FR-01-06 | Import pages: `/imports` (upload form + recent jobs; a queued or running job polls its status every 1 s) and `/imports/{job_id}` (counts; needs-review rows with raw fields and reason; **Discard** → status `discarded`, kept for audit, emits `import_row_discarded`). `GET /v1/imports/{job_id}` returns the status as JSON for curl. | OUT-01-01 |
 | FR-01-07 | Pool search: `/pool` (form: skill, seniority, availability, name contains) → results fragment. The query runs across the whole tenant (all pods) under RLS. Each result shows skills, seniority, availability (+ from date), **"active in your pod"** and/or **"active in N other pods"** (an active submittal; "1 other pod" for one), and the contacted flag (any pod's `submittals.contacted_at` in the last 7 days): **"contacted this week by your pod"** and/or **"contacted this week by another pod"**, never a pod name. Emits `pool_search` (`latency_ms`, `pods_covered`, `results`). | OUT-01-02 |
 | FR-01-08 | Profile `/candidates/{id}`: shared fields including email and phone (tenant-scoped by RLS), consent (**"Consent not verified"** when `consent_at` is NULL, with its `consent_source`), sources (boards and when seen), the same "active in your pod" / "active in N other pods" line, the contacted flag, **this pod's notes only** (RLS), an add-note form (emits `pod_note_added`), and **Log contact**, which sets `contacted_at = now()` on this pod's submittal, creating an `active` one if there isn't one (emits `contact_logged`). A candidate the persona can't see (other tenant, or `exec_band_L9` for a recruiter) → `404`, the same as a missing one. | OUT-01-02, OUT-01-03 |
-| FR-01-09 | `emit()` allowlist (row 00) is extended: `import_completed` gains `created` and `held_for_hr`; new `import_failed` {job_id, reason}, `import_row_discarded` {job_id, row_id}, `pod_note_added` {candidate_id}, `contact_logged` {candidate_id, pod_id}; new reason codes `file_unreadable`, `wrong_board_format`. Events, outbox payloads and worker logs carry IDs and counts only. | OUT-01-01, OUT-01-02 |
+| FR-01-09 | `emit()` allowlist (row 00) is extended: `import_completed` gains `created` and `held_for_hr`; new `import_failed` {job_id, reason}, `import_row_discarded` {job_id, row_id}, `pod_note_added` {candidate_id}, `contact_logged` {candidate_id, pod_id}; new reason codes `file_unreadable`, `wrong_board_format`, `multiple_files`. Events, outbox payloads and worker logs carry IDs and counts only. | OUT-01-01, OUT-01-02 |
 | FR-01-11 | The event console (`GET /events/recent`, row 04) redacts at read time; stored events are never changed. In `tenant_context` and `properties`: a `pod_id` that is not the viewer's pod shows as **`another-pod`**; a `candidate_id` the viewer can't read under their own RLS (`exec_band_L9` for a recruiter, an unknown id) shows as **`hidden`**, so the console can't confirm that a hidden candidate exists. (Added Dec 4; Hoang's decision.) | OUT-01-02, OUT-01-03 |
 | FR-01-10 | `scripts/make_fixtures.py` also writes `fixtures/itviec_export.zip` (deterministic) and the "email changer" person (row 01 fixture change; 65 rows) so the clinic uploads "the whole ZIP, as it comes". Header nav: Home · Import · Pool. | OUT-01-01 |
 
@@ -67,7 +67,7 @@ records each board's upload time.
    every pod, with the contacted-this-week flag → open the profile.
 5. **Profile:** read the shared fields and contacts → add a pod note (visible only to this pod) → **Log contact**.
 6. **Failure path (build-plan):** a malformed row lands in needs review, and the batch continues. A broken file →
-   job `failed` (`file_unreadable` / `wrong_board_format`), and nothing is imported.
+   job `failed` (`file_unreadable` / `wrong_board_format` / `multiple_files`), and nothing is imported.
 
 ## API contract
 | Method + path | Auth | Request | Responses |
@@ -112,7 +112,7 @@ Every HTML error fragment is returned deliberately (htmx 4 swaps 4xx/5xx by defa
   whitelisted), and every policy still requires the tenant match.
 - Every page and API runs in `tenant_tx` (RLS). Ids in URLs are checked by RLS, not by code: an id from another tenant
   simply isn't found (`404`).
-- Uploads: max 10 MB; parsed only by the worker; never executed. ZIP: only the first `.json` member is read, and
+- Uploads: max 10 MB; parsed only by the worker; never executed. ZIP: exactly one `.json` member (two or more → `multiple_files`, never a guess), and
   total uncompressed size is capped at 20 MB (zip-bomb guard).
 - PII stays in the DB: `raw` rows and contacts live in tenant-RLS tables. Events, `outbox.payload` and worker log lines
   carry IDs and counts only. Row-00 AC-00-18 scans events and `outbox.payload` after this row's tests.
@@ -129,7 +129,7 @@ Every HTML error fragment is returned deliberately (htmx 4 swaps 4xx/5xx by defa
 | AC-01-04 | The ITviec ZIP gives the same result as the ITviec JSON | FR-01-03, FR-01-10 |
 | AC-01-05 | Re-importing all three files → `created = 0` | FR-01-04 |
 | AC-01-06 | A planted row matching two candidates → `needs_review` `matches_two_candidates`; a nameless new row → `missing_name` | FR-01-04 |
-| AC-01-07 | Unreadable file / TopDev file uploaded as LinkedIn → job `failed` with `file_unreadable` / `wrong_board_format`; 0 candidates changed; `import_failed` emitted | FR-01-03, FR-01-05 |
+| AC-01-07 | Unreadable file / TopDev file uploaded as LinkedIn / a ZIP with two `.json` files → job `failed` with `file_unreadable` / `wrong_board_format` / `multiple_files`; 0 candidates changed; `import_failed` emitted | FR-01-03, FR-01-05 |
 | AC-01-08 | Two worker loops over 5 queued jobs → each job `done` once, counts correct, no duplicates | FR-01-02 |
 | AC-01-09 | Handler raising once → retried after backoff and then `done`; raising 3 times → `dead` with `last_error` | FR-01-02 |
 | AC-01-10 | Job page lists the 2 needs-review rows with raw fields and reason; Discard → `discarded`, still in `import_rows`, `import_row_discarded` emitted; second Discard → `409` | FR-01-06 |

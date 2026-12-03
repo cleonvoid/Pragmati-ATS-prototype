@@ -95,6 +95,10 @@ BAD_FILES = [
     ("itviec_zip_garbage", "itviec", "x.zip", lambda: b"PK\x03\x04 this is not a zip", "file_unreadable"),
     # 21 MB of spaces compresses to about 21 KB: small upload, over the 20 MB uncompressed cap.
     ("itviec_zip_bomb", "itviec", "x.zip", lambda: zip_of({"export.json": b" " * (21 * 1024 * 1024)}), "file_unreadable"),
+    # Two .json files: we refuse rather than guess which one is the export (never silently read just the first).
+    ("itviec_zip_two_json_files", "itviec", "x.zip",
+     lambda: zip_of({"export.json": ITVIEC_JSON.read_bytes(), "older_export.json": ITVIEC_JSON.read_bytes()}), "multiple_files"),
+    ("itviec_zip_no_json_file", "itviec", "x.zip", lambda: zip_of({"README.txt": b"nothing here"}), "wrong_board_format"),
     ("topdev_not_utf8", "topdev", "x.csv", lambda: b"\xff\xfe\x00\x00 binary", "file_unreadable"),
     ("linkedin_gets_topdev", "linkedin", "x.csv", lambda: TOPDEV_CSV.read_bytes(), "wrong_board_format"),
     ("topdev_gets_linkedin", "topdev", "x.csv", lambda: LINKEDIN_CSV.read_bytes(), "wrong_board_format"),
@@ -139,7 +143,7 @@ def test_parser_itviec_json_rows():
 
 
 def test_parser_itviec_zip_rows_equal_the_json_rows():
-    """AC-01-04, parse side: a ZIP holding the JSON gives the same rows; only the first .json member is read."""
+    """AC-01-04, parse side: a ZIP holding the JSON gives the same rows; other files in it (a README) are ignored."""
     assert ITVIEC_ZIP.exists(), "fixtures/itviec_export.zip is written by scripts/make_fixtures.py (C-01-006)"
     from_json = parse("itviec", ITVIEC_JSON.read_bytes())
     assert parse("itviec", ITVIEC_ZIP.read_bytes()) == from_json

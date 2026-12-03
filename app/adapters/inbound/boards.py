@@ -7,7 +7,9 @@ Nothing is cleaned here (no trimming of contacts, no phone format): dedupe in ap
 
 A file that can't be used raises BoardFileError with one of two codes, and nothing is imported:
     file_unreadable     not JSON / not a ZIP / not UTF-8 text / a ZIP that is too big once unpacked
-    wrong_board_format  readable, but not the shape this board exports (e.g. a TopDev file sent as LinkedIn)
+    wrong_board_format  readable, but not the shape this board exports (e.g. a TopDev file sent as LinkedIn),
+                        or a ZIP with no .json file in it
+    multiple_files      a ZIP with more than one .json file: we never guess which one is the export
 The error carries the code only, never a piece of the file: a message could hold a name or a phone number.
 
 The three boards are our own mock shapes (the README documents them).
@@ -20,6 +22,7 @@ import zipfile
 
 FILE_UNREADABLE = "file_unreadable"
 WRONG_BOARD_FORMAT = "wrong_board_format"
+MULTIPLE_FILES = "multiple_files"
 
 MAX_UNPACKED_BYTES = 20 * 1024 * 1024  # a ZIP is refused if its contents add up to more than this (zip bomb)
 
@@ -72,7 +75,8 @@ def _split(text, separator: str) -> list[str]:
 
 
 def _first_json_member(data: bytes) -> bytes:
-    """Open the ZIP and return its first .json member. Only that member is read; the others are ignored."""
+    """Open the ZIP and return its one .json member. Other files (a README, say) are ignored, but two .json files
+    are refused: guessing which one is the export could import the wrong people."""
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
             members = [m for m in archive.infolist() if not m.is_dir()]
@@ -80,10 +84,12 @@ def _first_json_member(data: bytes) -> bytes:
             # and again while reading (read(limit + 1) never unpacks more than the limit).
             if sum(m.file_size for m in members) > MAX_UNPACKED_BYTES:
                 raise BoardFileError(FILE_UNREADABLE)
-            first = next((m for m in members if m.filename.lower().endswith(".json")), None)
-            if first is None:
+            json_members = [m for m in members if m.filename.lower().endswith(".json")]
+            if len(json_members) > 1:
+                raise BoardFileError(MULTIPLE_FILES)
+            if not json_members:
                 raise BoardFileError(WRONG_BOARD_FORMAT)
-            with archive.open(first) as member:
+            with archive.open(json_members[0]) as member:
                 content = member.read(MAX_UNPACKED_BYTES + 1)
             if len(content) > MAX_UNPACKED_BYTES:
                 raise BoardFileError(FILE_UNREADABLE)

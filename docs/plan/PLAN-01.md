@@ -92,7 +92,7 @@ For each tenant in `TENANTS`: connect as `pragmati_worker` and set `app.tenant_i
      AC-01-20 proves it.
 3. Worker. **PII risk:** psycopg error messages include key values (for example "Key (email_norm)=(…)"). The worker
    never stores or prints `str(exc)` or a traceback, only the class name, ids and counts. AC-01-11 checks stdout.
-4. Parsers. Risk: a ZIP bomb. Sum `ZipInfo.file_size`, refuse above 20 MB, and read only the first `.json` member. A
+4. Parsers. Risk: a ZIP bomb. Sum `ZipInfo.file_size`, refuse above 20 MB, and refuse a ZIP with more than one `.json` member (`multiple_files`). A
    wrong board shape is detected from the CSV header columns or the JSON keys.
 5. `pool.import_row` runs as `system`, so it sees L9. The restricted check runs **before** any write, and the match query
    covers both `candidates` and `candidate_sources`. Merging can't hit the unique indexes: a contact that belongs to
