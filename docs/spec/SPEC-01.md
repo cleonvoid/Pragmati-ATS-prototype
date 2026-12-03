@@ -39,7 +39,7 @@ CLAUDE.md Rules win over anything here.
 | `outbox` (new) | `id` uuid, `tenant_id`, `kind` (`import.parse`; rows 02–03 add theirs), `idempotency_key` (unique; `import:<job_id>` for imports), `payload` jsonb (**IDs only**, e.g. `{"job_id": …}`), `status` (`pending` / `done` / `held` / `dead`), `attempts`, `next_try_at`, `last_error` (a code), `created_at`, `updated_at`; index on (`status`, `next_try_at`) | tenant |
 | `candidates` | policy `tenant_and_tier` gains **worker-system**: tenant AND (tier = `standard` OR role = `hr_exec` OR (role = `system` AND `current_user = 'pragmati_worker'`)). New column `consent_source` text (`board_export_unverified` for imports). Keeps the newest email / phone for display; unique indexes stay. | tenant + tier + worker-system |
 | `candidate_sources` | new columns `email`, `phone` (as the board gave them), `email_norm`, `phone_norm`; non-unique indexes on (`tenant_id`, `email_norm`) and (`tenant_id`, `phone_norm`). Migration backfills seeded rows from `candidates`; the seed fills them from now on. **Policy tightened:** tenant AND the candidate is visible (`exists (select 1 from candidates c where c.id = candidate_id)`, which applies the candidates tier rule), so a recruiter can't read an `exec_band_L9` candidate's contacts through their sources. | tenant + candidate visible |
-| role `pragmati_worker` (new) | LOGIN, NOSUPERUSER, NOBYPASSRLS, owns nothing; password from `WORKER_DB_PASSWORD`; only the `worker` service has it. Same grants as `pragmati_app` on ATS tables; none on `sim_*`. **"worker-system"** in a policy means `current_setting('app.role', true) = 'system' AND current_user = 'pragmati_worker'`: the web app (`pragmati_app`) setting `system` gains nothing, and the tenant clause still applies, so it is never cross-tenant. | |
+| role `pragmati_worker` (new) | LOGIN, NOSUPERUSER, NOBYPASSRLS, owns nothing; password from `WORKER_DB_PASSWORD`, in the shared Compose env (changed at PLAN, Dec 3: the `app` container runs pytest and `seed --reset` and already holds the superuser password); only `app/worker.py` connects with it. Same grants as `pragmati_app` on ATS tables; none on `sim_*`. **"worker-system"** in a policy means `current_setting('app.role', true) = 'system' AND current_user = 'pragmati_worker'`: the web app (`pragmati_app`) setting `system` gains nothing, and the tenant clause still applies, so it is never cross-tenant. | |
 | grants | `pragmati_app` and `pragmati_worker`: S/I/U/D on the three new tables. `sim_role`: none. | |
 
 Consent: the mock exports carry no consent field, so an imported candidate gets `consent_at` NULL and
@@ -97,8 +97,9 @@ Every HTML error fragment is returned deliberately (htmx 4 swaps 4xx/5xx by defa
 | Pod notes visible to another pod | now (Rules) | RLS: never |
 
 ## Security
-- Role `system` exists only for the worker: it needs the DB role `pragmati_worker` (only the `worker` service has its
-  password), a persona JWT can't carry it (personas are whitelisted), and every policy still requires the tenant match.
+- Role `system` exists only for the worker: it needs the DB role `pragmati_worker` (only `app/worker.py` connects as it;
+  web requests always run as `pragmati_app`, which a test checks), a persona JWT can't carry it (personas are
+  whitelisted), and every policy still requires the tenant match.
 - Every page and API runs in `tenant_tx` (RLS). Ids in URLs are checked by RLS, not by code: an id from another tenant
   simply isn't found (`404`).
 - Uploads: max 10 MB; parsed only by the worker; never executed. ZIP: only the first `.json` member is read, and

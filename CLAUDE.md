@@ -109,6 +109,7 @@ Rules added during the build go at the end of this section, one line each.
 - **Idempotency everywhere:** every outbox row has a unique idempotency key, and the worker is safe to run twice.
 - **Fail closed:** a request without a valid tenant context gets `401`, never a default tenant. RLS with no `app.tenant_id` set returns zero rows.
 - **NEVER work on main.** Check the branch before any change. main changes only by merging after Hoang's OK.
+- **Outbox retries (decided Dec 3, PLAN-01):** 3 attempts in total for every outbox row: fail → wait 1 s → fail → wait 2 s → fail → `dead`. The 4 s step is unused while `MAX_ATTEMPTS = 3`.
 
 ## Tables (from the plan)
 `candidates`, `candidate_sources`, `pod_notes`, `submittals`, `import_jobs`, `import_rows`, `hires`, `branches`, `outbox`, `events`, plus simulator-owned tables prefixed `sim_` (`sim_peoplecore_workers`, `sim_bench_engineers`, `sim_webhook_log`, `sim_settings`).
