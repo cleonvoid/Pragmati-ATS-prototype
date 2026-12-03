@@ -315,3 +315,23 @@ def engineer_id(conn, erp_id: str) -> str:
     """The candidate id of a seeded Silico engineer (ERP-ENG-136 is the one active in Pod A and Pod B)."""
     row = conn.execute("select candidate_id from candidate_sources where external_ref = %s", (erp_id,)).fetchone()
     return str(row[0])
+
+
+# Guard tests (FIX-01) ------------------------------------------------------------------
+
+
+class Undo(Exception):
+    """Raised to roll a test transaction back on purpose."""
+
+
+def attempt(conn, run) -> str:
+    """Run `run` in a transaction that is always rolled back. 'inserted' means the database let it through;
+    'refused' means it raised a database error."""
+    try:
+        with conn.transaction():
+            run()
+            raise Undo
+    except Undo:
+        return "inserted"
+    except psycopg.Error:
+        return "refused"

@@ -9,7 +9,7 @@ import psycopg
 import pytest
 from psycopg import errors
 
-from conftest import set_persona
+from conftest import Undo, attempt, set_persona
 
 REFUSED = (errors.ForeignKeyViolation, errors.NotNullViolation, errors.CheckViolation, errors.InsufficientPrivilege)
 
@@ -18,27 +18,29 @@ INSERTS = {
     "branches": "insert into branches (tenant_id, code, name) values (%s, 'X-1', 'x')",
     "candidates": "insert into candidates (tenant_id, full_name) values (%s, 'Fix One')",
     "candidate_sources": "insert into candidate_sources (tenant_id, candidate_id, board) select %s, id, 'seed' from candidates limit 1",
-    "pod_notes": "insert into pod_notes (tenant_id, pod_id, body) values (%s, 'pod-x', 'b')",
-    "submittals": "insert into submittals (tenant_id, candidate_id, pod_id) select %s, id, 'pod-x' from candidates limit 1",
+    "pod_notes": "insert into pod_notes (tenant_id, pod_id, body) values (%s, 'pod-a', 'b')",
+    "submittals": "insert into submittals (tenant_id, candidate_id, pod_id) select %s, id, 'pod-a' from candidates limit 1",
     "hires": "insert into hires (tenant_id, candidate_id, national_id, branch_code, start_date) select %s, id, '1', 'b', current_date from candidates limit 1",
     "events": "insert into events (tenant_id, event_name, ui_trigger, tenant_context) values (%s, 'x', 'x', '{}')",
-    "import_jobs": "insert into import_jobs (tenant_id, uploaded_by_pod, uploaded_by_role, idempotency_key, board, file_name, file_sha256) values (%s, 'p', 'r', 'k', 'topdev', 'f', 's')",
+    "import_jobs": "insert into import_jobs (tenant_id, uploaded_by_pod, uploaded_by_role, idempotency_key, board, file_name, file_sha256) values (%s, 'pod-a', 'r', 'k', 'topdev', 'f', 's')",
     "import_rows": "insert into import_rows (tenant_id, job_id, row_no, raw, status) select %s, id, 1, '{}', 'imported' from import_jobs limit 1",
     "outbox": "insert into outbox (tenant_id, kind, idempotency_key) values (%s, 'k', 'fix-01')",
 }
 
 
-class Undo(Exception):
-    """Raised to roll a test transaction back on purpose."""
+# Reference tables: they name what is valid (tenants, pods) rather than hold a tenant's data. No grants for the app
+# roles, so no RLS and no INSERTS line; their tenant_id still has to be a foreign key to tenants.
+REFERENCE_TABLES = {"pods"}
 
 
 def tables_with_tenant_id(conn):
+    """Tenant-owned data tables: the ones with RLS policies."""
     return {
         t for (t,) in conn.execute(
             "select table_name from information_schema.columns "
             "where table_schema = 'public' and column_name = 'tenant_id'"
         )
-    }
+    } - REFERENCE_TABLES
 
 
 def test_the_insert_list_covers_every_tenant_table(admin_conn):
@@ -51,7 +53,7 @@ def test_every_tenant_id_column_has_a_foreign_key_to_tenants(admin_conn):
             "select conrelid::regclass::text from pg_constraint where contype = 'f' and confrelid = to_regclass('public.tenants')"
         )
     }
-    assert with_fk == tables_with_tenant_id(admin_conn)
+    assert with_fk == tables_with_tenant_id(admin_conn) | REFERENCE_TABLES
 
 
 def test_tenants_table_matches_the_config(admin_conn):
@@ -88,18 +90,6 @@ def test_the_database_refuses_a_row_without_a_valid_tenant_even_for_the_superuse
             raise Undo
     except Undo:
         pass
-
-
-def attempt(conn, run) -> str:
-    """Run `run` in a transaction that is always rolled back. 'inserted' means the database let it through."""
-    try:
-        with conn.transaction():
-            run()
-            raise Undo
-    except Undo:
-        return "inserted"
-    except psycopg.Error:
-        return "refused"
 
 
 def conn_with_an_earlier_tenant(app_conn):

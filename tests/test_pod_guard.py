@@ -1,0 +1,134 @@
+"""FIX-01, pods: a blank, unknown or other-tenant pod can never be written; a blank pod setting is no pod.
+
+Same quirk as the tenant: after a transaction that set app.pod_id with set_config(..., true), the setting reads back
+as '' on that connection, and a policy comparing `pod_id = current_setting('app.pod_id', true)` accepted '' = ''.
+Pod-private notes are the "notes don't leak" demo, so this hole matters.
+"""
+
+import pytest
+from psycopg import errors
+
+from conftest import Undo, attempt, set_persona
+
+REFUSED = (errors.ForeignKeyViolation, errors.NotNullViolation, errors.CheckViolation, errors.InsufficientPrivilege)
+
+# table -> (the pod column, an INSERT taking (tenant, pod))
+POD_TABLES = {
+    "pod_notes": ("pod_id", "insert into pod_notes (tenant_id, pod_id, body) values (%s, %s, 'b')"),
+    "submittals": ("pod_id", "insert into submittals (tenant_id, candidate_id, pod_id) select %s, id, %s from candidates limit 1"),
+    "import_jobs": (
+        "uploaded_by_pod",
+        "insert into import_jobs (tenant_id, uploaded_by_pod, uploaded_by_role, idempotency_key, board, file_name, file_sha256) "
+        "values (%s, %s, 'r', 'k', 'topdev', 'f', 's')",
+    ),
+}
+
+
+def test_the_insert_list_covers_every_pod_column(admin_conn):
+    columns = {
+        (t, c) for t, c in admin_conn.execute(
+            "select table_name, column_name from information_schema.columns "
+            "where table_schema = 'public' and table_name <> 'pods' and column_name in ('pod_id', 'uploaded_by_pod')"
+        )
+    }
+    assert columns == {(t, col) for t, (col, _) in POD_TABLES.items()}, "a new pod column needs a line in POD_TABLES"
+
+
+def test_every_pod_column_has_a_composite_foreign_key_to_pods(admin_conn):
+    found = set()
+    for table, keys in admin_conn.execute(
+        "select conrelid::regclass::text, "
+        "(select array_agg(a.attname order by k.ord) from unnest(conkey) with ordinality k(attnum, ord) "
+        "   join pg_attribute a on a.attrelid = conrelid and a.attnum = k.attnum) "
+        "from pg_constraint where contype = 'f' and confrelid = to_regclass('public.pods')"
+    ):
+        found.add((table, tuple(keys)))
+    assert found == {(t, ("tenant_id", col)) for t, (col, _) in POD_TABLES.items()}
+
+
+def test_pods_table_matches_the_config(admin_conn):
+    from app.config.tenants import TENANTS
+
+    expected = {(tenant, pod) for tenant, cfg in TENANTS.items() for pod in cfg["pods"]}
+    assert set(admin_conn.execute("select tenant_id, pod_id from pods").fetchall()) == expected, (
+        "a new pod needs a migration row in pods as well as its entry in app/config/tenants.py"
+    )
+
+
+def test_every_pod_policy_treats_an_empty_setting_as_unset(admin_conn):
+    pod_policies = [
+        (t, n, e) for t, n, q, w in admin_conn.execute(
+            "select tablename, policyname, qual, with_check from pg_policies where schemaname = 'public'"
+        ) for e in (q, w) if e and "app.pod_id" in e
+    ]
+    assert pod_policies, "pod_notes has a pod policy"
+    for table, name, expression in pod_policies:
+        assert "nullif(current_setting('app.pod_id'" in expression.lower(), f"{table}.{name}: {expression}"
+        assert "pod_id = current_setting" not in expression, f"{table}.{name} compares the raw setting"
+
+
+CASES = [
+    ("silico", "", "blank"),
+    ("silico", "pod-z", "unknown"),
+    ("silico", "cb-ta", "other_tenants_pod"),
+    ("carbon_bank", "pod-a", "other_tenants_pod_cb"),
+    ("silico", None, "null"),
+]
+
+
+@pytest.mark.parametrize("tenant, pod", [(t, p) for t, p, _ in CASES], ids=[i for _, _, i in CASES])
+@pytest.mark.parametrize("table", sorted(POD_TABLES))
+def test_the_database_refuses_a_blank_unknown_or_other_tenants_pod_even_for_the_superuser(admin_conn, table, tenant, pod):
+    """The superuser skips RLS, so only the schema (the composite foreign key, NOT NULL) can stop this."""
+    insert = POD_TABLES[table][1]
+    assert attempt(admin_conn, lambda: admin_conn.execute(insert, ("silico", "pod-a"))) == "inserted", "control: a valid pod works"
+    try:
+        with admin_conn.transaction():
+            with pytest.raises(REFUSED):
+                with admin_conn.transaction():
+                    admin_conn.execute(insert, (tenant, pod))
+            raise Undo
+    except Undo:
+        pass
+
+
+def conn_with_an_earlier_pod(app_conn):
+    """An app connection whose last transaction set tenant and pod: the state a reused connection is in."""
+    with app_conn.transaction():
+        set_persona(app_conn, "silico", "pod-a", "recruiter")
+        app_conn.execute("select count(*) from pod_notes")
+    assert app_conn.execute("select current_setting('app.pod_id', true)").fetchone()[0] == "", (
+        "the premise: after the transaction the pod setting reads '' on this connection"
+    )
+    return app_conn
+
+
+def test_a_reused_connection_that_forgot_the_pod_cannot_file_a_blank_pod_note(app_conn, admin_conn):
+    conn = conn_with_an_earlier_pod(app_conn)
+    raw = "current_setting('app.pod_id', true)"  # exactly what the old policy compared against
+
+    def tenant_only():
+        conn.execute("select set_config('app.tenant_id', 'silico', true)")  # the tenant is set, the pod is not
+
+    tries = {
+        "pod_notes": f"insert into pod_notes (tenant_id, pod_id, body) values (current_setting('app.tenant_id', true), {raw}, 'blank pod')",
+        "submittals": f"insert into submittals (tenant_id, candidate_id, pod_id) select current_setting('app.tenant_id', true), id, {raw} from candidates limit 1",
+        "import_jobs": f"insert into import_jobs (tenant_id, uploaded_by_pod, uploaded_by_role, idempotency_key, board, file_name, file_sha256) "
+                       f"values (current_setting('app.tenant_id', true), {raw}, 'r', 'k', 'topdev', 'f', 's')",
+    }
+    outcomes = {name: attempt(conn, lambda sql=sql: (tenant_only(), conn.execute(sql))) for name, sql in tries.items()}
+    assert outcomes == {name: "refused" for name in tries}
+    assert admin_conn.execute("select count(*) from pod_notes where pod_id = ''").fetchone()[0] == 0
+
+
+def test_a_note_cannot_be_filed_under_another_pod_or_another_tenants_pod(app_conn):
+    def file_note(tenant, my_pod, note_pod):
+        def run():
+            set_persona(app_conn, tenant, my_pod, "recruiter")
+            app_conn.execute("insert into pod_notes (tenant_id, pod_id, body) values (%s, %s, 'x')", (tenant, note_pod))
+        return attempt(app_conn, run)
+
+    assert file_note("silico", "pod-a", "pod-a") == "inserted", "control: your own pod works"
+    assert file_note("silico", "pod-b", "pod-a") == "refused", "another pod of the same tenant"
+    assert file_note("carbon_bank", "cb-ta", "pod-a") == "refused", "another tenant's pod"
+    assert file_note("silico", "cb-ta", "cb-ta") == "refused", "a pod that belongs to the other tenant, even as your own"
