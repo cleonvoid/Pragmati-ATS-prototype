@@ -1,6 +1,6 @@
 # PLAN-01: Shared pool (import, dedupe, cross-pod search, pod-private notes)
 
-**Status:** Building (C-01-006) — next: C-01-007 dedupe import (core/pool.import_row, unified_import.run_job / on_dead, job counts, events allowlist)  <!-- Draft → Approved → Building (C-01-00X) — next: <one line> → Proof → Done -->
+**Status:** Building (C-01-007a) — next: core/pool.import_row and tests/test_pool_dedupe.py, then C-01-007b the worker  <!-- Draft → Approved → Building (C-01-00X) — next: <one line> → Proof → Done -->
 **Spec:** SPEC-01 · **Branch:** feat/01-shared-pool · **Roadmap row:** 01 (build-plan Fri 08:00–13:00)
 
 ## Context
@@ -118,7 +118,8 @@ For each tenant in `TENANTS`: connect as `pragmati_worker` and set `app.tenant_i
 | C-01-004 | **Outbox + worker loop:** `core/outbox.py`, handler registry and `on_dead`, the 2-transaction claim, per-tenant `system` connection; heartbeat kept | 08, 09, 16, 22 | `pytest -k "outbox or two_workers or retry"` passes; `scripts/smoke_00.sh` still passes | done |
 | C-01-005 | **Import endpoint:** `core/imports.create_job` (job + outbox + `import_started` in one transaction, key/sha rules), `POST /v1/candidates/import`, `GET /v1/imports/{id}` | 01, 02, 15 (job 404) | `pytest -k "import_api"` passes; curl shows 202 + `job_id`, the repeat key, and 409 / 400 / 422 / 413 / 401 | done |
 | C-01-006 | **Board parsers + ZIP fixture:** `boards.py` (3 boards, ZIP with cap), `make_fixtures.py` writes the ZIP | 04, 07 (parse) | `pytest -k "parser"` passes; rerunning `make_fixtures.py` leaves `git status` clean | done |
-| C-01-007 | **Dedupe import:** `core/pool.import_row`, `unified_import.run_job` / `on_dead`, job counts, file bytes cleared, events allowlist | 03, 04, 05, 06, 07, 11, 17 (DB), 19, 21 | `pytest -k "import_counts or reimport or two_candidates or restricted or email_changer or failed or no_pii"` passes: 42 / 21 / 2, 57 / 58 | todo |
+| C-01-007a | **Dedupe rules:** `core/pool.import_row` (the six rules, sources, consent) and `tests/test_pool_dedupe.py`, one test per rule with its AC id | 03 (rules), 05, 06, 16, 17 (DB), 19, 21 | `pytest tests/test_pool_dedupe.py` passes; `test_no_core_branching.py` passes | todo |
+| C-01-007b | **Import worker:** `unified_import.run_job` / `on_dead`, job counts, file bytes cleared, events allowlist, handler registered in `worker.py` | 03 (totals), 04, 05, 07, 08, 11, 17 (job count), 19, 21 | from a fresh `--reset`: 42 / 21 / 2, recruiter 57, HR exec 58; `pytest -k "import_counts or reimport or two_candidates or restricted or email_changer or failed or no_pii"` passes | todo |
 | C-01-008 | **Import pages:** `/imports` (htmx upload, 1 s polling), `/imports/{id}` (counts, review rows, "N rows held for HR review"), Discard | 10, 17 (page) | `pytest -k "import_page or discard"` passes; screenshots or curl of the two pages for each persona | todo |
 | C-01-009 | **Pool search:** `/pool` + `/pool/results`, tenant-wide under RLS, `pool_search` event; nav in `base.html` | 12, 11 (pool_search) | `pytest -k "pool_search"` passes; Pod B "Go · senior · available" → 0, `pods_covered = 3` | todo |
 | C-01-010 | **Profile + pod notes:** `/candidates/{id}` (fields, consent, sources with both emails, submittals, this pod's notes), add note, `pod_note_added` | 14, 15, 18, 19 (profile) | `pytest -k "profile or notes"` passes; L9 → 404 for the recruiter, 200 for the HR exec | todo |
@@ -127,9 +128,9 @@ For each tenant in `TENANTS`: connect as `pragmati_worker` and set `app.tenant_i
 | C-01-012 | **README + full run:** README sections, full suite on a clean volume (the SPEC/CLAUDE.md one-liners went in with this PLAN) | 16, 23 + all (regression) | `docker compose down -v && up --build -d`; `smoke_00.sh` passes; `pytest` all green | todo |
 
 ## Trace check
-- [x] Every AC has at least one card: 01→005 · 02→005 · 03→003, 007 · 04→006, 007 · 05, 06→007 · 07→006, 007 ·
-  08, 09→004 · 10→008 · 11→007, 009, 010, 011 · 12→009 · 13→011 · 14→010 · 15→005, 010 · 16→004, 012 ·
-  17→007, 008 · 18→010 · 19→007, 010 · 20→003 · 21→007 · 22→003, 004 · 23→012 · 24→013.
+- [x] Every AC has at least one card: 01→005 · 02→005 · 03→003, 007a, 007b · 04→006, 007b · 05→007a, 007b · 06→007a · 07→006, 007b ·
+  08→004, 007b · 09→004 · 10→008 · 11→007b, 009, 010, 011 · 12→009 · 13→011 · 14→010 · 15→005, 010 · 16→004, 012 ·
+  17→007a, 007b, 008 · 18→010 · 19→007a, 007b, 010 · 20→003 · 21→007a, 007b · 22→003, 004 · 23→012 · 24→013.
 - [x] Every card names its ACs.
 - [x] C-01-001 is the acceptance tests; C-01-002 sets the API contract (OpenAPI) before any handler.
 - [x] It follows the Stack, Architecture and Rules in CLAUDE.md:
