@@ -1,6 +1,6 @@
 # PLAN-00: Foundation (stack, tenancy, RLS, ports, seed)
 
-**Status:** Proof — next: clean start, smoke, pytest, curl + break-it, fill PROOF log
+**Status:** Done
 **Spec:** SPEC-00 · **Branch:** feat/00-foundation
 
 ## Context

@@ -1,6 +1,6 @@
 # SPEC-00: Foundation (stack, tenancy, RLS, ports, seed)
 
-**Status:** Proof  <!-- Draft → Approved → Building (C-00-00X) → Proof → Done -->
+**Status:** Done  <!-- Draft → Approved → Building (C-00-00X) → Proof → Done -->
 **Intent:** INTENT-00 · **Mode:** fast lane (INTENT + SPEC in one STOP)
 
 **Change (Dec 3, Hoang, during C-00-008):** contacts are stored readable, not hashed. `candidates` keeps the
