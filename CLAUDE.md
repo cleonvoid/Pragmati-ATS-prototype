@@ -1,0 +1,134 @@
+# CLAUDE.md: Pragmati ATS prototype (FDE course, Artifact 10)
+
+## What this is
+A full-stack prototype of three recruiting workflows for two clients of "Pragmati", a fictional AI-ATS vendor from a course case study. Recruiters use it hands-on at a clinic on **Saturday Dec 5**. The final code is due **Sunday Dec 6, 23:59 (ICT)**.
+
+It is a prototype, not production. Every outside system is a mock. The backend must be real: queues, RLS and signed webhooks have to actually work. A front end that only fakes them fails the brief.
+
+Hoang (the developer) must be able to explain every line on Saturday. Prefer plain, readable code over clever code.
+
+## Read first
+- `docs/build-plan.md`: scope, the schedule blocks and each block's "Done when" test. **It is the source of truth for what to build and each block's "Done when". The build order is owned by `docs/roadmap/ROADMAP-01.md`.**
+- `docs/handout.html`: the case. As-is flows CB-F3, CB-F9, SI-F2, SI-F3 and SI-F9 are in the `CARBON_FLOWS` and `SILICO_FLOWS` JSON. The `TO_BE` map holds Hoang's to-be steps for CB-F3, SI-F3, CB-F9 and SI-F9 (none for SI-F2). Use them for intent only. Where they disagree with the Rules section below, the Rules win.
+- `docs/session6-deck.txt`: course slides. The Week 3 brief is on slide 11.
+- `docs/WORKFLOW.md`: how every change is made. See "How we work" below.
+
+## How we work
+Follow **`docs/WORKFLOW.md`** (INTENT → SPEC → PLAN → BUILD → PROOF, with a STOP for Hoang's OK at each step). These parts of it are already done and approved, so don't redo them:
+- **IDEA.md + MAP.md**: covered by "What this is" above and the Scope section of `docs/build-plan.md`. Don't create them.
+- **ENGINEERING.md**: covered by the Stack, Architecture and Rules sections of this file. Don't create it.
+- **This file is not a scaffold.** It already holds the decided facts. Keep growing it as WORKFLOW.md says: a new rule goes under `## Rules`.
+- **ROADMAP-01**: one row per feature. Write it into `docs/roadmap/ROADMAP-01.md` in the first session and STOP for OK.
+
+| Row | Feature | Path | Needs | Build-plan block |
+|---|---|---|---|---|
+| 00 | Foundation: Compose, schema, RLS, JWT stub, tenant picker, seed | Feature (access + data model) | – | Thu 21:30–00:30 |
+| 01 | Shared pool: import (202), cross-pod search, pod-private notes (CB-F3 + SI-F3) | Feature | 00 | Fri 08:00–13:00 |
+| 02 | Payroll-safe hand-off (CB-F9) | Feature | 00, 01 | Fri 14:00–16:30 |
+| 03 | Bench ERP both ways: roll-off in, placement webhook out, multi-pod withdraw (SI-F2 + SI-F9) | Feature | 00, 01 | Fri 16:30–19:00 |
+| 04 | Event console + README | Small feature (reads `events`, stores nothing new) | 00 | Right after 00 (moved from Fri 20:00–22:00) |
+
+Feature numbers 01–03 match the plan's flows #1–#3 on purpose. **Build order: 00 → 04 → 01 → 02 → 03**, owned by `docs/roadmap/ROADMAP-01.md`. Row 00 builds the ports (interfaces only), `app/config/tenants.py` and the no-core-branching test. Each adapter is built in the row that first uses it.
+
+**Keep the loop fast; there are about 25 build hours in total.**
+- INTENT: the who, outcome and out-of-scope for each row are already in `docs/build-plan.md` (Scope table) and this file. Draft the INTENT from them and ask Hoang only about real gaps.
+- SPEC: edge cases already decided in `## Rules` are pre-marked *now*. Only ask about new ones.
+- Keep each STOP summary to 12 lines or fewer, as WORKFLOW.md says.
+- If a feature runs more than an hour past its build-plan block, say so at the next STOP and propose an item from the build plan's cut list.
+- If `docs/templates/` or `.claude/hooks/where-we-are.sh` is missing, say so at the first STOP. Don't invent them silently.
+- Don't add a dependency, service or framework that isn't listed below without asking.
+- If a rule here is unclear or contradicts the plan, ask. Don't guess.
+
+## Stack (fixed; exact versions)
+- **Python 3.15.2**, Docker image `python:3.15.2-slim`. FastAPI, psycopg 3 (SQL by hand or SQLAlchemy Core, no ORM), Jinja2, pytest. Pin every package in `requirements.txt`. If a package has no wheel for Python 3.15 and pip tries to build it from source, **stop and tell Hoang**. Don't change the Python version yourself.
+- **htmx 4.0.2**, vendored as `app/web/static/htmx-4.0.2.min.js` (from `https://cdn.jsdelivr.net/npm/htmx.org@4.0.2/dist/htmx.min.js`). If that version doesn't exist, stop and ask; don't pick another version yourself. Never use an unversioned CDN URL or a plain `npm install htmx.org`: npm's `latest` tag still serves 2.x. htmx 4 is **not** htmx 2, so read the official htmx 4 docs and migration notes before writing `hx-*` markup:
+  - Attribute inheritance is off by default. Put attributes on the element that fires, or use the `:inherited` suffix.
+  - 4xx and 5xx responses are swapped into the page by default. Return error fragments deliberately.
+  - It uses `fetch()`, history no longer snapshots the DOM, and several event names changed.
+- **PostgreSQL 18.6**, image **`postgres:18.6-alpine3.24`**, which Hoang has already pulled; don't change the tag. Postgres 18 images moved the data directory, so mount the named volume at **`/var/lib/postgresql`**, not `/var/lib/postgresql/data`; check the image docs if startup fails. **Postgres is also the queue**: an `outbox` table plus a worker loop using `SELECT ... FOR UPDATE SKIP LOCKED`. No Redis, Celery or Kafka.
+- The worker is a separate process in the same image (`python -m app.worker`), and is its own Compose service.
+- No React and no JS build step. One repo, one `docker compose up`.
+
+## Architecture: ports and adapters (from Hoang's submitted Week 2 brief, ADR-2026-001; don't deviate)
+"One shared ATS core, decoupled from HCM, with per-client adapters. A new client is a new adapter, never a change to the core."
+
+- **The core has no branches.** Candidate pool, import, dedupe, submittals, hires and outbox are client-neutral. There is **no `if tenant == "carbon_bank"`** in `app/core/`. Which adapter a tenant uses comes from a config map (`app/config/tenants.py`). The Week 2 brief says to reopen the ADR if review finds client-specific branching in the core, so this rule is graded.
+- **Five ports**, matching the Week 2 architecture diagram. Three differ in code; two differ only in config and aren't built here.
+
+| Port | Carbon Bank adapter | Silico adapter | In this prototype |
+|---|---|---|---|
+| `HcmDirectoryPort` | `PeopleCoreDirectory`: validates national ID and branch code against the PeopleCore simulator; reads are allowed during the payroll lock (only hand-off writes are held) | `NoHcmDirectory`: standalone; always valid | Build |
+| `HiringEventsPort` | `PeopleCoreHandoff`: hand-off through the outbox, **held during the lock** | `BenchErpEvents`: signed events to the Bench ERP, async with retries | Build |
+| `ApprovalPort` | Hiring manager approves | Recruiter, then the client approves | **Stub only**: `AutoApprove` for both, so the core step "confirm to offer after the client's approval says yes" exists. Real approval flows are out of scope. |
+| `ScoringPort` | Vietnam-hosted model | same | Not built (AI is out of scope) |
+| `StoragePort` | Postgres + pgvector, RLS by tenant and role | same DB, RLS by pod | Plain Postgres with RLS; no pgvector |
+
+- **Inbound adapters** (Week 2 names): recruiter workbench (the htmx UI), unified import, REST API. The guest portal is out of scope. Board parsers (ITviec, TopDev, LinkedIn) live inside the unified import adapter; they are not a port.
+- The worker reads the outbox and calls `HiringEventsPort` through the tenant's configured adapter.
+- Folder layout: `app/core/`, `app/ports/`, `app/adapters/carbon_bank/`, `app/adapters/silico/`, `app/adapters/inbound/`, `app/sims/`, `app/web/`, `app/worker.py`.
+- Add a test, `tests/test_no_core_branching.py`, that greps `app/core/` for tenant names and fails if it finds any.
+
+**API paths and rules (from the Week 2 API table; use these exact paths)**
+- `POST /v1/candidates/import`: requires an `Idempotency-Key` header and returns `202`.
+- `POST /v1/erp/events`: Silico's ERP calls us. Verify the HMAC and **reply in under 500 ms**: reply first, then do the work in the background (Week 2 risk R6).
+- `POST /v1/shortlists/{id}/approve`, `POST /v1/applications` and `DELETE /v1/candidates/{id}`: out of scope. Don't build them.
+
+## Tenancy, RLS and the JWT stub
+- The brief asks for "RLS / guest JWT stubs". The header picker (Carbon Bank recruiter / Silico Pod A / Pod B / Pod C) **issues a dev JWT** (HS256, local secret) with claims `tenant_id`, `pod_id` and `role`. It goes in a cookie.
+- Middleware verifies the JWT, then opens a transaction and runs `SET LOCAL app.tenant_id` and `SET LOCAL app.pod_id`. RLS policies read these with `current_setting('app.tenant_id', true)`.
+- **The app must connect as a non-superuser role that does not own the tables.** Use `ALTER TABLE ... FORCE ROW LEVEL SECURITY`. Superusers and table owners bypass RLS silently. This is the most likely way to fail the "notes don't leak" demo.
+- RLS applies to: `pod_notes` (by pod), `candidates` (by tenant), and a `confidentiality_tier` column (see `exec_band_L9` below).
+- Guest review links are out of scope. Only the JWT stub is needed.
+
+## Domain facts (from the handout; don't change them)
+- **Carbon Bank**: bank, 3,400 staff, 42 branches, locked-down Citrix VDI with a 15-minute idle timeout. Core HR system is **PeopleCore**, and payroll is **VN-PaySync**. Recruiters import ITviec, TopDev and LinkedIn exports by hand, and ITviec ZIP exports expire in 48 hours. Today, uploading more than 25 CVs gives HTTP 504.
+- **CB-F9 today**: accepted hires are batched into `Carbon_Matrix_Hire_Tracker_v14.xlsm` and bulk-uploaded as CSV in the **Friday 14:00–17:30 ICT** window before the **VN-PaySync 48-hour monthly payroll lock**. Rows are rejected for a duplicate national ID or a bad branch code. Disrupting the lock window costs **2.0× SLA credits**.
+- **Silico**: offshore engineering firm, 1,900 engineers, **18 client pods**, 180+ placements a quarter. Its availability system is the **Bench ERP** (Bench-Allocation ERP). Today a roll-off is only DM'd to the original pod, so 17 of 18 pods never see it. Placements are re-keyed into the ERP by hand (0.5–2 days). The target is a **signed outbound webhook under 500 ms**.
+
+## Rules (decided; marked ASSUMPTION where the case doesn't say)
+Rules added during the build go at the end of this section, one line each.
+- **Dedupe:** two records are the same person if the normalized email **or** normalized phone matches. Normalize email by lower-casing and trimming. Normalize VN phones to E.164 (`0xxxxxxxxx` → `+84xxxxxxxxx`). Store only SHA-256 hashes of both, never use names. The newest source wins per field, and every source board is kept in `candidate_sources`. ASSUMPTION.
+- **Import:** `POST /v1/candidates/import` (with an `Idempotency-Key` header; a repeat key returns the same `job_id`) returns **202** with `job_id` at once and never parses inline. The worker parses rows. A row missing name and also missing both email and phone goes to `needs_review`, and the batch continues. A 60-row file must import without errors (this is the ">25 CVs gives 504" problem, fixed).
+- **National ID (CB-F9):** checked by `HcmDirectoryPort` (Carbon Bank's `PeopleCoreDirectory`). A Vietnamese CCCD is exactly 12 digits. Reject one that is malformed, a duplicate of an ID already in the PeopleCore simulator, or a duplicate of a hire already `pending` or `held` in our own outbox (two held hires with the same ID would both pass the PeopleCore check). The branch code must exist in the seeded branch list. Validate straight away, even during the payroll lock: the lock freezes writes to PeopleCore, not reads, so the answer can't go stale. Re-validate just before sending, after the lock lifts, as a safety net. A rejected hire goes back to the recruiter with a reason and **never** reaches the outbox. ASSUMPTION: 12-digit format.
+- **Payroll lock:** the Week 2 brief puts the lock on **the 23rd** of each month, and the handout says it lasts **48 hours**. The simulator shows that window, and has a **lock toggle** that overrides it for the demo. While locked, the simulator returns `423 Locked` to hand-off writes; directory reads still work. `PeopleCoreHandoff` then marks the hire `held` (not a failure), keeps it in the outbox, and retries when the lock is off. ASSUMPTION: the window starts at 00:00 ICT on the 23rd.
+- **Outbound webhook (SI-F9):**
+  - Header `X-Pragmati-Timestamp`: unix seconds.
+  - Header `X-Pragmati-Signature`: `sha256=` + hex(HMAC-SHA256(secret, f"{timestamp}.{raw_body}")).
+  - Header `Idempotency-Key`: the outbox row ID.
+  - The simulator rejects a signature mismatch or more than 300 s of clock skew, and ignores repeat idempotency keys.
+  - Retry with backoff of 1 s, 2 s, 4 s. After **3 failed attempts**, mark the row `dead` and emit `webhook_alert`. Log `latency_ms` per attempt.
+- **Inbound roll-off (SI-F2):** the Bench ERP simulator sends a signed `engineer.rolled_off` event (same scheme) to `POST /v1/erp/events`. The ATS verifies the signature, replies `202` in under 500 ms, then in the background sets `candidates.availability = 'available'` with a release date, and the engineer must appear in the cross-pod search straight away.
+- **Multi-pod lock:** confirming a placement for a candidate withdraws that candidate's active submittals in every other pod, in the same transaction. Emit `submittal_withdrawn` for each, and `submittal_collision_blocked` if another pod tries to submit them afterwards.
+- **Idempotency everywhere:** every outbox row has a unique idempotency key, and the worker is safe to run twice.
+- **Fail closed:** a request without a valid tenant context gets `401`, never a default tenant. RLS with no `app.tenant_id` set returns zero rows.
+- **NEVER work on main.** Check the branch before any change. main changes only by merging after Hoang's OK.
+
+## Tables (from the plan)
+`candidates`, `candidate_sources`, `pod_notes`, `submittals`, `import_jobs`, `import_rows`, `hires`, `branches`, `outbox`, `events`, plus simulator-owned tables prefixed `sim_` (`sim_peoplecore_workers`, `sim_bench_engineers`, `sim_webhook_log`, `sim_settings`).
+
+## Seed data (`python -m app.seed`; brief: "bilingual 4–9p CVs, duplicate board entries, bench roll-offs, exec_band_L9 & multi-pod fixtures")
+- **Carbon Bank:**
+  - About 60 candidates across 3 board exports in `fixtures/`: ITviec JSON, TopDev CSV and LinkedIn CSV. Field names are our own mock shapes, documented in the README.
+  - About 10 people appear on more than one board, and 2 rows are malformed.
+  - CV text is a bilingual VN/EN text field, 4–9 "pages" of plausible content. No real PDFs.
+  - 3 accepted offers: one valid, one with a bad CCCD, and one that collides with the payroll lock.
+  - One candidate has `confidentiality_tier = 'exec_band_L9'` and is visible only to role `hr_exec`. This proves the case's salary-band leak is closed.
+- **Silico:**
+  - 3 pods (out of 18 in the case) and about 40 engineers.
+  - 5 engineers can be rolled off from the Bench ERP simulator, including one **Senior Go engineer** who is the answer to clinic task 3.
+  - 1 engineer has active submittals in two pods (the collision case).
+- **Both:** one confidential note per pod, with text like "CONFIDENTIAL Pod A: client budget 9k/mo".
+- All names, phones, emails and IDs are fake. Make them obviously fake (e.g. `@example.vn`).
+
+## Telemetry (Artifact 12)
+- Every user action and worker step writes one row to `events` with: `event_name`, `ui_trigger`, `tenant_context` (`tenant_id`, `pod_id`, `role`), `properties` (JSON), and `ts`. **No raw PII in `properties`**: use IDs and counts only.
+- Events: `import_started`, `import_completed` (rows, merged, needs_review, `duration_sec`), `pool_search` (`latency_ms`, pods_covered, results), `hire_validated`, `hire_rejected` (reason), `handoff_sent`, `handoff_held`, `handoff_released`, `bench_rolloff_received`, `webhook_delivered` (`latency_ms`, attempts), `webhook_alert`, `submittal_withdrawn`, `submittal_collision_blocked`.
+- A side-panel **event console** on every page polls `GET /events/recent` every 2 s with htmx and shows the JSON.
+
+## Out of scope (don't build)
+AI scoring and citations, CV anonymization, guest review links and portal, approval workflows, real PDF parsing, real auth, hosting.
+
+## Commands (keep these working)
+- `docker compose up --build`: app on :8000, worker, db.
+- `docker compose exec app python -m app.seed`: reset and seed.
+- `docker compose exec app pytest`

@@ -1,0 +1,1154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>FDE Session 6 Handout — Carbon Bank (10) · Silico (10) · Side-by-Side Comparison</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,700;1,6..72,500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #FFFFFF;
+    --surface: #F7F7F7;
+    --surface-2: #EFEFEF;
+    --ink: #111111;
+    --ink-muted: #4A4A4A;
+    --ink-soft: #767676;
+    --border: #E2E2E2;
+    --border-strong: #111111;
+    --red: #C8102E;
+    --red-dark: #9A0C23;
+    --red-soft: #FDF0F2;
+    --red-border: #EBA5B0;
+    --green: #059669;
+    --green-soft: #ECFDF5;
+    --orange: #D97706;
+    --orange-soft: #FFFBEB;
+    --slate: #334155;
+    --font-title: 'Newsreader', Georgia, serif;
+    --font-body: 'Montserrat', -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: var(--font-body);
+    background: var(--bg);
+    color: var(--ink);
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+  }
+  /* Top Hairline & Header */
+  .top-rule { height: 5px; background: linear-gradient(90deg, var(--red) 0%, var(--red) 28%, var(--ink) 28%, var(--ink) 100%); }
+  .app-header {
+    position: sticky; top: 0; z-index: 50;
+    background: rgba(255,255,255,0.97);
+    backdrop-filter: blur(8px);
+    border-bottom: 1.5px solid var(--ink);
+    padding: 14px 28px 0;
+  }
+  .header-top {
+    display: flex; justify-content: space-between; align-items: flex-end;
+    gap: 16px; flex-wrap: wrap; padding-bottom: 12px;
+  }
+  .eyebrow {
+    font-size: 10px; font-weight: 800; letter-spacing: 0.14em;
+    text-transform: uppercase; color: var(--red); margin-bottom: 3px;
+  }
+  .doc-title {
+    font-family: var(--font-title); font-size: 26px; font-weight: 700;
+    color: var(--ink); line-height: 1.1;
+  }
+  .header-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .btn {
+    font-family: var(--font-body); font-size: 11px; font-weight: 700;
+    padding: 7px 12px; border-radius: 4px; cursor: pointer;
+    border: 1.2px solid var(--ink); background: var(--bg); color: var(--ink);
+    transition: all 0.15s ease; display: inline-flex; align-items: center; gap: 6px;
+  }
+  .btn:hover { background: var(--ink); color: var(--bg); }
+  .btn-red { background: var(--red); color: var(--bg); border-color: var(--red); }
+  .btn-red:hover { background: var(--red-dark); border-color: var(--red-dark); }
+  .btn-active { background: var(--red); color: #fff; border-color: var(--red); }
+  .btn-black { background: var(--ink); color: #fff; }
+  .btn-sm { padding: 5px 9px; font-size: 10.5px; }
+
+  /* Primary 3-Workspace Switcher */
+  .ws-nav { display: flex; gap: 6px; margin-top: 2px; flex-wrap: wrap; }
+  .ws-tab {
+    font-family: var(--font-body); font-size: 11.5px; font-weight: 700;
+    padding: 10px 18px; border: 1.5px solid var(--border); border-bottom: none;
+    background: var(--surface); color: var(--ink-muted); cursor: pointer;
+    border-radius: 5px 5px 0 0; transition: all 0.15s ease;
+    display: inline-flex; align-items: center; gap: 8px;
+  }
+  .ws-tab:hover { color: var(--ink); background: var(--surface-2); }
+  .ws-tab.active {
+    background: var(--ink); color: var(--bg); border-color: var(--ink);
+    position: relative;
+  }
+  .ws-tab.active .ws-badge { background: var(--red); color: #fff; }
+  .ws-badge {
+    font-size: 9.5px; font-weight: 800; padding: 2px 6px; border-radius: 3px;
+    background: var(--border); color: var(--ink);
+  }
+
+  /* Main Container */
+  .main-wrap { max-width: 1480px; margin: 0 auto; padding: 20px 28px 48px; }
+  .workspace { display: none; }
+  .workspace.active { display: block; }
+
+  /* KPI Banner */
+  .kpi-strip {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 10px; margin-bottom: 18px;
+  }
+  .kpi-card {
+    border: 1px solid var(--border); border-left: 4px solid var(--ink);
+    background: var(--surface); padding: 10px 14px; border-radius: 3px;
+  }
+  .kpi-card.red { border-left-color: var(--red); background: var(--red-soft); }
+  .kpi-label { font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-soft); }
+  .kpi-val { font-family: var(--font-title); font-size: 20px; font-weight: 700; color: var(--ink); margin-top: 2px; }
+  .kpi-card.red .kpi-val { color: var(--red-dark); }
+  .kpi-sub { font-size: 10.5px; color: var(--ink-muted); margin-top: 2px; }
+
+  /* Sub-tabs (Comparison) */
+  .sub-nav {
+    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;
+    gap: 10px; margin-bottom: 16px; border-bottom: 1px solid var(--border); padding-bottom: 10px;
+  }
+  .sub-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+  .sub-tab {
+    font-family: var(--font-body); font-size: 11px; font-weight: 700;
+    padding: 7px 14px; border-radius: 4px; border: 1px solid var(--border);
+    background: var(--bg); color: var(--ink-muted); cursor: pointer;
+  }
+  .sub-tab.active { background: var(--red); color: #fff; border-color: var(--red); }
+  .sub-panel { display: none; }
+  .sub-panel.active { display: block; }
+
+  /* Flow 10-Tab Strip */
+  .flow-tabs {
+    display: grid; grid-template-columns: repeat(10, minmax(92px, 1fr));
+    gap: 6px; margin-bottom: 14px; overflow-x: auto; padding-bottom: 4px;
+  }
+  .flow-tab {
+    border: 1px solid var(--border); background: var(--surface);
+    padding: 8px 8px; border-radius: 4px; cursor: pointer; text-align: left;
+    transition: all 0.14s ease;
+  }
+  .flow-tab:hover { border-color: var(--ink); }
+  .flow-tab.active { background: var(--ink); color: #fff; border-color: var(--ink); border-top: 3px solid var(--red); }
+  .ft-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 3px; }
+  .ft-num { font-size: 11px; font-weight: 800; }
+  .ft-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--red); }
+  .ft-dot.med { background: var(--orange); }
+  .ft-tax { font-size: 9px; font-weight: 600; color: var(--red); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .flow-tab.active .ft-tax { color: #FCA5A5; }
+  .ft-name { font-size: 9px; color: var(--ink-muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 2px; line-height: 1.2; }
+  .flow-tab.active .ft-name { color: #E5E5E5; }
+
+  /* Workbench Split (SVG Canvas + Inspector) */
+  .wb-toolbar {
+    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;
+    gap: 10px; background: var(--surface); border: 1px solid var(--border);
+    padding: 10px 14px; border-radius: 5px 5px 0 0;
+  }
+  .wb-flow-title { font-family: var(--font-title); font-size: 19px; font-weight: 700; color: var(--ink); }
+  .wb-controls { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .wb-split {
+    display: grid; grid-template-columns: 1fr 330px;
+    border: 1px solid var(--border); border-top: none; border-radius: 0 0 5px 5px;
+    background: #fff; min-height: 450px;
+  }
+  @media (max-width: 1050px) { .wb-split { grid-template-columns: 1fr; } }
+  .svg-stage {
+    overflow: auto; padding: 16px; background: #FFFFFF;
+    background-image: radial-gradient(#E5E5E5 1px, transparent 1px);
+    background-size: 18px 18px;
+    display: flex; align-items: flex-start; justify-content: flex-start;
+  }
+  .svg-stage svg { transition: transform 0.15s ease; transform-origin: top left; }
+  .inspector {
+    border-left: 1px solid var(--border); background: var(--surface);
+    padding: 16px; display: flex; flex-direction: column; gap: 12px;
+  }
+  .insp-eyebrow { font-size: 9.5px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--red); }
+  .insp-title { font-family: var(--font-title); font-size: 17px; font-weight: 700; color: var(--ink); }
+  .insp-pill {
+    display: inline-block; font-size: 9.5px; font-weight: 700; padding: 3px 8px;
+    border-radius: 3px; text-transform: uppercase; letter-spacing: 0.06em;
+  }
+  .insp-box { background: #fff; border: 1px solid var(--border); border-radius: 4px; padding: 10px 12px; }
+  .insp-box h4 { font-size: 9.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-soft); margin-bottom: 4px; }
+  .insp-box p { font-size: 11.5px; color: var(--ink); line-height: 1.45; }
+  .insp-box.risk { border-left: 3px solid var(--red); background: var(--red-soft); }
+  .insp-box.risk h4 { color: var(--red-dark); }
+
+  /* Legend Strip */
+  .legend {
+    display: flex; gap: 14px; flex-wrap: wrap; align-items: center;
+    margin-top: 10px; font-size: 10.5px; color: var(--ink-muted);
+  }
+  .leg-item { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+  .leg-swatch { width: 12px; height: 12px; border-radius: 2px; border: 1.5px solid var(--ink); }
+
+  /* 4-Card Summary Bar */
+  .summary-grid {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 14px;
+  }
+  @media (max-width: 900px) { .summary-grid { grid-template-columns: repeat(2, 1fr); } }
+  .sum-card {
+    border: 1px solid var(--border); border-top: 3px solid var(--ink);
+    background: #fff; padding: 11px 13px; border-radius: 3px;
+  }
+  .sum-card.red { border-top-color: var(--red); }
+  .sum-card h5 { font-size: 9.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-soft); margin-bottom: 4px; }
+  .sum-card.red h5 { color: var(--red); }
+  .sum-card p { font-size: 11.5px; color: var(--ink); }
+
+  /* Tables */
+  table.data-tbl {
+    width: 100%; border-collapse: collapse; font-size: 11.5px; margin-top: 8px;
+    border: 1px solid var(--ink);
+  }
+  table.data-tbl th {
+    background: var(--ink); color: #fff; text-align: left;
+    padding: 10px 12px; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em;
+  }
+  table.data-tbl td { padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  table.data-tbl tr:nth-child(even) td { background: var(--surface); }
+  table.data-tbl tr.dimmed { opacity: 0.28; transition: opacity 0.18s; }
+  table.data-tbl tr.shared-hi td:first-child { border-left: 4px solid var(--red); }
+  .tag {
+    display: inline-block; font-size: 9px; font-weight: 800; padding: 2px 6px;
+    border-radius: 3px; text-transform: uppercase; letter-spacing: 0.05em; margin-right: 4px; margin-bottom: 3px;
+  }
+  .tag-red { background: var(--red); color: #fff; }
+  .tag-black { background: var(--ink); color: #fff; }
+  .tag-soft { background: var(--red-soft); color: var(--red-dark); border: 1px solid var(--red-border); }
+  .tag-green { background: var(--green-soft); color: var(--green); border: 1px solid #A7F3D0; }
+
+  /* Side-by-Side Synchronized Stage Cards */
+  .stage-pills { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; align-items: center; }
+  .stage-btn {
+    font-family: var(--font-body); font-size: 10.5px; font-weight: 700;
+    padding: 6px 10px; border: 1px solid var(--border); border-radius: 4px;
+    background: var(--surface); color: var(--ink); cursor: pointer;
+  }
+  .stage-btn.active { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .stage-btn.shared-mark { border-bottom: 3px solid var(--red); }
+  .pair-card {
+    border: 1.5px solid var(--ink); border-radius: 5px; overflow: hidden; margin-bottom: 16px; background: #fff;
+  }
+  .pair-card.dimmed { opacity: 0.25; }
+  .pair-hdr {
+    background: var(--ink); color: #fff; padding: 10px 16px;
+    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;
+  }
+  .pair-hdr-title { font-family: var(--font-title); font-size: 17px; font-weight: 700; }
+  .pair-cols { display: grid; grid-template-columns: 1fr 1fr; }
+  @media (max-width: 850px) { .pair-cols { grid-template-columns: 1fr; } }
+  .pair-col { padding: 14px 16px; border-bottom: 1px solid var(--border); }
+  .pair-col:first-child { border-right: 1px solid var(--border); }
+  .col-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  .col-brand { font-size: 10.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em; }
+  .col-path {
+    font-size: 11.5px; font-weight: 600; color: var(--ink); background: var(--surface);
+    padding: 8px 10px; border-left: 3px solid var(--ink); margin-bottom: 8px; border-radius: 2px;
+  }
+  .pair-col.si .col-path { border-left-color: var(--red); background: var(--red-soft); }
+  .pair-fde {
+    background: #111111; color: #FFFFFF; padding: 10px 16px; font-size: 11.5px;
+    display: flex; gap: 10px; align-items: baseline;
+  }
+  .pair-fde strong { color: #FCA5A5; text-transform: uppercase; font-size: 9.5px; letter-spacing: 0.08em; white-space: nowrap; }
+
+  /* Charts & Hexagonal Grid */
+  .chart-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+  @media (max-width: 960px) { .chart-grid { grid-template-columns: 1fr; } }
+  .chart-box { border: 1px solid var(--border); border-top: 3px solid var(--ink); padding: 16px; border-radius: 4px; background: #fff; }
+  .chart-box h3 { font-family: var(--font-title); font-size: 17px; margin-bottom: 4px; }
+  .chart-box .sub { font-size: 11px; color: var(--ink-muted); margin-bottom: 12px; }
+
+  /* Hexagonal Interactive Cards */
+  .hex-grid { display: grid; grid-template-columns: 320px 1fr; gap: 16px; }
+  @media (max-width: 950px) { .hex-grid { grid-template-columns: 1fr; } }
+  .hex-list { display: flex; flex-direction: column; gap: 8px; }
+  .hex-item {
+    border: 1px solid var(--border); background: var(--surface); padding: 12px 14px;
+    border-radius: 4px; cursor: pointer; text-align: left; transition: all 0.14s;
+  }
+  .hex-item:hover { border-color: var(--ink); }
+  .hex-item.active { background: var(--ink); color: #fff; border-color: var(--ink); border-left: 5px solid var(--red); }
+  .hex-item .htag { font-size: 9px; font-weight: 800; color: var(--red); text-transform: uppercase; letter-spacing: 0.08em; }
+  .hex-item.active .htag { color: #FCA5A5; }
+  .hex-item .htitle { font-family: var(--font-title); font-size: 14.5px; font-weight: 700; margin-top: 3px; }
+  .hex-detail {
+    border: 1.5px solid var(--ink); border-radius: 5px; padding: 18px; background: #fff;
+    display: flex; flex-direction: column; gap: 14px;
+  }
+  .hex-3col { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  @media (max-width: 800px) { .hex-3col { grid-template-columns: 1fr; } }
+  .hex-pane { border: 1px solid var(--border); padding: 12px; border-radius: 4px; background: var(--surface); }
+  .hex-pane.red { background: var(--red-soft); border-color: var(--red-border); }
+  .hex-pane h4 { font-size: 9.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 6px; }
+
+  /* Session 6 Interactive Prioritization Scratchpad */
+  .prio-box {
+    border: 1.5px solid var(--ink); border-radius: 5px; padding: 16px; margin-top: 18px; background: var(--surface);
+  }
+  .prio-box h3 { font-family: var(--font-title); font-size: 18px; margin-bottom: 4px; }
+  .prio-controls { display: flex; gap: 14px; flex-wrap: wrap; margin: 12px 0; align-items: center; }
+  .prio-ctrl { background: #fff; border: 1px solid var(--border); padding: 8px 12px; border-radius: 4px; font-size: 11px; }
+  .prio-ctrl input { width: 52px; font-family: var(--font-body); font-weight: 700; margin-left: 6px; padding: 2px 4px; border: 1px solid var(--ink); border-radius: 3px; text-align: center; }
+
+  /* SVG node hover */
+  .svg-node { cursor: pointer; transition: opacity 0.18s ease; }
+  .svg-node:hover rect.node-box { stroke-width: 2.5; }
+  .svg-node.dimmed { opacity: 0.22; }
+  .svg-edge.dimmed { opacity: 0.18; }
+
+  @media print {
+    .app-header { position: static; }
+    .header-actions, .wb-controls { display: none !important; }
+    .workspace { display: block !important; page-break-after: always; }
+  }
+</style>
+</head>
+<body>
+<div class="top-rule"></div>
+
+<header class="app-header">
+  <div class="header-top">
+    <div>
+      <div class="eyebrow">614labs · Forward Deployed Engineering Course · Session 6 Combined Handout</div>
+      <h1 class="doc-title">Carbon Bank (10) · Silico (10) · Side-by-Side ATS Flows Handout</h1>
+    </div>
+    <div class="header-actions">
+      <button class="btn" id="btnHighlightShared" onclick="toggleSharedHighlight()">★ Spotlight Shared Root Causes</button>
+      <button class="btn" onclick="window.print()">Print / Save PDF</button>
+      <button class="btn btn-red" onclick="exportStandaloneHTML()">Export HTML</button>
+    </div>
+  </div>
+  <nav class="ws-nav" role="tablist">
+    <button class="ws-tab active" data-ws="compare" onclick="switchWorkspace('compare')">
+      Side-by-Side Comparison &amp; Convergence <span class="ws-badge">20 Flows</span>
+    </button>
+    <button class="ws-tab" data-ws="carbon" onclick="switchWorkspace('carbon')">
+      Carbon Bank · As-Is Flows <span class="ws-badge">F1–F10</span>
+    </button>
+    <button class="ws-tab" data-ws="silico" onclick="switchWorkspace('silico')">
+      Silico · As-Is Flows <span class="ws-badge">F1–F10</span>
+    </button>
+  </nav>
+</header>
+
+<main class="main-wrap">
+
+  <!-- =====================================================================
+       WORKSPACE 1: SIDE-BY-SIDE COMPARISON & CONVERGENCE
+       ===================================================================== -->
+  <section id="ws-compare" class="workspace active">
+    <div class="kpi-strip">
+      <div class="kpi-card">
+        <div class="kpi-label">Pilot A · Carbon Bank</div>
+        <div class="kpi-val">$285K Renewal</div>
+        <div class="kpi-sub">3,400 staff · 42 branches · 46d → 24d</div>
+      </div>
+      <div class="kpi-card red">
+        <div class="kpi-label">Pilot B · Silico</div>
+        <div class="kpi-val">$135K / $1.8M</div>
+        <div class="kpi-sub">1,900 eng · 18 pods · 40h → &lt;4h</div>
+      </div>
+      <div class="kpi-card red">
+        <div class="kpi-label">Current AI Unit Economics</div>
+        <div class="kpi-val">$4.12 / run</div>
+        <div class="kpi-sub">19.4% Silico GM vs. ≥65.0% floor</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Unbilled Shadow AM Glue</div>
+        <div class="kpi-val">135 hrs / mo</div>
+        <div class="kpi-sub">90h Carbon CSV + 45h Silico dummy rows</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">FDE Architecture Mandate</div>
+        <div class="kpi-val">≥ 80% Reuse</div>
+        <div class="kpi-sub">1 Shared Core (FEAT-06/07) · 0 Forks</div>
+      </div>
+    </div>
+
+    <div class="sub-nav">
+      <div class="sub-tabs">
+        <button class="sub-tab active" data-sub="matrix" onclick="switchSubTab('matrix')">1. Executive &amp; Structural Matrix</button>
+        <button class="sub-tab" data-sub="sync" onclick="switchSubTab('sync')">2. Synchronized 10-Stage Side-by-Side</button>
+        <button class="sub-tab" data-sub="charts" onclick="switchSubTab('charts')">3. Cycle-Time &amp; FinOps Charts</button>
+        <button class="sub-tab" data-sub="hex" onclick="switchSubTab('hex')">4. Hexagonal Convergence &amp; Sprint 1 Rubric</button>
+      </div>
+      <div id="matrixFilterWrap" style="display:flex;gap:6px;">
+        <button class="btn btn-sm btn-active" data-mfilter="all" onclick="filterMatrix('all', this)">All 12</button>
+        <button class="btn btn-sm" data-mfilter="shared" onclick="filterMatrix('shared', this)">Shared Root Causes (6)</button>
+        <button class="btn btn-sm" data-mfilter="divergence" onclick="filterMatrix('divergence', this)">Core Divergences (6)</button>
+      </div>
+    </div>
+
+    <!-- Sub-Panel 1: Matrix -->
+    <div id="sub-matrix" class="sub-panel active">
+      <table class="data-tbl" id="compMatrixTable">
+        <thead>
+          <tr>
+            <th style="width:17%;">Dimension</th>
+            <th style="width:28%;">Carbon Bank (Integrated Suite)</th>
+            <th style="width:28%;">Silico (Standalone · Zero HCM)</th>
+            <th style="width:27%;">FDE Architectural Synthesis</th>
+          </tr>
+        </thead>
+        <tbody id="compMatrixBody"></tbody>
+      </table>
+    </div>
+
+    <!-- Sub-Panel 2: Synchronized 10-Stage Side-by-Side -->
+    <div id="sub-sync" class="sub-panel">
+      <div class="stage-pills" id="stagePills"></div>
+      <div id="stagePairsContainer"></div>
+    </div>
+
+    <!-- Sub-Panel 3: Cycle-Time & Unit Economics Visuals -->
+    <div id="sub-charts" class="sub-panel">
+      <div class="chart-grid">
+        <div class="chart-box">
+          <h3>Carbon Bank — 46-Day Time-to-Offer Attribution</h3>
+          <div class="sub">As-Is (46 Calendar Days) vs. Target (24 Days) · Red = As-Is, Black = Target</div>
+          <div id="chartCarbonTime"></div>
+        </div>
+        <div class="chart-box">
+          <h3>Silico — 40-Hour (5-Day) JD-to-Shortlist Attribution</h3>
+          <div class="sub">As-Is (40.0 Working Hrs) vs. Target (≤ 3.5 Hrs) · Red = As-Is, Black = Target</div>
+          <div id="chartSilicoTime"></div>
+        </div>
+      </div>
+      <div class="chart-box">
+        <h3>Pragmati Gross Margin &amp; FinOps Recovery (Current Beta vs. Target Hexagonal)</h3>
+        <div class="sub">Restoring ≥ 65.0% Gross Margin Floor across both Carbon Bank ($285K) and Silico ($135K)</div>
+        <div id="chartFinops"></div>
+      </div>
+    </div>
+
+    <!-- Sub-Panel 4: Hexagonal Convergence & Session 6 Prioritization Sandbox -->
+    <div id="sub-hex" class="sub-panel">
+      <div class="hex-grid">
+        <div class="hex-list" id="hexList"></div>
+        <div class="hex-detail" id="hexDetail"></div>
+      </div>
+
+      <div class="prio-box">
+        <div class="eyebrow">Session 6 · Block 2 Workshop Companion</div>
+        <h3>Interactive Cross-Customer Flow Prioritization Calculator (10 Stages)</h3>
+        <p style="font-size:11.5px;color:var(--ink-muted);margin-top:3px;">
+          Adjust your squad's criterion weights (must total 100%) to test how balancing <strong>Shared Core Leverage</strong>, <strong>Endorsement &amp; Veto Weight</strong>, <strong>Impact Magnitude</strong>, and <strong>W3 Prototype Fit</strong> ranks the 10 paired customer stages for Artifact 10.
+        </p>
+        <div class="prio-controls">
+          <label class="prio-ctrl">Shared Core (%)<input type="number" id="wShared" value="30" min="0" max="100" oninput="renderPrioTable()"></label>
+          <label class="prio-ctrl">Endorsement/Veto (%)<input type="number" id="wVeto" value="30" min="0" max="100" oninput="renderPrioTable()"></label>
+          <label class="prio-ctrl">Impact Magnitude (%)<input type="number" id="wImpact" value="25" min="0" max="100" oninput="renderPrioTable()"></label>
+          <label class="prio-ctrl">W3 Demo Fit (%)<input type="number" id="wFit" value="15" min="0" max="100" oninput="renderPrioTable()"></label>
+          <span id="wTotalBadge" class="tag tag-black" style="padding:6px 10px;font-size:10.5px;">Total: 100%</span>
+        </div>
+        <table class="data-tbl">
+          <thead>
+            <tr>
+              <th style="width:7%;">Rank</th>
+              <th style="width:27%;">Paired Stage (Carbon Bank + Silico)</th>
+              <th style="width:12%;">Scope Type</th>
+              <th style="width:10%;">Shared (1–5)</th>
+              <th style="width:10%;">Veto (1–5)</th>
+              <th style="width:10%;">Impact (1–5)</th>
+              <th style="width:10%;">W3 Fit (1–5)</th>
+              <th style="width:14%;">Weighted Score</th>
+            </tr>
+          </thead>
+          <tbody id="prioTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- =====================================================================
+       WORKSPACE 2: CARBON BANK — ALL 10 FLOWS
+       ===================================================================== -->
+  <section id="ws-carbon" class="workspace">
+    <div class="kpi-strip">
+      <div class="kpi-card"><div class="kpi-label">Account Profile</div><div class="kpi-val">3,400 Staff</div><div class="kpi-sub">42 Vietnam Branches · Citrix VDI</div></div>
+      <div class="kpi-card red"><div class="kpi-label">Commercial Renewal</div><div class="kpi-val">$285K ACV</div><div class="kpi-sub">90-Day CFO &amp; CISO Renewal Review</div></div>
+      <div class="kpi-card red"><div class="kpi-label">Corporate Time-to-Offer</div><div class="kpi-val">46d → 24d</div><div class="kpi-sub">19+ days offline Excel/batch lag</div></div>
+      <div class="kpi-card"><div class="kpi-label">Offline Shadow Share</div><div class="kpi-val">64% Reqs</div><div class="kpi-sub">Carbon_Matrix_Hire_Tracker_v14.xlsm</div></div>
+      <div class="kpi-card red"><div class="kpi-label">ATS Margin &amp; AM Glue</div><div class="kpi-val">56.9% GM</div><div class="kpi-sub">~90 unbilled AM hrs/mo · Fri 6,840ms P99</div></div>
+    </div>
+    <div class="flow-tabs" id="carbonFlowTabs"></div>
+    <div class="wb-toolbar">
+      <div>
+        <div class="eyebrow" id="carbonFlowMeta">CARBON BANK · FLOW 1 OF 10</div>
+        <div class="wb-flow-title" id="carbonFlowTitle"></div>
+      </div>
+      <div class="wb-controls">
+        <button class="btn btn-sm" id="carbonAsIsBtn" onclick="setView('carbon','asis')">As-is</button>
+        <button class="btn btn-sm" id="carbonToBeBtn" onclick="setView('carbon','tobe')">To-be (week 1)</button>
+        <button class="btn btn-sm" id="btnRiskCarbon" onclick="toggleRiskSpotlight('carbon')">⚑ Risk Overlay</button>
+        <button class="btn btn-sm" onclick="zoomFlow('carbon', -0.1)">−</button>
+        <button class="btn btn-sm" onclick="zoomFlow('carbon', 0)">100%</button>
+        <button class="btn btn-sm" onclick="zoomFlow('carbon', 0.1)">+</button>
+        <button class="btn btn-sm" onclick="exportFlowSVG('carbon')">Export SVG</button>
+        <button class="btn btn-sm btn-red" onclick="exportFlowPNG('carbon')">Export PNG (2x)</button>
+      </div>
+    </div>
+    <div class="wb-split">
+      <div class="svg-stage" id="carbonSvgStage"></div>
+      <aside class="inspector" id="carbonInspector"></aside>
+    </div>
+    <div class="legend">
+      <span class="leg-item"><span class="leg-swatch" style="background:#ECFDF5;border-color:#059669;"></span>Stable Core HCM / ERP</span>
+      <span class="leg-item"><span class="leg-swatch" style="background:#111111;border-color:#111111;"></span>Pragmati ATS Action</span>
+      <span class="leg-item"><span class="leg-swatch" style="background:#FDF0F2;border-color:#C8102E;"></span>Critical Defect / Veto / Leak</span>
+      <span class="leg-item"><span class="leg-swatch" style="background:#FFFBEB;border-color:#D97706;"></span>Shadow Workaround (Excel/Outlook/Zalo)</span>
+      <span class="leg-item"><span class="leg-swatch" style="background:#F1F5F9;border-color:#334155;"></span>External Portal / Stakeholder</span>
+      <span class="leg-item"><span class="leg-swatch" style="background:#EFF6FF;border-color:#2563EB;"></span>To-be Step</span>
+      <span style="margin-left:auto;font-size:10px;color:var(--ink-soft);">Tip: Click any node to inspect root cause · Use ← / → arrows to step F1–F10</span>
+    </div>
+    <div class="summary-grid" id="carbonSummary"></div>
+  </section>
+
+  <!-- =====================================================================
+       WORKSPACE 3: SILICO — ALL 10 FLOWS
+       ===================================================================== -->
+  <section id="ws-silico" class="workspace">
+    <div class="kpi-strip">
+      <div class="kpi-card"><div class="kpi-label">Account Profile</div><div class="kpi-val">1,900 Eng</div><div class="kpi-sub">18 Recruiting Pods · Bench ERP</div></div>
+      <div class="kpi-card red"><div class="kpi-label">Standalone Commercial</div><div class="kpi-val">$135K ACV</div><div class="kpi-sub">Gateway to $1.8M Standalone Pipeline</div></div>
+      <div class="kpi-card red"><div class="kpi-label">JD-to-Shortlist SLA</div><div class="kpi-val">40h → &lt;4h</div><div class="kpi-sub">180+ billable placements / quarter</div></div>
+      <div class="kpi-card"><div class="kpi-label">Leadership Mandates</div><div class="kpi-val">2 Hard Bans</div><div class="kpi-sub">Stop Multi-ATS Sprawl &amp; ChatGPT CV</div></div>
+      <div class="kpi-card red"><div class="kpi-label">Standalone Margin</div><div class="kpi-val">19.4% GM</div><div class="kpi-sub">$5,850/mo AI burn · 1,900 dummy rows</div></div>
+    </div>
+    <div class="flow-tabs" id="silicoFlowTabs"></div>
+    <div class="wb-toolbar">
+      <div>
+        <div class="eyebrow" id="silicoFlowMeta">SILICO · FLOW 1 OF 10</div>
+        <div class="wb-flow-title" id="silicoFlowTitle"></div>
+      </div>
+      <div class="wb-controls">
+        <button class="btn btn-sm" id="silicoAsIsBtn" onclick="setView('silico','asis')">As-is</button>
+        <button class="btn btn-sm" id="silicoToBeBtn" onclick="setView('silico','tobe')">To-be (week 1)</button>
+        <button class="btn btn-sm" id="btnRiskSilico" onclick="toggleRiskSpotlight('silico')">⚑ Risk Overlay</button>
+        <button class="btn btn-sm" onclick="zoomFlow('silico', -0.1)">−</button>
+        <button class="btn btn-sm" onclick="zoomFlow('silico', 0)">100%</button>
+        <button class="btn btn-sm" onclick="zoomFlow('silico', 0.1)">+</button>
+        <button class="btn btn-sm" onclick="exportFlowSVG('silico')">Export SVG</button>
+        <button class="btn btn-sm btn-red" onclick="exportFlowPNG('silico')">Export PNG (2x)</button>
+      </div>
+    </div>
+    <div class="wb-split">
+      <div class="svg-stage" id="silicoSvgStage"></div>
+      <aside class="inspector" id="silicoInspector"></aside>
+    </div>
+    <div class="legend">
+      <span class="leg-item"><span class="leg-swatch" style="background:#ECFDF5;border-color:#059669;"></span>Silico Bench-Allocation ERP</span>
+      <span class="leg-item"><span class="leg-swatch" style="background:#111111;border-color:#111111;"></span>Pragmati ATS Action</span>
+      <span class="leg-item"><span class="leg-swatch" style="background:#FDF0F2;border-color:#C8102E;"></span>Critical Defect / Ban / Collision / Leak</span>
+      <span class="leg-item"><span class="leg-swatch" style="background:#FFFBEB;border-color:#D97706;"></span>Shadow Tool (Sprawl/Slack/Word/Excel)</span>
+      <span class="leg-item"><span class="leg-swatch" style="background:#F1F5F9;border-color:#334155;"></span>External Client / Sourcing Board</span>
+      <span class="leg-item"><span class="leg-swatch" style="background:#EFF6FF;border-color:#2563EB;"></span>To-be Step</span>
+      <span style="margin-left:auto;font-size:10px;color:var(--ink-soft);">Tip: Click any node to inspect root cause · Use ← / → arrows to step F1–F10</span>
+    </div>
+    <div class="summary-grid" id="silicoSummary"></div>
+  </section>
+
+</main>
+
+<script>
+const CARBON_FLOWS = [{"id": "CB-F1", "short": "F1", "title": "Headcount Request & Dual Matrix Requisition Approval", "tax": "10d As-Is (Target: 2d)", "riskLevel": "CRITICAL", "summary": {"trigger": "Branch Manager (42 branches) or HQ Head requests backfill/growth hire.", "switches": "Pragmati PeopleCore -> TalentFlow -> v14.xlsm & Outlook Email.", "loss": "61.8% UI abandonment; 64% reqs tracked offline; missing SBV 7-yr immutable timestamp.", "rootCause": "ADR-2022-014 hard-coded single linear reporting_manager_id FK; no parallel DAG."}, "lanes": ["Branch HM & Risk", "HR Ops / RecOps (SH-6)", "Pragmati Suite", "Shadow Tools (Excel/Mail)"], "nodes": [{"id": "n1", "lane": 0, "col": 0, "type": "external", "title": "Branch Headcount Ask", "sub": "42 branches / HQ need", "reality": "Branch Manager initiates backfill or growth hire request over email/VDI.", "risk": "Informal intake lacks structured SLA tracking.", "root": "No self-service VDI intake wizard."}, {"id": "n2", "lane": 2, "col": 1, "type": "core", "title": "PeopleCore Budget Check", "sub": "hcm_positions valid", "reality": "HR Ops verifies open budgeted slot in stable PeopleCore (FEAT-01).", "risk": "Core HCM works reliably, preventing simple rip-and-replace.", "root": "FEAT-01 is stable; coupling occurs downstream."}, {"id": "n3", "lane": 2, "col": 2, "type": "defect", "title": "TalentFlow Linear Tree", "sub": "1 manager FK only \u00b7 61.8% drop", "reality": "TalentFlow enforces single reporting_manager_id; cannot route parallel Branch + Risk Committee approval.", "risk": "61.8% of multi-approver reqs abandoned mid-session.", "root": "ADR-2022-014 scalar approver_manager_id FK."}, {"id": "n4", "lane": 3, "col": 3, "type": "shadow", "title": "Carbon_Matrix_v14.xlsm", "sub": "64% reqs exit Pragmati", "reality": "Khanh Bui (SH-6) logs req into macro Excel workbook and emails Branch + Risk approvers via Outlook.", "risk": "Injects 7\u201312d upfront wait; zero SBV hash-chained audit trail; org_unit copy errors.", "root": "No configurable multi-actor DAG approval engine."}, {"id": "n5", "lane": 1, "col": 4, "type": "shadow", "title": "Friday Staging Buffer", "sub": "Held until Fri reconciliation", "reality": "Email-approved reqs sit in v14.xlsm staging tab awaiting weekly Friday CSV reconciliation.", "risk": "Pragmati shows 'Draft' for weeks; blinds HR Ops & CFO dashboards.", "root": "Offline shadow state machine disconnected from core DB."}], "edges": [{"from": "n1", "to": "n2", "label": "Budget verify", "risk": false}, {"from": "n2", "to": "n3", "label": "Draft req", "risk": false}, {"from": "n3", "to": "n4", "label": "SWITCH -> EXCEL", "risk": true}, {"from": "n4", "to": "n5", "label": "Outlook OK", "risk": true}]}, {"id": "CB-F2", "short": "F2", "title": "Multi-Channel Job Posting & Manual Syndication", "tax": "1\u20132h/req (15+ h/wk)", "riskLevel": "HIGH", "summary": {"trigger": "Informal email sign-off clears role to recruit (often before Pragmati shows Open).", "switches": "Word / Pragmati JD -> ITviec, TopDev, LinkedIn & Careers Page.", "loss": "Broken UTM source-of-hire attribution; inconsistent salary text; stale ads stay live.", "rootCause": "Missing FEAT-07 XML feeds & direct Job Posting API syndication adapters."}, "lanes": ["Recruiter / Sourcer", "Pragmati ATS", "3rd-Party Job Boards", "Shadow Excel Tracker"], "nodes": [{"id": "n1", "lane": 1, "col": 0, "type": "ats", "title": "Static JD Text Draft", "sub": "No outbound board push", "reality": "Recruiter drafts bilingual VN/EN JD in Word or Pragmati draft.", "risk": "No automated pay-band or compliance publication gate.", "root": "TalentFlow lacks multi-board syndication engine."}, {"id": "n2", "lane": 0, "col": 1, "type": "shadow", "title": "Manual Copy-Paste Loop", "sub": "3\u20134 separate portal logins", "reality": "Recruiter logs into ITviec, TopDev, LinkedIn, and careers site separately, pasting JD text manually.", "risk": "1\u20132 hrs/req wasted; JD wording drifts across boards.", "root": "No FEAT-07 XML/API multiposting connector."}, {"id": "n3", "lane": 2, "col": 2, "type": "external", "title": "ITviec \u00b7 TopDev \u00b7 LinkedIn", "sub": "Siloed active job ads", "reality": "External boards run live ads with zero unified requisition ID or disposition sync.", "risk": "Filled/frozen roles stay live burning paid clicks.", "root": "Zero closed-loop job expiry webhook."}, {"id": "n4", "lane": 3, "col": 3, "type": "shadow", "title": "Personal Board Log", "sub": "Manual URL & date cells", "reality": "Recruiter manually logs which boards hold each opening in a personal Excel sheet.", "risk": "HR Managers cannot see all ongoing job postings across recruiters.", "root": "Fragmented off-platform tracking."}], "edges": [{"from": "n1", "to": "n2", "label": "Copy JD", "risk": true}, {"from": "n2", "to": "n3", "label": "SWITCH -> 3 BOARDS", "risk": true}, {"from": "n3", "to": "n4", "label": "Manual log", "risk": true}]}, {"id": "CB-F3", "short": "F3", "title": "Candidate Sourcing & Manual 3rd-Party Profile Import", "tax": "2\u20134d intake lag", "riskLevel": "CRITICAL", "summary": {"trigger": "Inbound applications arrive on ITviec, TopDev, LinkedIn or sourcers find passive profiles.", "switches": "3rd-Party Boards -> Local VDI Folder -> Personal Excel -> Pragmati (<25 CV chunks).", "loss": "Cross-board duplicates; dropped PDPA consent timestamps; VDI idle-reset file loss.", "rootCause": "Missing FEAT-07 board ingestion + ADR-2025-019 sync HTTP 504 on >25 CVs."}, "lanes": ["3rd-Party Boards", "Recruiter (Citrix VDI)", "Shadow Excel & Folder", "Pragmati FEAT-06"], "nodes": [{"id": "n1", "lane": 0, "col": 0, "type": "external", "title": "ITviec \u00b7 TopDev \u00b7 LinkedIn", "sub": "Expiring 48h ZIP exports", "reality": "Recruiters log into each portal daily to trigger bulk ZIP downloads (ITviec expires in 48h) or save PDFs.", "risk": "Zero auto-ingestion; consent timestamps stripped on export.", "root": "No FEAT-07 inbound board webhook/parser."}, {"id": "n2", "lane": 2, "col": 1, "type": "shadow", "title": "Local VDI Folder Staging", "sub": "Unencrypted raw PDFs", "reality": "Unzipped CVs sit in local Citrix VDI directories named by role.", "risk": "Violates Decree 13 PDPA storage rules; lost on VDI reset.", "root": "No cloud ingestion inbox."}, {"id": "n3", "lane": 2, "col": 2, "type": "shadow", "title": "Personal Excel Re-Keying", "sub": "Visual dedupe by eye", "reality": "Recruiters manually type names, phones, emails & sources into personal spreadsheets.", "risk": "High duplicate rate across ITviec/LinkedIn; zero auto-merge.", "root": "No cross-channel deduplication rules."}, {"id": "n4", "lane": 3, "col": 3, "type": "defect", "title": "Pragmati Batch Upload", "sub": "HTTP 504 if >25 CVs", "reality": "Uploading >25 PDFs hits synchronous uvicorn starvation & HTTP 504; recruiters split into 10\u201315 CV chunks or skip upload.", "risk": "Pragmati stays empty until Offer stage; 15m VDI session timeouts.", "root": "ADR-2025-019 blocking FastAPI loop (no Redis queue)."}], "edges": [{"from": "n1", "to": "n2", "label": "Download ZIP", "risk": true}, {"from": "n2", "to": "n3", "label": "Manual re-key", "risk": true}, {"from": "n3", "to": "n4", "label": "HTTP 504 >25 CVs", "risk": true}]}, {"id": "CB-F4", "short": "F4", "title": "Manual CV Screening & Bypassing Pragmati AI Scan", "tax": "6d As-Is (Target: 2d)", "riskLevel": "CRITICAL", "summary": {"trigger": "Candidate CVs accumulate in local VDI folders and personal Excel trackers.", "switches": "Pragmati AI Beta (Frozen/Bypassed) -> Local PDF Viewer + Excel Shortlist Tab.", "loss": "Zero structured rejection codes; silver medalists lost; 15\u201320 manual hrs/vacancy.", "rootCause": "MAX_CHARS=4096 silent truncation + ADR-2025-008 pgvector exec_band_L9 leak."}, "lanes": ["Recruiter", "Pragmati AI (FEAT-06)", "CISO Governance (SH-4)", "Shadow PDF & Excel"], "nodes": [{"id": "n1", "lane": 1, "col": 0, "type": "defect", "title": "MAX_CHARS = 4096 Slice", "sub": "Senior CVs score <45%", "reality": "pdf-resume-extractor slices text at 4,096 chars, dropping pages 2\u20134 of senior bilingual CVs while 1-page juniors score 80%+.", "risk": "Recruiters completely distrust AI rankings.", "root": "ADR-2025-019 hard-coded truncation cap."}, {"id": "n2", "lane": 2, "col": 1, "type": "defect", "title": "CISO AI Freeze (Veto)", "sub": "exec_band_L9 vector leak", "reality": "Hoang Le (SH-4) froze AI screening after unindexed JSONB pgvector search leaked executive salary bands to branch managers.", "risk": "Hard security veto blocking $285K renewal.", "root": "ADR-2025-008 disabled PostgreSQL RLS on pgvector."}, {"id": "n3", "lane": 3, "col": 2, "type": "shadow", "title": "100% Manual PDF Scan", "sub": "Open every PDF 1-by-1", "reality": "Recruiters bypass Pragmati AI entirely and read every PDF manually in a local viewer.", "risk": "Adds 4\u20137 calendar days per req; high recruiter burnout.", "root": "Broken accuracy + unresolved security veto."}, {"id": "n4", "lane": 3, "col": 3, "type": "shadow", "title": "Color-Coded Excel Notes", "sub": "No disposition codes", "reality": "Recruiters type free-text Pass/Hold/Reject in Excel; rejected applicants rarely updated in Pragmati.", "risk": "Zero adverse-impact audit trail; silver medalists buried forever.", "root": "Off-platform screening breaks system of record."}], "edges": [{"from": "n1", "to": "n2", "label": "Trust collapse", "risk": true}, {"from": "n2", "to": "n3", "label": "BYPASS AI -> PDF", "risk": true}, {"from": "n3", "to": "n4", "label": "Manual tag", "risk": true}]}, {"id": "CB-F5", "short": "F5", "title": "Hiring Manager & Risk Committee Shortlist Review", "tax": "7d As-Is (Target: 3d)", "riskLevel": "CRITICAL", "summary": {"trigger": "Recruiter assembles 5\u201310 manually vetted candidates for branch & risk review.", "switches": "Pragmati Share URL [HTTP 403] -> Outlook Email with Unredacted PDFs & Excel.", "loss": "Severe Decree 13 PII sprawl across corporate mailboxes; zero version control.", "rootCause": "ADR-2022-014 gates /workbench/ats/share/* behind paid hcm_employees seat cookie."}, "lanes": ["Recruiter", "Pragmati Auth Gate", "Outlook Shadow Packets", "Branch HM & Risk Comm."], "nodes": [{"id": "n1", "lane": 0, "col": 0, "type": "ats", "title": "Generate Share Packet", "sub": "/workbench/ats/share/{id}", "reality": "Recruiter tries to share shortlisted candidates via Pragmati review link.", "risk": "Assumes all reviewers hold paid HRIS accounts.", "root": "Legacy PeopleCore session middleware."}, {"id": "n2", "lane": 1, "col": 1, "type": "defect", "title": "HTTP 403 Access Denied", "sub": "No hcm_employees seat", "reality": "Non-HR Operational Risk Committee members immediately hit HTTP 403 login walls; AMs misroute as custom SBV credit ask.", "risk": "71% of committee clicks fail; stalls compliance sign-off.", "root": "No tokenized zero-seat guest review JWT."}, {"id": "n3", "lane": 2, "col": 2, "type": "shadow", "title": "Email Unredacted PDFs", "sub": "CCCD, phone & salary raw", "reality": "Recruiter exports Excel shortlist + attaches 5\u201310 unredacted PDF resumes over Outlook.", "risk": "Severe Decree 13 PDPA exposure across dozens of inboxes; zero revocation.", "root": "Forced workaround around HTTP 403."}, {"id": "n4", "lane": 3, "col": 3, "type": "shadow", "title": "Fragmented Email Replies", "sub": "Reconciled back to Excel", "reality": "Branch HM and Risk reviewers reply on separate threads ('OK #1, #3'); recruiter stitches decisions into Excel.", "risk": "5\u20138 days chasing emails; Pragmati blind to review stage.", "root": "Zero unified reviewer decision capture."}], "edges": [{"from": "n1", "to": "n2", "label": "Click link", "risk": false}, {"from": "n2", "to": "n3", "label": "HTTP 403 -> OUTLOOK", "risk": true}, {"from": "n3", "to": "n4", "label": "Raw PII sent", "risk": true}]}, {"id": "CB-F6", "short": "F6", "title": "Interview Scheduling & Reschedule Coordination", "tax": "4\u20136d Calendar Tetris", "riskLevel": "MEDIUM", "summary": {"trigger": "Branch Manager confirms shortlisted candidates to interview.", "switches": "Personal Excel -> Outlook Calendar -> Zalo / Phone -> Excel Date Overwrite.", "loss": "Reschedule & no-show history trapped in personal Zalo; zero panelist load visibility.", "rootCause": "No two-way calendar self-scheduling, multi-panel optimizer, or decline auto-swap."}, "lanes": ["Recruiter", "Outlook Calendar", "Zalo / Phone (Candidate)", "Branch Panelists"], "nodes": [{"id": "n1", "lane": 0, "col": 0, "type": "shadow", "title": "Read Shortlist in Excel", "sub": "Manual slot hunting", "reality": "Recruiter manually checks branch director and risk panelist availability in Outlook.", "risk": "Branch calendars frequently outdated; zero load caps.", "root": "No automated panel scheduling in TalentFlow."}, {"id": "n2", "lane": 2, "col": 1, "type": "shadow", "title": "Zalo / Phone Ping-Pong", "sub": "Propose 2\u20133 slots manually", "reality": "Recruiter messages candidate over Zalo or calls to negotiate times.", "risk": "Zero comms audit log in Pragmati; breaks on recruiter handoff.", "root": "No candidate self-scheduling links."}, {"id": "n3", "lane": 1, "col": 2, "type": "external", "title": "Manual Outlook Invites", "sub": "Static calendar holds", "reality": "Recruiter sends calendar invites and updates interview date cell in personal Excel.", "risk": "No automated interview kit attachment.", "root": "Disconnected calendar & ATS records."}, {"id": "n4", "lane": 3, "col": 3, "type": "defect", "title": "2-Hr Panelist Cancel", "sub": "Full manual restart", "reality": "Last-minute branch director decline forces recruiter to repeat Zalo/Outlook ping-pong from scratch.", "risk": "4\u20136 days lost; loops slip into next week.", "root": "No calendar decline webhook or alternate swap."}], "edges": [{"from": "n1", "to": "n2", "label": "SWITCH -> ZALO", "risk": true}, {"from": "n2", "to": "n3", "label": "Slot agreed", "risk": false}, {"from": "n3", "to": "n4", "label": "Decline -> Re-loop", "risk": true}]}, {"id": "CB-F7", "short": "F7", "title": "Interview Evaluation, Feedback Collection & Debrief", "tax": "3\u20135d feedback wait", "riskLevel": "HIGH", "summary": {"trigger": "Candidate completes technical, branch, or compliance interview panel.", "switches": "Outlook Reply-All / Chat / Word Forms -> Personal Recruiter Excel Cell.", "loss": "Anchoring bias (no blind scorecards); verbatim rationale lost in mailboxes.", "rootCause": "Clunky VDI workbench UX deters hiring manager logins; no blind scorecard lock."}, "lanes": ["Branch HM & Panelists", "Pragmati VDI Workbench", "Outlook / Chat", "Recruiter Excel"], "nodes": [{"id": "n1", "lane": 1, "col": 0, "type": "defect", "title": "VDI Login Friction", "sub": "15m timeout \u00b7 Unused forms", "reality": "Episodic branch interviewers abandon Pragmati VDI scorecard screens due to slow loads and timeouts.", "risk": "Structured interview rubrics go completely unused.", "root": "Heavy non-VDI-optimized workbench UI."}, {"id": "n2", "lane": 2, "col": 1, "type": "shadow", "title": "Outlook Reply-All Notes", "sub": "Unstructured free text", "reality": "Interviewers reply-all to calendar thread ('Good background, weak SQL'); junior panelists see Branch HM score first.", "risk": "Severe anchoring & groupthink bias; zero BARS rubric.", "root": "No blind scorecard reveal gate."}, {"id": "n3", "lane": 3, "col": 2, "type": "shadow", "title": "Manual Excel Synthesis", "sub": "Truncated summary cell", "reality": "Recruiter copies short email snippets into one Excel cell to prep an ad-hoc debrief call.", "risk": "3\u20135 days chasing missing replies; verbatim evidence lost.", "root": "Off-platform feedback storage."}, {"id": "n4", "lane": 0, "col": 3, "type": "shadow", "title": "Informal Debrief Call", "sub": "No SBV decision rationale", "reality": "Panel reaches verbal Hire/No-Hire without locked scorecards or auditable rationale.", "risk": "Cannot defend hiring decisions or calibrate interviewers under SBV audit.", "root": "Missing structured debrief lock & audit log."}], "edges": [{"from": "n1", "to": "n2", "label": "SKIP UI -> EMAIL", "risk": true}, {"from": "n2", "to": "n3", "label": "Copy-paste", "risk": true}, {"from": "n3", "to": "n4", "label": "Verbal vote", "risk": true}]}, {"id": "CB-F8", "short": "F8", "title": "Offer Drafting, Dual Sign-Off & Counter-Offer Negotiation", "tax": "6d As-Is (Target: 4d)", "riskLevel": "HIGH", "summary": {"trigger": "Interview panel reaches informal verbal 'Hire' decision.", "switches": "Microsoft Word Offer -> Outlook Email Approvals + v14.xlsm + Phone/Zalo.", "loss": "Unversioned Word files (Offer_v2_FINAL_revised.docx); off-band comp risk.", "rootCause": "No dynamic legal templates, counter-offer versioning, or dual Branch+Risk offer routing."}, "lanes": ["Recruiter", "Word & Outlook", "Branch + C&B + Risk", "v14.xlsm & Candidate"], "nodes": [{"id": "n1", "lane": 1, "col": 0, "type": "shadow", "title": "Manual Word Offer Draft", "sub": "Typed salary & clauses", "reality": "Recruiter manually edits local Word offer template typing salary, allowances, grade & start date.", "risk": "Outdated legal clauses & manual typing errors.", "root": "No merge-field custom-dependency offer engine."}, {"id": "n2", "lane": 2, "col": 1, "type": "shadow", "title": "Outlook Dual Approval", "sub": "Branch + C&B + Risk chain", "reality": "Word file circulates over email for multi-party sign-off; Khanh Bui logs status in v14.xlsm.", "risk": "Multi-day email bottleneck; zero system band validation.", "root": "Pragmati lacks dual matrix offer approval workflow."}, {"id": "n3", "lane": 1, "col": 2, "type": "defect", "title": "Counter-Offer v2 Chaos", "sub": "Offer_v2_FINAL_REAL.docx", "reality": "Candidate counters via phone/Zalo; recruiter saves unversioned Word file and restarts email approval chain.", "risk": "Lost version lineage; top candidates accept rival offers.", "root": "No versioned counter-offer re-approval engine."}, {"id": "n4", "lane": 3, "col": 3, "type": "shadow", "title": "Scanned PDF -> Fri Queue", "sub": "Sent to Khanh Bui (SH-6)", "reality": "Signed scanned PDF emailed to RecOps to wait for Friday afternoon onboarding reconciliation.", "risk": "Zero e-signature cryptographic audit; adds holding lag.", "root": "Disconnected offer & pre-hire handoff."}], "edges": [{"from": "n1", "to": "n2", "label": "Email Word doc", "risk": true}, {"from": "n2", "to": "n3", "label": "Counter-offer", "risk": true}, {"from": "n3", "to": "n4", "label": "Signed scan", "risk": true}]}, {"id": "CB-F9", "short": "F9", "title": "Pre-Payroll Reconciliation & Core HCM Handoff (Friday Crunch)", "tax": "4d wait (+19d total lag)", "riskLevel": "CRITICAL", "summary": {"trigger": "Friday 14:00\u201317:30 ICT cutoff ahead of VN-PaySync 48-hour monthly payroll lock window.", "switches": "Recruiter Excels -> v14.xlsm -> Zoom + Bulk CSV Upload -> PeopleCore -> VN-PaySync SFTP.", "loss": "Duplicate national ID / branch code rejections; 6,840ms P99 timeouts; ~90 unbilled AM hrs/mo.", "rootCause": "Sync uvicorn starvation on Friday bursts + rigid FK triggers with no payroll-lock holding queue."}, "lanes": ["RecOps (SH-6 Khanh)", "Pragmati AM (Zoom)", "Pragmati ATS (FEAT-06)", "PeopleCore & VN-PaySync"], "nodes": [{"id": "n1", "lane": 0, "col": 0, "type": "shadow", "title": "Merge into v14.xlsm", "sub": "Fri AM Excel stitch", "reality": "Khanh Bui merges weekly accepted hires from recruiter Excels into v14.xlsm and exports bulk CSV.", "risk": "Manual copy errors in start dates, bank & tax codes.", "root": "Stale Pragmati DB requires weekly catch-up."}, {"id": "n2", "lane": 2, "col": 1, "type": "defect", "title": "Fri 14:00\u201317:30 Burst", "sub": "6,840ms P99 \u00b7 18.7% 504", "reality": "Bulk CSV/PDF upload collides with other tenants; sync LLM threads starve uvicorn while PG15 CPU sits at 34%.", "risk": "HTTP 504 timeouts + FK constraint rejections on duplicates.", "root": "ADR-2025-019 sync FastAPI + ADR-2022-014 rigid FKs."}, {"id": "n3", "lane": 1, "col": 2, "type": "shadow", "title": "AM Zoom Rescue (~90h/m)", "sub": "Manual CSV scrubbing", "reality": "Pragmati AM stays on Zoom until 18:30 ICT manually fixing CSVs and forcing rows into PeopleCore.", "risk": "Unsustainable unbilled COGS (56.9% GM); backdated audit trails.", "root": "Shadow concierge masking product rigidity."}, {"id": "n4", "lane": 3, "col": 3, "type": "core", "title": "VN-PaySync 48h Lock", "sub": "SFTP statutory payroll", "reality": "Once cleaned, hires sync to PeopleCore before VN-PaySync freezes writes for 48 hours.", "risk": "2.0x SLA credit penalty if payroll lock window is disrupted.", "root": "No automated payroll-lock-aware async holding queue."}], "edges": [{"from": "n1", "to": "n2", "label": "Bulk CSV upload", "risk": true}, {"from": "n2", "to": "n3", "label": "504 / FK REJECT", "risk": true}, {"from": "n3", "to": "n4", "label": "Manual force-push", "risk": true}]}, {"id": "CB-F10", "short": "F10", "title": "Pipeline Tracking, Executive Reporting & PDPA Exceptions", "tax": "4\u20136h/wk RecOps rollup", "riskLevel": "HIGH", "summary": {"trigger": "Monday HR Ops review, bi-weekly CFO workforce review, req freeze, or PDPA erasure request.", "switches": "Personal Excels + v14.xlsm + 3rd-Party Portals -> Manual Pivot Tables & PPT Decks.", "loss": "Zero mid-week visibility; stale Tuesday decks; orphaned unhired CVs violate Decree 13.", "rootCause": "Off-platform workflow fragmentation + no unified real-time ATS dashboard or PDPA retention engine."}, "lanes": ["Recruiters & RecOps", "Shadow Spreadsheets", "HR Ops (SH-5) & CFO", "CISO / Decree 13"], "nodes": [{"id": "n1", "lane": 0, "col": 0, "type": "shadow", "title": "Monday Status Chase", "sub": "Email all recruiters", "reality": "Khanh Bui emails recruiters every Monday morning asking for updated candidate counts across 42 branches.", "risk": "Pragmati DB is stale mid-week; 1\u20132h/wk lost per recruiter.", "root": "Active pipelines live in personal Excels & boards."}, {"id": "n2", "lane": 1, "col": 1, "type": "shadow", "title": "Manual Excel/PPT Stitch", "sub": "4\u20136 hrs pivot rollup", "reality": "RecOps manually merges v14.xlsm and recruiter sheets into static PowerPoint decks.", "risk": "Outdated by Tuesday afternoon; conflicting CFO vs HR counts.", "root": "No centralized live multi-recruiter dashboard."}, {"id": "n3", "lane": 2, "col": 2, "type": "defect", "title": "Executive Blindness", "sub": "Cannot rebalance loads", "reality": "Thao Vu (SH-5) & CFO cannot track real-time headcount fill, Time-to-Offer trends, or req freezes.", "risk": "Threatens $285K renewal at 90-day CFO review.", "root": "Upstream data broken before reaching BI layer."}, {"id": "n4", "lane": 3, "col": 3, "type": "defect", "title": "Orphaned PDPA CVs", "sub": "Zero erasure guarantee", "reality": "Unhired CVs sit indefinitely in VDI folders, Outlook inboxes & old Excels; req freezes leave external ads live.", "risk": "Direct Vietnam Decree 13 right-to-erasure liability.", "root": "No automated consent expiry or shadow-free repository."}], "edges": [{"from": "n1", "to": "n2", "label": "Collect sheets", "risk": true}, {"from": "n2", "to": "n3", "label": "Static PPT", "risk": true}, {"from": "n2", "to": "n4", "label": "PDPA EXPOSURE", "risk": true}]}];
+const SILICO_FLOWS = [{"id": "SI-F1", "short": "F1", "title": "Foreign Client Demand Intake & Standalone Req Creation", "tax": "3.5h As-Is (Target: 15m)", "riskLevel": "CRITICAL", "summary": {"trigger": "US/EU/SG enterprise client opens new engineering pod seat or backfill in Bench ERP.", "switches": "Bench-Allocation ERP -> Pragmati API [HTTP 422] -> Pod Trello/Notion/Excel or Hacked Sandbox.", "loss": "100% standalone API failure; 1,900 dummy HCM rows pollute telemetry & seat dashboards.", "rootCause": "ADR-2022-014 hard NOT NULL FKs to hcm_positions & hcm_org_units (no Core HCM licensed)."}, "lanes": ["Bench-Allocation ERP", "Pragmati API (FEAT-06)", "Pragmati AM Hack", "18-Pod Tool Sprawl"], "nodes": [{"id": "n1", "lane": 0, "col": 0, "type": "core", "title": "Client Pod Demand", "sub": "e.g. 3 Sr React/Node", "reality": "Delivery Pod Lead logs US/EU client seat request in Silico's proprietary Bench-Allocation ERP.", "risk": "Needs <500ms headless API sync with zero Core HCM.", "root": "Silico refuses PeopleCore (FEAT-01) licensing."}, {"id": "n2", "lane": 1, "col": 1, "type": "defect", "title": "HTTP 422 FK Violation", "sub": "100% standalone failure", "reality": "POST /ingest-evaluate (tenant_mode='standalone') aborts on NOT NULL hcm_position_id & hcm_org_unit_id.", "risk": "Hard CTO Jason Dang (SH-7) veto & internal build-vs-buy threat.", "root": "ADR-2022-014 hard relational HCM foreign keys."}, {"id": "n3", "lane": 2, "col": 2, "type": "shadow", "title": "1,900 Dummy HCM Rows", "sub": "45 AM hrs/mo band-aid", "reality": "Pragmati AMs manually injected 1,900 fake employee records into sandbox to bypass 422s.", "risk": "Pollutes webhooks & seat dashboards; rejected by CTO.", "root": "No FEAT-07 PositionBudgetPort Null/External adapter."}, {"id": "n4", "lane": 3, "col": 3, "type": "shadow", "title": "Trello \u00b7 Notion \u00b7 Excel", "sub": "18 pods split off-app", "reality": "Pod Leads bypass Pragmati and copy-paste JDs into local Trello, Notion, Airtable, or Excel.", "risk": "Leadership ordered immediate stop to multi-ATS sprawl.", "root": "Broken standalone onboarding stalls adoption."}], "edges": [{"from": "n1", "to": "n2", "label": "Standalone POST", "risk": false}, {"from": "n2", "to": "n3", "label": "HTTP 422 -> HACK", "risk": true}, {"from": "n2", "to": "n4", "label": "BYPASS -> SPRAWL", "risk": true}]}, {"id": "SI-F2", "short": "F2", "title": "Internal Bench Roll-Off & Redeployment Discovery (Gap #1)", "tax": "1\u20133 wks idle bench", "riskLevel": "CRITICAL", "summary": {"trigger": "Existing Silico engineer finishes foreign client engagement (14\u201330d roll-off) onto bench.", "switches": "Bench-Allocation ERP -> Manual Slack DM to Original Pod Recruiter Only -> Pod Excel.", "loss": "Rolling-off engineer invisible to 17 of 18 pods; Silico pays idle bench burn + external sourcing.", "rootCause": "Zero bidirectional FEAT-07 Bench-Allocation ERP roll-off webhook into shared ATS pool."}, "lanes": ["Bench-Allocation ERP", "Bench Manager", "Original Pod (1 of 18)", "Other 17 Pods (Blind)"], "nodes": [{"id": "n1", "lane": 0, "col": 0, "type": "core", "title": "Engineer Roll-Off Event", "sub": "Status: Available/Bench", "reality": "Engineer ends client contract inside Bench-Allocation ERP with updated tech stack & release date.", "risk": "Zero automated webhook fires to ATS candidate pool.", "root": "Missing FEAT-07 ERP ingestion adapter."}, {"id": "n2", "lane": 1, "col": 1, "type": "shadow", "title": "Manual Slack DM / Email", "sub": "Pings original pod only", "reality": "Bench Manager manually notifies only the original account's Delivery Lead / recruiter.", "risk": "Availability state trapped in ephemeral DMs.", "root": "No centralized cross-pod availability pool."}, {"id": "n3", "lane": 2, "col": 2, "type": "shadow", "title": "Narrow Scope Screening", "sub": "Checks 1\u20132 accounts only", "reality": "Original pod recruiter only considers open roles within their own narrow pod scope.", "risk": "If no match in Pod X, engineer sits idle on bench.", "root": "Siloed recruiter spreadsheets & incentives."}, {"id": "n4", "lane": 3, "col": 3, "type": "defect", "title": "17 Pods Source Externally", "sub": "Double cost + bench burn", "reality": "Pods 4, 9 & 12 pay LinkedIn/ITviec credits to hire identical skills already sitting on Silico payroll.", "risk": "Delays redeployment 1\u20133 wks; erodes company delivery margin.", "root": "Disconnected ERP & fragmented pod databases."}], "edges": [{"from": "n1", "to": "n2", "label": "ZERO WEBHOOK", "risk": true}, {"from": "n2", "to": "n3", "label": "DM 1 pod only", "risk": true}, {"from": "n3", "to": "n4", "label": "17 PODS BLIND", "risk": true}]}, {"id": "SI-F3", "short": "F3", "title": "External Sourcing & Manual Cross-Recruiter Pool Sync-Up", "tax": "4\u201316h Slack sync lag", "riskLevel": "CRITICAL", "summary": {"trigger": "Pod recruiter receives urgent client JD needing 5\u201310 vetted engineers in <4 hours.", "switches": "LinkedIn/ITviec/TopDev/GitHub -> Local Pod Excel -> Slack #talent-sos & Peer DMs.", "loss": "Rampant duplicates (3 recruiters ping same engineer); open Slack exposes pod demand.", "rootCause": "No unified cross-recruiter Candidate Master database across the 18 pods."}, "lanes": ["Requesting Recruiter", "Sourcing Boards", "Slack #talent-sos Sync", "Peer Recruiters (17 Pods)"], "nodes": [{"id": "n1", "lane": 0, "col": 0, "type": "shadow", "title": "Search Local Pod Sheet", "sub": "Sees <10% of Silico pool", "reality": "Recruiter checks own Trello/Notion/Excel, seeing only candidates from their own past roles.", "risk": "Cannot search thousands of vetted engineers in peers' files.", "root": "Fragmented Excel & multi-ATS tool sprawl."}, {"id": "n2", "lane": 2, "col": 1, "type": "defect", "title": "Slack #talent-sos Broadcast", "sub": "Manual peer DM sync-up", "reality": "Recruiter pauses sourcing to post 'Urgent US Fintech \u2014 anyone have Sr Go/K8s?' and DMs 4\u20136 peers.", "risk": "4\u201316 hrs async wait kills <4h SLA; leaks client demand hints.", "root": "Human memory replacing shared candidate search."}, {"id": "n3", "lane": 3, "col": 2, "type": "shadow", "title": "Peers Dig Local Folders", "sub": "Drop raw PDFs in Slack", "reality": "Other recruiters manually skim personal Excel sheets when free and drop raw PDFs into Slack threads.", "risk": "Uncontrolled PII files in Slack; missing prior rejection notes.", "root": "Zero shared candidate timeline or deduplication."}, {"id": "n4", "lane": 1, "col": 3, "type": "external", "title": "Redundant Board Scrape", "sub": "LinkedIn \u00b7 ITviec \u00b7 GitHub", "reality": "Recruiter scrapes fresh profiles into yet another local tab without checking cross-pod history.", "risk": "Same external engineer spammed by 3 Silico recruiters in 1 week.", "root": "No centralized dedupe or source merge."}], "edges": [{"from": "n1", "to": "n2", "label": "SWITCH -> SLACK", "risk": true}, {"from": "n2", "to": "n3", "label": "Wait on peers", "risk": true}, {"from": "n1", "to": "n4", "label": "Duplicate scrape", "risk": true}]}, {"id": "SI-F4", "short": "F4", "title": "High-Volume CV Ingestion & Broken AI Shortlisting", "tax": "11.5h As-Is (Target: 1.25h)", "riskLevel": "CRITICAL", "summary": {"trigger": "Recruiter uploads 50\u2013150 bilingual 4\u20139 page engineering PDFs to rank against client JD.", "switches": "Local Folders -> Pragmati FEAT-06 [504 / <45% / Pod Leak] -> Local PDF & Excel.", "loss": "62% of 10-yr architects score <45%; $4.12/run burn (19.4% GM); pgvector cross-pod bleed.", "rootCause": "ADR-2025-019 sync loop + MAX_CHARS=4096 + zero Redis cache + ADR-2025-008 no RLS."}, "lanes": ["Offshore Recruiter", "Pragmati FEAT-06 API", "pgvector & FinOps", "Shadow PDF & Excel"], "nodes": [{"id": "n1", "lane": 1, "col": 0, "type": "defect", "title": "HTTP 504 on >25 CVs", "sub": "6,840ms P99 \u00b7 Split tabs", "reality": "50\u2013150 CV uploads time out synchronously; recruiters open 4\u20135 tabs splitting into <20-CV batches.", "risk": "Severe UI freezes & wasted retry cycles.", "root": "ADR-2025-019 synchronous FastAPI uvicorn workers."}, {"id": "n2", "lane": 1, "col": 1, "type": "defect", "title": "MAX_CHARS = 4096 Slice", "sub": "10-yr architects <45%", "reality": "4\u20139 page bilingual PDFs truncated after char 4,096; senior roles on Pages 2\u20134 dropped while juniors score 85%.", "risk": "Zero recruiter trust; triggers 11\u201318x filter re-runs.", "root": "Hard-coded plaintext slice in pdf-resume-extractor."}, {"id": "n3", "lane": 2, "col": 2, "type": "defect", "title": "$4.12/Run + Pod Bleed", "sub": "19.4% GM \u00b7 #ZD-89105", "reality": "Uncached filter tweaks burn $5,850/mo; unindexed JSONB pgvector leaks candidate notes across competing pods.", "risk": "Breaches 65% GM floor by 45.6 pts + hard CTO security veto.", "root": "No Redis SHA-256 cache + RLS disabled on pgvector."}, {"id": "n4", "lane": 3, "col": 3, "type": "shadow", "title": "Manual PDF Skim Fallback", "sub": "Rank by hand in Excel", "reality": "Recruiters ignore AI scores and manually read 50\u2013150 resumes in local PDF viewers.", "risk": "11.5 working hrs consumed; destroys <4h target.", "root": "Unusable beta AI accuracy & reliability."}], "edges": [{"from": "n1", "to": "n2", "label": "Chunk retries", "risk": true}, {"from": "n2", "to": "n3", "label": "11\u201318x RE-RUNS", "risk": true}, {"from": "n3", "to": "n4", "label": "ABANDON AI -> PDF", "risk": true}]}, {"id": "SI-F5", "short": "F5", "title": "Manual CV Anonymization & Packaging (Post-ChatGPT Ban)", "tax": "5.5h As-Is (Target: 15m)", "riskLevel": "CRITICAL", "summary": {"trigger": "Recruiter selects 5\u20138 finalists and must strip PII/employers into Silico's blind client template.", "switches": "Raw PDF -> [Public ChatGPT BANNED] -> Manual Word/Google Docs -> Local Redacted PDF.", "loss": "20\u201340 min/CV manual redaction breaks <4h SLA; residual phone/GitHub strings leak PII.", "rootCause": "Pragmati lacks built-in deterministic PII scrubber & branded anonymous CV generator."}, "lanes": ["Recruiter", "Banned Utility (ChatGPT)", "Manual Word / Docs", "Local Redacted Archive"], "nodes": [{"id": "n1", "lane": 0, "col": 0, "type": "shadow", "title": "5\u20138 Raw Finalist PDFs", "sub": "Full PII & employer names", "reality": "Recruiter gathers 4\u20139 page bilingual resumes containing names, phones, CCCD, GitHub & employer names.", "risk": "Cannot send raw CVs to foreign clients (poaching & NDA risk).", "root": "ATS has no native CV anonymization feature."}, {"id": "n2", "lane": 1, "col": 1, "type": "defect", "title": "Public ChatGPT BANNED", "sub": "Decree 13 / GDPR / NDA", "reality": "Recruiters previously pasted CVs into public ChatGPT; Leadership banned all consumer AI tools immediately.", "risk": "SLA pressure tempts shadow policy violations.", "root": "No compliant in-VPC automated redaction alternative."}, {"id": "n3", "lane": 2, "col": 2, "type": "shadow", "title": "Manual Word Redaction", "sub": "20\u201340 min per CV", "reality": "Recruiter copies skills & project history into Silico's Word template by hand, deleting PII manually.", "risk": "5.5 hrs/batch single-handedly breaks Mai Truong's <4h SLA.", "root": "Zero 1-click native template anonymizer in Pragmati."}, {"id": "n4", "lane": 3, "col": 3, "type": "defect", "title": "Unverified Blind PDFs", "sub": "Residual PII leak risk", "reality": "Exported locally (Candidate_03_Anon.pdf) with zero automated PII-scan check before external sending.", "risk": "Missed headers/GitHub URLs trigger NDA breach & poaching.", "root": "Human-only redaction with no automated verification."}], "edges": [{"from": "n1", "to": "n2", "label": "POLICY BAN", "risk": true}, {"from": "n2", "to": "n3", "label": "FALLBACK -> WORD", "risk": true}, {"from": "n3", "to": "n4", "label": "5.5h manual lag", "risk": true}]}, {"id": "SI-F6", "short": "F6", "title": "Multi-Pod Contention & Manual Availability Locking (Gap #2)", "tax": "2\u20135d wasted client loops", "riskLevel": "CRITICAL", "summary": {"trigger": "High-demand engineer (bench or external) is pitched concurrently to 2\u20133 competing client pods.", "switches": "Pod A Notion/Excel -> Manual Slack Conflict Calls -> Pod B & C Spreadsheets.", "loss": "Pod A accepts while Pod B books VP final round; late cancellations & client NDA leaks.", "rootCause": "Siloed pod trackers + flat requisition schema lacking Candidate Master & Submittal Lock states."}, "lanes": ["US Client Pod A", "EU Client Pod B", "Manual Slack Resolution", "Engineer / Candidate"], "nodes": [{"id": "n1", "lane": 0, "col": 0, "type": "shadow", "title": "Pod A Submits Engineer", "sub": "Logged in Pod A Notion", "reality": "Recruiter A submits strong Senior Go/AWS engineer to US Fintech Pod A in Pod A's isolated tracker.", "risk": "Invisible to other 17 pods; no soft-lock flag.", "root": "No unified Candidate Master with submittal join records."}, {"id": "n2", "lane": 1, "col": 1, "type": "shadow", "title": "Pod B Double-Pitches", "sub": "Logged in Pod B Excel", "reality": "Recruiter B independently pitches the exact same engineer to EU Retail Pod B.", "risk": "Concurrent uncoordinated client pipelines.", "root": "Zero real-time cross-pod availability badge."}, {"id": "n3", "lane": 0, "col": 2, "type": "defect", "title": "Pod A Locks Engineer", "sub": "No cross-pod alert fires", "reality": "US Client Pod A approves hire; Recruiter A updates only Pod A's local sheet while Pod B books VP interview.", "risk": "Collision undetected until candidate flags Recruiter B.", "root": "Missing deterministic Soft-Lock / Hard-Lock state machine."}, {"id": "n4", "lane": 2, "col": 3, "type": "defect", "title": "Emergency Slack Cancel", "sub": "Client escalation + leak", "reality": "Pod Leads scramble on Slack to cancel EU Pod B's final interview, exposing competing client urgency.", "risk": "Damages EU client trust; Pod B restarts sourcing from zero.", "root": "Manual human synchronization after collision."}], "edges": [{"from": "n1", "to": "n2", "label": "No lock visible", "risk": true}, {"from": "n2", "to": "n3", "label": "COLLISION", "risk": true}, {"from": "n3", "to": "n4", "label": "CANCEL VP LOOP", "risk": true}]}, {"id": "SI-F7", "short": "F7", "title": "External Foreign Client Shortlist Sharing & Review", "tax": "4\u20138h manual packet delivery", "riskLevel": "CRITICAL", "summary": {"trigger": "Pod Lead finishes 5\u20138 manually anonymized CVs ready for external US/EU client review.", "switches": "Pragmati Share Link [HTTP 403] -> External Email / Client Slack Connect / GDrive.", "loss": "Extreme risk of attaching wrong pod's PDF or raw CV (NDA/GDPR breach); zero view revocation.", "rootCause": "ADR-2022-014 hcm_employees seat-gating (HTTP 403); CS misrouted as custom agency CRM."}, "lanes": ["Pod Lead", "Pragmati Auth Gate", "External Email / Slack", "US / EU Client HM"], "nodes": [{"id": "n1", "lane": 0, "col": 0, "type": "ats", "title": "Share Shortlist URL", "sub": "/workbench/ats/share/{id}", "reality": "Pod Lead generates candidate shortlist link inside Pragmati beta for US/EU hiring lead.", "risk": "Foreign clients hold zero Pragmati tenant seats.", "root": "Legacy HCM employee-only auth middleware."}, {"id": "n2", "lane": 1, "col": 1, "type": "defect", "title": "HTTP 403 Forbidden", "sub": "Seat-gated login wall", "reality": "US/EU client hits 403 on foreign VPN; Pragmati CS misclassified ticket as out-of-scope agency billing CRM.", "risk": "Kills HirePulse AI parity; stalls external review.", "root": "No tokenized zero-seat guest shortlist portal."}, {"id": "n3", "lane": 2, "col": 2, "type": "defect", "title": "Manual Slack/Email PDFs", "sub": "Wrong-pod leak hazard", "reality": "Pod Lead attaches 5\u20138 local files (Anon_CV_01.pdf) into Client Slack Connect across 18 concurrent channels.", "risk": "High risk of dropping Pod A's packet or raw CV into Pod B's channel (NDA/GDPR breach).", "root": "Manual file handling across competing accounts."}, {"id": "n4", "lane": 3, "col": 3, "type": "shadow", "title": "Unlogged Client Replies", "sub": "Zero revocation / audit", "reality": "Client replies inline in Slack/email; external PDF copies remain unrevoked indefinitely.", "risk": "Shortlist rejection reasons never logged in ATS.", "root": "Zero guest portal analytics or expiry controls."}], "edges": [{"from": "n1", "to": "n2", "label": "Client clicks", "risk": false}, {"from": "n2", "to": "n3", "label": "HTTP 403 -> SLACK", "risk": true}, {"from": "n3", "to": "n4", "label": "NDA LEAK RISK", "risk": true}]}, {"id": "SI-F8", "short": "F8", "title": "3-Party Client-Candidate Interview Scheduling & Feedback", "tax": "1\u20133d timezone ping-pong", "riskLevel": "MEDIUM", "summary": {"trigger": "Foreign client selects 2\u20133 anonymized candidates for technical interviews.", "switches": "Client Slack/Email -> Google Cal / Zoom / Zalo -> Pod Excel/Notion Tracker.", "loss": "Rich US/EU architect technical feedback evaporates in private Slack; invisible to other pods.", "rootCause": "No 3-party cross-timezone scheduler or structured external client scorecard capture."}, "lanes": ["Recruiter / Pod Lead", "US/EU Client (EST/CET)", "Cal / Zoom / Zalo", "Pod Excel Tracker"], "nodes": [{"id": "n1", "lane": 0, "col": 0, "type": "shadow", "title": "Manual Timezone Bridge", "sub": "ICT <-> EST/PST/CET", "reality": "Recruiter trades 4\u20136 messages across Slack, email & Zalo to align foreign client and VN engineer.", "risk": "1\u20133 days lost in manual scheduling ping-pong.", "root": "No 3-party external scheduling automation."}, {"id": "n2", "lane": 2, "col": 1, "type": "external", "title": "Manual Zoom & Reschedules", "sub": "Sprint cancels break loop", "reality": "When client lead reschedules due to a release, recruiter manually cancels & re-coordinates all parties.", "risk": "High coordinator overhead across 180+ quarterly hires.", "root": "No automated reschedule recovery."}, {"id": "n3", "lane": 1, "col": 2, "type": "shadow", "title": "Free-Text Slack Feedback", "sub": "Unstructured paragraphs", "reality": "US/EU architect drops informal feedback in private Client Slack ('Strong design, pass for now').", "risk": "Rich technical vetting signal trapped in 1 channel.", "root": "No structured guest client scorecard."}, {"id": "n4", "lane": 3, "col": 3, "type": "shadow", "title": "Truncated Pod Note", "sub": "Hidden from 17 pods", "reality": "Recruiter pastes 1-line summary into pod Excel; candidate's verified skills stay invisible for redeployment.", "risk": "Other pods re-vet the same engineer from scratch.", "root": "Siloed pod evaluation records."}], "edges": [{"from": "n1", "to": "n2", "label": "Timezone ping-pong", "risk": true}, {"from": "n2", "to": "n3", "label": "Loop finishes", "risk": false}, {"from": "n3", "to": "n4", "label": "Manual copy", "risk": true}]}, {"id": "SI-F9", "short": "F9", "title": "Offer, Client Placement Sign-Off & Bench ERP Handoff", "tax": "0.5\u20132d manual ERP re-entry", "riskLevel": "HIGH", "summary": {"trigger": "Foreign client confirms selection of bench engineer or external hire for billable pod seat.", "switches": "Client Slack Approval -> Local Offer Doc -> Manual Re-Entry into Bench-Allocation ERP.", "loss": "Billable utilization lag; billing start-date mismatches; delayed cross-pod lock release.", "rootCause": "Missing FEAT-07 <500ms signed outbound placement webhook + dummy HCM payload pollution."}, "lanes": ["US/EU Client & Pod Lead", "Pragmati ATS (No Hook)", "Silico Bench ERP", "Other Pods (Slack)"], "nodes": [{"id": "n1", "lane": 0, "col": 0, "type": "external", "title": "Client Confirms Hire", "sub": "Billable seat won", "reality": "Client signs off via Slack/email; external hires receive manual offer doc outside Pragmati.", "risk": "No deterministic ATS placement trigger.", "root": "Off-platform client approval & offer flow."}, {"id": "n2", "lane": 1, "col": 1, "type": "defect", "title": "No <500ms ERP Webhook", "sub": "Dummy HCM rows pollute", "reality": "Pragmati lacks FEAT-07 HMAC-signed outbound webhooks; sandbox payloads contain fake HCM worker IDs.", "risk": "Fails CTO Jason Dang's <500ms ERP integration gate.", "root": "Missing FEAT-07 HireEventPort Webhook Adapter."}, {"id": "n3", "lane": 2, "col": 2, "type": "shadow", "title": "Manual Bench ERP Entry", "sub": "Key pod_id & start date", "reality": "Pod Lead / Bench Ops manually keys engineer ID, client_pod_id & billable start date into Bench ERP.", "risk": "0.5\u20132d lag \u00d7 180+ quarterly hires; utilization & billing drift.", "root": "Zero automated placement sync."}, {"id": "n4", "lane": 3, "col": 3, "type": "shadow", "title": "Manual Pod Close-Out", "sub": "Ping peers to withdraw", "reality": "Recruiter separately messages other pods in Slack to withdraw competing active submittals.", "risk": "Prolonged multi-pod collision window.", "root": "No event-driven auto-withdrawal across pods."}], "edges": [{"from": "n1", "to": "n2", "label": "Placement event", "risk": false}, {"from": "n2", "to": "n3", "label": "NO WEBHOOK -> MANUAL", "risk": true}, {"from": "n3", "to": "n4", "label": "Slack cleanup", "risk": true}]}, {"id": "SI-F10", "short": "F10", "title": "Cross-Pod Pool Governance, Visibility & Compliance Audits", "tax": "15\u201325h/wk rollup tax", "riskLevel": "HIGH", "summary": {"trigger": "Weekly Mai Truong (SH-8) delivery review, COO 180+/qtr forecast, or US/EU client security audit.", "switches": "18 Pod Tools (Trello/Notion/Excel) + Bench ERP + Pragmati -> Manual Master Rollup Slides.", "loss": "Blind to true pool supply & bench idle burn; fails US/EU NDA, GDPR & Decree 13 erasure audits.", "rootCause": "18-pod multi-ATS sprawl + shadow files + lack of unified pool/delivery governance dashboard."}, "lanes": ["18 Pod Leads", "Manual Rollup Engine", "Mai Truong & COO", "CTO (SH-7) & Client Audit"], "nodes": [{"id": "n1", "lane": 0, "col": 0, "type": "shadow", "title": "18 Pod Tool Exports", "sub": "Trello \u00b7 Notion \u00b7 Excels", "reality": "Every Fri/Mon, 18 Pod Leads export incompatible counts from disparate pod trackers.", "risk": "15\u201325 combined Pod Lead/Ops hrs/wk wasted on reporting.", "root": "Multi-ATS sprawl across recruiting pods."}, {"id": "n2", "lane": 1, "col": 1, "type": "shadow", "title": "Manual Master Stitch", "sub": "Conflicting ERP vs Excel", "reality": "Delivery Ops stitches quarterly placement forecasts manually against Bench-Allocation ERP.", "risk": "Numbers conflict; slows cross-pod redeployment by 1 week.", "root": "No unified single-database ATS analytics."}, {"id": "n3", "lane": 2, "col": 2, "type": "defect", "title": "Zero Live Pool Visibility", "sub": "180+/qtr quota blindspot", "reality": "Leadership cannot see live Senior Python supply, 14-day roll-offs, or double-pitched collisions.", "risk": "Pays idle bench burn while funding external hiring fees.", "root": "Fragmented supply & demand state."}, {"id": "n4", "lane": 3, "col": 3, "type": "defect", "title": "Client NDA / GDPR Audit Risk", "sub": "Shadow PDFs & ChatGPT", "reality": "CTO cannot prove strict client_pod_id isolation, GDPR/Decree 13 erasure across Excels, or zero ChatGPT leaks.", "risk": "Existential US/EU client audit failure; blocks $135K deal.", "root": "Uncontrolled shadow files + pgvector RLS gap."}], "edges": [{"from": "n1", "to": "n2", "label": "18 manual exports", "risk": true}, {"from": "n2", "to": "n3", "label": "Stale forecast", "risk": true}, {"from": "n2", "to": "n4", "label": "AUDIT EXPOSURE", "risk": true}]}];
+const TO_BE = {"CB-F3": {"title": "Candidate Import into One Shared Pool (Week 1 To-Be)", "tax": "TARGET SAME-DAY INTAKE (WAS 2\u20134D)", "lanes": ["Recruiter", "Pragmati Ingest (FEAT-07)", "Candidate Master (FEAT-06)", "Recruiter in Pragmati"], "nodes": [{"id": "n1", "lane": 0, "col": 0, "type": "external", "title": "Upload board export", "sub": "Whole ZIP, one upload", "now": "Recruiter uploads the ITviec, TopDev or LinkedIn export as it comes, straight from the board.", "replaces": "Unzipping into local VDI folders and retyping candidates into Excel.", "check": "A 150-CV export uploads in one go."}, {"id": "n2", "lane": 1, "col": 1, "type": "tobe", "title": "Async upload queue", "sub": "HTTP 202 + job ID \u00b7 no 504", "now": "The upload returns at once with a job ID; a worker processes the files in the background.", "replaces": "Chunks of 10\u201315 CVs to dodge HTTP 504 above 25.", "check": "Upload reply P99 under 1.2 s, even in the Friday burst."}, {"id": "n3", "lane": 1, "col": 2, "type": "tobe", "title": "Parse + keep consent", "sub": "Source and consent kept", "now": "Each CV is parsed in full; the board, source and consent timestamp are stored with it.", "replaces": "Consent timestamps stripped on export; source typed by hand.", "check": "Every imported candidate has a source and a consent timestamp."}, {"id": "n4", "lane": 2, "col": 3, "type": "tobe", "title": "Dedupe into one record", "sub": "One record per person", "now": "Email, phone and name matches merge duplicates from different boards into one candidate record.", "replaces": "Visual dedupe by eye in personal Excel sheets.", "check": "Duplicate rate on a test set of overlapping board exports."}, {"id": "n5", "lane": 3, "col": 4, "type": "ats", "title": "Ready to screen", "sub": "Same day \u00b7 no Excel", "now": "The recruiter sees the imported candidates in Pragmati the same day, ready for AI screening.", "replaces": "Pragmati staying empty until the Offer stage.", "check": "Share of candidates entering through Pragmati (risk R1 signal: 80% or more)."}], "edges": [{"from": "n1", "to": "n2", "label": "1 upload", "risk": false}, {"from": "n2", "to": "n3", "label": "async job", "risk": false}, {"from": "n3", "to": "n4", "label": "full text", "risk": false}, {"from": "n4", "to": "n5", "label": "merged", "risk": false}], "summary": {"leading": "Share of candidates entering through Pragmati; uploads finishing with zero HTTP 504s.", "lagging": "Intake lag 2\u20134 days to same day; fewer duplicate contacts; Decree 13 consent kept.", "removes": "Local VDI folders, Excel re-keying and chunked uploads.", "port": "Inbound import adapter (FEAT-07) feeding the shared Candidate Master (FEAT-06)."}}, "SI-F3": {"title": "Search the Shared Pool Before Sourcing (Week 1 To-Be)", "tax": "TARGET MINUTES (WAS 4\u201316H SLACK WAIT)", "lanes": ["Requesting Recruiter", "Candidate Master Search", "Pod Privacy (RLS)", "Sourcing Boards"], "nodes": [{"id": "n1", "lane": 0, "col": 0, "type": "external", "title": "Urgent client JD", "sub": "5\u201310 engineers, <4h", "now": "The recruiter receives the client JD and searches Pragmati first.", "replaces": "Searching only their own pod's sheet, which holds under 10% of the pool.", "check": "The search covers candidates from all 18 pods."}, {"id": "n2", "lane": 1, "col": 1, "type": "tobe", "title": "Search all 18 pods", "sub": "One Candidate Master", "now": "One search across every pod's candidates by skills and availability.", "replaces": "The Slack #talent-sos broadcast and peer DMs.", "check": "Time from JD to first matching candidates."}, {"id": "n3", "lane": 2, "col": 2, "type": "tobe", "title": "Pod-private notes", "sub": "RLS by pod", "now": "The profile is shared; each pod's interview notes stay visible only to that pod.", "replaces": "Raw PDFs and notes dropped into Slack threads.", "check": "Cross-pod isolation tests pass; no note is visible to another pod."}, {"id": "n4", "lane": 1, "col": 3, "type": "tobe", "title": "Already-contacted flag", "sub": "Stops double outreach", "now": "If another pod contacted the engineer this week, the recruiter sees it before reaching out.", "replaces": "The same engineer messaged by three recruiters in one week.", "check": "Duplicate outreach per candidate per week."}, {"id": "n5", "lane": 3, "col": 4, "type": "external", "title": "Boards only for gaps", "sub": "New profiles merge in", "now": "The recruiter sources externally only for skills the pool lacks; new profiles merge into the master on import.", "replaces": "Redundant board scrapes into yet another local tab.", "check": "Share of shortlists filled from the existing pool."}], "edges": [{"from": "n1", "to": "n2", "label": "search first", "risk": false}, {"from": "n2", "to": "n3", "label": "open profile", "risk": false}, {"from": "n3", "to": "n4", "label": "contact check", "risk": false}, {"from": "n4", "to": "n5", "label": "gaps only", "risk": false}], "summary": {"leading": "Share of searches answered from the shared pool; Slack #talent-sos posts per week.", "lagging": "Slack hunting 4\u201316 hours to minutes; fewer duplicate contacts; progress toward the <4 h shortlist.", "removes": "Pod spreadsheets as the search source, Slack sync, PDFs in Slack.", "port": "Shared Candidate Master (FEAT-06) with RLS by pod."}}, "CB-F9": {"title": "Continuous, Payroll-Safe Hire Hand-off (Week 1 To-Be)", "tax": "TARGET 3D (WAS 4D) \u00b7 ~0 AM HRS/MO (WAS ~90)", "lanes": ["Recruiter / Candidate", "Pragmati ATS (Outbox)", "HCM Hand-off Adapter", "PeopleCore & VN-PaySync"], "nodes": [{"id": "n1", "lane": 0, "col": 0, "type": "external", "title": "Offer drafted", "sub": "Any weekday", "now": "The recruiter drafts the offer in Pragmati on any day of the week.", "replaces": "Hires piling up in recruiter Excels until Friday.", "check": "Every offer exists in the ATS on the day it is drafted."}, {"id": "n2", "lane": 1, "col": 1, "type": "tobe", "title": "Validate at offer time", "sub": "National ID \u00b7 branch code", "now": "National ID, branch code, bank and tax fields are checked while the recruiter can still fix them.", "replaces": "Foreign-key rejections discovered in the Friday upload.", "check": "Hand-off rejection rate trends to near zero."}, {"id": "n3", "lane": 1, "col": 2, "type": "tobe", "title": "Accept \u2192 hire event", "sub": "Outbox \u00b7 idempotency key", "now": "Acceptance writes one hire event to the outbox in the same transaction; retries cannot create duplicates.", "replaces": "The weekly merge into v14.xlsm and one bulk CSV.", "check": "Rows in the Friday bulk CSV: zero."}, {"id": "n4", "lane": 2, "col": 3, "type": "tobe", "title": "Lock-aware sender", "sub": "Holds during 48h lock", "now": "A worker sends each hire to PeopleCore within the hour; during the VN-PaySync 48-hour lock it holds events and releases them after.", "replaces": "The Friday 14:00\u201317:30 burst and the account manager's Zoom rescue.", "check": "Share of hires synced within 1 hour; queue drains after each lock."}, {"id": "n5", "lane": 3, "col": 4, "type": "core", "title": "PeopleCore \u2192 payroll", "sub": "No lock breach", "now": "PeopleCore receives clean hires continuously and payroll runs on time.", "replaces": "Manual force-push just before the lock.", "check": "Zero SLA credits for payroll-lock breaches."}], "edges": [{"from": "n1", "to": "n2", "label": "draft", "risk": false}, {"from": "n2", "to": "n3", "label": "accepted", "risk": false}, {"from": "n3", "to": "n4", "label": "event", "risk": false}, {"from": "n4", "to": "n5", "label": "after lock", "risk": false}], "summary": {"leading": "Share of hires synced within 1 hour of acceptance; Friday CSV rows falling to zero.", "lagging": "Account-manager rescue ~90 h/month to near zero; no 2x SLA credits; hand-off 4 days to 3.", "removes": "The v14.xlsm merge, the Friday bulk CSV and the Zoom rescue.", "port": "HireEventPort with the Carbon Bank HCM adapter (lock-aware queue)."}}, "SI-F9": {"title": "Signed Placement Webhook into Bench ERP (Week 1 To-Be)", "tax": "TARGET <500MS (WAS 0.5\u20132D RE-ENTRY)", "lanes": ["Client & Pod Lead", "Pragmati ATS (Outbox)", "Silico ERP Adapter", "Bench ERP & Other Pods"], "nodes": [{"id": "n1", "lane": 0, "col": 0, "type": "external", "title": "Client confirms hire", "sub": "Captured in Pragmati", "now": "The pod lead records the client's confirmation in Pragmati.", "replaces": "The approval living only in client Slack or email.", "check": "Every placement has a confirmation in the ATS."}, {"id": "n2", "lane": 1, "col": 1, "type": "tobe", "title": "Placement event", "sub": "Outbox \u00b7 event ID", "now": "The placement (engineer ID, client pod, start date) is written to the outbox with a unique event ID.", "replaces": "No placement trigger at all.", "check": "One event per placement, no duplicates."}, {"id": "n3", "lane": 2, "col": 2, "type": "tobe", "title": "Signed webhook", "sub": "HMAC \u00b7 <500ms \u00b7 retried", "now": "A worker sends an HMAC-signed webhook to Bench ERP within 500 ms; failures retry with backoff.", "replaces": "Manual re-entry of engineer ID, pod and start date.", "check": "Webhook P95 under 500 ms in the W+2 load test."}, {"id": "n4", "lane": 3, "col": 3, "type": "core", "title": "Bench ERP updated", "sub": "Billable start set", "now": "Bench ERP receives the placement and the billable start date automatically.", "replaces": "0.5\u20132 days of re-entry and billing-date drift.", "check": "ATS and ERP start dates match for every placement."}, {"id": "n5", "lane": 3, "col": 4, "type": "tobe", "title": "Auto-withdraw other pods", "sub": "Submittals closed + told", "now": "Other active submittals for the engineer close automatically and those pods are notified.", "replaces": "Slack messages asking other pods to withdraw.", "check": "No candidate stays active in another pod after placement."}], "edges": [{"from": "n1", "to": "n2", "label": "confirmed", "risk": false}, {"from": "n2", "to": "n3", "label": "event", "risk": false}, {"from": "n3", "to": "n4", "label": "signed", "risk": false}, {"from": "n4", "to": "n5", "label": "release", "risk": false}], "summary": {"leading": "Webhook P95 and delivery success; placements with no manual ERP edit.", "lagging": "Re-entry 0.5\u20132 days to seconds on 180+ placements a quarter; no billing drift; no collisions after hire.", "removes": "Manual Bench ERP entry and the Slack close-out.", "port": "HireEventPort with the Silico ERP webhook adapter (CTO <500 ms gate)."}}};
+CARBON_FLOWS.concat(SILICO_FLOWS).forEach(f => { if (TO_BE[f.id]) f.toBe = TO_BE[f.id]; });
+const COMP_MATRIX = [{"dim": "Deployment & Core HCM", "type": "divergence", "cb": "Integrated Suite (PeopleCore FEAT-01 + VN-PaySync FEAT-02; 3,400 staff, 42 branches)", "si": "100% Standalone ATS (Zero Core HCM; proprietary Bench-Allocation ERP; 1,900 engineers, 18 pods)", "fde": "Hexagonal PositionBudgetPort: PeopleCore Adapter vs. Null/External Adapter"}, {"dim": "Commercial Stakes", "type": "divergence", "cb": "$285K Annual Renewal at risk in 90-day CFO review (defending vs. SAP SuccessFactors)", "si": "$135K Initial Standalone ACV gating $1.8M pipeline (vs. HirePulse AI & internal build)", "fde": "$420K immediate pilot ACV + $1.8M ARR unlocked from ONE shared codebase"}, {"dim": "Primary Velocity KPI", "type": "divergence", "cb": "Cut Corporate Time-to-Offer from 46 calendar days to <= 24 days", "si": "Cut JD-to-Shortlist from 5 days (40 working hrs) to < 4 hours (180+ placements/qtr)", "fde": "Eliminate offline wait-states (19d CB) & manual sync/redaction (36.5h Silico)"}, {"dim": "Requisition & Approval Topology", "type": "divergence", "cb": "Parallel Dual-Matrix Approval (Branch Manager + Operational Risk Committee); 64% in v14.xlsm", "si": "Zero-HCM API Demand Intake from Bench ERP; 100% HTTP 422 -> 1,900 dummy HCM rows", "fde": "Decouple hcm_positions FKs + Configurable DAG Approval Policy Engine"}, {"dim": "Shadow Tooling & Bans", "type": "shared", "cb": "v14.xlsm macro + personal recruiter Excels + Outlook PDFs + local VDI folders", "si": "18-pod multi-ATS sprawl (Trello/Notion/Excel) banned; public ChatGPT CV anonymizer banned", "fde": "Eliminate off-platform incentives by fixing core ingestion, redaction & approvals"}, {"dim": "Sourcing & Pool Discovery", "type": "divergence", "cb": "Manual copy-paste JDs & expiring ZIP imports from ITviec, TopDev, LinkedIn", "si": "Dual supply (bench roll-offs + external) trapped in 18 sheets -> manual Slack #talent-sos syncs", "fde": "Unified Candidate Master + Board Connectors + Bidirectional Bench ERP Webhooks"}, {"dim": "Bulk CV Ingest & Tail Latency", "type": "shared", "cb": "Friday 14:00\u201317:30 bursts (>25 CVs) hit 6,840ms P99 & 18.7% HTTP 504 on 8GB Citrix VDI", "si": "50\u2013150 CV uploads hit HTTP 504 >25 CVs; recruiters split batches across 4\u20135 browser tabs", "fde": "SHARED CORE: Async pragmati-redis-broker queue (<250ms HTTP 202 ACK)"}, {"dim": "AI Scan Accuracy & FinOps Margin", "type": "shared", "cb": "MAX_CHARS=4096 breaks senior bilingual CVs (<45%); 100% manual scan; 56.9% GM", "si": "MAX_CHARS=4096 scores 62% senior architects <45%; 11\u201318x retries burn $4.12/run (19.4% GM)", "fde": "SHARED CORE: Full-doc chunking + Redis SHA-256 cache (<= $0.08/eval, >=65% GM)"}, {"dim": "External / Non-HR Reviewer Access", "type": "shared", "cb": "Operational Risk Committee hits HTTP 403 -> unredacted PDFs emailed via Outlook", "si": "US/EU Client HMs hit HTTP 403 -> manual redacted PDFs sent via Slack/Email (NDA risk)", "fde": "SHARED CORE: Zero-seat 72h tokenized Guest-ReviewTokenModal (0% HTTP 403)"}, {"dim": "Vector Isolation & Security Veto", "type": "shared", "cb": "exec_band_L9 salary leaked to branch managers -> CISO Hoang Le (SH-4) AI freeze", "si": "pgvector leaked cross-pod candidate notes (#ZD-89105) -> CTO Jason Dang (SH-7) veto", "fde": "SHARED CORE: Promoted tenant_id, client_pod_id & confidentiality_tier + PG RLS"}, {"dim": "Downstream System Handoff", "type": "divergence", "cb": "VN-PaySync 48h pre-payroll lock window; Friday AM Zoom CSV rescue (~90 hrs/mo)", "si": "Manual re-entry into Bench-Allocation ERP + manual Slack close-out of competing pods", "fde": "Hexagonal HireEventPort: Payroll Lock Holding Queue vs. <500ms Signed Webhook"}, {"dim": "Visibility & Governance", "type": "shared", "cb": "Pragmati stale until Fri; Monday 4\u20136h manual PPT rollup; Decree 13 erasure blindness", "si": "18-pod manual 15\u201325h/wk rollups; blind bench roll-offs & multi-pod collisions; GDPR/NDA risk", "fde": "SHARED CORE: Live multi-recruiter dashboard + availability locks + PDPA erasure"}];
+const STAGE_PAIRS = [{"stage": "01", "name": "Demand Intake & Req Approval", "shared": false, "cb": {"flow": "CB-F1", "tax": "10d -> 2d", "path": "PeopleCore -> TalentFlow [1-Mgr FK] -> v14.xlsm & Outlook", "pills": ["61.8% ABANDON", "64% EXCEL", "NO SBV AUDIT"], "risk": "Single linear reporting_manager_id cannot route parallel Branch + Risk Committee approval."}, "si": {"flow": "SI-F1", "tax": "3.5h -> 15m", "path": "Bench ERP -> Pragmati [HTTP 422] -> 1,900 Dummy Rows / 18-Pod Sprawl", "pills": ["HTTP 422 FK", "1,900 DUMMY", "TOOL SPRAWL"], "risk": "NOT NULL hcm_positions FK breaks standalone API 100%; pods scatter to Trello/Notion/Excel."}, "fde": "Decouple ats_requisitions from Core HCM FKs via PositionBudgetPort (PeopleCore vs. Standalone Adapter) + add configurable DAG approval engine."}, {"stage": "02", "name": "Job Posting vs. Bench Roll-Off Discovery", "shared": false, "cb": {"flow": "CB-F2", "tax": "1\u20132h/req", "path": "Word/Pragmati JD -> Manual Copy-Paste to ITviec, TopDev, LinkedIn", "pills": ["NO XML/API", "BROKEN UTM", "STALE ADS"], "risk": "Zero board syndication; 15+ recruiter hrs/wk wasted; filled roles burn ad spend."}, "si": {"flow": "SI-F2", "tax": "1\u20133 wks idle", "path": "Bench ERP Roll-Off -> Slack DM to Original Pod Only (17 Pods Blind)", "pills": ["ZERO WEBHOOK", "AVAIL GAP #1", "BENCH BURN"], "risk": "Rolling-off engineers stay trapped inside 1 pod while 17 pods pay to source externally."}, "fde": "Expose FEAT-07 Inbound Supply Adapters: Job Board Syndication Connector for Carbon Bank & Bidirectional Bench-Allocation ERP Roll-Off Webhook for Silico."}, {"stage": "03", "name": "Sourcing, Imports & Cross-Recruiter Sync", "shared": true, "cb": {"flow": "CB-F3", "tax": "2\u20134d lag", "path": "ITviec (48h ZIP)/TopDev/LinkedIn -> VDI Folder -> Excel -> <25 CV Upload", "pills": ["HTTP 504 >25", "DUPLICATES", "VDI PII RISK"], "risk": "Manual ZIP downloads, visual dedupe in Excel, and sub-25-CV chunked uploads to dodge 504s."}, "si": {"flow": "SI-F3", "tax": "4\u201316h wait", "path": "Local Pod Sheet -> Slack #talent-sos Broadcast -> Peer DMs -> Board Scrape", "pills": ["SLACK SYNC", "18 SILOS", "3x SPAMMED"], "risk": "No common candidate DB across 18 pods forces manual Slack hunting & duplicate candidate outreach."}, "fde": "SHARED CORE: Unified cross-recruiter Candidate Master with automated deduplication/auto-merge + Async Redis batch ingestion (killing HTTP 504)."}, {"stage": "04", "name": "CV Screening, AI Trust & Vector Isolation", "shared": true, "cb": {"flow": "CB-F4", "tax": "6d -> 2d", "path": "Pragmati AI [Frozen: 4096 + exec_band_L9] -> 100% Manual PDF + Excel", "pills": ["MAX_CHARS=4096", "CISO VETO", "56.9% GM"], "risk": "Senior bilingual CVs score <45%; vector bleed leaked executive salaries -> CISO freeze."}, "si": {"flow": "SI-F4", "tax": "11.5h -> 1.25h", "path": "Pragmati AI [504 + 4096 + Pod Bleed + $4.12/run] -> Manual PDF & Excel", "pills": ["$4.12/RUN", "19.4% GM", "POD BLEED"], "risk": "11\u201318x uncached retries collapse standalone GM to 19.4%; pgvector leaks cross-pod notes (#ZD-89105)."}, "fde": "HIGHEST-LEVERAGE SHARED CORE: Remove MAX_CHARS=4096, wire Redis SHA-256 caching (<= $0.08/eval), enforce PostgreSQL RLS (tenant_id/pod/tier) & 4-Band HITL citations."}, {"stage": "05", "name": "Shortlist Packaging & Post-ChatGPT Redaction", "shared": true, "cb": {"flow": "CB-F5", "tax": "7d -> 3d", "path": "Pragmati Share [HTTP 403] -> Outlook Email with Unredacted PDFs & Excel", "pills": ["HTTP 403", "RAW PII MAIL", "PDPA BREACH"], "risk": "Risk Committee lacks paid hcm_employees seats -> raw CCCD/salary PDFs scattered in Outlook."}, "si": {"flow": "SI-F5", "tax": "5.5h -> 15m", "path": "Raw PDFs -> [ChatGPT BANNED] -> 20\u201340m/CV Manual Word Redaction", "pills": ["CHATGPT BANNED", "5.5h MANUAL", "PII SLIPS"], "risk": "Leadership banned ChatGPT; manual Word redaction destroys <4h SLA & leaves residual PII/GitHub leaks."}, "fde": "SHARED CORE + ADAPTER: Built-in Pre-LLM/Export PII Redaction Vault (serving Decree 13 masking for Carbon Bank AND 1-click branded anonymous CV export for Silico)."}, {"stage": "06", "name": "Availability Locking vs. Panel Scheduling", "shared": false, "cb": {"flow": "CB-F6", "tax": "4\u20136d Tetris", "path": "Excel -> Outlook Calendar + Zalo/Phone Ping-Pong -> Manual Cancel Restart", "pills": ["ZALO CHATS", "NO AUTO-SWAP", "LOOP SLIP"], "risk": "Manual branch panel coordination; 2-hour cancellations trigger full restart; comms lost in Zalo."}, "si": {"flow": "SI-F6", "tax": "2\u20135d lost", "path": "Pod A Notion + Pod B Excel -> Pod A Accepts -> Manual Slack Cancel for Pod B", "pills": ["AVAIL GAP #2", "COLLISION", "VP CANCEL"], "risk": "No submittal-level soft/hard lock lets double-pitched engineers stay active in competing client loops."}, "fde": "Core Submittal Join Record with automated Soft-Lock/Hard-Lock availability states (Silico) + Calendar Free/Busy & Decline Recovery Adapter (both clients)."}, {"stage": "07", "name": "Evaluation Feedback vs. External Client Review", "shared": true, "cb": {"flow": "CB-F7", "tax": "3\u20135d wait", "path": "VDI Scorecard Skipped -> Outlook Reply-All Notes -> Excel Cell -> Verbal Vote", "pills": ["ANCHOR BIAS", "VDI TIMEOUT", "NO SBV LOG"], "risk": "Reply-all threads bias panelists; verbatim rationale lost in email; fails SBV evaluation audits."}, "si": {"flow": "SI-F7", "tax": "4\u20138h manual", "path": "Pragmati Share [HTTP 403] -> External Client Slack/Email with Anon PDFs", "pills": ["HTTP 403", "WRONG-POD LEAK", "NO REVOKE"], "risk": "Juggling 18 client Slack channels with local PDFs creates acute cross-pod NDA/GDPR breach risk."}, "fde": "SHARED CORE: Zero-seat, time-boxed Guest-ReviewTokenModal (72h JWT) capturing structured blind feedback from BOTH Carbon Bank Risk Committee & Silico US/EU Clients."}, {"stage": "08", "name": "Offer Negotiation vs. 3-Party Client Loops", "shared": false, "cb": {"flow": "CB-F8", "tax": "6d -> 4d", "path": "Word Offer -> Outlook Dual Sign-Off -> Offer_v2_FINAL_REAL.docx", "pills": ["UNVERSIONED", "OFF-BAND RISK", "SLOW EMAIL"], "risk": "Counter-offers restart Outlook chains with unversioned Word files & zero comp-band guardrails."}, "si": {"flow": "SI-F8", "tax": "1\u20133d ping-pong", "path": "Client Slack -> Manual ICT/EST/CET Zoom Bridge -> Unstructured Slack Notes", "pills": ["TIMEZONE LAG", "LOST SIGNAL", "SILOED NOTES"], "risk": "Senior US/EU architect technical feedback evaporates in private client Slack instead of enriching shared pool."}, "fde": "Versioned Offer & Counter-Offer Approval Engine (Carbon Bank) + Structured Guest Scorecard write-back to unified Candidate Master (Silico)."}, {"stage": "09", "name": "Pre-Payroll Lock Handoff vs. Bench ERP Sync", "shared": false, "cb": {"flow": "CB-F9", "tax": "4d (+19d lag)", "path": "v14.xlsm -> Fri 14:00 Burst [6,840ms] -> AM Zoom Rescue (~90h/m) -> VN-PaySync", "pills": ["FRI CRUNCH", "90 AM HRS/MO", "48h LOCK"], "risk": "Weekly batch crunch threatens 48h payroll freeze (2x SLA credit penalty) & burns $3.95M Support COGS."}, "si": {"flow": "SI-F9", "tax": "0.5\u20132d re-entry", "path": "Client OK -> No <500ms Webhook -> Manual Bench ERP Entry + Slack Close-Out", "pills": ["NO WEBHOOK", "BILLING DRIFT", "MANUAL ERP"], "risk": "Manual ERP re-entry across 180+ placements/qtr causes utilization lag & prolonged pod lock drift."}, "fde": "Hexagonal HireEventPort: VN-PaySync 48h Lock-Aware Staging Queue (Carbon Bank) + <500ms HMAC-Signed Bench ERP Placement Webhook (Silico) \u2014 0 AM hours."}, {"stage": "10", "name": "Executive Visibility, Pool Governance & Audits", "shared": true, "cb": {"flow": "CB-F10", "tax": "4\u20136h/wk rollup", "path": "Recruiter Excels + v14.xlsm -> Manual Monday Pivot PPT -> PDPA Blindness", "pills": ["STALE DB", "MANUAL PPT", "PDPA RISK"], "risk": "CFO & HR Ops blind mid-week; unhired CVs linger across VDI/inboxes violating Decree 13 erasure."}, "si": {"flow": "SI-F10", "tax": "15\u201325h/wk rollup", "path": "18 Pod Tools + Bench ERP -> Manual Master Slides -> Client NDA Audit Fail", "pills": ["18-POD BLIND", "QUOTA DRIFT", "GDPR / NDA"], "risk": "COO/Mai Truong blind to real-time pool & roll-offs; CTO cannot pass US/EU client isolation audits."}, "fde": "SHARED CORE: Real-time Multi-Recruiter & Executive Dashboard backed by live system-of-record flows + automated PDPA/GDPR retention & 7-yr audit logs."}];
+const HEX_PRIMITIVES = [{"id": "p1", "title": "1. Async Redis Queue + SHA-256 FinOps Cache", "tag": "FEAT-06 Core", "cb": "Eliminates Friday 14:00\u201317:30 ICT HTTP 504 crashes on >25 CVs & 15-min Citrix VDI timeouts (<250ms HTTP 202 ACK).", "si": "Absorbs 50\u2013150 CV uploads & 11\u201318x JD filter tweaks at $0.00 cached LLM cost -> $0.074/run (19.4% -> 86.9% GM).", "impact": "P99 6,840ms -> <=1,200ms \u00b7 AI Cost $4.12 -> <=$0.08/eval \u00b7 Restores >=65.0% GM floor."}, {"id": "p2", "title": "2. Full-Doc Bilingual Chunking + 4-Band HITL", "tag": "FEAT-06 Core", "cb": "Removes MAX_CHARS=4096 slice; surfaces verbatim CV spans & Band A\u2013D badges so recruiters trust AI scan again.", "si": "Fixes <45% under-scoring on 4\u20139 page bilingual senior architect CVs; eliminates 11.5h manual PDF skimming.", "impact": "100% multi-page recall \u00b7 Zero auto-rejections \u00b7 Cuts manual screening by 70%+."}, {"id": "p3", "title": "3. PostgreSQL RLS Vector & PII Redaction Vault", "tag": "FEAT-06 Security", "cb": "Promotes tenant_id & confidentiality_tier with PG RLS -> kills exec_band_L9 leaks & clears CISO Hoang Le (SH-4) veto.", "si": "Enforces hard client_pod_id RLS (kills #ZD-89105) + powers native 1-click PII-redacted anonymous CV export (kills ChatGPT ban pain).", "impact": "0 cross-rank/cross-pod leaks \u00b7 100% Decree 13 / GDPR / SBV compliant \u00b7 Replaces banned ChatGPT."}, {"id": "p4", "title": "4. Zero-Seat Tokenized Guest Review Portal", "tag": "FEAT-07 Inbound", "cb": "Gives Operational Risk Committee 72h scoped compliance review & 1-click auditable sign-off with 0 HTTP 403s (kills Outlook PDFs).", "si": "Gives US/EU client hiring leads passwordless anonymized shortlist links & structured rubric capture (kills wrong-pod Slack leaks).", "impact": "0% HTTP 403 errors \u00b7 Zero paid HCM seats for guests \u00b7 Retires unrevoked PDF attachments."}, {"id": "p5", "title": "5. Decoupled Hexagonal Ports (Budget + Handoff + Locks)", "tag": "FEAT-07 Outbound", "cb": "PeopleCore PositionBudgetPort + Parallel Matrix DAG + VN-PaySync 48h Lock Staging Queue -> retires v14.xlsm & 90 AM hrs/mo.", "si": "Null/External Budget Port (0 HTTP 422s; deletes 1,900 dummy rows) + <500ms Bench ERP Roll-Off/Placement Webhooks + Multi-Pod Locks.", "impact": "100% standalone ready \u00b7 0 unbilled AM hrs/mo \u00b7 >=80% shared domain core (zero forks)."}];
+
+// Default baseline 1-5 scores for interactive Sprint 1 calculator (editable concept demo)
+const PRIO_BASE = [
+  { stage: "04", name: "CV Screening, AI Trust & Vector RLS (CB-F4 + SI-F4)", scope: "Shared Core", s: 5, v: 5, i: 5, f: 4 },
+  { stage: "05", name: "Guest Shortlist Links & Native CV Anonymizer (CB-F5 + SI-F5/F7)", scope: "Shared + Adapter", s: 5, v: 5, i: 5, f: 5 },
+  { stage: "01", name: "Dual-Matrix Approval DAG & Standalone Zero-HCM (CB-F1 + SI-F1)", scope: "Dual Adapter", s: 3, v: 5, i: 5, f: 4 },
+  { stage: "03", name: "Unified Pool, 3rd-Party Imports & Async Ingest (CB-F3 + SI-F3)", scope: "Shared Core", s: 5, v: 4, i: 4, f: 4 },
+  { stage: "06", name: "Multi-Pod Submittal Locks & Panel Scheduling (CB-F6 + SI-F6)", scope: "Silico Priority", s: 3, v: 4, i: 4, f: 4 },
+  { stage: "09", name: "VN-PaySync 48h Lock Queue & <500ms Bench ERP Hook (CB-F9 + SI-F9)", scope: "Dual Adapter", s: 3, v: 5, i: 4, f: 3 },
+  { stage: "02", name: "Job Board Syndication & Bench Roll-Off Webhook (CB-F2 + SI-F2)", scope: "Dual Adapter", s: 2, v: 4, i: 4, f: 3 },
+  { stage: "10", name: "Real-Time Executive Dashboard & PDPA/GDPR Audit (CB-F10 + SI-F10)", scope: "Shared Core", s: 4, v: 3, i: 3, f: 4 },
+  { stage: "07", name: "Blind Scorecards & Structured Client Rubrics (CB-F7 + SI-F7)", scope: "Shared Core", s: 4, v: 3, i: 3, f: 4 },
+  { stage: "08", name: "Versioned Counter-Offers & 3-Party Loop Capture (CB-F8 + SI-F8)", scope: "Client Specific", s: 2, v: 2, i: 3, f: 3 }
+];
+
+const STATE = {
+  ws: 'compare',
+  sub: 'matrix',
+  highlightShared: false,
+  matrixFilter: 'all',
+  syncStage: 'all',
+  activeHex: 'p1',
+  carbon: { idx: 0, zoom: 1, riskOnly: false, selectedNode: null, view: 'asis' },
+  silico: { idx: 0, zoom: 1, riskOnly: false, selectedNode: null, view: 'asis' }
+};
+
+function switchWorkspace(ws) {
+  STATE.ws = ws;
+  document.querySelectorAll('.ws-tab').forEach(b => b.classList.toggle('active', b.dataset.ws === ws));
+  document.querySelectorAll('.workspace').forEach(s => s.classList.toggle('active', s.id === 'ws-' + ws));
+  if (ws === 'carbon') renderFlowWorkspace('carbon');
+  if (ws === 'silico') renderFlowWorkspace('silico');
+}
+
+function switchSubTab(sub) {
+  STATE.sub = sub;
+  document.querySelectorAll('.sub-tab').forEach(b => b.classList.toggle('active', b.dataset.sub === sub));
+  document.querySelectorAll('.sub-panel').forEach(p => p.classList.toggle('active', p.id === 'sub-' + sub));
+  document.getElementById('matrixFilterWrap').style.display = (sub === 'matrix') ? 'flex' : 'none';
+}
+
+function toggleSharedHighlight() {
+  STATE.highlightShared = !STATE.highlightShared;
+  document.getElementById('btnHighlightShared').classList.toggle('btn-active', STATE.highlightShared);
+  renderCompMatrix();
+  renderSyncPairs();
+}
+
+function filterMatrix(f, btn) {
+  STATE.matrixFilter = f;
+  document.querySelectorAll('#matrixFilterWrap .btn').forEach(b => b.classList.remove('btn-active'));
+  btn.classList.add('btn-active');
+  renderCompMatrix();
+}
+
+function renderCompMatrix() {
+  const tbody = document.getElementById('compMatrixBody');
+  const rows = COMP_MATRIX.filter(r => STATE.matrixFilter === 'all' || r.type === STATE.matrixFilter);
+  tbody.innerHTML = rows.map(r => {
+    const isShared = r.type === 'shared';
+    const dim = STATE.highlightShared && !isShared ? 'dimmed' : '';
+    const hi = isShared ? 'shared-hi' : '';
+    const badge = isShared ? '<span class="tag tag-red">Shared Root Cause</span>' : '<span class="tag tag-black">Divergence</span>';
+    return `<tr class="${hi} ${dim}">
+      <td><strong>${r.dim}</strong><div style="margin-top:4px;">${badge}</div></td>
+      <td>${r.cb}</td>
+      <td>${r.si}</td>
+      <td><strong>${r.fde}</strong></td>
+    </tr>`;
+  }).join('');
+}
+
+function renderSyncPills() {
+  const wrap = document.getElementById('stagePills');
+  const allBtn = `<button class="stage-btn ${STATE.syncStage === 'all' ? 'active' : ''}" onclick="setSyncStage('all')">All 10 Stages</button>`;
+  const btns = STAGE_PAIRS.map(p => `<button class="stage-btn ${STATE.syncStage === p.stage ? 'active' : ''} ${p.shared ? 'shared-mark' : ''}" onclick="setSyncStage('${p.stage}')">S${p.stage} · ${p.name.split(' ')[0]}</button>`).join('');
+  wrap.innerHTML = allBtn + btns + `<span style="margin-left:auto;font-size:10px;color:var(--ink-soft);">Red underline = Shared Core Root Cause</span>`;
+}
+
+function setSyncStage(st) {
+  STATE.syncStage = st;
+  renderSyncPills();
+  renderSyncPairs();
+}
+
+function renderSyncPairs() {
+  const wrap = document.getElementById('stagePairsContainer');
+  const list = STATE.syncStage === 'all' ? STAGE_PAIRS : STAGE_PAIRS.filter(p => p.stage === STATE.syncStage);
+  wrap.innerHTML = list.map(p => {
+    const dim = STATE.highlightShared && !p.shared ? 'dimmed' : '';
+    const badge = p.shared ? '<span class="tag tag-red">Shared Root Cause</span>' : '<span class="tag tag-soft">Client-Specific Divergent</span>';
+    return `<div class="pair-card ${dim}">
+      <div class="pair-hdr">
+        <div class="pair-hdr-title">Stage ${p.stage} — ${p.name}</div>
+        <div>${badge}</div>
+      </div>
+      <div class="pair-cols">
+        <div class="pair-col cb">
+          <div class="col-head">
+            <span class="col-brand">Carbon Bank · ${p.cb.flow}</span>
+            <span class="tag tag-black">${p.cb.tax}</span>
+          </div>
+          <div class="col-path">${p.cb.path}</div>
+          <div style="margin-bottom:6px;">${p.cb.pills.map(x => `<span class="tag tag-soft">${x}</span>`).join('')}</div>
+          <p style="font-size:11px;color:var(--ink-muted);">${p.cb.risk}</p>
+        </div>
+        <div class="pair-col si">
+          <div class="col-head">
+            <span class="col-brand" style="color:var(--red);">Silico · ${p.si.flow}</span>
+            <span class="tag tag-red">${p.si.tax}</span>
+          </div>
+          <div class="col-path">${p.si.path}</div>
+          <div style="margin-bottom:6px;">${p.si.pills.map(x => `<span class="tag tag-soft">${x}</span>`).join('')}</div>
+          <p style="font-size:11px;color:var(--ink-muted);">${p.si.risk}</p>
+        </div>
+      </div>
+      <div class="pair-fde"><strong>FDE Synthesis</strong><span>${p.fde}</span></div>
+    </div>`;
+  }).join('');
+}
+
+// Pure Inline SVG Horizontal Grouped Bar Chart Helper
+function buildBarSVG(items, maxVal, unit) {
+  const rowH = 38, padL = 175, padR = 65, padT = 10, w = 580, barW = w - padL - padR;
+  const h = padT + items.length * rowH + 14;
+  let out = `<svg viewBox="0 0 ${w} ${h}" width="100%" style="max-width:${w}px;display:block;">`;
+  items.forEach((it, idx) => {
+    const y = padT + idx * rowH;
+    const wAsIs = Math.max(4, (it.asis / maxVal) * barW);
+    const wTgt = Math.max(4, (it.target / maxVal) * barW);
+    out += `<text x="${padL - 8}" y="${y + 16}" text-anchor="end" font-family="Montserrat,sans-serif" font-size="10" font-weight="600" fill="#111111">${it.label}</text>`;
+    out += `<rect x="${padL}" y="${y + 3}" width="${wAsIs}" height="11" rx="2" fill="#C8102E"/>`;
+    out += `<text x="${padL + wAsIs + 5}" y="${y + 12}" font-family="Montserrat,sans-serif" font-size="9.5" font-weight="700" fill="#C8102E">${it.asis}${unit}</text>`;
+    out += `<rect x="${padL}" y="${y + 17}" width="${wTgt}" height="11" rx="2" fill="#111111"/>`;
+    out += `<text x="${padL + wTgt + 5}" y="${y + 26}" font-family="Montserrat,sans-serif" font-size="9.5" font-weight="700" fill="#111111">${it.target}${unit}</text>`;
+    out += `<line x1="${padL}" y1="${y + rowH - 3}" x2="${w - 10}" y2="${y + rowH - 3}" stroke="#EFEFEF"/>`;
+  });
+  out += `</svg>`;
+  return out;
+}
+
+function renderCharts() {
+  document.getElementById('chartCarbonTime').innerHTML = buildBarSVG([
+    { label: "1. Req & Matrix Approval", asis: 10, target: 2 },
+    { label: "2. Posting & Board Import", asis: 5, target: 2 },
+    { label: "3. Manual CV Scan", asis: 6, target: 2 },
+    { label: "4. Shortlist & Risk Gate", asis: 7, target: 3 },
+    { label: "5. Interviews & Debrief", asis: 8, target: 8 },
+    { label: "6. Offer & Counter-Offer", asis: 6, target: 4 },
+    { label: "7. Friday Pre-Payroll Sync", asis: 4, target: 3 }
+  ], 11, "d");
+
+  document.getElementById('chartSilicoTime').innerHTML = buildBarSVG([
+    { label: "1. Demand & Req Setup", asis: 3.5, target: 0.25 },
+    { label: "2. Bench & Slack Sync", asis: 12.0, target: 0.5 },
+    { label: "3. Bulk Ingest & AI Scan", asis: 11.5, target: 1.25 },
+    { label: "4. Manual CV Redaction", asis: 5.5, target: 0.25 },
+    { label: "5. Locks & Client Packet", asis: 7.5, target: 1.25 }
+  ], 13, "h");
+
+  // FinOps comparison SVG
+  const w = 1120, h = 195;
+  const cards = [
+    { title: "Silico Standalone GM", now: "19.4%", tgt: "86.9%", nowPct: 19.4, tgtPct: 86.9, note: "Floor: 65.0% (-45.6 pts breach)" },
+    { title: "Carbon Bank Uplift GM", now: "56.9%", tgt: "87.6%", nowPct: 56.9, tgtPct: 87.6, note: "Floor: 65.0% (-8.1 pts breach)" },
+    { title: "AI Cost / Workflow Run", now: "$4.12", tgt: "$0.074", nowPct: 100, tgtPct: 2.5, note: "Target: <=$0.08/eval (-98.2%)" },
+    { title: "Unbilled AM Shadow Hrs", now: "135h/mo", tgt: "0h/mo", nowPct: 100, tgtPct: 2, note: "90h Carbon + 45h Silico saved" }
+  ];
+  let svg = `<svg viewBox="0 0 ${w} ${h}" width="100%" style="display:block;">`;
+  cards.forEach((c, i) => {
+    const x = i * 282;
+    svg += `<rect x="${x}" y="6" width="268" height="180" rx="5" fill="#F7F7F7" stroke="#E2E2E2"/>`;
+    svg += `<text x="${x + 14}" y="28" font-family="Montserrat,sans-serif" font-size="11" font-weight="800" fill="#111111">${c.title}</text>`;
+    svg += `<text x="${x + 14}" y="54" font-family="Montserrat,sans-serif" font-size="9.5" font-weight="700" fill="#C8102E">CURRENT AS-IS: ${c.now}</text>`;
+    svg += `<rect x="${x + 14}" y="62" width="240" height="14" rx="2" fill="#E5E5E5"/>`;
+    svg += `<rect x="${x + 14}" y="62" width="${Math.max(8, c.nowPct * 2.4)}" height="14" rx="2" fill="#C8102E"/>`;
+    svg += `<text x="${x + 14}" y="102" font-family="Montserrat,sans-serif" font-size="9.5" font-weight="700" fill="#059669">TARGET HEXAGONAL: ${c.tgt}</text>`;
+    svg += `<rect x="${x + 14}" y="110" width="240" height="14" rx="2" fill="#E5E5E5"/>`;
+    svg += `<rect x="${x + 14}" y="110" width="${Math.max(8, c.tgtPct * 2.4)}" height="14" rx="2" fill="#111111"/>`;
+    if (i < 2) {
+      const fx = x + 14 + 65 * 2.4;
+      svg += `<line x1="${fx}" y1="58" x2="${fx}" y2="128" stroke="#C8102E" stroke-width="1.5" stroke-dasharray="3,2"/>`;
+    }
+    svg += `<text x="${x + 14}" y="152" font-family="Montserrat,sans-serif" font-size="9.5" font-weight="600" fill="#4A4A4A">${c.note}</text>`;
+  });
+  svg += `</svg>`;
+  document.getElementById('chartFinops').innerHTML = svg;
+}
+
+function renderHex() {
+  document.getElementById('hexList').innerHTML = HEX_PRIMITIVES.map(p => `
+    <button class="hex-item ${STATE.activeHex === p.id ? 'active' : ''}" onclick="selectHex('${p.id}')">
+      <div class="htag">${p.tag}</div>
+      <div class="htitle">${p.title}</div>
+    </button>
+  `).join('');
+  const cur = HEX_PRIMITIVES.find(p => p.id === STATE.activeHex);
+  document.getElementById('hexDetail').innerHTML = `
+    <div>
+      <span class="tag tag-red">${cur.tag}</span>
+      <h3 style="font-family:var(--font-title);font-size:21px;margin-top:6px;">${cur.title}</h3>
+    </div>
+    <div class="hex-3col">
+      <div class="hex-pane">
+        <h4>Carbon Bank Impact ($285K)</h4>
+        <p style="font-size:11.5px;">${cur.cb}</p>
+      </div>
+      <div class="hex-pane red">
+        <h4 style="color:var(--red-dark);">Silico Impact ($135K / $1.8M)</h4>
+        <p style="font-size:11.5px;">${cur.si}</p>
+      </div>
+      <div class="hex-pane" style="background:#111111;color:#fff;border-color:#111111;">
+        <h4 style="color:#FCA5A5;">Verified Platform Outcome</h4>
+        <p style="font-size:11.5px;color:#F3F4F6;">${cur.impact}</p>
+      </div>
+    </div>
+  `;
+}
+
+function selectHex(id) { STATE.activeHex = id; renderHex(); }
+
+function renderPrioTable() {
+  const ws = Number(document.getElementById('wShared').value) || 0;
+  const wv = Number(document.getElementById('wVeto').value) || 0;
+  const wi = Number(document.getElementById('wImpact').value) || 0;
+  const wf = Number(document.getElementById('wFit').value) || 0;
+  const tot = ws + wv + wi + wf;
+  const badge = document.getElementById('wTotalBadge');
+  badge.textContent = `Total: ${tot}%` + (tot === 100 ? ' ✓' : ' (Adjust to 100%)');
+  badge.className = 'tag ' + (tot === 100 ? 'tag-black' : 'tag-red');
+
+  const scored = PRIO_BASE.map(r => {
+    const score = ((r.s * ws + r.v * wv + r.i * wi + r.f * wf) / (tot || 1));
+    return { ...r, score };
+  }).sort((a, b) => b.score - a.score);
+
+  document.getElementById('prioTableBody').innerHTML = scored.map((r, idx) => `
+    <tr class="${idx < 3 ? 'shared-hi' : ''}">
+      <td><strong>#${idx + 1}</strong></td>
+      <td><strong>${r.name}</strong></td>
+      <td><span class="tag ${r.scope.includes('Shared') ? 'tag-red' : 'tag-black'}">${r.scope}</span></td>
+      <td>${r.s}</td><td>${r.v}</td><td>${r.i}</td><td>${r.f}</td>
+      <td><strong style="color:${idx < 3 ? 'var(--red)' : 'var(--ink)'};">${r.score.toFixed(2)} / 5.00</strong></td>
+    </tr>
+  `).join('');
+}
+
+// ==============================================================================
+// DETERMINISTIC INLINE SVG SWIMLANE ENGINE (CARBON BANK & SILICO)
+// ==============================================================================
+
+const NODE_STYLES = {
+  core:     { fill: '#ECFDF5', stroke: '#059669', title: '#065F46', sub: '#047857', pill: 'Stable Core / ERP' },
+  ats:      { fill: '#111111', stroke: '#111111', title: '#FFFFFF', sub: '#D4D4D4', pill: 'Pragmati ATS' },
+  defect:   { fill: '#FDF0F2', stroke: '#C8102E', title: '#9A0C23', sub: '#B91C1C', pill: 'Critical Defect / Veto' },
+  shadow:   { fill: '#FFFBEB', stroke: '#D97706', title: '#92400E', sub: '#B45309', pill: 'Shadow Tool / Workaround' },
+  tobe:     { fill: '#EFF6FF', stroke: '#2563EB', title: '#1E3A8A', sub: '#1D4ED8', pill: 'To-be step' },
+  external: { fill: '#F1F5F9', stroke: '#334155', title: '#0F172A', sub: '#475569', pill: 'External System / Actor' }
+};
+
+function escXml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function wrapLines(text, maxChars) {
+  const words = text.split(' ');
+  const lines = [];
+  let cur = '';
+  words.forEach(w => {
+    if ((cur + ' ' + w).trim().length <= maxChars) cur = (cur + ' ' + w).trim();
+    else { if (cur) lines.push(cur); cur = w; }
+  });
+  if (cur) lines.push(cur);
+  return lines.slice(0, 2);
+}
+
+function renderFlowTabs(client) {
+  const flows = client === 'carbon' ? CARBON_FLOWS : SILICO_FLOWS;
+  const st = STATE[client];
+  const el = document.getElementById(client + 'FlowTabs');
+  el.innerHTML = flows.map((f, idx) => `
+    <button class="flow-tab ${st.idx === idx ? 'active' : ''}" onclick="selectFlow('${client}', ${idx})">
+      <div class="ft-top">
+        <span class="ft-num">${f.short}${f.toBe ? ' <span style="font-size:8.5px;background:#2563EB;color:#fff;padding:1px 4px;border-radius:2px;margin-left:3px;">TO-BE</span>' : ''}</span>
+        <span class="ft-dot ${f.riskLevel === 'MEDIUM' ? 'med' : ''}"></span>
+      </div>
+      <div class="ft-tax">${f.tax}</div>
+      <div class="ft-name">${f.title}</div>
+    </button>
+  `).join('');
+}
+
+function selectFlow(client, idx) {
+  STATE[client].idx = idx;
+  STATE[client].selectedNode = null;
+  renderFlowWorkspace(client);
+}
+
+function toggleRiskSpotlight(client) {
+  STATE[client].riskOnly = !STATE[client].riskOnly;
+  const btn = document.getElementById(client === 'carbon' ? 'btnRiskCarbon' : 'btnRiskSilico');
+  btn.classList.toggle('btn-active', STATE[client].riskOnly);
+  renderFlowSVG(client);
+}
+
+function zoomFlow(client, delta) {
+  if (delta === 0) STATE[client].zoom = 1;
+  else STATE[client].zoom = Math.min(1.4, Math.max(0.7, +(STATE[client].zoom + delta).toFixed(2)));
+  const svg = document.querySelector(`#${client}SvgStage svg`);
+  if (svg) svg.style.transform = `scale(${STATE[client].zoom})`;
+}
+
+function activeFlow(client) {
+  const flows = client === 'carbon' ? CARBON_FLOWS : SILICO_FLOWS;
+  const st = STATE[client];
+  const f0 = flows[st.idx];
+  return (st.view === 'tobe' && f0.toBe) ? f0.toBe : f0;
+}
+
+function setView(client, v) {
+  const flows = client === 'carbon' ? CARBON_FLOWS : SILICO_FLOWS;
+  if (v === 'tobe' && !flows[STATE[client].idx].toBe) return;
+  STATE[client].view = v;
+  STATE[client].selectedNode = null;
+  renderFlowWorkspace(client);
+}
+
+function renderFlowSVG(client) {
+  const flows = client === 'carbon' ? CARBON_FLOWS : SILICO_FLOWS;
+  const st = STATE[client];
+  const f = activeFlow(client);
+  const laneW = 152, colW = 228, laneH = 112, padX = 28, padY = 18;
+  const maxCol = Math.max(...f.nodes.map(n => n.col));
+  const svgW = laneW + padX * 2 + (maxCol + 1) * colW;
+  const svgH = padY * 2 + f.lanes.length * laneH;
+  const nodeW = 186, nodeH = 74;
+
+  // Map node positions
+  const pos = {};
+  f.nodes.forEach(n => {
+    const cx = laneW + padX + n.col * colW + colW / 2;
+    const cy = padY + n.lane * laneH + laneH / 2;
+    pos[n.id] = { x: cx - nodeW / 2, y: cy - nodeH / 2, cx, cy, n };
+  });
+
+  let svg = `<svg id="${client}ActiveSvg" xmlns="http://www.w3.org/2000/svg" width="${svgW}" height="${svgH}" viewBox="0 0 ${svgW} ${svgH}" style="transform:scale(${st.zoom});">
+    <defs>
+      <marker id="arr-blk-${client}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="#111111"/></marker>
+      <marker id="arr-red-${client}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="#C8102E"/></marker>
+    </defs>
+    <rect x="0" y="0" width="${svgW}" height="${svgH}" fill="#FFFFFF"/>`;
+
+  // Draw Swimlanes
+  f.lanes.forEach((lname, li) => {
+    const ly = padY + li * laneH;
+    svg += `<rect x="10" y="${ly}" width="${svgW - 20}" height="${laneH - 6}" rx="4" fill="${li % 2 === 0 ? '#FAFAFA' : '#FFFFFF'}" stroke="#E2E2E2" stroke-width="1"/>`;
+    svg += `<rect x="10" y="${ly}" width="${laneW - 8}" height="${laneH - 6}" rx="4" fill="#111111"/>`;
+    const llines = wrapLines(lname, 16);
+    llines.forEach((ln, lii) => {
+      const ty = ly + (laneH - 6) / 2 - (llines.length - 1) * 7 + lii * 14 + 4;
+      svg += `<text x="${10 + (laneW - 8) / 2}" y="${ty}" text-anchor="middle" font-family="Montserrat,sans-serif" font-size="10.5" font-weight="700" fill="#FFFFFF">${escXml(ln)}</text>`;
+    });
+  });
+
+  // Draw Edges
+  f.edges.forEach(e => {
+    const p1 = pos[e.from], p2 = pos[e.to];
+    if (!p1 || !p2) return;
+    const x1 = p1.x + nodeW, y1 = p1.cy;
+    const x2 = p2.x, y2 = p2.cy;
+    const midX = (x1 + x2) / 2;
+    const d = (Math.abs(y1 - y2) < 2)
+      ? `M ${x1} ${y1} L ${x2 - 4} ${y2}`
+      : `M ${x1} ${y1} L ${midX} ${y1} L ${midX} ${y2} L ${x2 - 4} ${y2}`;
+    const stroke = e.risk ? '#C8102E' : '#111111';
+    const dash = e.risk ? 'stroke-dasharray="5,3"' : '';
+    const marker = e.risk ? `url(#arr-red-${client})` : `url(#arr-blk-${client})`;
+    const dimCls = (st.riskOnly && !e.risk) ? 'dimmed' : '';
+    svg += `<g class="svg-edge ${dimCls}">
+      <path d="${d}" fill="none" stroke="${stroke}" stroke-width="${e.risk ? 2 : 1.5}" ${dash} marker-end="${marker}"/>`;
+    if (e.label) {
+      const lx = midX, ly = (y1 + y2) / 2 - 9;
+      const bw = Math.max(62, e.label.length * 6.2 + 12);
+      svg += `<rect x="${lx - bw/2}" y="${ly - 9}" width="${bw}" height="17" rx="3" fill="${e.risk ? '#C8102E' : '#111111'}"/>`;
+      svg += `<text x="${lx}" y="${ly + 3}" text-anchor="middle" font-family="Montserrat,sans-serif" font-size="8.2" font-weight="700" fill="#FFFFFF">${escXml(e.label)}</text>`;
+    }
+    svg += `</g>`;
+  });
+
+  // Draw Nodes
+  f.nodes.forEach(n => {
+    const p = pos[n.id];
+    const ns = NODE_STYLES[n.type] || NODE_STYLES.external;
+    const isRiskNode = (n.type === 'defect' || n.type === 'shadow');
+    const dimCls = (st.riskOnly && !isRiskNode) ? 'dimmed' : '';
+    const isSel = (st.selectedNode === n.id);
+    const tLines = wrapLines(n.title, 22);
+    const sLines = wrapLines(n.sub, 26);
+
+    svg += `<g class="svg-node ${dimCls}" onclick="selectNode('${client}', '${n.id}')">
+      <rect class="node-box" x="${p.x}" y="${p.y}" width="${nodeW}" height="${nodeH}" rx="5"
+        fill="${ns.fill}" stroke="${isSel ? '#111111' : ns.stroke}" stroke-width="${isSel ? 3 : 1.6}"/>
+      <rect x="${p.x}" y="${p.y}" width="5" height="${nodeH}" rx="2" fill="${ns.stroke}"/>`;
+
+    tLines.forEach((tl, ti) => {
+      svg += `<text x="${p.x + 14}" y="${p.y + 22 + ti * 13}" font-family="Montserrat,sans-serif" font-size="10.5" font-weight="700" fill="${ns.title}">${escXml(tl)}</text>`;
+    });
+    const subY = p.y + (tLines.length > 1 ? 51 : 42);
+    sLines.forEach((sl, si) => {
+      svg += `<text x="${p.x + 14}" y="${subY + si * 11}" font-family="Montserrat,sans-serif" font-size="8.8" font-weight="500" fill="${ns.sub}">${escXml(sl)}</text>`;
+    });
+    svg += `</g>`;
+  });
+
+  svg += `</svg>`;
+  document.getElementById(client + 'SvgStage').innerHTML = svg;
+}
+
+function selectNode(client, nid) {
+  STATE[client].selectedNode = nid;
+  renderFlowSVG(client);
+  renderInspector(client);
+}
+
+function renderInspector(client) {
+  const flows = client === 'carbon' ? CARBON_FLOWS : SILICO_FLOWS;
+  const st = STATE[client];
+  const f = activeFlow(client);
+  const toBe = st.view === 'tobe' && flows[st.idx].toBe;
+  const node = f.nodes.find(n => n.id === st.selectedNode) || f.nodes.find(n => n.type === 'defect') || f.nodes[0];
+  st.selectedNode = node.id;
+  const ns = NODE_STYLES[node.type] || NODE_STYLES.external;
+  const laneName = f.lanes[node.lane];
+
+  if (toBe) {
+    document.getElementById(client + 'Inspector').innerHTML = `
+    <div>
+      <div class="insp-eyebrow">Week-1 To-Be Inspector</div>
+      <div class="insp-title">${node.title}</div>
+      <div style="margin-top:6px;">
+        <span class="insp-pill" style="background:${ns.fill};color:${ns.title};border:1px solid ${ns.stroke};">${ns.pill}</span>
+        <span class="insp-pill" style="background:#EFEFEF;color:#111;margin-left:4px;">Lane: ${laneName}</span>
+      </div>
+    </div>
+    <div class="insp-box"><h4>What happens now</h4><p>${node.now}</p></div>
+    <div class="insp-box risk"><h4>What it replaces</h4><p>${node.replaces}</p></div>
+    <div class="insp-box"><h4>How we check it</h4><p>${node.check}</p></div>`;
+    return;
+  }
+  document.getElementById(client + 'Inspector').innerHTML = `
+    <div>
+      <div class="insp-eyebrow">Forensic Node Inspector</div>
+      <div class="insp-title">${node.title}</div>
+      <div style="margin-top:6px;">
+        <span class="insp-pill" style="background:${ns.fill};color:${ns.title};border:1px solid ${ns.stroke};">${ns.pill}</span>
+        <span class="insp-pill" style="background:#EFEFEF;color:#111;margin-left:4px;">Lane: ${laneName}</span>
+      </div>
+    </div>
+    <div class="insp-box">
+      <h4>Operational Reality</h4>
+      <p>${node.reality}</p>
+    </div>
+    <div class="insp-box risk">
+      <h4>Data Loss / Compliance Risk</h4>
+      <p>${node.risk}</p>
+    </div>
+    <div class="insp-box">
+      <h4>Underlying Pragmati Root Cause</h4>
+      <p>${node.root}</p>
+    </div>
+  `;
+}
+
+function renderFlowSummary(client) {
+  const flows = client === 'carbon' ? CARBON_FLOWS : SILICO_FLOWS;
+  const f = flows[STATE[client].idx];
+  if (STATE[client].view === 'tobe' && f.toBe) {
+    const t = f.toBe.summary;
+    document.getElementById(client + 'Summary').innerHTML = `
+    <div class="sum-card red"><h5>Leading Indicator</h5><p>${t.leading}</p></div>
+    <div class="sum-card"><h5>Lagging Outcome</h5><p>${t.lagging}</p></div>
+    <div class="sum-card"><h5>What It Removes</h5><p>${t.removes}</p></div>
+    <div class="sum-card red"><h5>Port &amp; Adapter</h5><p>${t.port}</p></div>`;
+    return;
+  }
+  document.getElementById(client + 'Summary').innerHTML = `
+    <div class="sum-card"><h5>Trigger</h5><p>${f.summary.trigger}</p></div>
+    <div class="sum-card red"><h5>Context Switches</h5><p>${f.summary.switches}</p></div>
+    <div class="sum-card red"><h5>Data Loss &amp; Leak Exposure</h5><p>${f.summary.loss}</p></div>
+    <div class="sum-card"><h5>Underlying Root Cause</h5><p>${f.summary.rootCause}</p></div>
+  `;
+}
+
+function renderFlowWorkspace(client) {
+  const flows = client === 'carbon' ? CARBON_FLOWS : SILICO_FLOWS;
+  const idx = STATE[client].idx;
+  const f = flows[idx];
+  if (!f.toBe) STATE[client].view = 'asis';
+  const tb = STATE[client].view === 'tobe';
+  document.getElementById(client + 'FlowMeta').textContent = `${client === 'carbon' ? 'CARBON BANK' : 'SILICO'} · ${f.id} (${idx + 1} OF 10) · ${tb ? 'TO-BE · ' + f.toBe.tax : f.tax}`;
+  document.getElementById(client + 'FlowTitle').textContent = tb ? f.toBe.title : f.title;
+  const bA = document.getElementById(client + 'AsIsBtn'), bT = document.getElementById(client + 'ToBeBtn');
+  bA.classList.toggle('btn-black', !tb);
+  bT.classList.toggle('btn-red', tb);
+  bT.disabled = !f.toBe;
+  bT.style.opacity = f.toBe ? 1 : 0.35;
+  bT.title = f.toBe ? '' : 'No to-be drawn for this flow yet';
+  renderFlowTabs(client);
+  renderInspector(client);
+  renderFlowSVG(client);
+  renderFlowSummary(client);
+}
+
+// Export Helpers
+function exportFlowSVG(client) {
+  const svg = document.getElementById(client + 'ActiveSvg');
+  if (!svg) return;
+  const f = (client === 'carbon' ? CARBON_FLOWS : SILICO_FLOWS)[STATE[client].idx];
+  const clone = svg.cloneNode(true);
+  clone.style.transform = 'none';
+  const blob = new Blob([new XMLSerializer().serializeToString(clone)], { type: 'image/svg+xml;charset=utf-8' });
+  triggerDownload(blob, `${client}_flow_${STATE[client].idx + 1}_${STATE[client].view}.svg`);
+}
+
+function exportFlowPNG(client) {
+  const svg = document.getElementById(client + 'ActiveSvg');
+  if (!svg) return;
+  const clone = svg.cloneNode(true);
+  clone.style.transform = 'none';
+  const w = Number(clone.getAttribute('width')), h = Number(clone.getAttribute('height'));
+  const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(clone)], { type: 'image/svg+xml;charset=utf-8' }));
+  const img = new Image();
+  img.onload = () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = w * 2; canvas.height = h * 2;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.scale(2, 2);
+    ctx.drawImage(img, 0, 0);
+    URL.revokeObjectURL(url);
+    canvas.toBlob(b => triggerDownload(b, `${client}_flow_${STATE[client].idx + 1}_${STATE[client].view}_2x.png`), 'image/png');
+  };
+  img.src = url;
+}
+
+function exportStandaloneHTML() {
+  const blob = new Blob(['<!DOCTYPE html>\n' + document.documentElement.outerHTML], { type: 'text/html;charset=utf-8' });
+  triggerDownload(blob, 'FDE_Session_6_Combined_Flows_Handout.html');
+}
+
+function triggerDownload(blob, filename) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+}
+
+// Keyboard navigation for flows
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') return;
+  if (STATE.ws === 'carbon' || STATE.ws === 'silico') {
+    if (e.key === 'ArrowRight') selectFlow(STATE.ws, (STATE[STATE.ws].idx + 1) % 10);
+    if (e.key === 'ArrowLeft') selectFlow(STATE.ws, (STATE[STATE.ws].idx + 9) % 10);
+  }
+});
+
+// Init all views
+renderCompMatrix();
+renderSyncPills();
+renderSyncPairs();
+renderCharts();
+renderHex();
+renderPrioTable();
+renderFlowWorkspace('carbon');
+renderFlowWorkspace('silico');
+</script>
+</body>
+</html>

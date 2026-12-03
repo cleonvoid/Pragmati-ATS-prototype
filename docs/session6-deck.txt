@@ -1,0 +1,468 @@
+     614LABS · FORWARD DEPLOYED ENGINEERING COURSE · WEEK 3
+                                                                        SESSION FOCUS
+
+     SESSION 06                                                         20 Customer Flows → 3
+                                                                        Prototypes
+
+     From Discovery to                                                  01 · FDE LOOP
+
+                                                                        Source → Validate → Prioritize → Impact
+
+
+
+
+     Prioritized Prototyping                                            02 · 10×10 AUDIT
+
+                                                                        Carbon Bank vs. Silico Side-by-Side
+
+
+     Cross-Customer Flow Redesign, Flow-Validated Impact Statements &
+                                                                        03 · 3-FLOW REDESIGN
+     Full-Stack Prototype Launch (Artifact 10+)                         As-Is → To-Be + Audited Impact Math
+
+
+
+
+                                                                        04 · ARTIFACT 10+
+
+                                                                        Full-Stack Mock + Sat Recruiter Clinic
+
+
+
+
+Pragmati External FDE Task Force · Cohort 01 · FY2026 Baseline
+BLOCK 1 · CAPTURING YOUR FDE JOURNEY                                                                                                                           00:00 – 00:15
+
+
+The 4-Stage FDE Process: From Raw Signals to Proven Impact
+
+             SOURCE                                           VALIDATE                                     PRIORITIZE                                      ASSESS IMPACT
+  01         Multi-Channel Discovery             02           3-Way Triangulation             03           Leverage vs. Endorsement              04        Math Tied to Mechanism
+
+
+
+ ▪ Executive briefs & P&L ledgers (Docs          ▪ Cross-check exec narratives vs. runtime    ▪ Score via DVF (Artifact 6) & ADRs (Artifact      ▪ Map Leading UX/Tech metrics → Lagging
+ 0.1–1.4)                                        truth                                        7)                                                 P&L
+
+ ▪ Production schemas, API & error logs          ▪ Verify User Pain ∩ Telemetry ∩ SOW         ▪ Balance >=80% shared core vs. unique             ▪ Reconcile Impact Statements to To-Be
+ (Doc 5.1)                                       Scope                                        adapters                                           step deltas
+
+ ▪ Shadow artifacts (v14.xlsm, Slack             ▪ Eliminate false root-cause hypotheses      ▪ Sequence P0 blockers before UI polish            ▪ Enforce >=65.0% GM ﬂoor & <=$0.08/eval
+ #talent-sos)                                    early                                        (Artifact 9)                                       FinOps
+
+ ▪ Live stakeholder & power-user clinics         ▪ Conﬁrm hard veto gates (CISO, CTO,         ▪ Pick highest-leverage slice for fast             ▪ Instrument telemetry to verify
+                                                 Architect)                                   validation                                         post-launch
+
+
+
+
+  WHAT YOUR JOURNEY ALREADY PROVED: EXECUTIVE SURFACE CLAIM VS. FDE VERIFIED GROUND TRUTH
+
+
+    SH-1 CLAIM: "85% Modularized"                SH-1 CLAIM: "VN Diacritic Gap"              SH-2 CLAIM: "Friday RDS IOPS"                    SH-3 CLAIM: "Custom SBV / CRM"
+
+
+    VERIFIED: 100% HTTP 422 FK failure in        VERIFIED: MAX_CHARS = 4,096 slice           VERIFIED: RDS CPU at 34%; sync LLM calls         VERIFIED: HTTP 403 hcm_employees
+    standalone mode + 1,900 phantom HCM          amputates pages 2–4 of senior CVs (<45%     starve 24 uvicorn workers (6,840ms P99).         seat-gating blocks non-HR Risk & US/EU
+    rows.                                        score).                                                                                      reviewers.
+
+
+
+
+614LABS · FORWARD DEPLOYED ENGINEERING COURSE · SESSION 6                                                                                                                              03 / 12
+BLOCK 1 · METHODOLOGICAL DISCIPLINE                                                                                                                     FDE OPERATING RULES
+
+
+How FDEs Separate Signal from Noise Before Writing Code
+1. MULTI-SOURCE DISCOVERY DISCIPLINE                                                             2. THE 3-WAY VALIDATION TRIANGLE
+
+
+   Channel A · Executive & Commercial
+                                                                                                                USER EVIDENCE                               SYSTEM TELEMETRY
+   P&L, COGS (CC-110/120/130), SLA credits, SOW Annex B exclusions.
+                                                                                                      Observed workarounds & recruiter time          HTTP 422/403/504, P99 latency, token
+                                                                                                                      loss                                          burn
+   Tells you: Economic stakes & guardrails
+
+
+
+   Channel B · Technical & Runtime Logs                                                                                              COMMERCIAL & SOW
+
+   SQL DDL, APM latency traces, FinOps ledgers, pgvector queries.                                                              >=65% GM ﬂoor, Annex B non-goals,
+                                                                                                                                         >=80% reuse
+
+   Tells you: Exact architectural failure mode
+
+
+
+                                                                                                                  VERIFIED ROOT CAUSE → READY FOR PRIORITIZATION
+   Channel C · Shadow Artifacts & Ops
+
+   v14.xlsm macros, personal Excels, Slack #talent-sos, banned ChatGPT.
+
+
+   Tells you: Where the product truly breaks
+                                                                                                     THE PROTOTYPING IMPERATIVE FOR WEEK 3
+
+
+   Channel D · Clinics & Power Users                                                                 You do not prototype to show UI polish—you prototype the smallest end-to-end
+                                                                                                     slice that (1) removes a customer's highest-friction shadow workaround, (2) proves
+   Live Q&A with buyers, gatekeepers (CISO/CTO) & daily recruiters.
+                                                                                                     Pragmati's shared core scales cleanly, and (3) earns stakeholder & recruiter
+                                                                                                     endorsement to proceed.
+   Tells you: Real adoption & veto criteria
+
+
+
+
+  FDE RULE: Every prioritized ﬂow must trace backward to veriﬁed evidence and forward to a measurable Impact Statement + telemetry event.
+
+
+
+614LABS · FORWARD DEPLOYED ENGINEERING COURSE · SESSION 6                                                                                                                                   04 / 12
+BLOCK 2 · CROSS-CUSTOMER LANDSCAPE                                                                                                                       10 CARBON + 10 SILICO
+
+
+The 20-Flow Challenge: Two Contrasting Clients, One Shared Codebase
+
+   PILOT A · INTEGRATED HCM SUITE                                                                 PILOT B · STANDALONE ATS (ZERO HCM)
+                                                                            $285K ARR                                                                                     $135K / $1.8M
+   Carbon Bank (10 As-Is Flows)                                                                   Silico (10 As-Is Flows)
+
+        46d → 24d                          64%                         56.9%                           40h → <4h                        18 Pods                        19.4%
+           Time-to-Offer                Ofﬂine in Excel               ATS Uplift GM                      JD-to-Shortlist                 Tool Sprawl                  Standalone GM
+
+
+
+   ■ Scale & Infra: 3,400 staff across 42 branches; locked-down Windows 11 Citrix VDI (15m        ■ Scale & Model: 1,900 engineers across 18 client pods; 180+ billable placements/qtr;
+   idle timeout).                                                                            VS   proprietary Bench ERP.
+
+   ■ Core Lock-In: Relies on PeopleCore (FEAT-01) & VN-PaySync 48h payroll lock; Friday           ■ Sprawl & Bans: Multi-ATS sprawl (Trello/Notion/Excel) banned; public ChatGPT CV
+   14:00–17:30 crunch.                                                                            anonymization banned.
+
+   ■ Excel & Manual Tax: 64% reqs in Carbon_Matrix_Hire_Tracker_v14.xlsm; manual                  ■ Manual Sync & Locks: Recruiters ping Slack #talent-sos; blind bench roll-offs;
+   ITviec/TopDev/LinkedIn imports.                                                                multi-pod submittal collisions.
+
+   ■ AI & Security Freeze: MAX_CHARS=4096 breaks senior CVs; exec_band_L9 pgvector                ■ Standalone & AI Bugs: 100% HTTP 422 (1,900 dummy HCM rows); >25 CV HTTP 504;
+   leak triggered CISO veto (SH-4).                                                               $4.12/run burn; pgvector pod leak.
+
+   ■ Visibility & Access: Risk Committee hits HTTP 403 → Outlook PDFs; zero centralized           ■ External Access: Foreign US/EU client leads hit HTTP 403 → manual redacted PDFs
+   cross-recruiter dashboard.                                                                     sent over Slack/Email.
+
+
+
+
+   THE FDE EFFICIENCY CONSTRAINT: Build ONE shared ATS Core (>=80% code reuse) + Pluggable Adapters · Restore >=65.0% Gross Margin · Zero Hardcoded Vertical Forks
+
+
+
+614LABS · FORWARD DEPLOYED ENGINEERING COURSE · SESSION 6                                                                                                                                 05 / 12
+BLOCK 2 · ARCHITECTURAL CONVERGENCE                                                                                                           BUILD ONCE, SELL EVERYWHERE
+
+
+Balancing Shared Core Leverage vs. Unique Customer Asks
+
+  CLIENT-SPECIFIC ADAPTERS                                  HIGHEST LEVERAGE · >=80% REUSE                                   CLIENT-SPECIFIC ADAPTERS
+
+  Carbon Bank Unique Asks                                   Shared Core (FEAT-06 + FEAT-07)                                  Silico Unique Asks
+  ■ Dual-Matrix Approval DAG (F1/F8): Parallel Branch       ★ 1. Async Queue + SHA-256 Cache (F3/F4): Kill HTTP 504 (>25     ■ Standalone Zero-HCM Port (F1): Decouple
+  Manager + Risk Committee sign-off replacing v14.xlsm.     CVs), 6,840ms P99 & $4.12/run burn → <=$0.08/eval, <250ms ACK.   hcm_positions FKs (kill HTTP 422 & 1,900 phantom
+                                                                                                                             worker rows).
+  ■ 3rd-Party Job Board Import (F2/F3): ITviec, TopDev &    ★ 2. Full-Doc Bilingual Chunking (F4): Remove
+  LinkedIn structured ingestion + cross-board               MAX_CHARS=4096 slice; add 3-Part Provenance & 4-Band HITL        ■ Native 1-Click CV Anonymizer (F5): Built-in PII
+  deduplication.                                            to restore AI trust.                                             scrubber + branded blind template replacing banned
+                                                                                                                             ChatGPT.
+  ■ VN-PaySync 48h Lock Guard (F9): Pre-payroll staging     ★ 3. PostgreSQL RLS Vector Guard (F4): Promote tenant_id,
+  holding queue respecting monthly payroll freeze.          client_pod_id & conﬁdentiality_tier; kill exec_band_L9 & pod     ■ Bench ERP Webhooks (F2/F9): Bidirectional <500ms
+                                                            leaks.                                                           sync: bench roll-offs auto-surface across all 18 pods.
+  ■ Citrix VDI Lightweight UI: Virtualized tables (<=50
+  DOM rows), non-blocking SSE drawers for 8GB VDI.          ★ 4. Zero-Seat Guest Review Portal (F5/F7): Scoped 72h JWT       ■ Multi-Pod Submittal Locks (F6): Candidate Master +
+                                                            links solving HTTP 403 for BOTH Carbon Risk Committee & Silico   Soft/Hard lock state preventing double-pitched client
+  ■ SBV 7-Year Audit Bundle: Immutable hash-chained         US/EU Clients.                                                   collisions.
+  approval & AI decision export.
+                                                            ★ 5. Real-Time Pipeline Dashboard (F10): Single live source of   ■ Uniﬁed Cross-Pod Pool (F3): Kill 18-pod tool sprawl &
+                                                            truth across recruiters, branches/pods, SLAs & PDPA retention.   manual Slack #talent-sos hunting.
+
+
+
+
+614LABS · FORWARD DEPLOYED ENGINEERING COURSE · SESSION 6                                                                                                                             06 / 12
+BLOCK 3 · REDESIGN & QUANTIFY                                                                                                                                             AS-IS → TO-BE + MATH
+
+
+Redesigning 3 Flows & Validating Impact Statements From Flow Deltas
+STEP 1 · PICK YOUR 3 PROTOTYPE FLOWS (RECOMMENDED BALANCED PORTFOLIO)
+
+
+  FLOW PICK #1 · SHARED CORE ANCHOR                                        FLOW PICK #2 · CARBON BANK PRIORITY                                 FLOW PICK #3 · SILICO PRIORITY
+
+  Solves a high-pain ﬂow across BOTH clients via 1 FEAT-06/07              Clears a Carbon Bank renewal blocker (e.g., Dual-Matrix             Clears a Silico deal/recruiter blocker (e.g., Native 1-Click CV
+  engine (e.g., Async CV Ingest + Full-Doc AI Screen + RLS, or             Approval DAG retiring v14.xlsm, or 3rd-Party                        Anonymizer replacing banned ChatGPT, or Bench Roll-Off +
+  Zero-Seat Guest Shortlist Review).                                       ITviec/TopDev/LinkedIn Import, or Payroll-Safe Handoff).            Multi-Pod Availability Locking).
+
+
+
+
+STEP 2 · UPDATED FLOW BLUEPRINT (AS-IS VS. TO-BE)                                                           STEP 3 · FLOW-VALIDATED IMPACT STATEMENT
+
+
+
+                                                                                                                 MANDATORY CAUSAL SYNTAX
+     AS-IS REALITY (DOCUMENTED FRICTION)
+
+     Pragmati Break → Shadow Excel / Slack / Word Switch → Data Loss / Leak Risk →
+     Measured Time & Cost Tax                                                                                      "By implementing [New ATS Feature] for [Persona/Client], we eliminate [As-Is
+                                                                                                                   Bottleneck / Context Switch], improving [Leading Operational Metric] from
+                                                                                                                   [As-Is Baseline] to [To-Be Target] — driving [Quantiﬁed Business, Margin, or
+                                                                                                                   Compliance Outcome]."
+     PROPOSED TO-BE FLOW (NEW ATS FEATURE)
+
+     ■ Zero-Switch Path: Explicitly cross out every removed Excel, Slack, Outlook & Word                         VALIDATION RULE (NO INVENTED PERCENTAGES)
+     detour.
+                                                                                                                 Every number in your Impact Statement MUST reconcile arithmetically to the
+     ■ Exact Mechanism: Name the new Pragmati port, adapter, UI component & guardrail.
+                                                                                                                 step-level time, error, context-switch, and FinOps deltas shown in your To-Be ﬂow
+     ■ Recovery Path: Show what happens on edge failure (e.g., lock active, partial parse).
+                                                                                                                 diagram.
+
+
+
+
+614LABS · FORWARD DEPLOYED ENGINEERING COURSE · SESSION 6                                                                                                                                                 08 / 12
+BLOCK 3 · REDESIGN & QUANTIFY
+
+
+Redesigning 3 Flows & Validating Impact Statements From Flow Deltas
+STEP 1 · PICK YOUR 3 PROTOTYPE FLOWS (RECOMMENDED BALANCED PORTFOLIO)
+
+
+      GOAL
+
+      Review all 10 Carbon Bank ﬂows and 10 Silico ﬂows side-by-side. Determine the criteria to choose which ﬂows to prototype FIRST to maximize stakeholder endorsement and
+      demonstrable impact.
+
+
+
+
+ FLOW PICK #1 · SHARED CORE ANCHOR                              FLOW PICK #2 · CARBON BANK PRIORITY                           FLOW PICK #3 · SILICO PRIORITY
+
+ Solves a high-pain ﬂow across BOTH clients via 1 FEAT-06/07    Clears a Carbon Bank renewal blocker (e.g., Dual-Matrix       Clears a Silico deal/recruiter blocker (e.g., Native 1-Click CV
+ engine (e.g., Async CV Ingest + Full-Doc AI Screen + RLS, or   Approval DAG retiring v14.xlsm, or 3rd-Party                  Anonymizer replacing banned ChatGPT, or Bench Roll-Off +
+ Zero-Seat Guest Shortlist Review).                             ITviec/TopDev/LinkedIn Import, or Payroll-Safe Handoff).      Multi-Pod Availability Locking).
+
+
+
+
+Hands-on Sharing
+  ●    Share the three ﬂows you pick
+  ●    Explain your rationale
+STEP 1 · PICK YOUR 3 PROTOTYPE FLOWS (RECOMMENDED BALANCED PORTFOLIO)
+
+
+Steps-by-steps guide
+
+EXAMPLES OF SCORING RUBRIC TEMPLATE (CUSTOMIZE WEIGHTS = 100%)                                                             EXAMPLES OF IMPACT VS EFFORT MATRIX
+
+
+                                                                                                                                              High Impact        Low Impact
+Criterion                      Weight      What It Measures (1–5)                      Why It Matters for W3
+                                                                                                                            High Effort       Focus              Pivot
+
+
+                                           Does ﬁxing this ﬂow solve pain for BOTH                                          Low Effort        Easy Win           Delegate
+                                                                                       Protects >=80% core reuse &
+1. Shared Core Leverage          30%       Carbon Bank & Silico from 1 core
+                                                                                       stops vertical forks
+                                           primitive?
+
+
+
+2. Endorsement & Veto                      Does it clear a hard deal veto (CISO RLS,   Earns buyer & power-user buy-in
+                                 30%
+Weight                                     CTO 422, ChatGPT ban, v14.xlsm)?            on Saturday
+
+
+
+
+3. Quantiﬁed Impact                        How many days/hours, $ margin, or           Maximizes Impact Statement
+                                 25%
+Magnitude                                  compliance leaks are eliminated?            credibility
+
+
+
+
+                                           Can we mock the backend, seed realistic     Ensures real full-stack demo, not
+4. W3 Prototype & Demo Fit       15%
+                                           data & test live in 4 days?                 slideware
+
+
+
+
+614LABS · FORWARD DEPLOYED ENGINEERING COURSE · SESSION 6                                                                                                                     07 / 12
+BLOCK 3 · REDESIGN & QUANTIFY
+
+
+Redesigning 3 Flows & Validating Impact Statements From Flow Deltas
+STEP 2 · FROM AS-IS TO TO-BE
+
+
+  AS-IS STATE                                                      TO-BE STATE
+
+      ●     Flow 1                                                      ●   Leading Indicator
+      ●     Flow 2
+      ●     Flow 3
+
+
+
+
+Hands-on Sharing
+  ●       Pick one ﬂow and share the as-is to to-be state
+  ●       Explain potential impacts/metrics moved via the updated ﬂow
+BLOCK 3 · WORKED VALIDATION EXAMPLE                                                                                                                                     ZERO HAND-WAVING MATH
+
+
+Reconciling Impact Statements Directly to Flow Step Deltas
+
+  EXAMPLE A · SILICO FLOW 5 & 7 — NATIVE 1-CLICK CV ANONYMIZATION + TOKENIZED GUEST SHORTLIST PORTAL
+
+
+Validation Dimension             As-Is Flow Evidence (Silico)                                      Proposed To-Be Flow Mechanism                                       Veriﬁed Net Delta
+
+
+                                 20–40m/CV manual Word redaction (8 CVs = 5.5h) + 4h               1-click deterministic PII mask + branded blind template + instant   -9.25 hrs / shortlist
+Cycle Time
+                                 email/Slack packet prep                                           72h Guest JWT (0.25h)                                               (Unlocks <4h SLA)
+
+
+                                 4 switches: PDF → Banned ChatGPT/Word → Local Folder →            0 external switches: Anonymize & share tokenized read-only link     -4 switches / batch
+Context Switches
+                                 External Client Slack                                             inside Pragmati                                                     (0 HTTP 403 walls)
+
+
+                                 Manual PII remnants; unrevoked Slack PDFs; wrong-pod              Automated regex/NER PII vault + pod-scoped RLS + revocable 72h      0 shadow PDFs ·
+Compliance & Risk
+                                 attachment NDA breach                                             audit-logged link                                                   100% GDPR / NDA safe
+
+
+
+
+  EXAMPLE B · CARBON BANK FLOW 1 & 5 — PARALLEL MATRIX APPROVAL DAG + NON-HR RISK GUEST LINK
+
+
+Validation Dimension             As-Is Flow Evidence (Carbon Bank)                                 Proposed To-Be Flow Mechanism                                       Veriﬁed Net Delta
+
+
+                                 10d ofﬂine v14.xlsm approval + 7d Outlook 403 Risk review = 17d   Parallel Branch + Risk DAG (48h auto-escalation = 2d) + 1-click     -12 calendar days
+Cycle Time
+                                 wait-state                                                        Guest Risk link (3d)                                                (46d → <=24d path)
+
+
+                                 64% reqs exit Pragmati; ~90 unbilled AM hrs/mo scrubbing          100% in-app state persistence + automated VN-PaySync 48h lock       Retires v14.xlsm ·
+Data & AM Glue
+                                 Friday CSVs on Zoom                                               holding queue                                                       -$7.6K/mo AM bleed
+
+
+                                 Unlogged Outlook approvals (SBV gap); unredacted PDFs in          Hash-chained 7-yr SBV audit log + PII-masked guest view + cached    SBV/PDPA compliant ·
+Audit & Margin
+                                 inboxes; 56.9% GM                                                 eval ($0.08)                                                        GM >65% ﬂoor
+
+
+
+
+                       LIVE AUDIT TEST: If your Impact Statement claims $0.08/eval or -12 days, point to the exact To-Be node that caches the LLM or removes the wait-state.
+
+
+
+614LABS · FORWARD DEPLOYED ENGINEERING COURSE · SESSION 6                                                                                                                                       09 / 12
+BLOCK 3 · REDESIGN & QUANTIFY
+
+
+Redesigning 3 Flows & Validating Impact Statements From Flow Deltas
+STEP 3 · WRITE AND AUDIT THREE IMPACT STATEMENTS
+
+
+ DEPLOYED                                          MOVE                       DRIVE
+
+      ●     Flow 1                                   ●    Leading Indicator     ●     Lagging Indicator
+      ●     Flow 2
+      ●     Flow 3
+
+
+
+
+Hands-on Sharing
+  ●       Share your three impact statements
+BLOCK 4 · WEEK 3 DELIVERY BRIEF                                                                                                                              DUE SUNDAY 11:59 PM
+
+
+Week 3 Delivery: Artifact 10+ Full-Stack Prototype, Validation & Telemetry
+
+  CONTINUITY: Week 2 Delivered Artifacts 6–9 (DVF · ADR · Arch · 3-Week Backlog) ━━▶ Week 3 Ships Working Code: Artifacts 10, 11, 12 + Saturday Recruiter Clinic Log
+
+
+
+  ARTIFACT 10                          NOT FRONT-END ONLY         ARTIFACT 11                       SATURDAY CLINIC VALIDATION     ARTIFACT 12 (OPTIONAL)               PROVE YOUR NUMBERS
+
+
+
+  Prioritized Full-Stack Prototype                                Stakeholder & Power-User Validation                              Usage Telemetry & Impact Validation
+
+  ■ Build Your 3 Flows: Working interactive prototype             ■ Dual-Audience Plan: Separate what to validate with             ■ PII-Free Event Schema: Structured JSON telemetry
+  implementing your prioritized Carbon Bank & Silico ﬂows.        Decision Stakeholders (ROI, CISO/CTO) vs. Daily Recruiters       (event_name, ui_trigger, tenant_context, properties) — zero
+                                                                  (UX, speed, trust).                                              raw PII.
+  ■ Mock Services & Stubs: Documented & running mock
+  APIs, async 202 queues, RLS/guest JWT stubs, Bench ERP /        ■ Iteration Hypotheses: Explicit assumptions, pass/fail          ■ Impact Traceability: Map each of your 3 Impact
+  VN-PaySync simulators.                                          thresholds & what you will iterate next.                         Statements 1-to-1 to exact telemetry events & formulas.
+
+  ■ Realistic Test Data: Seeded bilingual 4–9p CVs, duplicate     ■ Validation: 3 hands-on tasks + Mom Test prompts for live       ■ Live Event Console: Prototype visibly emits & displays real
+  board entries, bench roll-offs, exec_band_L9 & multi-pod        Carbon Bank & Silico recruiters.                                 JSON events during demo & clinic tasks.
+  ﬁxtures.
+                                                                  ■ Clinic Change Log: Mandatory post-Saturday log of real         ■ FinOps & SLA Metrics: Track latency_ms, cache_hit,
+                                                                  recruiter feedback & revisions shipped by Sunday.                token_cost_usd, duration_sec & collision blocks.
+
+
+
+
+614LABS · FORWARD DEPLOYED ENGINEERING COURSE · SESSION 6                                                                                                                                     11 / 12
+BLOCK 4 · CLINIC PREP & CADENCE                                                                                                                        VALIDATE LIVE · ITERATE FAST
+
+
+Saturday Power-User Recruiter Clinic & Week 3 Timeline
+SATURDAY CLINIC ROSTER: LIVE POWER USERS (RECRUITERS)                                                  WEEK 3 EXECUTION TIMELINE & ACCEPTANCE GATES
+
+
+   CARBON BANK RECRUITER / RECOPS POWER USER                                                                                Build Full-Stack Artifact 10 + Mock Backend
+
+   ■ Daily Reality: Citrix VDI (15m timeout), manual ITviec/TopDev/LinkedIn ZIP imports, manual             THU – FRI
+   CV scanning, Outlook 403 packets, Friday v14.xlsm CSV crunch.
+
+   ■ What They Will Test: Does your prototype actually stop them from opening Excel? Can they
+   trust AI citations? Does Risk Committee review work without 403?
+
+                                                                                                                            Live Power-User Validation Clinic
+
+                                                                                                             SAT AM
+
+
+
+
+   SILICO OFFSHORE TECHNICAL RECRUITER POWER USER                                                                           Iterate & Submit Final Delivery (11:59 PM)
+
+
+   ■ Daily Reality: 18-pod tool sprawl, Slack #talent-sos hunting, banned ChatGPT forcing 40m/CV          SAT PM – SUN
+   manual redaction, blind bench roll-offs & multi-pod collisions.
+
+   ■ What They Will Test: Can they ﬁnd a rolling-off engineer in seconds? Does 1-click
+   anonymization beat manual Word editing? Are multi-pod locks unmistakable?
+                                                                                                                            Live Review & 4-Channel VoC Triangulation
+
+                                                                                                            MON (S7)
+
+
+
+
+                                             NEVER ARRIVE BLANK ON SATURDAY: Bring a clickable prototype + real mock data + live telemetry console.
+
+
+614LABS · FORWARD DEPLOYED ENGINEERING COURSE · SESSION 6                                                                                                                             12 / 12
+
