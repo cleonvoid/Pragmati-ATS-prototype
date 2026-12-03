@@ -27,12 +27,21 @@ def sim_dsn() -> str:
     return _dsn("sim_role", sim_db_password())
 
 
+def worker_dsn() -> str:
+    """The worker: not superuser, no BYPASSRLS, owns nothing. Only app/worker.py calls this."""
+    return _dsn("pragmati_worker", worker_db_password())
+
+
 def app_db_password() -> str:
     return os.environ["APP_DB_PASSWORD"]
 
 
 def sim_db_password() -> str:
     return os.environ["SIM_DB_PASSWORD"]
+
+
+def worker_db_password() -> str:
+    return os.environ["WORKER_DB_PASSWORD"]
 
 
 def jwt_secret() -> str:

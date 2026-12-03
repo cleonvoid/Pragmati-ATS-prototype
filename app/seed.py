@@ -41,8 +41,9 @@ def insert_candidate(conn, tenant_id, person, *, tier="standard", seniority=None
     return conn.execute(
         """
         insert into candidates (tenant_id, full_name, email, phone, email_norm, phone_norm, skills,
-                                seniority, cv_text, availability, available_from, confidentiality_tier, consent_at)
-        values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now())
+                                seniority, cv_text, availability, available_from, confidentiality_tier,
+                                consent_at, consent_source)
+        values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now(), 'seed')
         returning id
         """,
         (
@@ -62,6 +63,27 @@ def insert_candidate(conn, tenant_id, person, *, tier="standard", seniority=None
     ).fetchone()[0]
 
 
+def insert_source(conn, tenant_id, candidate_id, board, person, external_ref=None) -> None:
+    """One candidate_sources row. It keeps the contacts as that source gave them plus the normalized
+    copies, because dedupe matches against every email and phone ever seen for a candidate."""
+    conn.execute(
+        """
+        insert into candidate_sources (tenant_id, candidate_id, board, external_ref, email, phone, email_norm, phone_norm)
+        values (%s, %s, %s, %s, %s, %s, %s, %s)
+        """,
+        (
+            tenant_id,
+            candidate_id,
+            board,
+            external_ref,
+            person.get("email") or None,
+            person.get("phone") or None,
+            normalize_email(person.get("email")),
+            normalize_phone_vn(person.get("phone")),
+        ),
+    )
+
+
 def seed_carbon_bank(conn) -> None:
     data = load("carbon_bank.json")
     t = "carbon_bank"
@@ -71,11 +93,11 @@ def seed_carbon_bank(conn) -> None:
     pool_ids = []
     for person in data["pool"]:
         cid = insert_candidate(conn, t, person)
-        conn.execute("insert into candidate_sources (tenant_id, candidate_id, board) values (%s, %s, 'seed')", (t, cid))
+        insert_source(conn, t, cid, "seed", person)
         pool_ids.append(cid)
 
     l9 = insert_candidate(conn, t, data["exec_band_L9"], tier="exec_band_L9")
-    conn.execute("insert into candidate_sources (tenant_id, candidate_id, board) values (%s, %s, 'seed')", (t, l9))
+    insert_source(conn, t, l9, "seed", data["exec_band_L9"])
 
     for h in data["hires"]:
         conn.execute(
@@ -107,10 +129,7 @@ def seed_silico(conn) -> None:
             availability=e["availability"],
             available_from=date.today() if e["availability"] == "available" else None,
         )
-        conn.execute(
-            "insert into candidate_sources (tenant_id, candidate_id, board, external_ref) values (%s, %s, 'bench_erp', %s)",
-            (t, cid, e["erp_id"]),
-        )
+        insert_source(conn, t, cid, "bench_erp", e, external_ref=e["erp_id"])
         conn.execute(
             """
             insert into sim_bench_engineers (erp_id, full_name, skills, seniority, current_client, rolloff_date)
