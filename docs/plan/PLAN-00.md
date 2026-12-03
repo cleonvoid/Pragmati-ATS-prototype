@@ -1,6 +1,6 @@
 # PLAN-00: Foundation (stack, tenancy, RLS, ports, seed)
 
-**Status:** Building (C-00-002) — next: API contract stubs (6 routes, 501)
+**Status:** Building (C-00-003) — next: roles, migrations, schema, RLS, grants
 **Spec:** SPEC-00 · **Branch:** feat/00-foundation
 
 ## Context
@@ -52,7 +52,7 @@ emit helper, fixtures and the seed. On approval it is written to `docs/plan/PLAN
 | Card | Job | ACs | Done-check | Status |
 | --- | --- | --- | --- | --- |
 | C-00-001 | **Acceptance tests** for AC-00-02…17 in pytest, plus `scripts/smoke_00.sh` for AC-00-01. Minimal harness to run them: `requirements.txt`, `Dockerfile`, Compose with `db` + `app` (app runs `sleep infinity`), `conftest.py` (test DB, persona login helper, role connections) | all | `docker compose exec app pytest` runs, and every test fails on a missing module, route, role or table, never on a syntax or harness error | done |
-| C-00-002 | **API contract:** `app/main.py` with the 6 SPEC routes as `501` stubs, so `/openapi.json` matches the SPEC's API table | 08, 09 (shape) | `curl :8000/openapi.json` lists `/healthz`, `/login` (GET, POST), `/logout`, `/`; the tests now fail with 501 instead of 404 | todo |
+| C-00-002 | **API contract:** `app/main.py` with the 6 SPEC routes as `501` stubs, so `/openapi.json` matches the SPEC's API table | 08, 09 (shape) | `curl :8000/openapi.json` lists `/healthz`, `/login` (GET, POST), `/logout`, `/`; the tests now fail with 501 instead of 404 | done |
 | C-00-003 | **Roles, migrations, schema, RLS, grants:** `migrate.py`, `001`, `002`; roles `pragmati_owner`, `pragmati_app`, `sim_role`; ENABLE + FORCE on tenant tables; `pod_notes` by pod; `candidates` tier rule; no app grants on `sim_*` and no sim grants on ATS tables | 03, 04, 17 | `pytest -k "roles or fail_closed or sim_boundary"` passes | todo |
 | C-00-004 | **Core helpers:** `identity.py` (normalize email, VN phone → E.164, SHA-256) and `events.py` `emit()` with the PII guard | 12, 13 (functions) | `pytest -k "identity or emit"` passes | todo |
 | C-00-005 | **Config and ports:** `tenants.py` (2 tenants, 4 pods, 5 personas, adapter names), 3 Protocol ports + `__init__` doc for Scoring/Storage, `test_no_core_branching.py` (including the planted-file check) | 11, 16 | `pytest -k "core_branching or ports"` passes | todo |
