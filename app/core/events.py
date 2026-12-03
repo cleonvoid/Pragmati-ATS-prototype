@@ -131,17 +131,18 @@ def redact_for_viewer(
 def emit(conn: psycopg.Connection, event_name: str, ui_trigger: str, properties: dict | None = None) -> int:
     """Write one event in the caller's transaction. The tenant context comes from the
     session settings (app.tenant_id / app.pod_id / app.role), so callers can't fake it.
-    With no tenant set, tenant_id is NULL and the insert fails: no context, no event."""
+    An empty setting counts as no tenant (nullif), so with no tenant tenant_id is NULL and the insert is refused:
+    no context, no event. The foreign key to `tenants` is the last line of defence."""
     props = properties or {}
     check_event(event_name, ui_trigger, props)
     row = conn.execute(
         """
         insert into events (tenant_id, event_name, ui_trigger, tenant_context, properties)
         values (
-            current_setting('app.tenant_id', true),
+            nullif(current_setting('app.tenant_id', true), ''),
             %s, %s,
             jsonb_build_object(
-                'tenant_id', current_setting('app.tenant_id', true),
+                'tenant_id', nullif(current_setting('app.tenant_id', true), ''),
                 'pod_id',    current_setting('app.pod_id', true),
                 'role',      current_setting('app.role', true)
             ),

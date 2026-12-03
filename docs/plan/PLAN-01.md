@@ -24,6 +24,8 @@ this went into `docs/plan/PLAN-01.md` plus `docs/plan/cards/C-01-00N.md`, with n
 - `requirements.txt`: + `python-multipart==0.0.34` (approved Dec 3; `py3-none-any` wheel).
 - `docker-compose.yml`: + `WORKER_DB_PASSWORD` in `x-app-env`. `app/settings.py`: + `worker_db_password()`, `worker_dsn()`.
 - `app/db/migrate.py`: `ensure_roles` adds `pragmati_worker` (LOGIN, NOSUPERUSER, NOBYPASSRLS) and grants schema usage.
+- `db/migrations/004_tenant_guard.sql` (FIX-01, added Dec 4): `tenants` table, a foreign key from every `tenant_id`, and
+  `nullif` in every policy.
 - `db/migrations/003_shared_pool.sql`: `import_jobs`, `import_rows`, `outbox` (ENABLE + FORCE RLS, tenant policies, and
   import_rows' restricted rule); `candidates.consent_source`; the `candidates` policy recreated with worker-system;
   `candidate_sources` gains `email`, `phone`, `email_norm`, `phone_norm`, two indexes, a backfill from `candidates`, and the

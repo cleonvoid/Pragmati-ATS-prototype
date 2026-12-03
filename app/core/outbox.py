@@ -37,8 +37,8 @@ class Claimed:
 def enqueue(conn: psycopg.Connection, kind: str, idempotency_key: str, payload: dict) -> str | None:
     """Add a row in the caller's transaction. Returns its id, or None if the key already exists.
     The tenant comes from the session settings, so a caller can't enqueue for another tenant. After a transaction
-    that set app.tenant_id locally, the setting reads back as '' (not NULL), and RLS would accept '' = '': nullif
-    turns that into NULL, so with no tenant the insert is refused (RLS check) instead of writing a tenant-less row."""
+    that set app.tenant_id locally, the setting reads back as '' (not NULL): nullif turns that into NULL, so with no
+    tenant the insert is refused (RLS check; and the foreign key to `tenants` as the last line) instead of writing a tenant-less row."""
     row = conn.execute(
         """
         insert into outbox (tenant_id, kind, idempotency_key, payload)
