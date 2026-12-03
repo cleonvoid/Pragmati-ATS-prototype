@@ -1,0 +1,150 @@
+"""Board parsers for the unified import (an inbound adapter, not a port). C-01-006, FR-01-03.
+
+parse_board(board, data) turns an uploaded export into a list of rows, all in the same shape:
+    {row_no, raw, name, email, phone, skills, years, cv_text, external_ref}
+`raw` is the board's own row exactly as it came (kept in import_rows); the other keys are our common names for it.
+Nothing is cleaned here (no trimming of contacts, no phone format): dedupe in app/core/pool.py normalizes.
+
+A file that can't be used raises BoardFileError with one of two codes, and nothing is imported:
+    file_unreadable     not JSON / not a ZIP / not UTF-8 text / a ZIP that is too big once unpacked
+    wrong_board_format  readable, but not the shape this board exports (e.g. a TopDev file sent as LinkedIn)
+The error carries the code only, never a piece of the file: a message could hold a name or a phone number.
+
+The three boards are our own mock shapes (the README documents them).
+"""
+
+import csv
+import io
+import json
+import zipfile
+
+FILE_UNREADABLE = "file_unreadable"
+WRONG_BOARD_FORMAT = "wrong_board_format"
+
+MAX_UNPACKED_BYTES = 20 * 1024 * 1024  # a ZIP is refused if its contents add up to more than this (zip bomb)
+
+TOPDEV_COLUMNS = {"topdev_id", "full_name", "email", "phone", "skills", "years_experience", "cv_text"}
+LINKEDIN_COLUMNS = {
+    "Profile URL", "First Name", "Last Name", "Email Address", "Phone Number", "Headline", "Skills", "Summary",
+}
+
+
+class BoardFileError(Exception):
+    def __init__(self, code: str):
+        super().__init__(code)
+        self.code = code
+
+
+def parse_board(board: str, data: bytes) -> list[dict]:
+    parsers = {"itviec": _parse_itviec, "topdev": _parse_topdev, "linkedin": _parse_linkedin}
+    if board not in parsers:
+        raise ValueError("unknown board")  # the API refuses it earlier (422); this is a programming error
+    return parsers[board](data)
+
+
+# --- small helpers -----------------------------------------------------------------------------
+
+
+def _row(row_no, raw, name, email, phone, skills, years, cv_text, external_ref) -> dict:
+    return {
+        "row_no": row_no, "raw": raw, "name": name, "email": email, "phone": phone,
+        "skills": skills, "years": years, "cv_text": cv_text, "external_ref": external_ref,
+    }
+
+
+def _years(value) -> int | None:
+    """A whole number of years, or None. A bool is not a number of years."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    try:
+        return int(str(value).strip())
+    except ValueError:
+        return None
+
+
+def _split(text, separator: str) -> list[str]:
+    return [part.strip() for part in (text or "").split(separator) if part.strip()]
+
+
+# --- ITviec: JSON, or a ZIP holding the JSON ---------------------------------------------------
+
+
+def _first_json_member(data: bytes) -> bytes:
+    """Open the ZIP and return its first .json member. Only that member is read; the others are ignored."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            members = [m for m in archive.infolist() if not m.is_dir()]
+            # The sizes in the ZIP directory can lie, so the cap is checked twice: on the declared sizes,
+            # and again while reading (read(limit + 1) never unpacks more than the limit).
+            if sum(m.file_size for m in members) > MAX_UNPACKED_BYTES:
+                raise BoardFileError(FILE_UNREADABLE)
+            first = next((m for m in members if m.filename.lower().endswith(".json")), None)
+            if first is None:
+                raise BoardFileError(WRONG_BOARD_FORMAT)
+            with archive.open(first) as member:
+                content = member.read(MAX_UNPACKED_BYTES + 1)
+            if len(content) > MAX_UNPACKED_BYTES:
+                raise BoardFileError(FILE_UNREADABLE)
+            return content
+    except (zipfile.BadZipFile, RuntimeError, NotImplementedError, OSError, EOFError, ValueError):
+        # RuntimeError: encrypted member. NotImplementedError: unsupported compression. ValueError: a bad ZIP entry.
+        raise BoardFileError(FILE_UNREADABLE) from None
+
+
+def _parse_itviec(data: bytes) -> list[dict]:
+    if data[:2] == b"PK":  # the ZIP signature
+        data = _first_json_member(data)
+    try:
+        export = json.loads(data.decode("utf-8-sig"))
+    except (UnicodeDecodeError, ValueError, RecursionError):
+        raise BoardFileError(FILE_UNREADABLE) from None
+    candidates = export.get("candidates") if isinstance(export, dict) else None
+    if not isinstance(candidates, list) or not all(isinstance(c, dict) for c in candidates):
+        raise BoardFileError(WRONG_BOARD_FORMAT)
+    return [
+        _row(
+            n, c, c.get("ho_ten"), c.get("email"), c.get("so_dien_thoai"),
+            c["ky_nang"] if isinstance(c.get("ky_nang"), list) else [],
+            _years(c.get("kinh_nghiem_nam")), c.get("cv_text") or "", c.get("itviec_id"),
+        )
+        for n, c in enumerate(candidates, start=1)
+    ]
+
+
+# --- CSV boards --------------------------------------------------------------------------------
+
+
+def _read_csv(data: bytes, required_columns: set[str]) -> list[dict]:
+    """The rows as dicts. utf-8-sig drops the BOM that Excel adds."""
+    try:
+        text = data.decode("utf-8-sig")
+        reader = csv.DictReader(io.StringIO(text, newline=""))
+        columns = set(reader.fieldnames or [])
+        if not required_columns <= columns:
+            raise BoardFileError(WRONG_BOARD_FORMAT)
+        return list(reader)
+    except (UnicodeDecodeError, csv.Error):
+        raise BoardFileError(FILE_UNREADABLE) from None
+
+
+def _parse_topdev(data: bytes) -> list[dict]:
+    return [
+        _row(
+            n, r, r["full_name"], r["email"], r["phone"], _split(r["skills"], ";"),
+            _years(r["years_experience"]), r["cv_text"] or "", r["topdev_id"],
+        )
+        for n, r in enumerate(_read_csv(data, TOPDEV_COLUMNS), start=1)
+    ]
+
+
+def _parse_linkedin(data: bytes) -> list[dict]:
+    return [
+        _row(
+            n, r, f'{r["First Name"]} {r["Last Name"]}'.strip(), r["Email Address"], r["Phone Number"],
+            _split(r["Skills"], ","), None,  # LinkedIn gives no years of experience
+            r["Summary"] or "", r["Profile URL"],
+        )
+        for n, r in enumerate(_read_csv(data, LINKEDIN_COLUMNS), start=1)
+    ]

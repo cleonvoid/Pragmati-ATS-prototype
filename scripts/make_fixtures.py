@@ -4,6 +4,7 @@
 
 Writes:
   fixtures/itviec_export.json      ITviec board export (JSON, Vietnamese field names)
+  fixtures/itviec_export.zip       the same JSON inside a ZIP, as ITviec hands it out (byte-for-byte repeatable)
   fixtures/topdev_export.csv       TopDev board export (CSV)
   fixtures/linkedin_export.csv     LinkedIn board export (CSV)
   fixtures/seed/carbon_bank.json   Carbon Bank: branches, people already in the pool, hires, PeopleCore workers
@@ -18,6 +19,7 @@ import csv
 import json
 import random
 import unicodedata
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -204,6 +206,16 @@ def build_board_exports():
     return people, boards
 
 
+def write_itviec_zip(json_bytes: bytes):
+    """The ITviec JSON inside a ZIP. The timestamp, the OS flag and the file mode are fixed, so a rerun writes the same bytes."""
+    info = zipfile.ZipInfo("itviec_export.json", date_time=(2026, 12, 3, 8, 0, 0))
+    info.create_system = 3  # Unix, whatever machine this runs on
+    info.external_attr = 0o644 << 16
+    info.compress_type = zipfile.ZIP_DEFLATED
+    with zipfile.ZipFile(FIXTURES / "itviec_export.zip", "w") as archive:
+        archive.writestr(info, json_bytes, compresslevel=9)
+
+
 def write_board_exports(boards):
     FIXTURES.mkdir(exist_ok=True)
     itviec = {
@@ -224,6 +236,7 @@ def write_board_exports(boards):
         ],
     }
     (FIXTURES / "itviec_export.json").write_text(json.dumps(itviec, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    write_itviec_zip((FIXTURES / "itviec_export.json").read_bytes())
 
     with open(FIXTURES / "topdev_export.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)

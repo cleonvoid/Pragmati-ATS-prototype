@@ -176,6 +176,14 @@ def test_parser_linkedin_rows():
         })
 
 
+def test_parser_zip_fixture_is_inside_both_size_limits():
+    """The clinic uploads the ZIP as it comes: it must pass the 10 MB upload cap, and unpack under the 20 MB zip cap."""
+    with zipfile.ZipFile(ITVIEC_ZIP) as z:
+        unpacked = sum(m.file_size for m in z.infolist())
+    assert ITVIEC_ZIP.stat().st_size < 10 * 1024 * 1024
+    assert unpacked < 20 * 1024 * 1024
+
+
 @pytest.mark.parametrize("board, filename, content, code", BAD_FILE_PARAMS)
 def test_parser_refuses_unreadable_or_wrong_board_files(board, filename, content, code):
     from app.adapters.inbound import boards

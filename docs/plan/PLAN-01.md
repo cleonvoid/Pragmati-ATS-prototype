@@ -1,6 +1,6 @@
 # PLAN-01: Shared pool (import, dedupe, cross-pod search, pod-private notes)
 
-**Status:** Building (C-01-005) — next: C-01-006 board parsers + ZIP fixture (boards.py, make_fixtures.py writes the ZIP)  <!-- Draft → Approved → Building (C-01-00X) — next: <one line> → Proof → Done -->
+**Status:** Building (C-01-006) — next: C-01-007 dedupe import (core/pool.import_row, unified_import.run_job / on_dead, job counts, events allowlist)  <!-- Draft → Approved → Building (C-01-00X) — next: <one line> → Proof → Done -->
 **Spec:** SPEC-01 · **Branch:** feat/01-shared-pool · **Roadmap row:** 01 (build-plan Fri 08:00–13:00)
 
 ## Context
@@ -117,7 +117,7 @@ For each tenant in `TENANTS`: connect as `pragmati_worker` and set `app.tenant_i
 | C-01-003 | **DB:** `pragmati_worker` role + env + `worker_dsn()`; migration `003`; seed writes source contacts and `consent_source` | 03 (consent), 20, 22 | `pytest -k "worker_role or sources_rls or migration"` passes; `docker compose up` applies 003 to the existing demo DB (backfill) | done |
 | C-01-004 | **Outbox + worker loop:** `core/outbox.py`, handler registry and `on_dead`, the 2-transaction claim, per-tenant `system` connection; heartbeat kept | 08, 09, 16, 22 | `pytest -k "outbox or two_workers or retry"` passes; `scripts/smoke_00.sh` still passes | done |
 | C-01-005 | **Import endpoint:** `core/imports.create_job` (job + outbox + `import_started` in one transaction, key/sha rules), `POST /v1/candidates/import`, `GET /v1/imports/{id}` | 01, 02, 15 (job 404) | `pytest -k "import_api"` passes; curl shows 202 + `job_id`, the repeat key, and 409 / 400 / 422 / 413 / 401 | done |
-| C-01-006 | **Board parsers + ZIP fixture:** `boards.py` (3 boards, ZIP with cap), `make_fixtures.py` writes the ZIP | 04, 07 (parse) | `pytest -k "parser or zip"` passes; rerunning `make_fixtures.py` leaves `git status` clean | todo |
+| C-01-006 | **Board parsers + ZIP fixture:** `boards.py` (3 boards, ZIP with cap), `make_fixtures.py` writes the ZIP | 04, 07 (parse) | `pytest -k "parser"` passes; rerunning `make_fixtures.py` leaves `git status` clean | done |
 | C-01-007 | **Dedupe import:** `core/pool.import_row`, `unified_import.run_job` / `on_dead`, job counts, file bytes cleared, events allowlist | 03, 04, 05, 06, 07, 11, 17 (DB), 19, 21 | `pytest -k "import_counts or reimport or two_candidates or restricted or email_changer or failed or no_pii"` passes: 42 / 21 / 2, 57 / 58 | todo |
 | C-01-008 | **Import pages:** `/imports` (htmx upload, 1 s polling), `/imports/{id}` (counts, review rows, "N rows held for HR review"), Discard | 10, 17 (page) | `pytest -k "import_page or discard"` passes; screenshots or curl of the two pages for each persona | todo |
 | C-01-009 | **Pool search:** `/pool` + `/pool/results`, tenant-wide under RLS, `pool_search` event; nav in `base.html` | 12, 11 (pool_search) | `pytest -k "pool_search"` passes; Pod B "Go · senior · available" → 0, `pods_covered = 3` | todo |
