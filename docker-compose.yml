@@ -1,0 +1,56 @@
+# One `docker compose up --build`: db → init (migrate + seed if empty) → app (:8000) + worker.
+x-app-env: &app-env
+  DB_HOST: db
+  DB_NAME: pragmati
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres_dev_only}
+  APP_DB_PASSWORD: ${APP_DB_PASSWORD:-app_dev_only}
+  SIM_DB_PASSWORD: ${SIM_DB_PASSWORD:-sim_dev_only}
+  DEV_JWT_SECRET: ${DEV_JWT_SECRET:-dev-only-jwt-secret-not-for-production}
+
+x-app: &app-service
+  build: .
+  image: pragmati-ats:dev
+  environment: *app-env
+  volumes:
+    - .:/code
+
+services:
+  db:
+    image: postgres:18.6-alpine3.24
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres_dev_only}
+    volumes:
+      - pgdata:/var/lib/postgresql   # Postgres 18: mount the parent dir, not .../data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # One-shot: apply migrations, seed only if the DB is empty. A restart never wipes data.
+  init:
+    <<: *app-service
+    command: python -m app.seed
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  app:
+    <<: *app-service
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    ports:
+      - "8000:8000"
+    depends_on:
+      init:
+        condition: service_completed_successfully
+
+  worker:
+    <<: *app-service
+    command: python -m app.worker
+    depends_on:
+      init:
+        condition: service_completed_successfully
+
+volumes:
+  pgdata:

@@ -46,6 +46,7 @@ Feature numbers 01–03 match the plan's flows #1–#3 on purpose. **Build order
   - 4xx and 5xx responses are swapped into the page by default. Return error fragments deliberately.
   - It uses `fetch()`, history no longer snapshots the DOM, and several event names changed.
 - **PostgreSQL 18.6**, image **`postgres:18.6-alpine3.24`**, which Hoang has already pulled; don't change the tag. Postgres 18 images moved the data directory, so mount the named volume at **`/var/lib/postgresql`**, not `/var/lib/postgresql/data`; check the image docs if startup fails. **Postgres is also the queue**: an `outbox` table plus a worker loop using `SELECT ... FOR UPDATE SKIP LOCKED`. No Redis, Celery or Kafka.
+- Also allowed (approved Dec 3): **uvicorn** (runs FastAPI), **httpx** (FastAPI's TestClient, and adapters' HTTP calls to the simulators), **PyJWT** (dev JWT, HS256 only).
 - The worker is a separate process in the same image (`python -m app.worker`), and is its own Compose service.
 - No React and no JS build step. One repo, one `docker compose up`.
 
@@ -65,6 +66,7 @@ Feature numbers 01–03 match the plan's flows #1–#3 on purpose. **Build order
 
 - **Inbound adapters** (Week 2 names): recruiter workbench (the htmx UI), unified import, REST API. The guest portal is out of scope. Board parsers (ITviec, TopDev, LinkedIn) live inside the unified import adapter; they are not a port.
 - The worker reads the outbox and calls `HiringEventsPort` through the tenant's configured adapter.
+- **Simulator boundary:** the simulators connect to Postgres as their own role, `sim_role`, which can touch only `sim_*` tables. The app role has no grants on `sim_*`. Adapters reach the simulators over HTTP (httpx), never through the database.
 - Folder layout: `app/core/`, `app/ports/`, `app/adapters/carbon_bank/`, `app/adapters/silico/`, `app/adapters/inbound/`, `app/sims/`, `app/web/`, `app/worker.py`.
 - Add a test, `tests/test_no_core_branching.py`, that greps `app/core/` for tenant names and fails if it finds any.
 
@@ -74,8 +76,8 @@ Feature numbers 01–03 match the plan's flows #1–#3 on purpose. **Build order
 - `POST /v1/shortlists/{id}/approve`, `POST /v1/applications` and `DELETE /v1/candidates/{id}`: out of scope. Don't build them.
 
 ## Tenancy, RLS and the JWT stub
-- The brief asks for "RLS / guest JWT stubs". The header picker (Carbon Bank recruiter / Silico Pod A / Pod B / Pod C) **issues a dev JWT** (HS256, local secret) with claims `tenant_id`, `pod_id` and `role`. It goes in a cookie.
-- Middleware verifies the JWT, then opens a transaction and runs `SET LOCAL app.tenant_id` and `SET LOCAL app.pod_id`. RLS policies read these with `current_setting('app.tenant_id', true)`.
+- The brief asks for "RLS / guest JWT stubs". The header picker (Carbon Bank recruiter / Carbon Bank HR exec / Silico Pod A / Pod B / Pod C) **issues a dev JWT** (HS256, local secret) with claims `tenant_id`, `pod_id` and `role`. It goes in a cookie. Carbon Bank's talent team is one pod, `cb-ta`; Silico's pods are `pod-a`, `pod-b`, `pod-c`. The HR exec persona has role `hr_exec`, and the others have `recruiter`.
+- Middleware verifies the JWT, then opens a transaction and runs `SET LOCAL app.tenant_id`, `SET LOCAL app.pod_id` and `SET LOCAL app.role` (via `set_config(..., true)` so the values are parameterised). RLS policies read these with `current_setting('app.tenant_id', true)`.
 - **The app must connect as a non-superuser role that does not own the tables.** Use `ALTER TABLE ... FORCE ROW LEVEL SECURITY`. Superusers and table owners bypass RLS silently. This is the most likely way to fail the "notes don't leak" demo.
 - RLS applies to: `pod_notes` (by pod), `candidates` (by tenant), and a `confidentiality_tier` column (see `exec_band_L9` below).
 - Guest review links are out of scope. Only the JWT stub is needed.
@@ -87,7 +89,10 @@ Feature numbers 01–03 match the plan's flows #1–#3 on purpose. **Build order
 
 ## Rules (decided; marked ASSUMPTION where the case doesn't say)
 Rules added during the build go at the end of this section, one line each.
-- **Dedupe:** two records are the same person if the normalized email **or** normalized phone matches. Normalize email by lower-casing and trimming. Normalize VN phones to E.164 (`0xxxxxxxxx` → `+84xxxxxxxxx`). Store only SHA-256 hashes of both, never use names. The newest source wins per field, and every source board is kept in `candidate_sources`. ASSUMPTION.
+- **Dedupe:** two records are the same person if the normalized email **or** normalized phone matches. Normalize email by lower-casing and trimming. Normalize VN phones to E.164 (`0xxxxxxxxx` → `+84xxxxxxxxx`). Never match on names. `candidates` keeps the email and phone **as entered** plus the normalized copies `email_norm` and `phone_norm`. Dedupe matches on `email_norm` or `phone_norm` within the tenant, with a unique index on each. No hashes: recruiters need to read the contact details, and VN phone hashes can be guessed back anyway. Contacts are protected by the same tenant RLS as the rest of the row. The newest source wins per field, and every source board is kept in `candidate_sources`. ASSUMPTION.
+- **PII never leaves the database.** No email, phone, name, national ID or CV text in `events.properties`, logs, webhook payloads or error messages. Refer to people by `candidate_id` (or `hire_id`). A test scans `events` for `@` or `+84` and fails if it finds one.
+- **PeopleCore hand-off (decided Dec 3, goes into SPEC-02):** the outbox row stores only `hire_id`; the `PeopleCoreHandoff` adapter reads `hires` at send time. The request to the PeopleCore simulator legitimately carries the name and national ID, so it is excluded from the PII scan. Instead a test checks that those values appear only in that request, never in events, logs or the outbox. The Bench ERP webhook stays in the scan and carries IDs only.
+- **`import_rows` keeps the raw row** (under tenant RLS) so a `needs_review` row can show the recruiter what to fix.
 - **Import:** `POST /v1/candidates/import` (with an `Idempotency-Key` header; a repeat key returns the same `job_id`) returns **202** with `job_id` at once and never parses inline. The worker parses rows. A row missing name and also missing both email and phone goes to `needs_review`, and the batch continues. A 60-row file must import without errors (this is the ">25 CVs gives 504" problem, fixed).
 - **National ID (CB-F9):** checked by `HcmDirectoryPort` (Carbon Bank's `PeopleCoreDirectory`). A Vietnamese CCCD is exactly 12 digits. Reject one that is malformed, a duplicate of an ID already in the PeopleCore simulator, or a duplicate of a hire already `pending` or `held` in our own outbox (two held hires with the same ID would both pass the PeopleCore check). The branch code must exist in the seeded branch list. Validate straight away, even during the payroll lock: the lock freezes writes to PeopleCore, not reads, so the answer can't go stale. Re-validate just before sending, after the lock lifts, as a safety net. A rejected hire goes back to the recruiter with a reason and **never** reaches the outbox. ASSUMPTION: 12-digit format.
 - **Payroll lock:** the Week 2 brief puts the lock on **the 23rd** of each month, and the handout says it lasts **48 hours**. The simulator shows that window, and has a **lock toggle** that overrides it for the demo. While locked, the simulator returns `423 Locked` to hand-off writes; directory reads still work. `PeopleCoreHandoff` then marks the hire `held` (not a failure), keeps it in the outbox, and retries when the lock is off. ASSUMPTION: the window starts at 00:00 ICT on the 23rd.
@@ -121,7 +126,7 @@ Rules added during the build go at the end of this section, one line each.
 - All names, phones, emails and IDs are fake. Make them obviously fake (e.g. `@example.vn`).
 
 ## Telemetry (Artifact 12)
-- Every user action and worker step writes one row to `events` with: `event_name`, `ui_trigger`, `tenant_context` (`tenant_id`, `pod_id`, `role`), `properties` (JSON), and `ts`. **No raw PII in `properties`**: use IDs and counts only.
+- Every user action and worker step writes one row to `events` with: `event_name`, `ui_trigger`, `tenant_context` (`tenant_id`, `pod_id`, `role`), `properties` (JSON), and `ts`. **No raw PII in `properties`**: use IDs and counts only. `emit()` enforces this with an **allowlist** per `event_name` (allowed keys and types: UUID ids, bounded counts, `latency_ms`, `duration_sec`, codes from a fixed list); anything else raises. A row that adds an event extends the allowlist in `app/core/events.py`. A test searches events and stored payloads for every seeded name, email, phone (3 forms) and national ID.
 - Events: `import_started`, `import_completed` (rows, merged, needs_review, `duration_sec`), `pool_search` (`latency_ms`, pods_covered, results), `hire_validated`, `hire_rejected` (reason), `handoff_sent`, `handoff_held`, `handoff_released`, `bench_rolloff_received`, `webhook_delivered` (`latency_ms`, attempts), `webhook_alert`, `submittal_withdrawn`, `submittal_collision_blocked`.
 - A side-panel **event console** on every page polls `GET /events/recent` every 2 s with htmx and shows the JSON.
 
@@ -130,5 +135,5 @@ AI scoring and citations, CV anonymization, guest review links and portal, appro
 
 ## Commands (keep these working)
 - `docker compose up --build`: app on :8000, worker, db.
-- `docker compose exec app python -m app.seed`: reset and seed.
+- `docker compose exec app python -m app.seed --reset`: wipe and re-seed (deliberate only). Plain `python -m app.seed` (run by the `init` service on every start) applies migrations and seeds only an empty DB, so a restart never wipes data.
 - `docker compose exec app pytest`

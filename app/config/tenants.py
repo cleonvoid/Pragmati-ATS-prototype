@@ -1,0 +1,46 @@
+"""Which tenant uses which adapter. The only place client differences live (ADR-2026-001).
+
+The core never asks "which client is this?"; it asks this map for the tenant's adapter.
+Adapter paths are strings: each adapter is built in the roadmap row that first uses it
+(PeopleCore*: row 02, BenchErpEvents: row 03, AutoApprove: row 02).
+"""
+
+TENANTS = {
+    "carbon_bank": {
+        "name": "Carbon Bank",
+        "pods": ["cb-ta"],
+        "pod_names": {"cb-ta": "Talent Acquisition"},
+        "adapters": {
+            "hcm_directory": "app.adapters.carbon_bank.PeopleCoreDirectory",
+            "hiring_events": "app.adapters.carbon_bank.PeopleCoreHandoff",
+            "approval": "app.adapters.auto_approve.AutoApprove",
+        },
+    },
+    "silico": {
+        "name": "Silico",
+        "pods": ["pod-a", "pod-b", "pod-c"],
+        "pod_names": {"pod-a": "Pod A", "pod-b": "Pod B", "pod-c": "Pod C"},
+        "adapters": {
+            "hcm_directory": "app.adapters.silico.NoHcmDirectory",
+            "hiring_events": "app.adapters.silico.BenchErpEvents",
+            "approval": "app.adapters.auto_approve.AutoApprove",
+        },
+    },
+}
+
+# The header picker. A JWT is only accepted if its (tenant_id, pod_id, role) is one of these.
+PERSONAS = {
+    "cb_recruiter": {"label": "Carbon Bank · Recruiter", "tenant_id": "carbon_bank", "pod_id": "cb-ta", "role": "recruiter"},
+    "cb_hr_exec": {"label": "Carbon Bank · HR exec", "tenant_id": "carbon_bank", "pod_id": "cb-ta", "role": "hr_exec"},
+    "silico_pod_a": {"label": "Silico · Pod A", "tenant_id": "silico", "pod_id": "pod-a", "role": "recruiter"},
+    "silico_pod_b": {"label": "Silico · Pod B", "tenant_id": "silico", "pod_id": "pod-b", "role": "recruiter"},
+    "silico_pod_c": {"label": "Silico · Pod C", "tenant_id": "silico", "pod_id": "pod-c", "role": "recruiter"},
+}
+
+
+def find_persona(tenant_id: str, pod_id: str, role: str) -> str | None:
+    """The persona key for this exact combination, or None if it isn't one we issue."""
+    for key, p in PERSONAS.items():
+        if (p["tenant_id"], p["pod_id"], p["role"]) == (tenant_id, pod_id, role):
+            return key
+    return None
