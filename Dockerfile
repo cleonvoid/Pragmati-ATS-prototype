@@ -1,0 +1,12 @@
+FROM python:3.15.2-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
+WORKDIR /code
+
+COPY requirements.txt .
+# --only-binary: if any package has no wheel for Python 3.15, fail here instead of building from source.
+RUN pip install --no-cache-dir --only-binary=:all: -r requirements.txt
+
+COPY . .
