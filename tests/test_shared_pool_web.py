@@ -214,6 +214,103 @@ def test_import_page_held_for_hr_shows_the_recruiter_only_a_count(fresh_db, clie
     assert RESTRICTED_NAME in hr_page and "restricted_match" in hr_page
 
 
+HTMX = {"HX-Request": "true"}
+
+
+def test_import_page_every_render_has_a_fresh_idempotency_key(client):
+    """Flow 1: the key is per page load, so a double click is one job and a second file is a second job."""
+    login(client, "cb_recruiter")
+    keys = [re.search(rf'"Idempotency-Key":\s*"({UUID})"', client.get("/imports").text) for _ in range(2)]
+    assert all(keys), "the upload form carries an Idempotency-Key header value"
+    assert keys[0].group(1) != keys[1].group(1)
+
+
+def test_import_page_htmx_upload_returns_the_panel_with_a_polling_job_row_and_a_new_key(fresh_db, client):
+    """htmx 4 only sends a file with hx-encoding multipart; the reply is the whole panel, so the key is renewed."""
+    login(client, "cb_recruiter")
+    key = str(uuid.uuid4())
+    r = client.post(
+        "/v1/candidates/import", data={"board": "topdev"}, headers={**HTMX, "Idempotency-Key": key},
+        files={"file": ("a.csv", topdev_csv(make_people(2)), "text/csv")},
+    )
+    assert r.status_code == 202
+    assert 'id="upload-panel"' in r.text and 'hx-trigger="every 1s"' in r.text
+    new_key = re.search(rf'"Idempotency-Key":\s*"({UUID})"', r.text).group(1)
+    assert new_key != key, "a second file uploaded from the same page must not collide with the first"
+
+
+@pytest.mark.parametrize(
+    "data, files, headers, status",
+    [
+        ({"board": "topdev"}, {"file": ("a.csv", b"", "text/csv")}, {"Idempotency-Key": "k-empty"}, 422),
+        ({"board": "monster"}, {"file": ("a.csv", b"x", "text/csv")}, {"Idempotency-Key": "k-board"}, 422),
+        ({"board": "topdev"}, None, {"Idempotency-Key": "k-nofile"}, 422),
+        ({"board": "topdev"}, {"file": ("a.csv", b"x", "text/csv")}, {}, 400),
+    ],
+    ids=["empty_file", "bad_board", "no_file_chosen", "no_key"],
+)
+def test_import_page_htmx_upload_errors_come_back_as_a_panel_not_json(client, data, files, headers, status):
+    """htmx 4 swaps 4xx responses into the page, so the API answers an htmx request with a fragment on purpose."""
+    login(client, "cb_recruiter")
+    r = client.post("/v1/candidates/import", data=data, files=files or {}, headers={**HTMX, **headers})
+    assert r.status_code == status
+    assert r.headers["content-type"].startswith("text/html")
+    assert 'id="upload-panel"' in r.text and "detail" not in r.text and "{" not in re.sub(r"hx-headers='[^']*'", "", r.text)
+
+
+def test_import_page_htmx_409_for_a_reused_key_tells_the_user_and_renews_the_key(client):
+    login(client, "cb_recruiter")
+    key = str(uuid.uuid4())
+    upload_ok(client, "topdev", topdev_csv(make_people(1)), "a.csv", key=key)
+    r = client.post(
+        "/v1/candidates/import", data={"board": "topdev"}, headers={**HTMX, "Idempotency-Key": key},
+        files={"file": ("b.csv", topdev_csv(make_people(1)), "text/csv")},
+    )
+    assert r.status_code == 409 and 'id="upload-panel"' in r.text and "different file" in r.text
+    assert key not in r.text
+
+
+def test_import_page_signed_out_htmx_request_gets_a_one_line_fragment_not_the_picker_page(client):
+    client.cookies.clear()
+    for method, path in [("get", f"/imports/{SOME_ID}/status"), ("post", f"/imports/{SOME_ID}/rows/{SOME_ID}/discard")]:
+        r = getattr(client, method)(path, headers=HTMX)
+        assert r.status_code == 401
+        assert "<html" not in r.text.lower() and "Signed out" in r.text
+
+
+def test_import_page_unknown_job_status_is_a_404_fragment(client):
+    login(client, "cb_recruiter")
+    r = client.get(f"/imports/{uuid.uuid4()}/status", headers=HTMX)
+    assert r.status_code == 404 and "detail" not in r.text
+
+
+def test_import_page_shows_the_file_name_only_to_the_pod_that_uploaded_it(fresh_db, client):
+    """A file name can name a client. Another pod sees the job (it is the tenant's) but not what it was called."""
+    login(client, "silico_pod_a")
+    job_id = upload_ok(client, "topdev", topdev_csv(make_people(1)), "acme_bank_shortlist.csv")
+    assert "acme_bank_shortlist.csv" in client.get("/imports").text
+    assert "acme_bank_shortlist.csv" in client.get(f"/imports/{job_id}").text
+    login(client, "silico_pod_b")
+    for path in ("/imports", f"/imports/{job_id}", f"/imports/{job_id}/status"):
+        page = text_of(client.get(path))
+        assert "acme_bank_shortlist" not in page, path
+    assert job_id in client.get("/imports").text, "still listed as a job of the tenant"
+    assert "another pod" in text_of(client.get(f"/imports/{job_id}")).lower()
+
+
+def test_import_page_discard_of_a_row_held_for_hr_is_a_404_for_the_recruiter(fresh_db, client, admin_conn):
+    """The recruiter must not be able to tell a held row from a missing one."""
+    l9_id, l9_email, _ = l9_record(admin_conn)
+    login(client, "cb_recruiter")
+    job_id = upload_ok(client, "topdev", l9_probe_csv(l9_email), "probe.csv")
+    run_worker()
+    held = scalar(admin_conn, "select id from import_rows where job_id = %s and reason = 'restricted_match'", job_id)
+    assert client.post(f"/imports/{job_id}/rows/{held}/discard").status_code == 404
+    assert scalar(admin_conn, "select status from import_rows where id = %s", held) == "needs_review"
+    login(client, "cb_hr_exec")
+    assert client.post(f"/imports/{job_id}/rows/{held}/discard").status_code == 200
+
+
 # ---------------------------------------------------------------------------------------------
 # Pool search (C-01-009): AC-01-12
 # ---------------------------------------------------------------------------------------------
