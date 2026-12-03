@@ -1,9 +1,9 @@
 """The `import.parse` handler of the unified import (an inbound adapter). C-01-007b, SPEC-01 FR-01-02 / FR-01-05.
 
-The worker calls run_job(conn, payload) inside one transaction, with the tenant and role `system` already set. The
-whole job is that one transaction: parse the file first, then import the rows one by one (so a person who appears twice
+The worker first calls start (the job reads `running`, committed on its own), then run_job(conn, payload) inside one
+transaction, with the tenant and role `system` already set. The whole import is that one transaction: parse the file first, then import the rows one by one (so a person who appears twice
 in one file merges into one record), then write the counts. If anything raises, all of it rolls back and the outbox
-retries the job (3 attempts); after the last one the worker calls on_dead.
+retries the job (3 attempts) while the job keeps reading `running`; after the last one the worker calls on_dead.
 
 A file we can't use is not an error to retry: the job ends `failed` with a code, nothing is imported, and the outbox row
 is done. The payload holds the job id only. Nothing here logs or raises with a name, email or phone.
@@ -20,6 +20,15 @@ from app.core.events import emit
 UI_TRIGGER = "import_worker"
 
 
+def start(conn: psycopg.Connection, payload: dict) -> None:
+    """The worker calls this in its own short transaction, committed before run_job. So `running` shows at once, and it
+    stays if the import below rolls back or the worker dies: the job reads `running` until the retry finishes it."""
+    conn.execute(
+        "update import_jobs set status = 'running', started_at = now() where id = %s and status in ('queued', 'running')",
+        (payload["job_id"],),
+    )
+
+
 def run_job(conn: psycopg.Connection, payload: dict) -> None:
     job_id = payload["job_id"]
     # The outbox row is locked already; this lock keeps the job's own row ours while we count.
@@ -29,11 +38,10 @@ def run_job(conn: psycopg.Connection, payload: dict) -> None:
     if job is None:
         raise LookupError("import job not found")  # no such job in this tenant; the outbox retries, then on_dead
     board, uploaded_by_role, status, file_bytes = job
-    if status != "queued":
-        return  # done or failed already: running the same job twice changes nothing
+    if status in ("done", "failed"):
+        return  # finished already: running the same job twice changes nothing. (`queued` or `running`: go on.)
 
     started = time.perf_counter()
-    conn.execute("update import_jobs set started_at = now() where id = %s", (job_id,))
     try:
         if file_bytes is None:
             raise boards.BoardFileError(boards.FILE_UNREADABLE)

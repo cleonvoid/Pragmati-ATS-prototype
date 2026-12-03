@@ -23,6 +23,8 @@ including leftovers from earlier tests.
 import io
 import json
 import os
+import subprocess
+import sys
 import threading
 import time
 import uuid
@@ -512,6 +514,72 @@ def test_no_pii_in_worker_output(fresh_db, client, admin_conn, capsys):
         pii = pii_scan.current_pii(conn)
     assert len(pii) > 500  # the scan really has the imported people in it
     assert [v for v in pii if v in printed.out + printed.err] == []
+
+
+# A worker process that dies for real (os._exit: no rollback, no cleanup, the connection just drops) on the 3rd row.
+DIES_ON_THE_THIRD_ROW = """
+import os
+from app.core import pool
+
+real, seen = pool.import_row, []
+def dying(*args, **kwargs):
+    seen.append(1)
+    if len(seen) == 3:
+        os._exit(1)
+    return real(*args, **kwargs)
+pool.import_row = dying
+
+from app import worker
+worker.run_once()
+"""
+
+
+def test_import_running_job_survives_a_worker_that_dies_mid_job_and_the_retry_finishes_it(fresh_db, client, admin_conn):
+    """C-01-007b: `running` is committed on its own before the import, the import stays all-or-nothing.
+    A worker killed on the 3rd row leaves the job `running` (not `queued`) with no half import; the outbox retry
+    then runs the whole job."""
+    login(client, "cb_recruiter")
+    job_id = upload_ok(client, "topdev", topdev_csv(make_people(6)), "six.csv")
+    candidates_before = scalar(admin_conn, "select count(*) from candidates")
+
+    died = subprocess.run([sys.executable, "-c", DIES_ON_THE_THIRD_ROW], cwd=CORE.parent.parent, capture_output=True, timeout=60)
+    assert died.returncode == 1, died.stderr.decode()[-500:]
+
+    assert job_row(admin_conn, job_id)["status"] == "running"
+    assert client.get(f"/v1/imports/{job_id}").json()["status"] == "running"
+    assert scalar(admin_conn, "select count(*) from import_rows where job_id = %s", job_id) == 0, "all or nothing"
+    assert scalar(admin_conn, "select count(*) from candidates") == candidates_before
+    status, attempts, _, wait = outbox_state(admin_conn, job_id)
+    assert (status, attempts) == ("pending", 1) and wait > timedelta(0), "claimed, not finished, waiting to retry"
+
+    assert make_due(), "the retry was waiting for its backoff"
+    assert run_worker() == 1
+    job = job_row(admin_conn, job_id)
+    assert (job["status"], job["rows"], job["created"], job["merged"]) == ("done", 6, 6, 0)
+    assert scalar(admin_conn, "select count(*) from candidates") == candidates_before + 6
+    assert outbox_state(admin_conn, job_id)[:2] == ("done", 2)
+
+
+def test_import_job_is_failed_with_retries_exhausted_after_three_crashes(fresh_db, client, admin_conn, monkeypatch):
+    """The job is `running` after the first try; when the outbox gives up, on_dead ends it as failed."""
+    from app.core import pool
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("test.leak@example.vn")  # a message with a contact in it: it must never be stored
+
+    monkeypatch.setattr(pool, "import_row", broken)
+    login(client, "cb_recruiter")
+    job_id = upload_ok(client, "topdev", topdev_csv(make_people(2)), "two.csv")
+
+    run_worker(skip_backoff=True)
+
+    job = job_row(admin_conn, job_id)
+    assert (job["status"], job["error_code"], job["file_bytes"]) == ("failed", "retries_exhausted", None)
+    assert outbox_state(admin_conn, job_id)[:3] == ("dead", 3, "RuntimeError")
+    failed = admin_conn.execute(
+        "select properties from events where event_name = 'import_failed' and properties->>'job_id' = %s", (job_id,)
+    ).fetchall()
+    assert [p for (p,) in failed] == [{"job_id": job_id, "reason": "retries_exhausted"}]
 
 
 def test_import_counts_when_a_pair_of_workers_share_the_queue(fresh_db, client, admin_conn):

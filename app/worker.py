@@ -5,7 +5,9 @@ the only one RLS honours `system` for, and every policy still has its tenant cla
 at a time. The worker is the composition root: it knows which handler serves which outbox kind, so app/core never
 imports an adapter.
 
-A handler is an object with  run_job(conn, payload)  and  on_dead(conn, payload).
+A handler is an object with  run_job(conn, payload)  and  on_dead(conn, payload), and optionally  start(conn, payload):
+start runs in its own short transaction, committed before run_job begins, so what it writes (a job's `running`)
+survives a crash or rollback of the work.
 Log lines carry ids, kinds and counts only. Never str(exc) or a traceback: a database error message can contain
 personal data ("Key (email_norm)=(...)").
 """
@@ -58,6 +60,11 @@ def process_one(conn: psycopg.Connection, tenant_id: str, handlers: dict) -> int
         fail(conn, tenant_id, row, handler, "WorkerCrashed", give_up=True)
         return 1
     try:
+        start = getattr(handler, "start", None)
+        if start is not None:
+            with conn.transaction():  # 1b. a short transaction of its own, committed before the work starts
+                set_system_context(conn, tenant_id)
+                start(conn, row.payload)
         with conn.transaction():  # 2. work: the handler's writes, its events and `done` commit together
             set_system_context(conn, tenant_id)
             if not outbox.lock(conn, row.id):
