@@ -125,7 +125,7 @@ Rules added during the build go at the end of this section, one line each.
 - All names, phones, emails and IDs are fake. Make them obviously fake (e.g. `@example.vn`).
 
 ## Telemetry (Artifact 12)
-- Every user action and worker step writes one row to `events` with: `event_name`, `ui_trigger`, `tenant_context` (`tenant_id`, `pod_id`, `role`), `properties` (JSON), and `ts`. **No raw PII in `properties`**: use IDs and counts only.
+- Every user action and worker step writes one row to `events` with: `event_name`, `ui_trigger`, `tenant_context` (`tenant_id`, `pod_id`, `role`), `properties` (JSON), and `ts`. **No raw PII in `properties`**: use IDs and counts only. `emit()` enforces this with an **allowlist** per `event_name` (allowed keys and types: UUID ids, bounded counts, `latency_ms`, `duration_sec`, codes from a fixed list); anything else raises. A row that adds an event extends the allowlist in `app/core/events.py`. A test searches events and stored payloads for every seeded name, email, phone (3 forms) and national ID.
 - Events: `import_started`, `import_completed` (rows, merged, needs_review, `duration_sec`), `pool_search` (`latency_ms`, pods_covered, results), `hire_validated`, `hire_rejected` (reason), `handoff_sent`, `handoff_held`, `handoff_released`, `bench_rolloff_received`, `webhook_delivered` (`latency_ms`, attempts), `webhook_alert`, `submittal_withdrawn`, `submittal_collision_blocked`.
 - A side-panel **event console** on every page polls `GET /events/recent` every 2 s with htmx and shows the JSON.
 
