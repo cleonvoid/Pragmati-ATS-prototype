@@ -6,6 +6,7 @@ role (pragmati_app) owns nothing. A table owner would bypass RLS, which is
 why the app must never be the owner.
 """
 
+import time
 from pathlib import Path
 
 import psycopg
@@ -14,6 +15,21 @@ from psycopg import sql
 from app import settings
 
 MIGRATIONS_DIR = Path(__file__).resolve().parents[2] / "db" / "migrations"
+
+
+def wait_for_db(timeout_seconds: int = 30) -> None:
+    """Retry until Postgres accepts connections. `docker compose restart` restarts every
+    container at once (ignoring depends_on), so init can start before db is reachable."""
+    deadline = time.monotonic() + timeout_seconds
+    while True:
+        try:
+            psycopg.connect(settings.admin_dsn("postgres"), connect_timeout=3).close()
+            return
+        except psycopg.OperationalError:
+            if time.monotonic() > deadline:
+                raise
+            print("migrate: waiting for the database...", flush=True)
+            time.sleep(1)
 
 
 def ensure_database() -> None:
@@ -84,6 +100,7 @@ def apply_migrations(conn: psycopg.Connection) -> list[str]:
 
 
 def migrate(reset: bool = False) -> list[str]:
+    wait_for_db()
     ensure_database()
     with psycopg.connect(settings.admin_dsn(), autocommit=True) as conn:
         ensure_roles(conn)

@@ -1,4 +1,4 @@
-# C-00-001 harness: db + app (idle). C-00-010 adds init, uvicorn and the worker.
+# One `docker compose up --build`: db → init (migrate + seed if empty) → app (:8000) + worker.
 x-app-env: &app-env
   DB_HOST: db
   DB_NAME: pragmati
@@ -6,6 +6,13 @@ x-app-env: &app-env
   APP_DB_PASSWORD: ${APP_DB_PASSWORD:-app_dev_only}
   SIM_DB_PASSWORD: ${SIM_DB_PASSWORD:-sim_dev_only}
   DEV_JWT_SECRET: ${DEV_JWT_SECRET:-dev-only-jwt-secret-not-for-production}
+
+x-app: &app-service
+  build: .
+  image: pragmati-ats:dev
+  environment: *app-env
+  volumes:
+    - .:/code
 
 services:
   db:
@@ -20,17 +27,30 @@ services:
       timeout: 3s
       retries: 30
 
-  app:
-    build: .
-    command: sleep infinity
-    environment: *app-env
-    volumes:
-      - .:/code
-    ports:
-      - "8000:8000"
+  # One-shot: apply migrations, seed only if the DB is empty. A restart never wipes data.
+  init:
+    <<: *app-service
+    command: python -m app.seed
+    restart: "no"
     depends_on:
       db:
         condition: service_healthy
+
+  app:
+    <<: *app-service
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    ports:
+      - "8000:8000"
+    depends_on:
+      init:
+        condition: service_completed_successfully
+
+  worker:
+    <<: *app-service
+    command: python -m app.worker
+    depends_on:
+      init:
+        condition: service_completed_successfully
 
 volumes:
   pgdata:
