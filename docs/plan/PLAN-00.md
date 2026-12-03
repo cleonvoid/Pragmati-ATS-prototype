@@ -86,21 +86,38 @@ emit helper, fixtures and the seed. On approval it is written to `docs/plan/PLAN
 ## PROOF log
 | AC | Pass / fail | Evidence |
 | --- | --- | --- |
-| AC-00-01 | | |
-| AC-00-02 | | |
-| AC-00-03 | | |
-| AC-00-04 | | |
-| AC-00-05 | | |
-| AC-00-06 | | |
-| AC-00-07 | | |
-| AC-00-08 | | |
-| AC-00-09 | | |
-| AC-00-10 | | |
-| AC-00-11 | | |
-| AC-00-12 | | |
-| AC-00-13 | | |
-| AC-00-14 | | |
-| AC-00-15 | | |
-| AC-00-16 | | |
-| AC-00-17 | | |
-| AC-00-18 | | |
+| AC-00-01 | pass | `scripts/smoke_00.sh` after `docker compose down -v && up --build -d`: PASS (healthz, init exited 0, app + worker running, heartbeat, 56 candidates) |
+| AC-00-02 | pass | `test_seed_plain_run_keeps_data`, `test_seed_reset_is_repeatable`; live: fresh=56/3/4/6, after `docker compose restart`=56/3/4/6 (probe row kept), after `--reset`=56/3/4/6 |
+| AC-00-03 | pass | `test_roles_*` (12 tests): both roles not super, no BYPASSRLS, own 0 tables; 7 tenant tables RLS enabled+forced |
+| AC-00-04 | pass | `test_fail_closed_*`; live psql as pragmati_app with no settings: pod_notes 0, candidates 0 |
+| AC-00-05 | pass | `test_notes_only_own_pod` ×4, `test_notes_switch_pod_a_to_pod_b`; curl: Pod A → only "CONFIDENTIAL Pod A", Pod B → only "CONFIDENTIAL Pod B" |
+| AC-00-06 | pass | `test_exec_band_*` (page + DB); curl: CB recruiter 15 visible, L9 name 0 times; CB HR exec 16 visible, L9 name shown |
+| AC-00-07 | pass | `test_tenant_isolation_db` ×2 (6 tables each), `test_tenant_isolation_page_counts` (15 / 16 / 40) |
+| AC-00-08 | pass | `test_jwt_*` (6); curl: no cookie 401, tampered 401, alg none 401, expired 401, validly signed silico+cb-ta 401 |
+| AC-00-09 | pass | `test_login_*` (8): 5 personas → 303 + HttpOnly SameSite=Lax cookie, 8 h exp; unknown → 400; curl persona injection `silico_pod_a' or '1'='1` → 400 |
+| AC-00-10 | pass | `test_parallel_requests_do_not_bleed`: 50 alternating Pod A/B requests over 10 threads, 0 leaks |
+| AC-00-11 | pass | `test_core_branching_none_in_app_core`, `test_core_branching_check_catches_a_planted_name` |
+| AC-00-12 | pass | `test_emit_writes_tenant_context_from_session`, `test_emit_rejects_anything_not_allowlisted` ×11, `test_emit_accepts_every_allowlisted_shape` |
+| AC-00-13 | pass | `test_identity_*` (4), `test_seed_contacts_readable_and_normalized` (raw + norm, E.164, unique indexes, no hash columns) |
+| AC-00-14 | pass | `test_fixtures_*` (5): 62 rows, 10 cross-board people, 2 malformed, 4–9 bilingual pages; `test_seed_carbon_bank`, `_overlaps_fixtures` (5), `test_seed_silico`, `test_seed_one_confidential_note_per_pod` |
+| AC-00-15 | pass | `test_htmx_*` (2): SHA-256 `fd25ba3f…aabd` in README, served at /static, loaded by base template; file contains "4.0.2" |
+| AC-00-16 | pass | `test_ports_are_protocols`, `test_ports_tenants_name_an_adapter_per_built_port` |
+| AC-00-17 | pass | `test_sim_boundary_*` (8); live psql: pragmati_app → "permission denied for table sim_peoplecore_workers"; sim_role → "permission denied for table candidates" |
+| AC-00-18 | pass | `test_zz_no_pii_*` (10): 0 seeded names/emails/phones (6 forms)/national IDs in events; 8 planted forms each caught. Only `events` exists to scan in row 00; outbox / hand-off / webhook payloads are scanned once rows 01–03 create them |
+
+**Full suite (clean volume):** `docker compose exec app pytest` → `96 passed, 1 warning in 0.81s`. The warning is Starlette's
+`StarletteDeprecationWarning: Using httpx with starlette.testclient is deprecated; install httpx2 instead`.
+
+**Break-it notes.** Refused, as they should be: every forged or broken token, persona injection, app role reading `sim_*` or
+`ALTER TABLE pod_notes DISABLE ROW LEVEL SECURITY` ("must be owner"), sim role reading ATS tables. Known limit, by design:
+anyone holding the `pragmati_app` DB password can `SET app.tenant_id` in psql and read that tenant. RLS guards against app bugs;
+the access boundary is JWT → app. Real auth is out of scope.
+
+**Human checklist (no browser tool was used):**
+1. `docker compose up --build`, open http://localhost:8000: you get the picker and a 401 page, with no data.
+2. Pick *Silico · Pod A*: you see only "CONFIDENTIAL Pod A: client budget 9k/mo" and "Candidates visible: 40".
+3. Switch to *Pod B* in the header: Pod A's note is gone and Pod B's appears.
+4. Switch to *Carbon Bank · Recruiter*: 15 candidates, no "Restricted" section, no Vũ Minh Khải.
+5. Switch to *Carbon Bank · HR exec*: 16 candidates and a "Restricted" table with Vũ Minh Khải (exec_band_L9).
+6. Sign out, then reload /: 401 and the picker.
+7. `docker compose restart`, reload: still logged in, same data.
