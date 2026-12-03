@@ -9,7 +9,8 @@ contacted (011).
 Markup these tests pin (decided here, so a card may propose a change):
 - every candidate in /pool/results starts with the attribute data-candidate-id="<uuid>"; the text up to
   the next such attribute belongs to that candidate;
-- the flag reads "contacted this week by Pod A": one flag per pod, pod names from tenants.py;
+- the contacted flag reads "contacted this week by your pod" and/or "contacted this week by another pod" (one
+  "another pod" flag however many pods); it never contains a pod name (a pod name is a client account);
 - dates on pages are ISO (YYYY-MM-DD);
 - a needs-review row on /imports/{job_id} shows its reason code and a Discard action posting to
   /imports/{job_id}/rows/{row_id}/discard;
@@ -308,13 +309,22 @@ def test_pool_search_hides_the_l9_candidate_from_a_recruiter(client, admin_conn)
 # ---------------------------------------------------------------------------------------------
 
 
-def test_contacted_flag_shows_which_pod_and_log_contact_from_pod_c_adds_pod_c(fresh_db, client, admin_conn):
-    """AC-01-13."""
+YOURS, OTHER = "contacted this week by your pod", "contacted this week by another pod"
+
+
+def flags(block: str) -> set[str]:
+    """The distinct contacted-flag phrases in a result (lower case)."""
+    return {m.lower() for m in re.findall(r"contacted this week by [a-z]+ [a-z]+", block, flags=re.IGNORECASE)}
+
+
+def test_contacted_flag_says_your_pod_or_another_pod_and_log_contact_from_pod_c_adds_one(fresh_db, client, admin_conn):
+    """AC-01-13: no pod name in the flag, and one "another pod" however many other pods."""
     cid = engineer_id(admin_conn, "ERP-ENG-136")  # active in Pod A (contacted 2 days ago) and Pod B (9 days ago)
 
     block = result_block(search_page(client, "silico_pod_b", skill=".NET"), cid)
-    assert "contacted this week by Pod A" in block
-    assert "contacted this week by Pod B" not in block, "Pod B's own contact is 9 days old"
+    assert OTHER in block, "Pod A contacted this week"
+    assert YOURS not in block, "Pod B's own contact is 9 days old"
+    assert not re.search(r"contacted this week by pod", block, re.IGNORECASE), "the flag names no pod"
 
     login(client, "silico_pod_c")
     r = client.post(f"/candidates/{cid}/contact", follow_redirects=False)
@@ -326,8 +336,12 @@ def test_contacted_flag_shows_which_pod_and_log_contact_from_pod_c_adds_pod_c(fr
     assert (status, fresh) == ("active", True), "Log contact creates an active submittal for the pod"
     assert last_event(admin_conn, "contact_logged", "silico") == {"candidate_id": cid, "pod_id": "pod-c"}
 
-    block = result_block(search_page(client, "silico_pod_a", skill=".NET"), cid)
-    assert "contacted this week by Pod C" in block and "contacted this week by Pod A" in block
+    for persona in ("silico_pod_a", "silico_pod_c"):  # each sees its own contact and the other pod's
+        block = result_block(search_page(client, persona, skill=".NET"), cid)
+        assert flags(block) == {YOURS, OTHER}, (persona, flags(block))
+    # Pod B's own contact is still old, so Pod B sees only "another pod" (two other pods contacted, one flag).
+    block = result_block(search_page(client, "silico_pod_b", skill=".NET"), cid)
+    assert flags(block) == {OTHER}, flags(block)
 
 
 def test_contacted_log_contact_again_updates_the_pods_existing_submittal(fresh_db, client, admin_conn):
@@ -340,7 +354,7 @@ def test_contacted_log_contact_again_updates_the_pods_existing_submittal(fresh_d
         "where candidate_id = %s and pod_id = 'pod-b'", (cid,)
     ).fetchall()
     assert rows == [("active", True)], "one active submittal per pod, its contact time refreshed"
-    assert "contacted this week by Pod B" in result_block(search_page(client, "silico_pod_b", skill=".NET"), cid)
+    assert YOURS in result_block(search_page(client, "silico_pod_b", skill=".NET"), cid)
 
 
 # ---------------------------------------------------------------------------------------------
@@ -358,7 +372,8 @@ def test_profile_shows_submittals_by_pod_and_the_contacted_flag(client, admin_co
     page = text_of(profile(client, cid))
     assert "Huỳnh Bảo An" in page
     assert "Pod A" in page and "Pod B" in page
-    assert "contacted this week by Pod A" in page
+    assert OTHER in page and YOURS not in page, "Pod C has not contacted him or her"
+    assert not re.search(r"contacted this week by pod", page, re.IGNORECASE), "the flag names no pod"
 
 
 def test_profile_notes_are_private_to_each_pod(fresh_db, client, admin_conn):

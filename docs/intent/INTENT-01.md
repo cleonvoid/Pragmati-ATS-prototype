@@ -21,7 +21,7 @@
   land in one deduplicated pool the same day, with no Excel, and the recruiter sees how many were new, merged, or
   need review.
 - OUT-01-02 (← PRB-01-02): one search covers every pod's candidates by skill, seniority and availability, and shows
-  who was already contacted this week, and by which pod.
+  whether anyone was already contacted this week (your pod or another pod, never which one).
 - OUT-01-03 (← PRB-01-03): the profile is shared, but each pod's notes stay visible only to that pod.
 
 ## What "better" looks like

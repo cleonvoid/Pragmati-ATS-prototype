@@ -109,6 +109,7 @@ Rules added during the build go at the end of this section, one line each.
 - **Idempotency everywhere:** every outbox row has a unique idempotency key, and the worker is safe to run twice.
 - **Fail closed:** a request without a valid tenant context gets `401`, never a default tenant. RLS with no `app.tenant_id` set returns zero rows.
 - **NEVER work on main.** Check the branch before any change. main changes only by merging after Hoang's OK.
+- **The contacted flag never names a pod (decided Dec 4):** a pod name is a client account, and naming the pod that is working a candidate leaks its demand (SI-F3). The flag reads "contacted this week by your pod" or "by another pod".
 - **Outbox retries (decided Dec 3, PLAN-01):** 3 attempts in total for every outbox row: fail → wait 1 s → fail → wait 2 s → fail → `dead`. The 4 s step is unused while `MAX_ATTEMPTS = 3`.
 
 ## Tables (from the plan)

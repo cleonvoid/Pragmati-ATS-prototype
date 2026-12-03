@@ -156,7 +156,7 @@ For each tenant in `TENANTS`: connect as `pragmati_worker` and set `app.tenant_i
   - Pod B sees no Pod A note on any profile.
 - Human checklist (no browser tool): clinic task 1 in the UI (upload the ZIP, watch the job poll to done, see
   42/21/2 across the three files, Discard a malformed row); clinic task 3, search half (Pod B "Go · senior ·
-  available" → none; "Go" → engineers from every pod with the "contacted this week by Pod A" flag; open a profile, add
+  available" → none; "Go" → engineers from every pod with the "contacted this week by another pod" flag; open a profile, add
   a note, switch to Pod A and the note is gone); events appear in the console within 2 s for each step.
 
 ## PROOF log
