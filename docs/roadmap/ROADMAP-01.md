@@ -23,6 +23,9 @@ Row IDs 01–03 match build-plan flows #1–#3. The feature number = the row ID 
 - 04 is built second, not in build-plan's Fri 20:00 slot, so every later row shows its events while it's built. Each
   feature row wires its own events and adds its mocks to `README.md`. Fri 20:00–22:00 becomes slack: catching up, a
   README pass, and checking that every event in CLAUDE.md fires.
+- **For SPEC-02 (decided Dec 3):** outbox stores only `hire_id`; the adapter reads `hires` at send time. The PeopleCore
+  request may carry name + national ID and is excluded from the PII scan; a test proves those values appear only in that
+  request (never in events, logs or the outbox). The Bench ERP webhook (row 03) stays in the scan, IDs only.
 - **Cuttable cards:** in `PLAN-03`, "roll-off in" is its own card (cut list item 4). The cards for cut list items 2
   and 3 sit in `PLAN-01` and `PLAN-03`.
 - Milestones, not rows: Fri 22:00–23:00 dry run of the three clinic tasks from a clean start · Sat clinic + change log ·

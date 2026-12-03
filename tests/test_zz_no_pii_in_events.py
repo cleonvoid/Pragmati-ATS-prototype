@@ -17,8 +17,13 @@ from psycopg import sql
 from conftest import admin_dsn
 
 # (table, column) holding text that leaves the DB or describes what did. Tables that don't
-# exist yet are skipped: outbox arrives in row 01, the hand-off payload in row 02,
-# sim_webhook_log in row 03.
+# exist yet are skipped: outbox arrives in row 01, sim_webhook_log (the Bench ERP webhook,
+# IDs only) in row 03.
+#
+# Not scanned, on purpose: the PeopleCore hand-off request. It legitimately carries the hire's
+# name and national ID (PeopleCore needs them to create the worker). The outbox row stores only
+# hire_id; the adapter reads `hires` at send time. SPEC-02 tests that those values appear only
+# in the request to the PeopleCore simulator, never in events, logs or the outbox.
 SCANNED = [
     ("events", "event_name"),
     ("events", "ui_trigger"),
@@ -26,7 +31,6 @@ SCANNED = [
     ("events", "properties"),
     ("outbox", "payload"),
     ("sim_webhook_log", "payload"),
-    ("sim_peoplecore_handoffs", "payload"),
 ]
 
 

@@ -156,7 +156,7 @@ it seeds. `import_jobs`, `import_rows` and `outbox` arrive in row 01's migration
 | AC-00-15 | The htmx file's SHA-256 equals the README value, and the base template references the versioned path | FR-00-14 |
 | AC-00-16 | `ports` imports cleanly and `tenants.py` names an adapter for every built port of each tenant | FR-00-08, FR-00-09 |
 | AC-00-17 | As `pragmati_app`, `SELECT` from `sim_peoplecore_workers` (and every other `sim_*` table) fails with permission denied. As `sim_role`, `SELECT` from `candidates` also fails | FR-00-03 |
-| AC-00-18 | Run last in the suite, after the demo-flow tests: collect every seeded name, email, phone (as entered, `phone_norm` and digits only) and national ID. Search the text of `events` (all columns) and of every stored outbound payload that exists (`outbox.payload` from row 01, `sim_webhook_log.payload` from row 03, the row 02 hand-off payload) for each value. Fail on any match; the scanner catches a planted ITviec-format phone. No digit-run regex (timestamps and IDs would trip it) | FR-00-11 |
+| AC-00-18 | Run last in the suite, after the demo-flow tests: collect every seeded name, email, phone (as entered, `phone_norm` and digits only) and national ID. Search the text of `events` (all columns) and of every stored outbound payload that exists (`outbox.payload` from row 01, `sim_webhook_log.payload` from row 03; the PeopleCore hand-off request is excluded, see SPEC-02) for each value. Fail on any match; the scanner catches a planted ITviec-format phone. No digit-run regex (timestamps and IDs would trip it) | FR-00-11 |
 
 ## Research (2026-12-03)
 - **Python 3.15.2:** released, and the `python:3.15.2-slim` tag is listed on Docker Hub. cp315 Linux aarch64 wheels
