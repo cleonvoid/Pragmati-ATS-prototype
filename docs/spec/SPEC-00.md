@@ -3,6 +3,10 @@
 **Status:** Approved  <!-- Draft → Approved → Building (C-00-00X) → Proof → Done -->
 **Intent:** INTENT-00 · **Mode:** fast lane (INTENT + SPEC in one STOP)
 
+**Change (Dec 3, Hoang, during C-00-008):** contacts are stored readable, not hashed. `candidates` keeps the
+email and phone as entered plus `email_norm` / `phone_norm` (unique per tenant), under tenant RLS. PII never leaves
+the DB (events, logs, payloads, errors). Affects FR-00-12, *Data*, *Security*, AC-00-13; adds AC-00-18.
+
 Versions checked on 2026-12-03 (see *Research*). Rules in CLAUDE.md win over anything here.
 
 ## Requirements
@@ -19,7 +23,7 @@ Versions checked on 2026-12-03 (see *Research*). Rules in CLAUDE.md win over any
 | FR-00-09 | `app/config/tenants.py` maps each tenant to its pods, its personas and the adapter *names* per port (as strings; adapters arrive in rows 01–03). | OUT-00-03 |
 | FR-00-10 | `tests/test_no_core_branching.py` fails if any tenant id, tenant display name, or `carbon` / `silico` appears in `app/core/` (case-insensitive). | OUT-00-03 |
 | FR-00-11 | `app/core/events.py` `emit(conn, event_name, ui_trigger, properties)` writes one `events` row with `tenant_context` taken from the session settings. It raises if `properties` has a PII key (`email`, `phone`, `name`, `full_name`, `national_id`, `cccd`, `cv_text`, `note`, `body`) or a value that isn't a number, a bool, null, or a string of 64 characters or fewer. | OUT-00-01 |
-| FR-00-12 | `app/core/identity.py`: `normalize_email`, `normalize_phone_vn` (to E.164 `+84…`) and `contact_hash` (SHA-256 hex). The seed stores only hashes. Row 01 reuses these for dedupe. | OUT-00-01 |
+| FR-00-12 | `app/core/identity.py`: `normalize_email` (trim, lower-case) and `normalize_phone_vn` (to E.164 `+84…`). The seed stores each contact as entered plus its normalized copy. Row 01 reuses these for dedupe. | OUT-00-01 |
 | FR-00-13 | `app/worker.py` runs as its own service: it logs a heartbeat every 5 s and exits 0 on SIGTERM. Row 01 adds the outbox loop. | OUT-00-01 |
 | FR-00-14 | htmx 4.0.2 is vendored at `app/web/static/htmx-4.0.2.min.js` and loaded by the base template. Its SHA-256 is recorded in the README. Nothing in 00 uses `hx-*` yet. | OUT-00-01 |
 | FR-00-15 | Board fixtures in `fixtures/` and the DB seed match CLAUDE.md *Seed data*, plus the decisions under *Data → Seed*. | OUT-00-01 |
@@ -33,7 +37,7 @@ it seeds. `import_jobs`, `import_rows` and `outbox` arrive in row 01's migration
 | Table | Key columns (00) | RLS |
 | --- | --- | --- |
 | `branches` | `tenant_id`, `code` (PK together), `name` | tenant |
-| `candidates` | `id` uuid, `tenant_id`, `full_name`, `email_hash`, `phone_hash`, `skills` text[], `seniority`, `cv_text`, `availability` (`assigned` / `available` / null for Carbon Bank), `available_from` date, `confidentiality_tier` (`standard` / `exec_band_L9`, default `standard`), `consent_at`, `created_at`, `updated_at`; unique (`tenant_id`, `email_hash`) and (`tenant_id`, `phone_hash`) where not null | tenant AND (tier = `standard` OR role = `hr_exec`) |
+| `candidates` | `id` uuid, `tenant_id`, `full_name`, `email`, `phone` (as entered), `email_norm`, `phone_norm` (normalized), `skills` text[], `seniority`, `cv_text`, `availability` (`assigned` / `available` / null for Carbon Bank), `available_from` date, `confidentiality_tier` (`standard` / `exec_band_L9`, default `standard`), `consent_at`, `created_at`, `updated_at`; unique (`tenant_id`, `email_norm`) and (`tenant_id`, `phone_norm`) where not null (the dedupe keys) | tenant AND (tier = `standard` OR role = `hr_exec`) |
 | `candidate_sources` | `id`, `tenant_id`, `candidate_id`, `board` (`itviec` / `topdev` / `linkedin` / `seed` / `bench_erp`), `external_ref`, `seen_at` | tenant |
 | `pod_notes` | `id`, `tenant_id`, `pod_id`, `candidate_id` (nullable), `body`, `created_at` | tenant AND pod |
 | `submittals` | `id`, `tenant_id`, `candidate_id`, `pod_id`, `status` (`active` / `withdrawn` / `placed`), `contacted_at`, `created_at`; unique (`candidate_id`, `pod_id`) where `status = 'active'` | tenant |
@@ -124,8 +128,9 @@ it seeds. `import_jobs`, `import_rows` and `outbox` arrive in row 01's migration
 - The seed and migrations are the only code that connects as `postgres`. Nothing that serves a request does.
 - Simulator boundary: the simulator routers connect as `sim_role`, and the ATS connects as `pragmati_app`. Neither can
   read the other's tables, so the only way across is HTTP, the same as with the real PeopleCore and Bench ERP.
-- `events.properties` hold IDs and counts only (FR-00-11). The National ID lives only in `hires` and the PeopleCore
-  simulator and is never logged.
+- **PII never leaves the database:** no email, phone, name, national ID or CV text in `events.properties`, logs,
+  webhook payloads or error messages; use `candidate_id`. Contacts are readable inside the DB only to the tenant that
+  owns the row (RLS). The National ID lives only in `hires` and the PeopleCore simulator.
 
 ## Acceptance checks
 | AC | Check (verifiable from outside) | ← FR |
@@ -142,11 +147,12 @@ it seeds. `import_jobs`, `import_rows` and `outbox` arrive in row 01's migration
 | AC-00-10 | 50 alternating Pod A / Pod B requests in parallel: every response shows only its own pod's note | FR-00-06 |
 | AC-00-11 | `test_no_core_branching` passes, and fails when a file containing `silico` is planted in `app/core/` | FR-00-09, FR-00-10 |
 | AC-00-12 | `emit` writes a row whose `tenant_context` matches the persona, and raises on `{"email": …}` or a 65-character string | FR-00-11 |
-| AC-00-13 | `normalize_phone_vn("0901 234 567") == normalize_phone_vn("+84901234567")`; emails are compared case-insensitively; only hashes are stored (no `@` and no `+84` anywhere in `candidates`) | FR-00-12 |
+| AC-00-13 | `normalize_phone_vn("0901 234 567") == normalize_phone_vn("+84901234567") == "+84901234567"`; emails are trimmed and lower-cased; every seeded candidate has `email_norm = normalize_email(email)` and `phone_norm` in E.164; unique indexes on (`tenant_id`, `email_norm`) and (`tenant_id`, `phone_norm`) exist; no hash columns | FR-00-12 |
 | AC-00-14 | Seed matches the brief: 3 fixture files with ~60 rows, ~10 cross-board people, 2 rows with no name or contact; 40 Silico engineers, 5 roll-off-able including exactly one Senior Go; 1 engineer active in two pods; 3 accepted hires (one with an 11-digit CCCD); one note per pod; all emails `@example.vn` | FR-00-15 |
 | AC-00-15 | The htmx file's SHA-256 equals the README value, and the base template references the versioned path | FR-00-14 |
 | AC-00-16 | `ports` imports cleanly and `tenants.py` names an adapter for every built port of each tenant | FR-00-08, FR-00-09 |
 | AC-00-17 | As `pragmati_app`, `SELECT` from `sim_peoplecore_workers` (and every other `sim_*` table) fails with permission denied. As `sim_role`, `SELECT` from `candidates` also fails | FR-00-03 |
+| AC-00-18 | After the whole test run, no `events` row contains `@` or `+84` in any column; the scanner catches a planted event that does | FR-00-11 |
 
 ## Research (2026-12-03)
 - **Python 3.15.2:** released, and the `python:3.15.2-slim` tag is listed on Docker Hub. cp315 Linux aarch64 wheels
