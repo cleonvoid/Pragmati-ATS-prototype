@@ -1,0 +1,9 @@
+{# One import job as a table row. C-01-005 returns it for an htmx upload; C-01-008 adds the 1 s poll and the job link. #}
+<table>
+  <tr id="job-{{ job.job_id }}">
+    <td>{{ job.board }}</td>
+    <td>{{ job.status }}</td>
+    <td>{{ job.rows }} rows · {{ job.created }} new · {{ job.merged }} merged · {{ job.needs_review }} to review</td>
+    {% if job.error_code %}<td class="error">{{ job.error_code }}</td>{% endif %}
+  </tr>
+</table>
