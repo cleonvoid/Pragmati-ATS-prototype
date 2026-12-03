@@ -12,8 +12,9 @@ from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Reque
 
 from app.core import imports
 from app.db.session import tenant_tx
+from app.web import imports as imports_pages
 from app.web.auth import Persona
-from app.web.routes import current_persona, templates
+from app.web.routes import current_persona
 
 router = APIRouter(tags=["import API"])
 
@@ -37,35 +38,41 @@ MAX_KEY_CHARS = 100
 )
 def import_candidates(
     request: Request,
-    board: Annotated[str, Form()],  # checked below, so a bad board is a 422 only after the 401 and 400 checks
-    file: Annotated[UploadFile, File()],
     persona: Annotated[Persona, Depends(current_persona)],
+    board: Annotated[str, Form()] = "",  # checked below, so a bad board is a 422 only after the 401 and 400 checks
+    file: Annotated[UploadFile | None, File()] = None,
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ):
-    if not idempotency_key or len(idempotency_key) > MAX_KEY_CHARS:
-        raise HTTPException(status_code=400, detail="Idempotency-Key header is required (1 to 100 characters)")
-    if board not in BOARDS:
-        raise HTTPException(status_code=422, detail="board must be itviec, topdev or linkedin")
-    data = file.file.read(MAX_BYTES + 1)
-    if not data:
-        raise HTTPException(status_code=422, detail="the file is empty")
-    if len(data) > MAX_BYTES:
-        raise HTTPException(status_code=413, detail="the file is over 10 MB")
-
     from_htmx = "HX-Request" in request.headers
+
+    def refuse(status_code: int, message: str):
+        """curl gets JSON. htmx 4 swaps a 4xx into the page, so the page gets its upload panel back with the message."""
+        if from_htmx:
+            return imports_pages.panel_response(request, error=message, status_code=status_code)
+        raise HTTPException(status_code=status_code, detail=message)
+
+    if not idempotency_key or len(idempotency_key) > MAX_KEY_CHARS:
+        return refuse(400, "Idempotency-Key header is required (1 to 100 characters)")
+    if board not in BOARDS:
+        return refuse(422, "board must be itviec, topdev or linkedin")
+    data = file.file.read(MAX_BYTES + 1) if file is not None else b""
+    if not data:
+        return refuse(422, "the file is empty" if file is not None else "choose a file to upload")
+    if len(data) > MAX_BYTES:
+        return refuse(413, "the file is over 10 MB")
+
     try:
         with tenant_tx(persona) as conn:
             job = imports.create_job(
                 conn, board, file.filename or "upload", data, idempotency_key,
                 ui_trigger="import_form" if from_htmx else "import_api",
             )
-            if from_htmx:
-                row = imports.get_job(conn, job.id)
+            shown = imports_pages.load_jobs(conn, job_id=job.id)[0] if from_htmx else None
     except imports.KeyConflict:
-        raise HTTPException(status_code=409, detail="this Idempotency-Key was already used for a different file")
+        return refuse(409, "this Idempotency-Key was already used for a different file")
 
     if from_htmx:
-        return templates.TemplateResponse(request, "_job_row.html", {"job": row}, status_code=202)
+        return imports_pages.panel_response(request, job=shown, status_code=202)
     return {"job_id": job.id, "status": job.status, "status_url": f"/v1/imports/{job.id}"}
 
 

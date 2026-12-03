@@ -3,6 +3,7 @@
 from pathlib import Path
 
 from fastapi import FastAPI, Request
+from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.adapters.inbound import rest_api
@@ -18,5 +19,9 @@ app.mount("/static", StaticFiles(directory=Path(__file__).parent / "web" / "stat
 
 @app.exception_handler(routes.NotLoggedIn)
 def not_logged_in(request: Request, exc: routes.NotLoggedIn):
-    """Fail closed: no valid persona → 401 and the picker. Never a default tenant."""
+    """Fail closed: no valid persona → 401 and the picker. Never a default tenant.
+    An htmx request gets one line instead: htmx 4 swaps a 4xx into the page, and the whole picker must not land
+    inside a job row or an upload panel."""
+    if "HX-Request" in request.headers:
+        return HTMLResponse('<p class="muted">Signed out: pick a persona.</p>', status_code=401)
     return routes.render_picker(request, 401)
