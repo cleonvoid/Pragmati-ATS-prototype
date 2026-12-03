@@ -16,6 +16,7 @@ import time
 import psycopg
 
 from app import settings
+from app.adapters.inbound import unified_import
 from app.config.tenants import TENANTS
 from app.core import outbox
 
@@ -24,8 +25,8 @@ IDLE_SECONDS = 0.3
 running = True
 
 # outbox kind -> handler. Each roadmap row adds its own:
-#   row 01: "import.parse" → app.adapters.inbound.unified_import (C-01-007)
-HANDLERS: dict = {}
+#   row 01: "import.parse" → app.adapters.inbound.unified_import (C-01-007b)
+HANDLERS: dict = {"import.parse": unified_import}
 
 
 def stop(signum, frame):

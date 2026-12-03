@@ -1,6 +1,6 @@
 # PLAN-01: Shared pool (import, dedupe, cross-pod search, pod-private notes)
 
-**Status:** Building (C-01-007a) — next: C-01-007b the import worker (unified_import.run_job / on_dead, job counts, events allowlist incl. multiple_files, register in worker.py)  <!-- Draft → Approved → Building (C-01-00X) — next: <one line> → Proof → Done -->
+**Status:** Building (C-01-007b) — next: C-01-008 import pages (/imports, /imports/{id}, 1 s poll, Discard, "N rows held for HR review")  <!-- Draft → Approved → Building (C-01-00X) — next: <one line> → Proof → Done -->
 **Spec:** SPEC-01 · **Branch:** feat/01-shared-pool · **Roadmap row:** 01 (build-plan Fri 08:00–13:00)
 
 ## Context
@@ -119,7 +119,7 @@ For each tenant in `TENANTS`: connect as `pragmati_worker` and set `app.tenant_i
 | C-01-005 | **Import endpoint:** `core/imports.create_job` (job + outbox + `import_started` in one transaction, key/sha rules), `POST /v1/candidates/import`, `GET /v1/imports/{id}` | 01, 02, 15 (job 404) | `pytest -k "import_api"` passes; curl shows 202 + `job_id`, the repeat key, and 409 / 400 / 422 / 413 / 401 | done |
 | C-01-006 | **Board parsers + ZIP fixture:** `boards.py` (3 boards, ZIP with cap), `make_fixtures.py` writes the ZIP | 04, 07 (parse) | `pytest -k "parser"` passes; rerunning `make_fixtures.py` leaves `git status` clean | done |
 | C-01-007a | **Dedupe rules:** `core/pool.import_row` (the six rules, sources, consent) and `tests/test_pool_dedupe.py`, one test per rule with its AC id | 03 (rules), 05, 06, 16, 17 (DB), 19, 21 | `pytest tests/test_pool_dedupe.py` passes; `test_no_core_branching.py` passes | done |
-| C-01-007b | **Import worker:** `unified_import.run_job` / `on_dead`, job counts, file bytes cleared, events allowlist, handler registered in `worker.py` | 03 (totals), 04, 05, 07, 08, 11, 17 (job count), 19, 21 | from a fresh `--reset`: 42 / 21 / 2, recruiter 57, HR exec 58; `pytest -k "import_counts or reimport or two_candidates or restricted or email_changer or failed or no_pii"` passes | todo |
+| C-01-007b | **Import worker:** `unified_import.run_job` / `on_dead`, job counts, file bytes cleared, events allowlist, handler registered in `worker.py` | 03 (totals), 04, 05, 07, 08, 11, 17 (job count), 19, 21 | from a fresh `--reset`: 42 / 21 / 2, recruiter 57, HR exec 58; `pytest -k "import_counts or reimport or two_candidates or restricted or email_changer or failed or no_pii"` passes | done |
 | C-01-008 | **Import pages:** `/imports` (htmx upload, 1 s polling), `/imports/{id}` (counts, review rows, "N rows held for HR review"), Discard | 10, 17 (page) | `pytest -k "import_page or discard"` passes; screenshots or curl of the two pages for each persona | todo |
 | C-01-009 | **Pool search:** `/pool` + `/pool/results`, tenant-wide under RLS, `pool_search` event; nav in `base.html` | 12, 11 (pool_search) | `pytest -k "pool_search"` passes; Pod B "Go · senior · available" → 0, `pods_covered = 3` | todo |
 | C-01-010 | **Profile + pod notes:** `/candidates/{id}` (fields, consent, sources with both emails, submittals, this pod's notes), add note, `pod_note_added` | 14, 15, 18, 19 (profile) | `pytest -k "profile or notes"` passes; L9 → 404 for the recruiter, 200 for the HR exec | todo |

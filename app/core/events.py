@@ -28,6 +28,9 @@ REASON_CODES = {
     "http_error",
     "timeout",
     "retries_exhausted",
+    "file_unreadable",
+    "wrong_board_format",
+    "multiple_files",
 }
 BOARDS = {"itviec", "topdev", "linkedin"}
 POD_IDS = {pod for cfg in TENANTS.values() for pod in cfg["pods"]}
@@ -67,7 +70,14 @@ POD = _code(POD_IDS)
 # event_name -> {key: type check}. Keys may be omitted; nothing else may be added.
 ALLOWED = {
     "import_started": {"job_id": ID, "board": BOARD, "rows": COUNT},
-    "import_completed": {"job_id": ID, "rows": COUNT, "merged": COUNT, "needs_review": COUNT, "duration_sec": DURATION_SEC},
+    "import_completed": {
+        "job_id": ID, "rows": COUNT, "created": COUNT, "merged": COUNT, "needs_review": COUNT, "held_for_hr": COUNT,
+        "duration_sec": DURATION_SEC,
+    },
+    "import_failed": {"job_id": ID, "reason": REASON},
+    "import_row_discarded": {"job_id": ID, "row_id": ID},
+    "pod_note_added": {"candidate_id": ID},
+    "contact_logged": {"candidate_id": ID, "pod_id": POD},
     "pool_search": {"latency_ms": LATENCY_MS, "pods_covered": COUNT, "results": COUNT},
     "hire_validated": {"hire_id": ID},
     "hire_rejected": {"hire_id": ID, "reason": REASON},

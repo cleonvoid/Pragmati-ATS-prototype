@@ -396,17 +396,30 @@ def test_import_counts_itviec_archive_matches_the_json(fresh_db, client, admin_c
     assert itviec_result("itviec_export.zip", ITVIEC_ZIP.read_bytes()) == from_json
 
 
+def test_import_counts_finder_zip_imports_like_the_json(fresh_db, client, admin_conn):
+    """AC-01-04 for a ZIP made by macOS Finder: the __MACOSX/ metadata is not a second export, so the job is done."""
+    login(client, "cb_recruiter")
+    finder_zip = zip_of({**FINDER_ZIP_MEMBERS, "export.json": ITVIEC_JSON.read_bytes()})
+    job_id = upload_ok(client, "itviec", finder_zip, "itviec_export.zip", content_type="application/zip")
+    run_worker()
+    job = job_row(admin_conn, job_id)
+    assert (job["status"], job["error_code"], job["rows"], job["created"], job["merged"], job["needs_review"]) == (
+        "done", None, 23, 20, 3, 0,
+    )
+
+
 def test_reimport_creates_nobody(fresh_db, client, admin_conn):
     """AC-01-05: the same three files again, under new keys."""
     login(client, "cb_recruiter")
     import_fixtures(client)
-    candidates_after_first = scalar(admin_conn, "select count(*) from candidates")
+    cb_candidates = "select count(*) from candidates where tenant_id = 'carbon_bank'"  # admin_conn sees Silico too
+    candidates_after_first = scalar(admin_conn, cb_candidates)
 
     for job_id in import_fixtures(client):
         body = client.get(f"/v1/imports/{job_id}").json()
         assert body["status"] == "done" and body["created"] == 0, body
         assert body["merged"] + body["needs_review"] == body["rows"]
-    assert scalar(admin_conn, "select count(*) from candidates") == candidates_after_first == 58
+    assert scalar(admin_conn, cb_candidates) == candidates_after_first == 58
 
 
 def test_import_two_candidates_match_and_nameless_row_go_to_review(fresh_db, client, admin_conn):
