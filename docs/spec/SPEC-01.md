@@ -1,0 +1,121 @@
+# SPEC-01: Shared pool (import, dedupe, cross-pod search, pod-private notes)
+
+**Status:** Approved  <!-- Draft → Approved → Building (C-01-00X) → Proof → Done -->
+**Intent:** INTENT-01 · **Mode:** fast lane (INTENT + SPEC in one STOP)
+
+Decided Dec 3: python-multipart allowed; needs-review rows are show-only plus Discard; contacts are logged from the profile.
+At approval (Dec 3): no visibility bypass for the worker (rows the uploader can't see → `restricted_match`, HR exec only);
+consent is never invented (`consent_at` NULL, `consent_source = 'board_export_unverified'`).
+CLAUDE.md Rules win over anything here.
+
+## Requirements
+| FR | Requirement | ← OUT |
+| --- | --- | --- |
+| FR-01-01 | `POST /v1/candidates/import` (multipart: `board` + `file`, header `Idempotency-Key`) stores the file and one outbox row in **one transaction**, emits `import_started`, and returns `202` with `job_id` at once. It never parses inline. A repeated key with the same file returns the same `job_id`. | OUT-01-01 |
+| FR-01-02 | Outbox + worker loop (`app/core/outbox.py`, `app/worker.py`). For each tenant in `tenants.py`: open a transaction as `pragmati_app` with only `app.tenant_id` set, claim one due row with `FOR UPDATE SKIP LOCKED`, run its handler, and mark it `done`. Unexpected errors retry with 1 s / 2 s / 4 s backoff; after 3 failed attempts the row is `dead`. Safe to run two workers. Rows 02 and 03 add handlers. | OUT-01-01 |
+| FR-01-03 | Board parsers in the unified import adapter (`app/adapters/inbound/boards.py`): ITviec JSON **or a ZIP holding it** (stdlib `zipfile`), TopDev CSV, LinkedIn CSV → a list of rows `{row_no, raw, name, email, phone, skills, years, cv_text, external_ref}`. A file that can't be read, or doesn't match the board's shape, fails the job with a code; nothing is imported. | OUT-01-01 |
+| FR-01-04 | `app/core/pool.py` imports each row in order, inside the job's transaction, **with the uploader's own tenant, pod and role** (stored on the job), so the worker sees exactly what the uploader can see. There is no role that sees more. Normalize the contacts. A row with no name and no email or phone → `needs_review` (`missing_name_and_contact`). Find candidates in the tenant whose `email_norm` **or** `phone_norm` matches. 0 matches → create (a row with no name → `needs_review` `missing_name`). 1 match → merge: this import is the newest source, so each **non-empty** field overwrites. 2 different matches → `needs_review` (`matches_two_candidates`). Each row runs in a savepoint: if it collides with a record the uploader can't see (the unique index on `email_norm` / `phone_norm` fires, e.g. the `exec_band_L9` candidate), it is rolled back and filed as `needs_review` `restricted_match`, visible only to `hr_exec`. The uploader sees only "N rows held for HR review". The hidden record is never changed. Every imported row adds a `candidate_sources` row. Every row is kept in `import_rows` with its raw fields, status, reason and `candidate_id`. | OUT-01-01 |
+| FR-01-05 | The job ends `done` with counts `rows`, `created`, `merged`, `needs_review`, `held_for_hr`, clears its stored file bytes (the raw rows stay in `import_rows`), and emits `import_completed`. An unreadable file → `failed` with `error_code`, and emits `import_failed`. | OUT-01-01 |
+| FR-01-06 | Import pages: `/imports` (upload form + recent jobs; a queued or running job polls its status every 1 s) and `/imports/{job_id}` (counts; needs-review rows with raw fields and reason; **Discard** → status `discarded`, kept for audit, emits `import_row_discarded`). `GET /v1/imports/{job_id}` returns the status as JSON for curl. | OUT-01-01 |
+| FR-01-07 | Pool search: `/pool` (form: skill, seniority, availability, name contains) → results fragment. The query runs across the whole tenant (all pods) under RLS. Each result shows skills, seniority, availability (+ from date), pods with active submittals, and **"contacted this week by Pod X"** (any pod's `submittals.contacted_at` in the last 7 days). Emits `pool_search` (`latency_ms`, `pods_covered`, `results`). | OUT-01-02 |
+| FR-01-08 | Profile `/candidates/{id}`: shared fields including email and phone (tenant-scoped by RLS), consent (**"Consent not verified"** when `consent_at` is NULL, with its `consent_source`), sources (boards and when seen), submittals by pod, the contacted flag, **this pod's notes only** (RLS), an add-note form (emits `pod_note_added`), and **Log contact**, which sets `contacted_at = now()` on this pod's submittal, creating an `active` one if there isn't one (emits `contact_logged`). A candidate the persona can't see (other tenant, or `exec_band_L9` for a recruiter) → `404`, the same as a missing one. | OUT-01-02, OUT-01-03 |
+| FR-01-09 | `emit()` allowlist (row 00) is extended: `import_completed` gains `created` and `held_for_hr`; new `import_failed` {job_id, reason}, `import_row_discarded` {job_id, row_id}, `pod_note_added` {candidate_id}, `contact_logged` {candidate_id, pod_id}; new reason codes `file_unreadable`, `wrong_board_format`. Events, outbox payloads and worker logs carry IDs and counts only. | OUT-01-01, OUT-01-02 |
+| FR-01-10 | `scripts/make_fixtures.py` also writes `fixtures/itviec_export.zip` (deterministic) so the clinic uploads "the whole ZIP, as it comes". Header nav: Home · Import · Pool. | OUT-01-01 |
+
+## Data (migration `db/migrations/003_shared_pool.sql`)
+| Table / change | Columns | RLS |
+| --- | --- | --- |
+| `import_jobs` (new) | `id` uuid, `tenant_id`, `uploaded_by_pod`, `uploaded_by_role` (the worker imports with these), `idempotency_key`, `board`, `file_name`, `file_sha256`, `file_bytes` bytea (nulled when done), `status` (`queued` / `running` / `done` / `failed`), `rows`, `created`, `merged`, `needs_review`, `held_for_hr`, `error_code`, `created_at`, `started_at`, `finished_at`; unique (`tenant_id`, `idempotency_key`) | tenant |
+| `import_rows` (new) | `id` uuid, `tenant_id`, `job_id`, `row_no`, `raw` jsonb (the source row, PII), `status` (`imported` / `merged` / `needs_review` / `discarded`), `reason`, `candidate_id`, `created_at`, `discarded_at` | tenant AND (reason ≠ `restricted_match` OR role = `hr_exec`) |
+| `outbox` (new) | `id` uuid, `tenant_id`, `kind` (`import.parse`; rows 02–03 add theirs), `idempotency_key` (unique; `import:<job_id>` for imports), `payload` jsonb (**IDs only**, e.g. `{"job_id": …}`), `status` (`pending` / `done` / `held` / `dead`), `attempts`, `next_try_at`, `last_error` (a code), `created_at`, `updated_at`; index on (`status`, `next_try_at`) | tenant |
+| `candidates` | unchanged policy (row 00). New column `consent_source` text (`board_export_unverified` for imports). | tenant + tier |
+| grants | `pragmati_app`: S/I/U/D on the three new tables. `sim_role`: none. | |
+
+Consent: the mock exports carry no consent field, so an imported candidate gets `consent_at` NULL and
+`consent_source = 'board_export_unverified'`; a merge never overwrites an existing consent. `candidate_sources.seen_at`
+records each board's upload time.
+
+## Flows
+1. **Upload (clinic task 1):** `/imports` → pick a board and a file → htmx posts it (`hx-encoding="multipart/form-data"`,
+   `hx-headers` carrying a per-page-load UUID as `Idempotency-Key`) → `202` + a job row fragment that polls every 1 s.
+2. **Worker:** claim `import.parse` → job `running` → parse → import the rows one by one (dedupe in the same transaction,
+   so duplicates *within* a file merge too) → counts → job `done` → `import_completed` → outbox `done` → commit.
+3. **Review:** `/imports/{job_id}` lists the needs-review rows (raw fields + reason) → **Discard** → `discarded`.
+   A recruiter sees "N rows held for HR review" for `restricted_match` rows, with no details; the HR exec sees them in full.
+4. **Search (clinic task 3, half):** `/pool` → skill "Go", seniority "senior", availability "available" → results across
+   every pod, with the contacted-this-week flag → open the profile.
+5. **Profile:** read the shared fields and contacts → add a pod note (visible only to this pod) → **Log contact**.
+6. **Failure path (build-plan):** a malformed row lands in needs review, and the batch continues. A broken file →
+   job `failed` (`file_unreadable` / `wrong_board_format`), and nothing is imported.
+
+## API contract
+| Method + path | Auth | Request | Responses |
+| --- | --- | --- | --- |
+| `POST /v1/candidates/import` | JWT cookie | multipart `board` ∈ {itviec, topdev, linkedin}, `file`; header `Idempotency-Key` (1–100 chars) | `202 {"job_id", "status": "queued", "status_url"}` (or an HTML job fragment when `HX-Request`); repeat key + same file → `202` same `job_id`; repeat key + different file → `409`; no key → `400`; bad board / empty file → `422`; file > 10 MB → `413`; no persona → `401` |
+| `GET /v1/imports/{job_id}` | JWT | – | `200 {"job_id", "board", "status", "rows", "created", "merged", "needs_review", "error_code"}`; another tenant's or unknown → `404` |
+| `GET /imports` · `GET /imports/{job_id}` · `GET /imports/{job_id}/status` | JWT | – | `200` page / page / job-row fragment |
+| `POST /imports/{job_id}/rows/{row_id}/discard` | JWT | – | `200` row fragment (`discarded`); not `needs_review` → `409`; unknown → `404` |
+| `GET /pool` · `GET /pool/results` | JWT | query `skill`, `seniority`, `availability`, `q` | `200` page / results fragment |
+| `GET /candidates/{id}` | JWT | – | `200` profile; invisible or unknown → `404` |
+| `POST /candidates/{id}/notes` | JWT | form `body` (1–2000 chars) | `303 → profile`; empty → `422` |
+| `POST /candidates/{id}/contact` | JWT | – | `303 → profile` |
+
+Every HTML error fragment is returned deliberately (htmx 4 swaps 4xx/5xx by default).
+
+## Edge cases
+| Case | now / later / n/a | Behaviour |
+| --- | --- | --- |
+| Row with no name and no email or phone | now (Rules) | `needs_review` `missing_name_and_contact`; the batch continues |
+| Row with contact but no name, and no match | now | `needs_review` `missing_name` (`full_name` is required); with a match it merges, keeping the existing name |
+| Row whose email matches A and phone matches B | now | `needs_review` `matches_two_candidates`; never auto-merged |
+| Same person twice in one file / across boards | now (Rules) | merged into one record; one `candidate_sources` row per board row |
+| Same file uploaded again (new key) | now | all rows merge; `created = 0` |
+| Same `Idempotency-Key` twice (double-click, retry) | now | same `job_id`; one job, one outbox row (unique constraints) |
+| Same key, different file | now | `409`, nothing stored |
+| Two workers running | now (Rules) | `SKIP LOCKED`; each job processed once |
+| Worker crashes mid-job | now | the transaction rolls back; the row is retried (1/2/4 s), `dead` after 3 |
+| 60-row and 150-row files | now (Rules, CB-F3) | `202` in < 1.2 s; the job finishes without errors |
+| Unreadable file or wrong board shape | now | job `failed`, code shown, nothing imported |
+| Import row matches a record the uploader can't see (`exec_band_L9`) | now | savepoint rolled back; `needs_review` `restricted_match`, visible to `hr_exec` only; the uploader sees "1 row held for HR review"; the hidden record is unchanged. An HR exec's own upload merges normally |
+| Profile URL for another tenant / L9 as recruiter | now | `404` |
+| Discard a row twice / discard a non-review row | now | `409` |
+| Edit a needs-review row | later (parked) | – |
+| ITviec 48 h link expiry | n/a | that's the board's download link, not our file |
+| Pod notes visible to another pod | now (Rules) | RLS: never |
+
+## Security
+- Every page and API runs in `tenant_tx` (RLS). Ids in URLs are checked by RLS, not by code: an id from another tenant
+  simply isn't found (`404`).
+- Uploads: max 10 MB; parsed only by the worker; never executed. ZIP: only the first `.json` member is read, and
+  total uncompressed size is capped at 20 MB (zip-bomb guard).
+- PII stays in the DB: `raw` rows and contacts live in tenant-RLS tables. Events, `outbox.payload` and worker log lines
+  carry IDs and counts only. Row-00 AC-00-18 scans events and `outbox.payload` after this row's tests.
+- Notes are pod-private by RLS (row 00). Note bodies never go into events.
+
+## Acceptance checks
+| AC | Check | ← FR |
+| --- | --- | --- |
+| AC-01-01 | `POST /v1/candidates/import` with the 60-row and a generated 150-row file → `202` + `job_id` in < 1.2 s each; nothing parsed at reply time (job `queued`, 0 `import_rows`) | FR-01-01 |
+| AC-01-02 | Same key + same file → same `job_id`, still 1 job and 1 outbox row. Same key + different file → `409`. No key → `400`. Bad board → `422`. > 10 MB → `413`. No cookie → `401` | FR-01-01 |
+| AC-01-03 | Worker processes the three fixture exports (uploaded by the CB recruiter) into seeded Carbon Bank, in order: ITviec 19/3/0, TopDev 12/7/1, LinkedIn 10/9/1 (created/merged/needs_review); totals **41 / 19 / 2**, `held_for_hr` 0. Afterwards **the CB recruiter sees 56 candidates and the HR exec sees 57** (the extra one is `exec_band_L9`). No two candidates share an `email_norm` or `phone_norm`. Every imported new candidate has `consent_at` NULL and `consent_source = 'board_export_unverified'` | FR-01-02–05 |
+| AC-01-04 | The ITviec ZIP gives the same result as the ITviec JSON | FR-01-03, FR-01-10 |
+| AC-01-05 | Re-importing all three files → `created = 0` | FR-01-04 |
+| AC-01-06 | A planted row matching two candidates → `needs_review` `matches_two_candidates`; a nameless new row → `missing_name` | FR-01-04 |
+| AC-01-07 | Unreadable file / TopDev file uploaded as LinkedIn → job `failed` with `file_unreadable` / `wrong_board_format`; 0 candidates changed; `import_failed` emitted | FR-01-03, FR-01-05 |
+| AC-01-08 | Two worker loops over 5 queued jobs → each job `done` once, counts correct, no duplicates | FR-01-02 |
+| AC-01-09 | Handler raising once → retried after backoff and then `done`; raising 3 times → `dead` with `last_error` | FR-01-02 |
+| AC-01-10 | Job page lists the 2 needs-review rows with raw fields and reason; Discard → `discarded`, still in `import_rows`, `import_row_discarded` emitted; second Discard → `409` | FR-01-06 |
+| AC-01-11 | `import_started`, `import_completed` (rows, created, merged, needs_review, duration_sec), `pool_search`, `pod_note_added`, `contact_logged`, `import_row_discarded` emitted with allowlisted properties; outbox payloads hold only `job_id`; worker stdout for a job contains no imported name, email or phone | FR-01-09 |
+| AC-01-12 | As Pod B, search `skill=Go&seniority=senior&availability=available` → 0 results (before row 03); `skill=Go` → every Go engineer in Silico, whichever pod (if any) has them; `pool_search` has `pods_covered = 3` | FR-01-07 |
+| AC-01-13 | The collision engineer shows "contacted this week by Pod A" in Pod B's search; Log contact as Pod C → Pod A's search shows "contacted this week by Pod C" | FR-01-07, FR-01-08 |
+| AC-01-14 | Profile as Pod A shows Pod A's note on it, not Pod B's; a note added by Pod A is invisible to Pod B | FR-01-08 |
+| AC-01-15 | `/candidates/<L9 id>` as CB recruiter → 404, as HR exec → 200; `/candidates/<silico id>` as CB → 404; `/v1/imports/<CB job>` as Silico → 404 | FR-01-08, FR-01-06 |
+| AC-01-17 | CB recruiter uploads a file with a row carrying the `exec_band_L9` candidate's email → that row is `needs_review` `restricted_match`; job `held_for_hr = 1`; the recruiter's job page says "1 row held for HR review" and shows none of its fields; the HR exec's job page shows the row and reason; the L9 record is unchanged; no candidate created. The same file uploaded by the HR exec merges into the L9 record | FR-01-04, FR-01-05 |
+| AC-01-18 | An imported candidate's profile shows "Consent not verified"; a seeded one shows its consent date | FR-01-08 |
+| AC-01-16 | `tests/test_no_core_branching.py` still passes (`app/core/pool.py`, `outbox.py` have no tenant names) | FR-01-02, FR-01-04 |
+
+## Research (2026-12-03)
+- htmx 4: file uploads need `hx-encoding="multipart/form-data"` (sent as `FormData`); `hx-headers='{"Idempotency-Key": "…"}'`
+  adds the header; polling uses `hx-trigger="every 1s"`; 4xx/5xx are swapped by default. Source:
+  [four.htmx.org docs](https://four.htmx.org/docs) (llms-full.txt, read Dec 3).
+- FastAPI `UploadFile`/`Form` require `python-multipart` (0.0.34, pure-Python wheel, `py3-none-any`).

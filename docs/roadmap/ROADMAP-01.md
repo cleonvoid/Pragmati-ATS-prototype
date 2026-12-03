@@ -41,6 +41,8 @@ Row IDs 01–03 match build-plan flows #1–#3. The feature number = the row ID 
 **Never cut:** each flow end to end through the backend, one failure path per flow, the seed data, the event console.
 
 ## Parked
+- **Edit and import a needs-review row inline** (likely clinic ask; decided Dec 3). Row 01 shows needs-review rows
+  with their raw fields and reason, plus a Discard button. Fixing a row means correcting the file and re-importing.
 Out of scope per CLAUDE.md; say so on Saturday:
 - AI scoring and citations (CB-F4, SI-F4; `ScoringPort` not built): builds on the shared pool, so it's in the
   week-one foundation, not this prototype.
