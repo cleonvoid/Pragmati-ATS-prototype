@@ -9,6 +9,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
 from app.config.tenants import PERSONAS
+from app.core.events import redact_for_viewer
 from app.db.session import tenant_tx
 from app.web.auth import COOKIE_NAME, TOKEN_SECONDS, Persona, issue_token, read_token
 
@@ -136,15 +137,21 @@ def recent_events(request: Request):
             "select id, ts at time zone 'Asia/Ho_Chi_Minh', event_name, ui_trigger, tenant_context, properties"
             " from events order by id desc limit 20"
         ).fetchall()
-    events = [
-        {
-            "id": event_id,
-            "ts": ts.strftime("%H:%M:%S"),
-            "event_name": name,
-            "ui_trigger": trigger,
-            # json.dumps here, then Jinja autoescapes it (|tojson would \u-escape instead).
-            "json": json.dumps({"tenant_context": context, "properties": props}, indent=2, ensure_ascii=False),
-        }
-        for event_id, ts, name, trigger, context, props in rows
-    ]
+        # Which of the candidate ids in these events can this viewer read? Asked under their own RLS,
+        # so exec_band_L9 (for a recruiter) and unknown ids both come back as "not visible".
+        wanted = {p["candidate_id"].lower() for *_, p in rows if isinstance(p, dict) and isinstance(p.get("candidate_id"), str)}
+        visible = {r[0] for r in conn.execute("select id::text from candidates where id::text = any(%s)", (list(wanted),))}
+    events = []
+    for event_id, ts, name, trigger, context, props in rows:
+        context, props = redact_for_viewer(context, props, persona.pod_id, visible)  # read time: stored events stay as they are
+        events.append(
+            {
+                "id": event_id,
+                "ts": ts.strftime("%H:%M:%S"),
+                "event_name": name,
+                "ui_trigger": trigger,
+                # json.dumps here, then Jinja autoescapes it (|tojson would \u-escape instead).
+                "json": json.dumps({"tenant_context": context, "properties": props}, indent=2, ensure_ascii=False),
+            }
+        )
     return templates.TemplateResponse(request, "_events.html", {"events": events})

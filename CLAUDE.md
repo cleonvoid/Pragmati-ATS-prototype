@@ -109,7 +109,7 @@ Rules added during the build go at the end of this section, one line each.
 - **Idempotency everywhere:** every outbox row has a unique idempotency key, and the worker is safe to run twice.
 - **Fail closed:** a request without a valid tenant context gets `401`, never a default tenant. RLS with no `app.tenant_id` set returns zero rows.
 - **NEVER work on main.** Check the branch before any change. main changes only by merging after Hoang's OK.
-- **The UI never shows another pod's name (decided Dec 4):** a pod name is a client account, and naming the pod that is working a candidate leaks its demand (SI-F3). Show "your pod", "another pod" or "N other pods": the contacted flag ("contacted this week by another pod"), "active in your pod" / "active in N other pods", and in row 03 "withdrawn: placed by another pod". Pod ids stored in `events` are not covered by this rule.
+- **The UI never shows another pod's name (decided Dec 4):** a pod name is a client account, and naming the pod that is working a candidate leaks its demand (SI-F3). Show "your pod", "another pod" or "N other pods": the contacted flag ("contacted this week by another pod"), "active in your pod" / "active in N other pods", and in row 03 "withdrawn: placed by another pod". Pod ids stay in stored `events`, but the event console redacts them at read time: other pods' ids show as `another-pod`, and a `candidate_id` the viewer can't read (exec_band_L9, unknown) shows as `hidden`. Stored events are never changed.
 - **Outbox retries (decided Dec 3, PLAN-01):** 3 attempts in total for every outbox row: fail → wait 1 s → fail → wait 2 s → fail → `dead`. The 4 s step is unused while `MAX_ATTEMPTS = 3`.
 
 ## Tables (from the plan)
@@ -132,7 +132,7 @@ Rules added during the build go at the end of this section, one line each.
 ## Telemetry (Artifact 12)
 - Every user action and worker step writes one row to `events` with: `event_name`, `ui_trigger`, `tenant_context` (`tenant_id`, `pod_id`, `role`), `properties` (JSON), and `ts`. **No raw PII in `properties`**: use IDs and counts only. `emit()` enforces this with an **allowlist** per `event_name` (allowed keys and types: UUID ids, bounded counts, `latency_ms`, `duration_sec`, codes from a fixed list); anything else raises. A row that adds an event extends the allowlist in `app/core/events.py`. A test searches events and stored payloads for every seeded name, email, phone (3 forms) and national ID.
 - Events: `import_started`, `import_completed` (rows, merged, needs_review, `duration_sec`), `import_row_discarded`, `import_failed`, `pod_note_added`, `contact_logged`, `pool_search` (`latency_ms`, pods_covered, results), `hire_validated`, `hire_rejected` (reason), `handoff_sent`, `handoff_held`, `handoff_released`, `bench_rolloff_received`, `webhook_delivered` (`latency_ms`, attempts), `webhook_alert`, `submittal_withdrawn`, `submittal_collision_blocked`.
-- A side-panel **event console** on every page polls `GET /events/recent` every 2 s with htmx and shows the JSON.
+- A side-panel **event console** on every page polls `GET /events/recent` every 2 s with htmx and shows the JSON (redacted per viewer at read time, see the pod-name rule).
 
 ## Out of scope (don't build)
 AI scoring and citations, CV anonymization, guest review links and portal, approval workflows, real PDF parsing, real auth, hosting.

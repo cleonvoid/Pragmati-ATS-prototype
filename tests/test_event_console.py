@@ -86,3 +86,97 @@ def test_console_escapes_html(client):
             assert "&lt;script&gt;" in text
         finally:
             conn.execute("delete from events where id = %s", (event_id,))
+
+
+# SPEC-01 FR-01-11 / AC-01-24: the console redacts at read time -------------------------------
+# Other pods' ids show as "another-pod". A candidate_id the viewer can't see (exec_band_L9, another
+# tenant, or no such candidate) shows as "hidden", so the console can't confirm a hidden candidate exists.
+# The stored events are never changed.
+
+import json
+import uuid
+
+from psycopg.types.json import Jsonb
+
+from conftest import engineer_id, l9_record
+
+
+def plant(conn, tenant, name, pod, role, props):
+    """Insert an event as if emit() had, with a given pod and role in its context. Returns its id."""
+    context = {"tenant_id": tenant, "pod_id": pod, "role": role}
+    return conn.execute(
+        "insert into events (tenant_id, event_name, ui_trigger, tenant_context, properties) "
+        "values (%s, %s, 'pytest', %s, %s) returning id",
+        (tenant, name, Jsonb(context), Jsonb(props)),
+    ).fetchone()[0]
+
+
+def console(client):
+    """(page text, the events shown as parsed JSON, newest first)."""
+    page = html.unescape(client.get("/events/recent").text)
+    return page, [json.loads(block) for block in re.findall(r"<pre>(.*?)</pre>", page, re.DOTALL)]
+
+
+def test_console_shows_other_pods_as_another_pod_and_keeps_stored_events(client):
+    with psycopg.connect(admin_dsn(), autocommit=True) as conn:
+        cid = engineer_id(conn, "ERP-ENG-136")
+        ids = [
+            plant(conn, "silico", "contact_logged", "pod-a", "recruiter", {"candidate_id": cid, "pod_id": "pod-a"}),
+            plant(conn, "silico", "pod_note_added", "pod-b", "recruiter", {"candidate_id": cid}),
+            plant(conn, "silico", "submittal_withdrawn", "pod-c", "recruiter",
+                  {"submittal_id": str(uuid.uuid4()), "candidate_id": cid, "pod_id": "pod-c"}),
+        ]
+        try:
+            login(client, "silico_pod_b")
+            page, shown = console(client)
+            withdrawn, note, contact = shown[:3]  # newest first
+            assert contact["tenant_context"]["pod_id"] == "another-pod" and contact["properties"]["pod_id"] == "another-pod"
+            assert note["tenant_context"]["pod_id"] == "pod-b", "Pod B's own events keep its id"
+            assert withdrawn["tenant_context"]["pod_id"] == "another-pod" and withdrawn["properties"]["pod_id"] == "another-pod"
+            assert contact["properties"]["candidate_id"] == cid, "a candidate Pod B can see is shown as it is"
+            assert "pod-a" not in page and "pod-c" not in page, "no other pod's id anywhere in the console"
+
+            login(client, "silico_pod_a")
+            _, shown = console(client)
+            assert shown[2]["tenant_context"]["pod_id"] == "pod-a" and shown[2]["properties"]["pod_id"] == "pod-a"
+            assert shown[1]["tenant_context"]["pod_id"] == "another-pod"
+
+            stored = conn.execute(
+                "select tenant_context->>'pod_id', properties->>'pod_id' from events where id = any(%s) order by id", (ids,)
+            ).fetchall()
+            assert stored == [("pod-a", "pod-a"), ("pod-b", None), ("pod-c", "pod-c")], "redaction never touches stored events"
+        finally:
+            conn.execute("delete from events where id = any(%s)", (ids,))
+
+
+def test_console_hides_candidate_ids_the_viewer_cannot_see(client):
+    with psycopg.connect(admin_dsn(), autocommit=True) as conn:
+        l9_id = str(l9_record(conn)[0])
+        visible = str(conn.execute(
+            "select id from candidates where tenant_id = 'carbon_bank' and confidentiality_tier = 'standard' limit 1"
+        ).fetchone()[0])
+        nobody = str(uuid.uuid4())  # no such candidate
+        ids = [
+            plant(conn, "carbon_bank", "contact_logged", "cb-ta", "hr_exec", {"candidate_id": l9_id, "pod_id": "cb-ta"}),
+            plant(conn, "carbon_bank", "pod_note_added", "cb-ta", "recruiter", {"candidate_id": visible}),
+            plant(conn, "carbon_bank", "pod_note_added", "cb-ta", "recruiter", {"candidate_id": nobody}),
+        ]
+        try:
+            login(client, "cb_recruiter")
+            page, shown = console(client)
+            missing, ordinary, hr_contact = shown[:3]
+            assert hr_contact["properties"]["candidate_id"] == "hidden"
+            assert missing["properties"]["candidate_id"] == "hidden", "an unknown id looks exactly like a hidden one"
+            assert ordinary["properties"]["candidate_id"] == visible
+            assert l9_id not in page and nobody not in page
+            assert hr_contact["properties"]["pod_id"] == "cb-ta", "same pod as the viewer: not redacted"
+
+            login(client, "cb_hr_exec")
+            _, shown = console(client)
+            assert shown[2]["properties"]["candidate_id"] == l9_id, "the HR exec may see the L9 candidate"
+            assert shown[0]["properties"]["candidate_id"] == "hidden", "but a candidate that does not exist stays hidden"
+
+            stored = conn.execute("select properties->>'candidate_id' from events where id = any(%s) order by id", (ids,)).fetchall()
+            assert stored == [(l9_id,), (visible,), (nobody,)]
+        finally:
+            conn.execute("delete from events where id = any(%s)", (ids,))

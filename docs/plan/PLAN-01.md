@@ -34,7 +34,7 @@ this went into `docs/plan/PLAN-01.md` plus `docs/plan/cards/C-01-00N.md`, with n
 - `app/core/pool.py` (new): `import_row(conn, job, row)` does the dedupe, restricted check, create or merge,
   `candidate_sources` and `import_rows`. Also `search(...)` and the profile queries.
 - `app/core/imports.py` (new): `create_job(...)` (idempotent, job + outbox in one transaction) and `discard_row(...)`.
-- `app/core/events.py`: allowlist additions (FR-01-09).
+- `app/core/events.py`: allowlist additions (FR-01-09); `redact_for_viewer` (FR-01-11, C-01-013). `app/web/routes.py`: the console route calls it.
 - `app/adapters/inbound/boards.py` (new): ITviec JSON or ZIP, TopDev CSV and LinkedIn CSV parsers return a list of row
   dicts or raise `BoardFileError(code)`.
 - `app/adapters/inbound/unified_import.py` (new): the `import.parse` handler `run_job(conn, payload)` and
@@ -120,12 +120,13 @@ For each tenant in `TENANTS`: connect as `pragmati_worker` and set `app.tenant_i
 | C-01-009 | **Pool search:** `/pool` + `/pool/results`, tenant-wide under RLS, `pool_search` event; nav in `base.html` | 12, 11 (pool_search) | `pytest -k "pool_search"` passes; Pod B "Go · senior · available" → 0, `pods_covered = 3` | todo |
 | C-01-010 | **Profile + pod notes:** `/candidates/{id}` (fields, consent, sources with both emails, submittals, this pod's notes), add note, `pod_note_added` | 14, 15, 18, 19 (profile) | `pytest -k "profile or notes"` passes; L9 → 404 for the recruiter, 200 for the HR exec | todo |
 | C-01-011 | **"Contacted this week" + Log contact** (cut list item 2): flag in search and profile; `INSERT … ON CONFLICT (candidate_id, pod_id) WHERE status = 'active' DO UPDATE SET contacted_at = now()`; `contact_logged` | 13, 11 (contact_logged) | `pytest -k "contacted"` passes | todo |
+| C-01-013 | **Event console redaction** (added Dec 4, after C-01-003): `core/events.redact_for_viewer`, `/events/recent` redacts at read time | 24 | `pytest tests/test_event_console.py` passes: as Pod B other pods show `another-pod`; as the CB recruiter the L9 and unknown ids show `hidden`; stored events unchanged | done |
 | C-01-012 | **README + full run:** README sections, full suite on a clean volume (the SPEC/CLAUDE.md one-liners went in with this PLAN) | 16, 23 + all (regression) | `docker compose down -v && up --build -d`; `smoke_00.sh` passes; `pytest` all green | todo |
 
 ## Trace check
 - [x] Every AC has at least one card: 01→005 · 02→005 · 03→003, 007 · 04→006, 007 · 05, 06→007 · 07→006, 007 ·
   08, 09→004 · 10→008 · 11→007, 009, 010, 011 · 12→009 · 13→011 · 14→010 · 15→005, 010 · 16→004, 012 ·
-  17→007, 008 · 18→010 · 19→007, 010 · 20→003 · 21→007 · 22→003, 004 · 23→012.
+  17→007, 008 · 18→010 · 19→007, 010 · 20→003 · 21→007 · 22→003, 004 · 23→012 · 24→013.
 - [x] Every card names its ACs.
 - [x] C-01-001 is the acceptance tests; C-01-002 sets the API contract (OpenAPI) before any handler.
 - [x] It follows the Stack, Architecture and Rules in CLAUDE.md:

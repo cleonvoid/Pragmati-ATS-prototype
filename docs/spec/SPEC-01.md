@@ -22,7 +22,7 @@ reads **"contacted this week by your pod"** and/or **"contacted this week by ano
 however many other pods). Results and the profile show **"active in your pod"** and/or **"active in N other pods"**
 ("1 other pod" for one). FR-01-07, FR-01-08, AC-01-13, new AC-01-23, Security, the edge cases and INTENT-01 OUT-01-02
 changed. Row 03 follows the same rule: a withdrawn submittal reads "withdrawn: placed by another pod". Pod ids stored in
-`events` are unchanged (see the note in Security).
+`events` are unchanged; the event console redacts them when it reads them (FR-01-11).
 CLAUDE.md Rules win over anything here.
 
 ## Requirements
@@ -37,6 +37,7 @@ CLAUDE.md Rules win over anything here.
 | FR-01-07 | Pool search: `/pool` (form: skill, seniority, availability, name contains) → results fragment. The query runs across the whole tenant (all pods) under RLS. Each result shows skills, seniority, availability (+ from date), **"active in your pod"** and/or **"active in N other pods"** (an active submittal; "1 other pod" for one), and the contacted flag (any pod's `submittals.contacted_at` in the last 7 days): **"contacted this week by your pod"** and/or **"contacted this week by another pod"**, never a pod name. Emits `pool_search` (`latency_ms`, `pods_covered`, `results`). | OUT-01-02 |
 | FR-01-08 | Profile `/candidates/{id}`: shared fields including email and phone (tenant-scoped by RLS), consent (**"Consent not verified"** when `consent_at` is NULL, with its `consent_source`), sources (boards and when seen), the same "active in your pod" / "active in N other pods" line, the contacted flag, **this pod's notes only** (RLS), an add-note form (emits `pod_note_added`), and **Log contact**, which sets `contacted_at = now()` on this pod's submittal, creating an `active` one if there isn't one (emits `contact_logged`). A candidate the persona can't see (other tenant, or `exec_band_L9` for a recruiter) → `404`, the same as a missing one. | OUT-01-02, OUT-01-03 |
 | FR-01-09 | `emit()` allowlist (row 00) is extended: `import_completed` gains `created` and `held_for_hr`; new `import_failed` {job_id, reason}, `import_row_discarded` {job_id, row_id}, `pod_note_added` {candidate_id}, `contact_logged` {candidate_id, pod_id}; new reason codes `file_unreadable`, `wrong_board_format`. Events, outbox payloads and worker logs carry IDs and counts only. | OUT-01-01, OUT-01-02 |
+| FR-01-11 | The event console (`GET /events/recent`, row 04) redacts at read time; stored events are never changed. In `tenant_context` and `properties`: a `pod_id` that is not the viewer's pod shows as **`another-pod`**; a `candidate_id` the viewer can't read under their own RLS (`exec_band_L9` for a recruiter, an unknown id) shows as **`hidden`**, so the console can't confirm that a hidden candidate exists. (Added Dec 4; Hoang's decision.) | OUT-01-02, OUT-01-03 |
 | FR-01-10 | `scripts/make_fixtures.py` also writes `fixtures/itviec_export.zip` (deterministic) and the "email changer" person (row 01 fixture change; 65 rows) so the clinic uploads "the whole ZIP, as it comes". Header nav: Home · Import · Pool. | OUT-01-01 |
 
 ## Data (migration `db/migrations/003_shared_pool.sql`)
@@ -117,7 +118,7 @@ Every HTML error fragment is returned deliberately (htmx 4 swaps 4xx/5xx by defa
   carry IDs and counts only. Row-00 AC-00-18 scans events and `outbox.payload` after this row's tests.
 - Notes are pod-private by RLS (row 00). Note bodies never go into events.
 - The UI never shows another pod's name: it says "your pod", "another pod" or "N other pods" (pod names are client accounts).
-  Pod ids stay in `events` (`tenant_context`, `contact_logged`); see Open question 1.
+  Pod ids stay in the stored `events`, but the event console redacts them when it reads them (FR-01-11).
 
 ## Acceptance checks
 | AC | Check | ← FR |
@@ -144,12 +145,8 @@ Every HTML error fragment is returned deliberately (htmx 4 swaps 4xx/5xx by defa
 | AC-01-21 | An import row carrying **only an old contact** of the `exec_band_L9` candidate (one kept on its `candidate_sources`, no longer on `candidates`), uploaded by the CB recruiter → `restricted_match`; **no new candidate is created**; the L9 record and its sources are unchanged | FR-01-04 |
 | AC-01-22 | `pragmati_worker` is not superuser, has no BYPASSRLS, owns nothing. As `pragmati_app` with `app.role = 'system'`: the L9 candidate is invisible. As `pragmati_worker` with tenant `carbon_bank` + `system`: L9 visible, 0 Silico rows in any table. A JWT whose role is `system` → `401` | FR-01-02 |
 | AC-01-23 | As Pod B, no page's main content (home, import pages, pool search and results, profile) contains another pod's name or id (`Pod A`, `pod-a`, `Pod C`, `pod-c`), even for jobs, submittals and contacts that belong to those pods | FR-01-06, FR-01-07, FR-01-08 |
+| AC-01-24 | As Pod B, the console shows Pod A's and Pod C's events with `pod_id` = `another-pod` and Pod B's own unchanged; no other pod's id appears anywhere in the console; as the CB recruiter an event about the L9 candidate and an event about an unknown id both show `candidate_id` = `hidden` and the L9 id appears nowhere; the HR exec sees the L9 id; the stored events keep the original values | FR-01-11 |
 | AC-01-16 | `tests/test_no_core_branching.py` still passes (`app/core/pool.py`, `outbox.py` have no tenant names) | FR-01-02, FR-01-04 |
-
-## Open questions
-1. **Event console shows pod ids.** `/events/recent` (row 04) lists the tenant's events with `tenant_context` and
-   `properties`, so a Pod B recruiter sees `pod_id: pod-a` on Pod A's `contact_logged`. Stored ids are fine; the console is
-   the UI. Options: show only your own pod's events, or show other pods' ids as "another-pod". Not decided.
 
 ## Research (2026-12-03)
 - htmx 4: file uploads need `hx-encoding="multipart/form-data"` (sent as `FormData`); `hx-headers='{"Idempotency-Key": "…"}'`

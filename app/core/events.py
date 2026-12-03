@@ -99,6 +99,35 @@ def check_event(event_name: str, ui_trigger: str, properties: dict) -> None:
             raise ValueError(f"{event_name}: property {key!r} has a value of the wrong type or range")
 
 
+OTHER_POD = "another-pod"
+HIDDEN = "hidden"
+
+
+def redact_for_viewer(
+    context: dict, properties: dict, viewer_pod: str, visible_candidate_ids: set[str]
+) -> tuple[dict, dict]:
+    """What the event console may show a recruiter, worked out when the page is read (the stored event is untouched).
+
+    - any `pod_id` that is not the viewer's pod becomes "another-pod": a pod name is a client account;
+    - any `candidate_id` the viewer can't see becomes "hidden". A candidate that doesn't exist is hidden too,
+      so the console can't be used to confirm that a hidden candidate (exec_band_L9) exists.
+    `visible_candidate_ids` are lower-case ids the viewer's own RLS lets them read.
+    """
+
+    def clean(fields: dict) -> dict:
+        if not isinstance(fields, dict):  # emit() always writes objects; anything else is shown as stored
+            return fields
+        shown = dict(fields)
+        pod = shown.get("pod_id")
+        if pod and pod != viewer_pod:
+            shown["pod_id"] = OTHER_POD
+        if "candidate_id" in shown and str(shown["candidate_id"]).lower() not in visible_candidate_ids:
+            shown["candidate_id"] = HIDDEN
+        return shown
+
+    return clean(context), clean(properties)
+
+
 def emit(conn: psycopg.Connection, event_name: str, ui_trigger: str, properties: dict | None = None) -> int:
     """Write one event in the caller's transaction. The tenant context comes from the
     session settings (app.tenant_id / app.pod_id / app.role), so callers can't fake it.
