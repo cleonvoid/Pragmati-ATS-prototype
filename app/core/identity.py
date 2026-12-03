@@ -1,11 +1,10 @@
-"""Contact normalization and hashing for dedupe (CLAUDE.md Rules: Dedupe).
+"""Contact normalization for dedupe (CLAUDE.md Rules: Dedupe).
 
 Two records are the same person if the normalized email OR the normalized phone
-matches. We store only SHA-256 hashes of both, never the raw values, and never
-use names to match.
+matches. Candidates keep the contact as entered plus these normalized copies
+(email_norm, phone_norm). Names are never used to match.
 """
 
-import hashlib
 import re
 
 
@@ -32,9 +31,3 @@ def normalize_phone_vn(raw: str | None) -> str | None:
         return "+" + digits
     return None
 
-
-def contact_hash(normalized: str | None) -> str | None:
-    """SHA-256 hex of an already-normalized email or phone. None → None."""
-    if normalized is None:
-        return None
-    return hashlib.sha256(normalized.encode("utf-8")).hexdigest()

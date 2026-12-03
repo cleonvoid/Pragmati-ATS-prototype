@@ -14,8 +14,10 @@ create table candidates (
     id                   uuid primary key default gen_random_uuid(),
     tenant_id            text not null,
     full_name            text not null,
-    email_hash           text,          -- SHA-256 of the normalized email; never the email itself
-    phone_hash           text,          -- SHA-256 of the E.164 phone; never the phone itself
+    email                text,          -- as entered (PII: readable only under this tenant's RLS)
+    phone                text,          -- as entered (PII)
+    email_norm           text,          -- trimmed + lower-cased: a dedupe key
+    phone_norm           text,          -- E.164 (+84...): a dedupe key
     skills               text[] not null default '{}',
     seniority            text,
     cv_text              text not null default '',
@@ -28,8 +30,8 @@ create table candidates (
     updated_at           timestamptz not null default now()
 );
 -- Dedupe keys (row 01): same email OR same phone within a tenant = same person.
-create unique index candidates_email_hash_uq on candidates (tenant_id, email_hash) where email_hash is not null;
-create unique index candidates_phone_hash_uq on candidates (tenant_id, phone_hash) where phone_hash is not null;
+create unique index candidates_email_norm_uq on candidates (tenant_id, email_norm) where email_norm is not null;
+create unique index candidates_phone_norm_uq on candidates (tenant_id, phone_norm) where phone_norm is not null;
 
 create table candidate_sources (
     id           uuid primary key default gen_random_uuid(),

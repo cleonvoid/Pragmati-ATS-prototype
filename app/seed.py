@@ -1,17 +1,158 @@
-"""`python -m app.seed`: apply migrations, then seed only if the database is empty.
-`python -m app.seed --reset`: wipe the schema, migrate and seed again (deliberate only).
+"""Seed the database.
 
-(C-00-003: migrations only. C-00-008 adds the seed data.)
+    python -m app.seed           apply pending migrations; load the seed only if the DB is empty
+                                 (the `init` service runs this on every start, so a restart keeps data)
+    python -m app.seed --reset   wipe the schema, migrate, and load the seed again (deliberate only)
+
+All data comes from fixtures/seed/*.json, written by scripts/make_fixtures.py. Every value is fake.
+The seed connects as the postgres superuser: it writes both tenants' rows and the simulator
+tables, which no request-serving role is allowed to do.
 """
 
+import json
 import sys
+from datetime import date
+from pathlib import Path
 
+import psycopg
+from psycopg.types.json import Jsonb
+
+from app import settings
+from app.core.identity import normalize_email, normalize_phone_vn
 from app.db import migrate
+
+SEED_DIR = Path(__file__).resolve().parent.parent / "fixtures" / "seed"
+
+POD_NOTES = [
+    ("carbon_bank", "cb-ta", "CONFIDENTIAL CB Talent: exec offer band for the Treasury head is under review, do not share."),
+    ("silico", "pod-a", "CONFIDENTIAL Pod A: client budget 9k/mo"),
+    ("silico", "pod-b", "CONFIDENTIAL Pod B: client may cut the team by 2 in Q1"),
+    ("silico", "pod-c", "CONFIDENTIAL Pod C: client budget 6.5k/mo, renewal at risk"),
+]
+
+
+def load(name: str) -> dict:
+    return json.loads((SEED_DIR / name).read_text(encoding="utf-8"))
+
+
+def insert_candidate(conn, tenant_id, person, *, tier="standard", seniority=None,
+                     availability=None, available_from=None) -> str:
+    """Insert one candidate: contacts as entered plus their normalized copies. Returns its id."""
+    return conn.execute(
+        """
+        insert into candidates (tenant_id, full_name, email, phone, email_norm, phone_norm, skills,
+                                seniority, cv_text, availability, available_from, confidentiality_tier, consent_at)
+        values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now())
+        returning id
+        """,
+        (
+            tenant_id,
+            person["name"],
+            person.get("email") or None,
+            person.get("phone") or None,
+            normalize_email(person.get("email")),
+            normalize_phone_vn(person.get("phone")),
+            person["skills"],
+            seniority,
+            person["cv"],
+            availability,
+            available_from,
+            tier,
+        ),
+    ).fetchone()[0]
+
+
+def seed_carbon_bank(conn) -> None:
+    data = load("carbon_bank.json")
+    t = "carbon_bank"
+    for b in data["branches"]:
+        conn.execute("insert into branches (tenant_id, code, name) values (%s, %s, %s)", (t, b["code"], b["name"]))
+
+    pool_ids = []
+    for person in data["pool"]:
+        cid = insert_candidate(conn, t, person)
+        conn.execute("insert into candidate_sources (tenant_id, candidate_id, board) values (%s, %s, 'seed')", (t, cid))
+        pool_ids.append(cid)
+
+    l9 = insert_candidate(conn, t, data["exec_band_L9"], tier="exec_band_L9")
+    conn.execute("insert into candidate_sources (tenant_id, candidate_id, board) values (%s, %s, 'seed')", (t, l9))
+
+    for h in data["hires"]:
+        conn.execute(
+            """
+            insert into hires (tenant_id, candidate_id, national_id, branch_code, start_date, status)
+            values (%s, %s, %s, %s, current_date + %s::int, 'accepted')
+            """,
+            (t, pool_ids[h["pool_index"]], h["national_id"], h["branch_code"], h["start_in_days"]),
+        )
+
+    for w in data["peoplecore_workers"]:
+        conn.execute(
+            "insert into sim_peoplecore_workers (national_id, full_name, branch_code) values (%s, %s, %s)",
+            (w["national_id"], w["name"], w["branch_code"]),
+        )
+    conn.execute(
+        "insert into sim_settings (key, value) values ('payroll_lock_override', %s)", (Jsonb("auto"),)
+    )
+
+
+def seed_silico(conn) -> None:
+    data = load("silico.json")
+    t = "silico"
+    by_erp_id = {}
+    for e in data["engineers"]:
+        cid = insert_candidate(
+            conn, t, e,
+            seniority=e["seniority"],
+            availability=e["availability"],
+            available_from=date.today() if e["availability"] == "available" else None,
+        )
+        conn.execute(
+            "insert into candidate_sources (tenant_id, candidate_id, board, external_ref) values (%s, %s, 'bench_erp', %s)",
+            (t, cid, e["erp_id"]),
+        )
+        conn.execute(
+            """
+            insert into sim_bench_engineers (erp_id, full_name, skills, seniority, current_client, rolloff_date)
+            values (%s, %s, %s, %s, %s, current_date + %s::int)
+            """,
+            (e["erp_id"], e["name"], e["skills"], e["seniority"], e["current_client"], e["rolloff_in_days"]),
+        )
+        by_erp_id[e["erp_id"]] = cid
+
+    for s in data["submittals"]:
+        conn.execute(
+            """
+            insert into submittals (tenant_id, candidate_id, pod_id, status, contacted_at)
+            values (%s, %s, %s, 'active', now() - make_interval(days => %s))
+            """,
+            (t, by_erp_id[s["erp_id"]], s["pod_id"], s["contacted_days_ago"]),
+        )
+
+
+def seed_pod_notes(conn) -> None:
+    for tenant_id, pod_id, body in POD_NOTES:
+        conn.execute(
+            "insert into pod_notes (tenant_id, pod_id, body) values (%s, %s, %s)", (tenant_id, pod_id, body)
+        )
 
 
 def run(reset: bool = False) -> None:
     applied = migrate.migrate(reset=reset)
     print(f"migrations applied: {applied or 'none pending'}")
+    with psycopg.connect(settings.admin_dsn()) as conn:
+        if conn.execute("select exists (select 1 from candidates)").fetchone()[0]:
+            print("seed: database already has data, nothing loaded (use --reset to wipe and reload)")
+            return
+        with conn.transaction():
+            seed_carbon_bank(conn)
+            seed_silico(conn)
+            seed_pod_notes(conn)
+        counts = {
+            t: conn.execute(f"select count(*) from {t}").fetchone()[0]
+            for t in ("candidates", "hires", "submittals", "pod_notes", "sim_bench_engineers")
+        }
+        print(f"seed loaded: {counts}")
 
 
 if __name__ == "__main__":

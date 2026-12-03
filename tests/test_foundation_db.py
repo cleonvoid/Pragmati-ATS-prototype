@@ -120,26 +120,35 @@ def test_seed_reset_is_repeatable(admin_conn):
 # AC-00-13 (storage side) -------------------------------------------------------
 
 
-def test_seed_stores_only_contact_hashes(admin_conn):
-    bad = admin_conn.execute(
-        "select count(*) from candidates "
-        "where full_name like '%%@%%' or cv_text like '%%@%%' or cv_text like '%%+84%%'"
-    ).fetchone()[0]
-    assert bad == 0
-    hashes = admin_conn.execute(
-        "select email_hash, phone_hash from candidates"
-    ).fetchall()
-    hex64 = re.compile(r"^[0-9a-f]{64}$")
-    for email_hash, phone_hash in hashes:
-        assert email_hash is None or hex64.match(email_hash)
-        assert phone_hash is None or hex64.match(phone_hash)
+def test_seed_contacts_readable_and_normalized(admin_conn):
+    from app.core.identity import normalize_email, normalize_phone_vn
+
+    rows = admin_conn.execute("select email, phone, email_norm, phone_norm from candidates").fetchall()
+    assert rows
+    for email, phone, email_norm, phone_norm in rows:
+        assert email and phone, "every seeded candidate has a readable email and phone"
+        assert email_norm == normalize_email(email)
+        assert phone_norm == normalize_phone_vn(phone)
+        assert re.fullmatch(r"\+84\d{9}", phone_norm)
     cols = {
         r[0]
         for r in admin_conn.execute(
             "select column_name from information_schema.columns where table_name = 'candidates'"
         )
     }
-    assert "email" not in cols and "phone" not in cols
+    assert not any("hash" in c for c in cols)
+    indexes = {
+        r[0]
+        for r in admin_conn.execute(
+            "select indexdef from pg_indexes where tablename = 'candidates' and indexdef like 'CREATE UNIQUE%%'"
+        )
+    }
+    assert any("(tenant_id, email_norm)" in d for d in indexes)
+    assert any("(tenant_id, phone_norm)" in d for d in indexes)
+    # CVs carry no contacts, so nothing outside the contact columns can leak them.
+    assert admin_conn.execute(
+        "select count(*) from candidates where cv_text like '%%@%%' or cv_text like '%%+84%%'"
+    ).fetchone()[0] == 0
 
 
 # AC-00-14 (database side) ------------------------------------------------------
@@ -182,21 +191,17 @@ def test_seed_carbon_bank(admin_conn):
 
 def test_seed_carbon_bank_overlaps_fixtures(admin_conn):
     """5 of the 15 already-pooled Carbon Bank candidates also appear in the board exports."""
-    from app.core.identity import contact_hash, normalize_email, normalize_phone_vn
+    from app.core.identity import normalize_email, normalize_phone_vn
     from test_fixtures import load_all_rows
 
-    email_hashes, phone_hashes = set(), set()
-    for row in load_all_rows():
-        if row["email"]:
-            email_hashes.add(contact_hash(normalize_email(row["email"])))
-        if row["phone"]:
-            phone_hashes.add(contact_hash(normalize_phone_vn(row["phone"])))
+    emails = {normalize_email(r["email"]) for r in load_all_rows()} - {None}
+    phones = {normalize_phone_vn(r["phone"]) for r in load_all_rows()} - {None}
     pooled = admin_conn.execute(
-        "select email_hash, phone_hash from candidates "
+        "select email_norm, phone_norm from candidates "
         "where tenant_id = 'carbon_bank' and confidentiality_tier = 'standard'"
     ).fetchall()
     assert len(pooled) == 15
-    overlap = [1 for e, p in pooled if e in email_hashes or p in phone_hashes]
+    overlap = [1 for e, p in pooled if e in emails or p in phones]
     assert len(overlap) == 5
 
 

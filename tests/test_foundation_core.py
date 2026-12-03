@@ -1,6 +1,5 @@
 """Acceptance tests for SPEC-00, client-neutral core: identity, events, ports, tenant config."""
 
-import re
 import typing
 
 import pytest
@@ -25,19 +24,16 @@ def test_identity_email_is_trimmed_and_lowercased():
 
 
 def test_identity_empty_values_are_none():
-    from app.core.identity import contact_hash, normalize_email, normalize_phone_vn
+    from app.core.identity import normalize_email, normalize_phone_vn
 
     assert normalize_email("") is None and normalize_email(None) is None
     assert normalize_phone_vn("") is None and normalize_phone_vn(None) is None
-    assert contact_hash(None) is None
 
 
-def test_identity_hash_is_sha256_hex():
-    from app.core.identity import contact_hash, normalize_phone_vn
+def test_identity_has_no_hashing():
+    import app.core.identity as identity
 
-    h = contact_hash(normalize_phone_vn("0901 234 567"))
-    assert re.fullmatch(r"[0-9a-f]{64}", h)
-    assert h == contact_hash(normalize_phone_vn("+84 901 234 567"))
+    assert not hasattr(identity, "contact_hash"), "contacts are stored readable + normalized, not hashed"
 
 
 # AC-00-12 ----------------------------------------------------------------------

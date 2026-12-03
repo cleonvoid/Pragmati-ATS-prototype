@@ -68,7 +68,8 @@ def seeded_db():
 
 @pytest.fixture
 def admin_conn(seeded_db):
-    with psycopg.connect(admin_dsn()) as conn:
+    # autocommit: an open read transaction here would block seed.run(reset=True)'s DROP SCHEMA.
+    with psycopg.connect(admin_dsn(), autocommit=True) as conn:
         yield conn
 
 
