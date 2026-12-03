@@ -129,7 +129,7 @@ For each tenant in `TENANTS`: connect as `pragmati_worker` and set `app.tenant_i
 
 ## Trace check
 - [x] Every AC has at least one card: 01→005 · 02→005 · 03→003, 007a, 007b · 04→006, 007b · 05→007a, 007b · 06→007a · 07→006, 007b ·
-  08→004, 007b · 09→004 · 10→008 · 11→007b, 009, 010, 011 · 12→009 · 13→011 · 14→010 · 15→005, 010 · 16→004, 012 ·
+  08→004, 007b · 09→004 · 10→008 · 11→007b, 009, 010, 011 · 12→009 · 13→011 · 14→010 · 15→005, 010 · 16→004, 007a, 012 ·
   17→007a, 007b, 008 · 18→010 · 19→007a, 007b, 010 · 20→003 · 21→007a, 007b · 22→003, 004 · 23→012 · 24→013.
 - [x] Every card names its ACs.
 - [x] C-01-001 is the acceptance tests; C-01-002 sets the API contract (OpenAPI) before any handler.
