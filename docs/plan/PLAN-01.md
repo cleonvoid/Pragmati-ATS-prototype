@@ -49,6 +49,12 @@ this went into `docs/plan/PLAN-01.md` plus `docs/plan/cards/C-01-00N.md`, with n
   every run.
 - Tests: `tests/test_shared_pool_import.py`, `tests/test_shared_pool_web.py`; conftest gains `worker_conn`, `fresh_db` and
   `run_worker()`.
+- **New:** `tests/pii_scan.py` holds the PII scan, moved out of `test_zz_no_pii_in_events.py`. It is shared by `fresh_db`
+  and by the final scan in `test_zz_no_pii_in_events.py`. It checks against the personal data **in the DB right now**:
+  - every name, email, phone (all forms) and national ID in `candidates`, `candidate_sources` and `hires`;
+  - the simulator names and IDs.
+  
+  Columns that don't exist yet are skipped.
 - `README.md`: 65 rows / 11 cross-board people, the ZIP, the import, search and profile flows, the worker role and the
   outbox. `docs/spec/SPEC-01.md` and `CLAUDE.md` got the two one-line changes above, committed with this PLAN.
 
@@ -67,6 +73,14 @@ For each tenant in `TENANTS`: connect as `pragmati_worker` and set `app.tenant_i
 ## Order and risks
 1. Tests first, then the OpenAPI stubs. Risk: the new tests share the session-seeded DB. Mitigation: tests that assert
    exact counts (AC-01-03, 05, 17, 19, 21) start from `fresh_db` (`seed.run(reset=True)`), so they don't depend on order.
+   **A reset also wipes `events`** (changed Dec 3, before C-01-001), so a leak could be deleted before the final scan
+   sees it. So `fresh_db` runs the PII scan twice:
+   - **before every reset**, which covers whatever ran since the last scan;
+   - **after its own test finishes**.
+
+   It scans `events`, `outbox.payload` and `sim_webhook_log.payload` against the PII in the DB at that moment. A leak
+   fails the run (`pytest.fail`) and names the test: either the test itself, or the tests that ran since the last scan,
+   which an autouse fixture in conftest tracks. The final end-to-end scan (`test_zz_*`) stays.
 2. DB before code. Risks:
    - `import_rows.reason` is NULL for imported rows, and `reason <> 'restricted_match'` would hide them. Use
      `reason IS DISTINCT FROM 'restricted_match'`.
@@ -95,7 +109,7 @@ For each tenant in `TENANTS`: connect as `pragmati_worker` and set `app.tenant_i
 ## Cards
 | Card | Job | ACs | Done-check | Status |
 | --- | --- | --- | --- | --- |
-| C-01-001 | **Acceptance tests** for AC-01-01…22 (API called exactly as in the SPEC contract) + conftest `worker_conn`, `fresh_db`, `run_worker()` | all | `docker compose exec app pytest` collects them; each new test fails on a missing route, table, role or module, never on a harness error; row 00/04 tests still pass | todo |
+| C-01-001 | **Acceptance tests** for AC-01-01…22 (API called exactly as in the SPEC contract) + conftest `worker_conn`, `fresh_db` (with the PII scan before each reset and after its test), `run_worker()`; `tests/pii_scan.py` (current-DB PII, shared with `test_zz`) | all + AC-00-18 | `docker compose exec app pytest` collects them; each new test fails on a missing route, table, role or module, never on a harness error; row 00/04 tests still pass; a value planted in `events` before a reset makes `fresh_db` fail and name the tests since the last scan | todo |
 | C-01-002 | **API contract:** `rest_api.py`, `imports.py` and `pool.py` routers with every SPEC-01 route as a `501` stub; python-multipart pin; image rebuilt | 01, 02 (shape) | `/openapi.json` lists the 11 SPEC routes; the new tests fail with 501 instead of 404 | todo |
 | C-01-003 | **DB:** `pragmati_worker` role + env + `worker_dsn()`; migration `003`; seed writes source contacts and `consent_source` | 03 (consent), 20, 22 | `pytest -k "worker_role or sources_rls or migration"` passes; `docker compose up` applies 003 to the existing demo DB (backfill) | todo |
 | C-01-004 | **Outbox + worker loop:** `core/outbox.py`, handler registry and `on_dead`, the 2-transaction claim, per-tenant `system` connection; heartbeat kept | 08, 09, 16, 22 | `pytest -k "outbox or two_workers or retry"` passes; `scripts/smoke_00.sh` still passes | todo |
