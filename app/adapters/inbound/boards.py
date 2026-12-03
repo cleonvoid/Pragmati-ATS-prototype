@@ -10,6 +10,7 @@ A file that can't be used raises BoardFileError with one of two codes, and nothi
     wrong_board_format  readable, but not the shape this board exports (e.g. a TopDev file sent as LinkedIn),
                         or a ZIP with no .json file in it
     multiple_files      a ZIP with more than one .json file: we never guess which one is the export
+                        (macOS Finder metadata, __MACOSX/ and ._ files, is not counted)
 The error carries the code only, never a piece of the file: a message could hold a name or a phone number.
 
 The three boards are our own mock shapes (the README documents them).
@@ -19,6 +20,7 @@ import csv
 import io
 import json
 import zipfile
+from pathlib import PurePosixPath
 
 FILE_UNREADABLE = "file_unreadable"
 WRONG_BOARD_FORMAT = "wrong_board_format"
@@ -74,9 +76,19 @@ def _split(text, separator: str) -> list[str]:
 # --- ITviec: JSON, or a ZIP holding the JSON ---------------------------------------------------
 
 
-def _first_json_member(data: bytes) -> bytes:
-    """Open the ZIP and return its one .json member. Other files (a README, say) are ignored, but two .json files
-    are refused: guessing which one is the export could import the wrong people."""
+def _is_mac_metadata(filename: str) -> bool:
+    """What Finder adds when it zips a folder: everything under __MACOSX/, and the ._name resource-fork files."""
+    path = PurePosixPath(filename)
+    return "__MACOSX" in path.parts or path.name.startswith("._")
+
+
+def _is_json_export_candidate(filename: str) -> bool:
+    return filename.lower().endswith(".json") and not _is_mac_metadata(filename)
+
+
+def _the_json_member(data: bytes) -> bytes:
+    """Open the ZIP and return its one .json member. Other files (a README, Finder's __MACOSX/ metadata) are
+    ignored, but two real .json files are refused: guessing which one is the export could import the wrong people."""
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
             members = [m for m in archive.infolist() if not m.is_dir()]
@@ -84,7 +96,7 @@ def _first_json_member(data: bytes) -> bytes:
             # and again while reading (read(limit + 1) never unpacks more than the limit).
             if sum(m.file_size for m in members) > MAX_UNPACKED_BYTES:
                 raise BoardFileError(FILE_UNREADABLE)
-            json_members = [m for m in members if m.filename.lower().endswith(".json")]
+            json_members = [m for m in members if _is_json_export_candidate(m.filename)]
             if len(json_members) > 1:
                 raise BoardFileError(MULTIPLE_FILES)
             if not json_members:
@@ -101,7 +113,7 @@ def _first_json_member(data: bytes) -> bytes:
 
 def _parse_itviec(data: bytes) -> list[dict]:
     if data[:2] == b"PK":  # the ZIP signature
-        data = _first_json_member(data)
+        data = _the_json_member(data)
     try:
         export = json.loads(data.decode("utf-8-sig"))
     except (UnicodeDecodeError, ValueError, RecursionError):

@@ -16,8 +16,8 @@ The rules, in this order (CLAUDE.md Rules: Dedupe):
 A row that is imported or merged also adds a candidate_sources row (contacts exactly as the board gave them, plus the
 normalized copies). Every row, whatever happens to it, adds an import_rows row with the raw fields.
 
-Merging: name, skills and CV text are overwritten by the row when it has them. The email and phone shown on the
-candidate are replaced only by a contact that is NEW to this person: one already seen on any of their sources never
+Merging (SPEC FR-01-04): name, skills and CV text are overwritten by the row when it has them. The email and phone
+shown on the candidate are replaced only by a contact that is NEW to this person: one already seen on any of their sources never
 moves the display copy back (AC-01-19: LinkedIn's old email A must not undo TopDev's new email B). Consent is never
 touched, and imported candidates have none: consent_at stays NULL ("Consent not verified").
 

@@ -87,6 +87,11 @@ def zip_of(members: dict[str, bytes]) -> bytes:
     return buf.getvalue()
 
 
+# What Finder puts in a ZIP next to the real file: an AppleDouble resource fork (not JSON) named ._<file>.
+FINDER_FORK = b"\x00\x05\x16\x07\x00\x02\x00\x00Mac OS X        \x00\x02 not json"
+FINDER_ZIP_MEMBERS = {"export.json": None, "__MACOSX/._export.json": FINDER_FORK, "__MACOSX/": b"", ".DS_Store": b"\x00\x00"}
+
+
 # Files the parsers must refuse: (id, board, filename, content, the code the job fails with) --------
 # Content is a function so the 21 MB zip bomb is only built by the test that needs it.
 BAD_FILES = [
@@ -98,6 +103,11 @@ BAD_FILES = [
     # Two .json files: we refuse rather than guess which one is the export (never silently read just the first).
     ("itviec_zip_two_json_files", "itviec", "x.zip",
      lambda: zip_of({"export.json": ITVIEC_JSON.read_bytes(), "older_export.json": ITVIEC_JSON.read_bytes()}), "multiple_files"),
+    ("itviec_zip_two_json_files_and_finder_metadata", "itviec", "x.zip",
+     lambda: zip_of({"export.json": ITVIEC_JSON.read_bytes(), "older_export.json": ITVIEC_JSON.read_bytes(),
+                     "__MACOSX/._export.json": FINDER_FORK}), "multiple_files"),
+    ("itviec_zip_only_finder_metadata", "itviec", "x.zip",
+     lambda: zip_of({"__MACOSX/._export.json": FINDER_FORK, "._other.json": FINDER_FORK}), "wrong_board_format"),
     ("itviec_zip_no_json_file", "itviec", "x.zip", lambda: zip_of({"README.txt": b"nothing here"}), "wrong_board_format"),
     ("topdev_not_utf8", "topdev", "x.csv", lambda: b"\xff\xfe\x00\x00 binary", "file_unreadable"),
     ("linkedin_gets_topdev", "linkedin", "x.csv", lambda: TOPDEV_CSV.read_bytes(), "wrong_board_format"),
@@ -149,6 +159,25 @@ def test_parser_itviec_zip_rows_equal_the_json_rows():
     assert parse("itviec", ITVIEC_ZIP.read_bytes()) == from_json
     with_decoy = zip_of({"README.txt": b"not the export", "export.json": ITVIEC_JSON.read_bytes()})
     assert parse("itviec", with_decoy) == from_json
+
+
+def test_parser_finder_zip_with_macos_metadata_gives_the_same_rows():
+    """A ZIP made by Finder holds __MACOSX/._export.json next to the real file. That is not a second export."""
+    from_json = parse("itviec", ITVIEC_JSON.read_bytes())
+    finder_zip = zip_of({**FINDER_ZIP_MEMBERS, "export.json": ITVIEC_JSON.read_bytes()})
+    assert parse("itviec", finder_zip) == from_json
+    nested = zip_of({"Export/export.json": ITVIEC_JSON.read_bytes(), "Export/._export.json": FINDER_FORK,
+                     "__MACOSX/Export/._export.json": FINDER_FORK})
+    assert parse("itviec", nested) == from_json
+
+
+def test_parser_a_second_real_json_in_a_finder_zip_is_still_multiple_files():
+    from app.adapters.inbound import boards
+
+    two_real = zip_of({**FINDER_ZIP_MEMBERS, "export.json": ITVIEC_JSON.read_bytes(), "older.json": ITVIEC_JSON.read_bytes()})
+    with pytest.raises(boards.BoardFileError) as refused:
+        boards.parse_board("itviec", two_real)
+    assert refused.value.code == "multiple_files"
 
 
 def test_parser_topdev_rows():
