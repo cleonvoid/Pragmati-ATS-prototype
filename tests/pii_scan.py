@@ -1,0 +1,112 @@
+"""The PII scan: personal data must never appear in telemetry or stored outbound payloads.
+
+Two callers share it:
+- `conftest.fresh_db` scans before every database reset and again after its test (a reset
+  wipes `events`, so a leak has to be caught before it is deleted);
+- `test_zz_no_pii_in_events.py` does the final end-to-end scan.
+
+It looks for the *real* values that are in the database right now, not a pattern: every
+name, email, phone (as entered, normalized, digits only, each board's format) and national
+ID. A digit-run regex would trip on unix timestamps and ids, so we don't use one.
+Tables and columns that don't exist yet are skipped, so the scan works at every row.
+"""
+
+import re
+
+from psycopg import sql
+
+from app.core.identity import normalize_phone_vn
+
+# (table, column) holding text that leaves the DB or describes what did.
+#
+# Not scanned, on purpose: the PeopleCore hand-off request. It legitimately carries the hire's
+# name and national ID (PeopleCore needs them to create the worker). The outbox row stores only
+# hire_id; the adapter reads `hires` at send time. SPEC-02 tests that those values appear only
+# in the request to the PeopleCore simulator, never in events, logs or the outbox.
+SCANNED = [
+    ("events", "event_name"),
+    ("events", "ui_trigger"),
+    ("events", "tenant_context"),
+    ("events", "properties"),
+    ("outbox", "payload"),
+    ("outbox", "last_error"),
+    ("sim_webhook_log", "payload"),
+]
+
+
+def phone_forms(phone_norm: str) -> set[str]:
+    """The ways a VN phone shows up: E.164, digits only, and each board's format."""
+    rest = phone_norm[3:]  # +84 900000104 -> 900000104
+    return {
+        phone_norm,                                         # +84900000104 (also TopDev)
+        "0" + rest,                                         # 0900000104 (digits only, local)
+        "84" + rest,                                        # 84900000104 (digits only, international)
+        f"0{rest[:3]} {rest[3:6]} {rest[6:]}",              # 0900 000 104 (ITviec)
+        f"84-{rest[:3]}-{rest[3:6]}-{rest[6:]}",            # 84-900-000-104 (LinkedIn)
+        f"+84 {rest[:3]} {rest[3:6]} {rest[6:]}",           # +84 900 000 104
+    }
+
+
+def _columns(conn) -> set[tuple[str, str]]:
+    """(table, column) for everything in public, so we can skip what a later row adds."""
+    rows = conn.execute(
+        "select table_name, column_name from information_schema.columns where table_schema = 'public'"
+    )
+    return {(t, c) for t, c in rows}
+
+
+def _add_phone(values: set[str], as_entered: str | None, norm: str | None) -> None:
+    """Add a phone in every form we know: as entered, digits only, E.164 and the board formats."""
+    if as_entered:
+        values.add(as_entered)
+        values.add(re.sub(r"\D", "", as_entered))
+        norm = norm or normalize_phone_vn(as_entered)
+    if norm:
+        values |= phone_forms(norm)
+
+
+def current_pii(conn) -> set[str]:
+    """Every name, email, phone and national ID in the database right now."""
+    have = _columns(conn)
+    values: set[str] = set()
+
+    for name, email, phone, email_norm, phone_norm in conn.execute(
+        "select full_name, email, phone, email_norm, phone_norm from candidates"
+    ):
+        values |= {name, email, email_norm}
+        _add_phone(values, phone, phone_norm)
+
+    # candidate_sources keeps each board's contacts as given (row 01 adds the columns). An old
+    # email that is no longer on `candidates` still counts as personal data.
+    if {("candidate_sources", c) for c in ("email", "phone", "email_norm", "phone_norm")} <= have:
+        for email, phone, email_norm, phone_norm in conn.execute(
+            "select email, phone, email_norm, phone_norm from candidate_sources"
+        ):
+            values |= {email, email_norm}
+            _add_phone(values, phone, phone_norm)
+
+    for (nid,) in conn.execute("select national_id from hires"):
+        values.add(nid)
+    for name, nid in conn.execute("select full_name, national_id from sim_peoplecore_workers"):
+        values |= {name, nid}
+    for (name,) in conn.execute("select full_name from sim_bench_engineers"):
+        values.add(name)
+    return {v for v in values if v}
+
+
+def scanned_texts(conn) -> list[tuple[str, str]]:
+    """(where, text) for every scanned column that exists."""
+    have = _columns(conn)
+    texts = []
+    for table, column in SCANNED:
+        if (table, column) not in have:
+            continue
+        query = sql.SQL("select {}::text from {}").format(sql.Identifier(column), sql.Identifier(table))
+        texts += [(f"{table}.{column}", text) for (text,) in conn.execute(query) if text]
+    return texts
+
+
+def find_pii(conn) -> list[tuple[str, str]]:
+    """(where, value) for every personal value found in a scanned column. Empty = clean."""
+    pii = current_pii(conn)
+    return [(where, value) for where, text in scanned_texts(conn) for value in pii if value in text]
