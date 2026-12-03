@@ -5,10 +5,14 @@ from pathlib import Path
 from fastapi import FastAPI, Request
 from fastapi.staticfiles import StaticFiles
 
-from app.web import routes
+from app.adapters.inbound import rest_api
+from app.web import imports, pool, routes
 
 app = FastAPI(title="Pragmati ATS prototype", version="0.1.0")
 app.include_router(routes.router)
+app.include_router(rest_api.router)
+app.include_router(imports.router)
+app.include_router(pool.router)
 app.mount("/static", StaticFiles(directory=Path(__file__).parent / "web" / "static"), name="static")
 
 

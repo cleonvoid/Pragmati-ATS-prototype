@@ -1,6 +1,6 @@
 # PLAN-01: Shared pool (import, dedupe, cross-pod search, pod-private notes)
 
-**Status:** Building (C-01-001) — next: C-01-002 API contract (every route a 501 stub that keeps the persona check, python-multipart pin)  <!-- Draft → Approved → Building (C-01-00X) — next: <one line> → Proof → Done -->
+**Status:** Building (C-01-002) — next: C-01-003 DB (pragmati_worker role + env + worker_dsn, migration 003, seed writes source contacts and consent_source)  <!-- Draft → Approved → Building (C-01-00X) — next: <one line> → Proof → Done -->
 **Spec:** SPEC-01 · **Branch:** feat/01-shared-pool · **Roadmap row:** 01 (build-plan Fri 08:00–13:00)
 
 ## Context
@@ -110,7 +110,7 @@ For each tenant in `TENANTS`: connect as `pragmati_worker` and set `app.tenant_i
 | Card | Job | ACs | Done-check | Status |
 | --- | --- | --- | --- | --- |
 | C-01-001 | **Acceptance tests** for AC-01-01…22 (API called exactly as in the SPEC contract) + conftest `worker_conn`, `fresh_db` (with the PII scan before each reset and after its test), `run_worker()`; `tests/pii_scan.py` (current-DB PII, shared with `test_zz`) | all + AC-00-18 | `docker compose exec app pytest` collects them; each new test fails on a missing route, table, role or module, never on a harness error; row 00/04 tests still pass; a value planted in `events` before a reset makes `fresh_db` fail and name the tests since the last scan | done |
-| C-01-002 | **API contract:** `rest_api.py`, `imports.py` and `pool.py` routers with every SPEC-01 route as a `501` stub; python-multipart pin; image rebuilt | 01, 02 (shape) | `/openapi.json` lists the 11 SPEC routes; the new tests fail with 501 instead of 404 | todo |
+| C-01-002 | **API contract:** `rest_api.py`, `imports.py` and `pool.py` routers with every SPEC-01 route as a `501` stub; python-multipart pin; image rebuilt | 01, 02 (shape) | `/openapi.json` lists the 11 SPEC routes; the new tests fail with 501 instead of 404 | done |
 | C-01-003 | **DB:** `pragmati_worker` role + env + `worker_dsn()`; migration `003`; seed writes source contacts and `consent_source` | 03 (consent), 20, 22 | `pytest -k "worker_role or sources_rls or migration"` passes; `docker compose up` applies 003 to the existing demo DB (backfill) | todo |
 | C-01-004 | **Outbox + worker loop:** `core/outbox.py`, handler registry and `on_dead`, the 2-transaction claim, per-tenant `system` connection; heartbeat kept | 08, 09, 16, 22 | `pytest -k "outbox or two_workers or retry"` passes; `scripts/smoke_00.sh` still passes | todo |
 | C-01-005 | **Import endpoint:** `core/imports.create_job` (job + outbox + `import_started` in one transaction, key/sha rules), `POST /v1/candidates/import`, `GET /v1/imports/{id}` | 01, 02, 15 (job 404) | `pytest -k "import_api"` passes; curl shows 202 + `job_id`, the repeat key, and 409 / 400 / 422 / 413 / 401 | todo |
