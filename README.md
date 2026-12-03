@@ -39,6 +39,15 @@ what is being proven is that **the database**, not the page, decides what each p
 
 No cookie, a tampered one, an expired one or an `alg: none` one → `401` and the picker. There is never a default tenant.
 
+## Event console (Artifact 12)
+
+Every signed-in page has a right-hand panel that polls `GET /events/recent` every 2 s (htmx 4:
+`hx-trigger="load, every 2s"`) and shows the newest 20 events for **your tenant** as JSON: `event_name`, `ui_trigger`,
+`tenant_context` and `properties`, with times in ICT. Events are tenant-scoped by RLS, not pod-scoped: they hold no PII,
+only IDs and counts. `emit()` (`app/core/events.py`) accepts only allowlisted keys per event, and a test searches
+events for every seeded name, email, phone and national ID. Signed out, the endpoint returns a one-line `401` fragment.
+Until row 01, no flow emits events, so the panel says "No events yet".
+
 ## Database roles and RLS
 
 | Role | Used by | Can do |

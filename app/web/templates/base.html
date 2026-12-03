@@ -15,6 +15,11 @@
     .muted { color: #667; }
     .error { color: #b00020; }
     table { border-collapse: collapse; } td, th { padding: .25rem .6rem; border-bottom: 1px solid #e3e6ee; text-align: left; }
+    .layout { display: flex; align-items: flex-start; }
+    .layout main { flex: 1; }
+    #event-console { width: 26rem; max-height: calc(100vh - 3rem); overflow-y: auto; position: sticky; top: 0;
+                     background: #f5f6fa; border-left: 1px solid #e3e6ee; padding: .6rem .8rem; font-size: .8rem; }
+    #event-console pre { margin: .2rem 0 .7rem; white-space: pre-wrap; background: #fff; padding: .4rem; border: 1px solid #e3e6ee; }
   </style>
 </head>
 <body>
@@ -34,8 +39,16 @@
       <form method="post" action="/logout"><button type="submit">Sign out</button></form>
     {% endif %}
   </header>
-  <main>
-    {% block content %}{% endblock %}
-  </main>
+  <div class="layout">
+    <main>
+      {% block content %}{% endblock %}
+    </main>
+    {% if persona %}
+      {# Event console (Artifact 12). htmx 4: attributes sit on the element that fires; no inheritance. #}
+      <aside id="event-console" hx-get="/events/recent" hx-trigger="load, every 2s">
+        <p class="muted">Loading events…</p>
+      </aside>
+    {% endif %}
+  </div>
 </body>
 </html>

@@ -1,5 +1,6 @@
 """Pages and the dev-login picker (SPEC-00 API contract)."""
 
+import json
 from pathlib import Path
 from urllib.parse import parse_qs
 
@@ -112,3 +113,38 @@ def home(request: Request, persona: Persona = Depends(current_persona)):
             "visible_count": len(candidates) + len(restricted),
         },
     )
+
+
+@router.get(
+    "/events/recent",
+    response_class=HTMLResponse,
+    summary="Event console fragment: the newest 20 events for your tenant (polled every 2 s)",
+    responses={
+        200: {"description": "HTML fragment with the events as JSON"},
+        401: {"description": "One-line signed-out fragment (htmx 4 swaps 4xx into the panel)"},
+    },
+)
+def recent_events(request: Request):
+    # Not Depends(current_persona): that would answer 401 with the whole picker page, and
+    # htmx 4 swaps 4xx responses into the target, so the page would land inside the panel.
+    persona = read_token(request.cookies.get(COOKIE_NAME))
+    if persona is None:
+        return HTMLResponse('<p class="muted">Signed out: pick a persona.</p>', status_code=401)
+    with tenant_tx(persona) as conn:  # RLS: this tenant's events only
+        rows = conn.execute(
+            # Shown in ICT (UTC+7), the clinic's time zone; stored as timestamptz.
+            "select id, ts at time zone 'Asia/Ho_Chi_Minh', event_name, ui_trigger, tenant_context, properties"
+            " from events order by id desc limit 20"
+        ).fetchall()
+    events = [
+        {
+            "id": event_id,
+            "ts": ts.strftime("%H:%M:%S"),
+            "event_name": name,
+            "ui_trigger": trigger,
+            # json.dumps here, then Jinja autoescapes it (|tojson would \u-escape instead).
+            "json": json.dumps({"tenant_context": context, "properties": props}, indent=2, ensure_ascii=False),
+        }
+        for event_id, ts, name, trigger, context, props in rows
+    ]
+    return templates.TemplateResponse(request, "_events.html", {"events": events})
