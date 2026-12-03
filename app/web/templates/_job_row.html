@@ -6,7 +6,7 @@
   · <span class="muted">{{ job.created_at }}</span>
   · <strong>{{ job.status }}</strong>
   {% if job.status == "done" %}
-    · {{ job.rows }} rows: {{ job.created }} new, {{ job.merged }} merged, {{ job.needs_review }} to review
+    · {{ job.rows }} row{{ "" if job.rows == 1 else "s" }}: {{ job.created }} new, {{ job.merged }} merged, {{ job.needs_review }} to review
     {%- if job.held_for_hr %}, {{ job.held_for_hr }} row{{ "" if job.held_for_hr == 1 else "s" }} held for HR review{% endif %}
   {% elif job.status == "failed" %}
     · <span class="error">{{ job.error_code }}</span>

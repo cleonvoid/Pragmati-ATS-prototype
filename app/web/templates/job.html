@@ -4,7 +4,7 @@
   <h1>Import job</h1>
   {% include "_job_row.html" %}
   {% if job.status == "done" %}
-    <p>{{ job.rows }} rows read: <strong>{{ job.created }}</strong> new candidates, <strong>{{ job.merged }}</strong> merged into someone already in the pool,
+    <p>{{ job.rows }} row{{ "" if job.rows == 1 else "s" }} read: <strong>{{ job.created }}</strong> new candidates, <strong>{{ job.merged }}</strong> merged into someone already in the pool,
        <strong>{{ job.needs_review }}</strong> need a look.</p>
   {% endif %}
   {% if job.held_for_hr %}
