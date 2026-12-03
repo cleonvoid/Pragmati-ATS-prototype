@@ -38,41 +38,57 @@ def test_identity_has_no_hashing():
 
 # AC-00-12 ----------------------------------------------------------------------
 
+JOB_ID = "3f2b8c1e-7a4d-4e1b-9c3a-2d5e6f708192"
+
 
 def test_emit_writes_tenant_context_from_session(app_conn):
     from app.core.events import emit
 
+    props = {"latency_ms": 42, "pods_covered": 3, "results": 1}
     with app_conn.transaction():
         set_persona(app_conn, "silico", "pod-a", "recruiter")
-        event_id = emit(app_conn, "test_event", "pytest", {"count": 3, "job_id": "abc"})
+        event_id = emit(app_conn, "pool_search", "search_button", props)
         row = app_conn.execute(
             "select event_name, ui_trigger, tenant_id, tenant_context, properties from events where id = %s",
             (event_id,),
         ).fetchone()
-    assert row[0] == "test_event" and row[1] == "pytest" and row[2] == "silico"
+    assert row[0] == "pool_search" and row[1] == "search_button" and row[2] == "silico"
     assert row[3] == {"tenant_id": "silico", "pod_id": "pod-a", "role": "recruiter"}
-    assert row[4] == {"count": 3, "job_id": "abc"}
+    assert row[4] == props
 
 
 @pytest.mark.parametrize(
-    "props",
+    "event_name,ui_trigger,props",
     [
-        {"email": "x@example.vn"},
-        {"phone": "0901234567"},
-        {"full_name": "Test"},
-        {"national_id": "999000000001"},
-        {"note": "CONFIDENTIAL"},
-        {"reason": "x" * 65},
-        {"nested": {"a": 1}},
+        ("made_up_event", "pytest", {}),                                   # unknown event
+        ("pool_search", "pytest", {"phone": "0900 000 104"}),              # unknown key
+        ("pool_search", "pytest", {"x": 1}),                               # unknown key
+        ("import_completed", "pytest", {"job_id": "0900000104"}),          # id that isn't a UUID
+        ("import_completed", "pytest", {"rows": 900000104}),               # a phone number as a count
+        ("import_completed", "pytest", {"rows": True}),                    # bool is not a count
+        ("pool_search", "pytest", {"latency_ms": -1}),                     # out of range
+        ("hire_rejected", "pytest", {"reason": "CCCD 999000000001 is a duplicate"}),  # free text
+        ("import_started", "pytest", {"board": "Bùi Minh Sơn"}),           # not a known board
+        ("submittal_withdrawn", "pytest", {"pod_id": {"a": 1}}),           # nested object
+        ("pool_search", "0900 000 104", {}),                               # ui_trigger isn't snake_case
     ],
 )
-def test_emit_rejects_pii(app_conn, props):
+def test_emit_rejects_anything_not_allowlisted(app_conn, event_name, ui_trigger, props):
     from app.core.events import emit
 
     with app_conn.transaction():
         set_persona(app_conn, "silico", "pod-a", "recruiter")
         with pytest.raises(ValueError):
-            emit(app_conn, "test_event", "pytest", props)
+            emit(app_conn, event_name, ui_trigger, props)
+
+
+def test_emit_accepts_every_allowlisted_shape():
+    from app.core.events import check_event
+
+    check_event("import_completed", "import_button",
+                {"job_id": JOB_ID, "rows": 60, "merged": 10, "needs_review": 2, "duration_sec": 4.2})
+    check_event("hire_rejected", "accept_offer", {"hire_id": JOB_ID, "reason": "national_id_malformed"})
+    check_event("submittal_withdrawn", "worker", {"submittal_id": JOB_ID, "candidate_id": JOB_ID, "pod_id": "pod-b"})
 
 
 # AC-00-16 ----------------------------------------------------------------------

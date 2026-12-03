@@ -1,6 +1,6 @@
 # PLAN-00: Foundation (stack, tenancy, RLS, ports, seed)
 
-**Status:** Building (C-00-011) — next: emit() allowlist + real-value PII scan, then PROOF
+**Status:** Proof — next: clean start, smoke, pytest, curl + break-it, fill PROOF log
 **Spec:** SPEC-00 · **Branch:** feat/00-foundation
 
 ## Context
@@ -61,7 +61,7 @@ emit helper, fixtures and the seed. On approval it is written to `docs/plan/PLAN
 | C-00-008 | **Seed:** `app/seed.py` (default: migrate + seed if empty; `--reset`), with the Carbon Bank data (42 branches, 15 existing candidates of whom 5 overlap the fixtures, L9, 3 hires, 30 PeopleCore workers) and Silico data (40 engineers + ERP mirror, 5 roll-offs incl. 1 Senior Go, collision submittals), 1 note per pod | 02, 13 (contacts stored raw + normalized), 14, 18 | `pytest -k "seed"` passes; `python -m app.seed` on a seeded DB changes no counts | done |
 | C-00-009 | **Pages:** `base.html` (header picker on every page, loads `/static/htmx-4.0.2.min.js`), `login.html`, `home.html` (persona, visible notes, visible candidates + L9 row); vendor htmx from the pinned URL and record its SHA-256 | 05, 06, 07, 15 | `pytest -k "notes or exec_band or tenant_isolation or htmx"` passes | done |
 | C-00-010 | **Full Compose and worker:** `init` one-shot (`python -m app.seed`), `app` (uvicorn), `worker` (`python -m app.worker` heartbeat), healthchecks, `depends_on` conditions; README | 01 | `docker compose down -v && docker compose up --build -d` then `scripts/smoke_00.sh` passes; `docker compose restart` keeps the counts | done |
-| C-00-011 | **Event allowlist + real-value PII scan** (SPEC change during PROOF): `emit()` allowlist per event (UUID ids, bounded counts, latency/duration, fixed codes); AC-00-18 searches events and stored payloads for every seeded name, email, phone (3 forms) and national ID | 12, 18 | `pytest -k "emit or no_pii"` passes; the full suite passes | todo |
+| C-00-011 | **Event allowlist + real-value PII scan** (SPEC change during PROOF): `emit()` allowlist per event (UUID ids, bounded counts, latency/duration, fixed codes); AC-00-18 searches events and stored payloads for every seeded name, email, phone (3 forms) and national ID | 12, 18 | `pytest -k "emit or no_pii"` passes; the full suite passes | done |
 
 ## Trace check
 - [x] Every AC has at least one card. 01→010 · 02→008 · 03, 04, 17→003 · 05, 06, 07, 15→009 · 08, 09, 10→006 · 11, 16→005 · 12→004 · 13→004, 008 · 14→007, 008 · 18→004, 008, 011 · 12→004, 011 (C-00-011 added with the Dec 3 allowlist change).

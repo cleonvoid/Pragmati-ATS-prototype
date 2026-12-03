@@ -1,6 +1,6 @@
 # INTENT-00: Foundation (stack, tenancy, RLS, ports, seed)
 
-**Status:** Building (C-00-011)  <!-- Draft → Approved → Building (C-00-00X) → Proof → Done -->
+**Status:** Proof  <!-- Draft → Approved → Building (C-00-00X) → Proof → Done -->
 **Roadmap row:** 00 · **Serves:** every row of ROADMAP-01; the "notes don't leak" and salary-band demos (SI-F3, SI-F10, CB-F10)
 
 ## Problem
