@@ -238,6 +238,14 @@ def test_import_page_htmx_upload_returns_the_panel_with_a_polling_job_row_and_a_
     new_key = re.search(rf'"Idempotency-Key":\s*"({UUID})"', r.text).group(1)
     assert new_key != key, "a second file uploaded from the same page must not collide with the first"
 
+    second = client.post(
+        "/v1/candidates/import", data={"board": "topdev"}, headers={**HTMX, "Idempotency-Key": new_key},
+        files={"file": ("b.csv", topdev_csv(make_people(2)), "text/csv")},
+    )
+    assert second.status_code == 202, "the renewed key works for a different file"
+    third_key = re.search(rf'"Idempotency-Key":\s*"({UUID})"', second.text).group(1)
+    assert len({key, new_key, third_key}) == 3, "every reply carries a key nobody has used"
+
 
 @pytest.mark.parametrize(
     "data, files, headers, status",
@@ -296,6 +304,15 @@ def test_import_page_shows_the_file_name_only_to_the_pod_that_uploaded_it(fresh_
         assert "acme_bank_shortlist" not in page, path
     assert job_id in client.get("/imports").text, "still listed as a job of the tenant"
     assert "another pod" in text_of(client.get(f"/imports/{job_id}")).lower()
+
+
+def test_import_page_discard_needs_the_rows_own_job_in_the_url(fresh_db, client, admin_conn):
+    login(client, "cb_recruiter")
+    jobs = import_fixtures(client)
+    row_id = scalar(admin_conn, "select id from import_rows where job_id = %s and status = 'needs_review'", jobs[1])
+    assert client.post(f"/imports/{jobs[2]}/rows/{row_id}/discard").status_code == 404, "another job's id"
+    assert scalar(admin_conn, "select status from import_rows where id = %s", row_id) == "needs_review"
+    assert client.post(f"/imports/{jobs[1]}/rows/{row_id}/discard").status_code == 200
 
 
 def test_import_page_discard_of_a_row_held_for_hr_is_a_404_for_the_recruiter(fresh_db, client, admin_conn):
