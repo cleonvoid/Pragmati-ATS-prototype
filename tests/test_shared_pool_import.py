@@ -419,7 +419,7 @@ def test_import_failed_job_for_unreadable_or_wrong_board_file(fresh_db, client, 
     assert [p for (p,) in failed] == [{"job_id": job_id, "reason": code}]
 
 
-def test_import_events_and_outbox_payloads_carry_ids_and_counts_only(fresh_db, client, admin_conn):
+def test_import_counts_events_and_payloads_carry_ids_and_counts_only(fresh_db, client, admin_conn):
     """AC-01-11 (import part)."""
     from app.core.events import check_event
 
@@ -684,6 +684,45 @@ def test_outbox_row_is_dead_after_three_failed_attempts(fresh_db, admin_conn):
 
     assert run_worker(handlers, skip_backoff=True) == 0, "a dead row is never claimed again"
     assert len(calls) == 3
+
+
+def test_outbox_row_claimed_after_a_crash_on_its_last_try_goes_dead_without_running(fresh_db, admin_conn):
+    """A worker that died on attempt 3 counted it but never recorded the failure: the next claim (attempt 4) ends the row."""
+    from app import worker
+
+    job_id = enqueue_job(admin_conn)
+    admin_conn.execute("update outbox set attempts = 3 where idempotency_key = %s", (f"import:{job_id}",))
+    calls, dead = [], []
+    handlers = handlers_for(lambda conn, payload: calls.append(payload), on_dead=lambda conn, payload: dead.append(payload))
+
+    assert worker.run_once(handlers) == 1
+    assert outbox_state(admin_conn, job_id)[:3] == ("dead", 4, "WorkerCrashed")
+    assert calls == [] and dead == [{"job_id": job_id}]
+
+
+def test_outbox_row_of_a_kind_with_no_handler_is_left_alone(fresh_db, admin_conn):
+    """A job queued before its handler exists waits; it doesn't burn attempts or die."""
+    from app import worker
+
+    admin_conn.execute(
+        "insert into outbox (tenant_id, kind, idempotency_key, payload) values ('carbon_bank', 'handoff.send', 'k1', '{}')"
+    )
+    assert worker.run_once(handlers_for(lambda conn, payload: None)) == 0
+    assert admin_conn.execute("select status, attempts from outbox where idempotency_key = 'k1'").fetchone() == ("pending", 0)
+
+
+def test_outbox_enqueue_is_idempotent_and_takes_the_tenant_from_the_session(fresh_db, app_conn):
+    from app.core import outbox
+
+    with app_conn.transaction():
+        set_persona(app_conn, "silico", "pod-a", "recruiter")
+        first = outbox.enqueue(app_conn, "import.parse", "import:abc", {"job_id": "abc"})
+        again = outbox.enqueue(app_conn, "import.parse", "import:abc", {"job_id": "abc"})
+        assert first is not None and again is None, "a repeated key adds nothing"
+        assert scalar(app_conn, "select tenant_id from outbox where id = %s", first) == "silico"
+    with pytest.raises((psycopg.errors.InsufficientPrivilege, psycopg.errors.NotNullViolation)):  # no tenant: refused
+        outbox.enqueue(app_conn, "import.parse", "import:xyz", {})
+    app_conn.rollback()
 
 
 def test_outbox_rows_of_one_tenant_are_never_handled_in_another(fresh_db, admin_conn):
