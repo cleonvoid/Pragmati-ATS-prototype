@@ -1,0 +1,104 @@
+# PLAN-00: Foundation (stack, tenancy, RLS, ports, seed)
+
+**Status:** Building (C-00-001) — next: write the acceptance tests and show them failing
+**Spec:** SPEC-00 · **Branch:** feat/00-foundation
+
+## Context
+Row 00 of ROADMAP-01. INTENT-00 and SPEC-00 are Approved (commit `31db919`, branch `feat/00-foundation`). The repo has
+only docs, so there's no existing code to reuse. This plan builds the base every later row stands on: Compose, a
+schema with forced RLS under a non-owner role, the `sim_role` boundary, the dev-JWT picker, ports and config, the
+emit helper, fixtures and the seed. On approval it is written to `docs/plan/PLAN-00.md` plus `docs/plan/cards/C-00-00N.md`
+(from the templates) and committed before any product code.
+
+## Files that change
+- `requirements.txt`: exact pins (fastapi 0.165.1, uvicorn 0.55.0, httpx 0.29.0, PyJWT 2.15.1, Jinja2 3.1.6,
+  pytest 9.2.0, psycopg[binary] 3.3.9). Every one has a py3-none or cp315 aarch64 wheel (checked on PyPI).
+- `Dockerfile` (`python:3.15.2-slim`, `pip install --only-binary=:all:` so a source build fails loudly) and
+  `docker-compose.yml` (`db`, `init`, `app`, `worker`; volume at `/var/lib/postgresql`; `.:/code` bind mount).
+- `db/migrations/001_foundation.sql` (tables), `002_rls_and_grants.sql` (policies, FORCE, grants).
+- `app/settings.py` (env → DSNs for `postgres`, `pragmati_app`, `sim_role`; `DB_NAME` overridable for tests).
+- `app/db/migrate.py` (create roles if missing; apply pending files under `SET ROLE pragmati_owner`; `schema_migrations`).
+- `app/db/session.py` (`tenant_tx` FastAPI dependency: verify → connect as app → transaction → `set_config` ×3).
+- `app/core/identity.py`, `app/core/events.py` (client-neutral).
+- `app/ports/__init__.py`, `hcm_directory.py`, `hiring_events.py`, `approval.py` (Protocols only).
+- `app/config/tenants.py` (tenants, pods, personas, adapter names as strings).
+- `app/web/auth.py` (issue / verify JWT with PyJWT, `algorithms=["HS256"]`, `exp` required, claims checked against `tenants.py`).
+- `app/main.py` + `app/web/routes.py`; `app/web/templates/{base,login,home}.html`; `app/web/static/htmx-4.0.2.min.js`.
+- `app/worker.py` (heartbeat, SIGTERM → exit 0).
+- `scripts/make_fixtures.py` → `fixtures/itviec_export.json`, `topdev_export.csv`, `linkedin_export.csv`.
+- `app/seed.py` (`python -m app.seed` = migrate + seed if empty; `--reset` = drop schema, migrate, seed).
+- `tests/conftest.py`, `tests/test_foundation_*.py`, `tests/test_no_core_branching.py`, `scripts/smoke_00.sh`.
+- `README.md` (run, reset, personas, fixture field shapes, htmx SHA-256, DB roles).
+
+## Order and risks
+1. Harness and tests first, so they can fail for the right reason. Risk: the `python:3.15.2-slim` image isn't pulled
+   yet. A pip source build means stop and tell Hoang (CLAUDE.md).
+2. Contract stubs, then the DB (roles, schema, RLS) before any handler. Risk: an owner or superuser silently bypassing
+   RLS. Mitigation: AC-00-03 asserts it, and migrations run under `SET ROLE pragmati_owner` with
+   `CREATE SCHEMA public AUTHORIZATION pragmati_owner` on reset (PG 15+ revoked CREATE on `public` from PUBLIC).
+3. GUCs: `current_setting('app.x', true)` is NULL in a fresh session and `''` after a transaction-local set ends.
+   Both match no tenant, which fails closed. Covered by AC-00-04.
+4. **Form parsing without python-multipart:** `POST /login` reads `await request.body()` with `urllib.parse.parse_qs`
+   (3 lines) instead of FastAPI `Form`, which would need an unapproved dependency. Row 01's file upload will need
+   python-multipart, so I'll ask at SPEC-01.
+5. Fixtures: `cv_text` must contain no email or phone, or AC-00-13's "no `@` / `+84` in `candidates`" breaks.
+   The generator writes contact details only in contact fields.
+6. Tests use DB `pragmati_test` (created by conftest via the admin DSN; roles are cluster-wide), so pytest never
+   touches the demo data.
+7. Time: the block is Thu 21:30–00:30 for 10 cards. If C-00-007 starts after 23:30, I'll say so and cut fixture
+   richness (fewer CV pages), not the RLS cards.
+
+## Cards
+| Card | Job | ACs | Done-check | Status |
+| --- | --- | --- | --- | --- |
+| C-00-001 | **Acceptance tests** for AC-00-02…17 in pytest, plus `scripts/smoke_00.sh` for AC-00-01. Minimal harness to run them: `requirements.txt`, `Dockerfile`, Compose with `db` + `app` (app runs `sleep infinity`), `conftest.py` (test DB, persona login helper, role connections) | all | `docker compose exec app pytest` runs, and every test fails on a missing module, route, role or table, never on a syntax or harness error | todo |
+| C-00-002 | **API contract:** `app/main.py` with the 6 SPEC routes as `501` stubs, so `/openapi.json` matches the SPEC's API table | 08, 09 (shape) | `curl :8000/openapi.json` lists `/healthz`, `/login` (GET, POST), `/logout`, `/`; the tests now fail with 501 instead of 404 | todo |
+| C-00-003 | **Roles, migrations, schema, RLS, grants:** `migrate.py`, `001`, `002`; roles `pragmati_owner`, `pragmati_app`, `sim_role`; ENABLE + FORCE on tenant tables; `pod_notes` by pod; `candidates` tier rule; no app grants on `sim_*` and no sim grants on ATS tables | 03, 04, 17 | `pytest -k "roles or fail_closed or sim_boundary"` passes | todo |
+| C-00-004 | **Core helpers:** `identity.py` (normalize email, VN phone → E.164, SHA-256) and `events.py` `emit()` with the PII guard | 12, 13 (functions) | `pytest -k "identity or emit"` passes | todo |
+| C-00-005 | **Config and ports:** `tenants.py` (2 tenants, 4 pods, 5 personas, adapter names), 3 Protocol ports + `__init__` doc for Scoring/Storage, `test_no_core_branching.py` (including the planted-file check) | 11, 16 | `pytest -k "core_branching or ports"` passes | todo |
+| C-00-006 | **Auth and tenant transaction:** `auth.py` (issue / verify), `POST /login`, `POST /logout`, `GET /login`, `tenant_tx` dependency, a `401` handler that renders the picker | 08, 09, 10 | `pytest -k "login or jwt or parallel"` passes | todo |
+| C-00-007 | **Fixtures:** `scripts/make_fixtures.py` (fixed random seed) writes the 3 board files: ~62 rows, ~10 cross-board people with case and phone-format variants, 2 rows with no name or contact, bilingual 4–9-page CVs, all `@example.vn`, CCCD prefix `999` | 14 (fixtures) | `pytest -k fixtures` passes; I show one row from each file | todo |
+| C-00-008 | **Seed:** `app/seed.py` (default: migrate + seed if empty; `--reset`), with the Carbon Bank data (42 branches, 15 existing candidates of whom 5 overlap the fixtures, L9, 3 hires, 30 PeopleCore workers) and Silico data (40 engineers + ERP mirror, 5 roll-offs incl. 1 Senior Go, collision submittals), 1 note per pod | 02, 13 (hashes only), 14 | `pytest -k "seed"` passes; `python -m app.seed` on a seeded DB changes no counts | todo |
+| C-00-009 | **Pages:** `base.html` (header picker on every page, loads `/static/htmx-4.0.2.min.js`), `login.html`, `home.html` (persona, visible notes, visible candidates + L9 row); vendor htmx from the pinned URL and record its SHA-256 | 05, 06, 07, 15 | `pytest -k "notes or exec_band or tenant_isolation or htmx"` passes | todo |
+| C-00-010 | **Full Compose and worker:** `init` one-shot (`python -m app.seed`), `app` (uvicorn), `worker` (`python -m app.worker` heartbeat), healthchecks, `depends_on` conditions; README | 01 | `docker compose down -v && docker compose up --build -d` then `scripts/smoke_00.sh` passes; `docker compose restart` keeps the counts | todo |
+
+## Trace check
+- [x] Every AC has at least one card. 01→010 · 02→008 · 03, 04, 17→003 · 05, 06, 07, 15→009 · 08, 09, 10→006 · 11, 16→005 · 12→004 · 13→004, 008 · 14→007, 008.
+- [x] Every card names its ACs.
+- [x] C-00-001 is the acceptance tests; C-00-002 sets the API contract before any handler.
+- [x] Follows the Stack, Architecture and Rules in CLAUDE.md: no client names in `app/core/`, no ORM, no unapproved
+  dependency (python-multipart avoided), Postgres 18 volume path, `sim_role` boundary.
+- [x] No tenant names in `app/core/` (enforced by C-00-005's test from then on).
+
+## Verification plan (PROOF)
+- `docker compose down -v && docker compose up --build -d`, then `scripts/smoke_00.sh` (healthz, worker heartbeat in
+  logs, seed counts).
+- `docker compose exec app pytest -v`, with the real output pasted into the PROOF log.
+- curl: log in as Pod A → `GET /` shows Pod A's note; Pod B → Pod B's note; no cookie → 401; tampered cookie → 401.
+- Break-it attempts, logged: `alg: none` token; a validly signed token with `tenant_id=silico, pod_id=cb-ta`; `psql`
+  as `pragmati_app` selecting `sim_peoplecore_workers` and `pod_notes` with no settings.
+- `docker compose restart` → counts unchanged; `python -m app.seed --reset` → same counts as a fresh start.
+- Human checklist (no browser tool assumed): switch Pod A → Pod B → CB recruiter → CB HR exec in the header and
+  confirm the notes and the L9 candidate appear and disappear.
+- PROOF log lists AC-00-01…17 with pass / fail and evidence.
+
+## PROOF log
+| AC | Pass / fail | Evidence |
+| --- | --- | --- |
+| AC-00-01 | | |
+| AC-00-02 | | |
+| AC-00-03 | | |
+| AC-00-04 | | |
+| AC-00-05 | | |
+| AC-00-06 | | |
+| AC-00-07 | | |
+| AC-00-08 | | |
+| AC-00-09 | | |
+| AC-00-10 | | |
+| AC-00-11 | | |
+| AC-00-12 | | |
+| AC-00-13 | | |
+| AC-00-14 | | |
+| AC-00-15 | | |
+| AC-00-16 | | |
+| AC-00-17 | | |
