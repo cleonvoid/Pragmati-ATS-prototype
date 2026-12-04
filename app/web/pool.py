@@ -1,12 +1,12 @@
 """Pool search, profile, notes, Log contact (SPEC-01 API contract).
-C-01-002: every route was a 501 stub. C-01-009 built search; 010 and 011 still build the rest."""
+C-01-002: every route was a 501 stub. C-01-009 built search, 010 the profile and notes; 011 builds Log contact."""
 
 import time
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 
 from app.config.tenants import PERSONAS, TENANTS
 from app.core import pool
@@ -56,6 +56,21 @@ def pool_results(
     )
 
 
+def as_uuid(text: str) -> str | None:
+    """A candidate id from the URL, or None when it isn't a UUID (the caller answers 404, as for an id that is missing)."""
+    try:
+        return str(UUID(text))
+    except ValueError:
+        return None
+
+
+def missing_page(request: Request, persona: Persona) -> HTMLResponse:
+    """The one 404 for a candidate: unknown, another tenant's, exec_band_L9 for a recruiter, or not even an id."""
+    return templates.TemplateResponse(
+        request, "candidate_missing.html", {"persona": persona, "personas": PERSONAS}, status_code=404
+    )
+
+
 @router.get(
     "/candidates/{candidate_id}",
     response_class=HTMLResponse,
@@ -64,11 +79,17 @@ def pool_results(
         200: {"description": "Profile page"},
         **UNAUTH,
         404: {"description": "Unknown, another tenant's, or exec_band_L9 for a recruiter (all the same 404)"},
-        501: {"description": "Not built yet (C-01-010)"},
     },
 )
-def profile_page(candidate_id: UUID, persona: Annotated[Persona, Depends(current_persona)]):
-    raise HTTPException(status_code=501, detail="not built yet (C-01-010)")
+def profile_page(request: Request, candidate_id: str, persona: Annotated[Persona, Depends(current_persona)]):
+    cid = as_uuid(candidate_id)
+    if cid is None:
+        return missing_page(request, persona)
+    with tenant_tx(persona) as conn:
+        found = pool.get_profile(conn, cid, persona.pod_id)
+    if found is None:
+        return missing_page(request, persona)
+    return templates.TemplateResponse(request, "candidate.html", {"persona": persona, "personas": PERSONAS, "p": found})
 
 
 @router.post(
@@ -80,15 +101,25 @@ def profile_page(candidate_id: UUID, persona: Annotated[Persona, Depends(current
         **UNAUTH,
         404: {"description": "Candidate not visible to you"},
         422: {"description": "Body empty or over 2000 characters"},
-        501: {"description": "Not built yet (C-01-010)"},
     },
 )
 def add_note(
-    candidate_id: UUID,
+    request: Request,
+    candidate_id: str,
     persona: Annotated[Persona, Depends(current_persona)],
     body: Annotated[str, Form(min_length=1, max_length=2000)],
 ):
-    raise HTTPException(status_code=501, detail="not built yet (C-01-010)")
+    cid = as_uuid(candidate_id)
+    if cid is None:
+        return missing_page(request, persona)
+    text = body.strip()
+    if not text:
+        raise HTTPException(status_code=422, detail="the note is empty")
+    with tenant_tx(persona) as conn:
+        if not pool.add_note(conn, cid, text):
+            return missing_page(request, persona)
+        emit(conn, "pod_note_added", "note_form", {"candidate_id": cid})
+    return RedirectResponse(f"/candidates/{cid}", status_code=303)
 
 
 @router.post(
@@ -99,8 +130,15 @@ def add_note(
         303: {"description": "Redirect to the profile"},
         **UNAUTH,
         404: {"description": "Candidate not visible to you"},
-        501: {"description": "Not built yet (C-01-011)"},
+        501: {"description": "Not built yet (C-01-011); a candidate you can't see is already a 404"},
     },
 )
-def log_contact(candidate_id: UUID, persona: Annotated[Persona, Depends(current_persona)]):
+def log_contact(request: Request, candidate_id: str, persona: Annotated[Persona, Depends(current_persona)]):
+    cid = as_uuid(candidate_id)
+    if cid is None:
+        return missing_page(request, persona)
+    with tenant_tx(persona) as conn:
+        visible = pool.can_see(conn, cid)
+    if not visible:
+        return missing_page(request, persona)
     raise HTTPException(status_code=501, detail="not built yet (C-01-011)")

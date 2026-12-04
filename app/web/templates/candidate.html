@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block content %}
+  <p><a href="/pool">← Pool</a></p>
+  <h1>{{ p.full_name }}</h1>
+
+  <dl class="fields">
+    <dt>Email</dt><dd>{{ p.email or "–" }}</dd>
+    <dt>Phone</dt><dd>{{ p.phone or "–" }}</dd>
+    <dt>Skills</dt><dd>{{ p.skills | join(", ") or "–" }}</dd>
+    <dt>Seniority</dt><dd>{{ p.seniority or "–" }}</dd>
+    <dt>Availability</dt>
+    <dd>{{ p.availability or "–" }}{% if p.availability == "available" and p.available_from %} from {{ p.available_from }}{% endif %}</dd>
+    <dt>Consent</dt>
+    <dd>{% if p.consent_at %}Consent given {{ p.consent_at }}{% else %}Consent not verified{% endif %}
+        {% if p.consent_source %}<span class="muted">({{ p.consent_source }})</span>{% endif %}</dd>
+  </dl>
+
+  {# Pods: only "your pod" and a count of the others, never a pod name (a pod is a client account). #}
+  <p>
+    {% if p.active_in_my_pod %}active in your pod{% endif %}
+    {% if p.active_in_other_pods %}{% if p.active_in_my_pod %} · {% endif %}active in {{ p.active_in_other_pods }} other pod{{ "" if p.active_in_other_pods == 1 else "s" }}{% endif %}
+    {% if not p.active_in_my_pod and not p.active_in_other_pods %}<span class="muted">not active in any pod</span>{% endif %}
+  </p>
+  {% if p.contacted_by_my_pod or p.contacted_by_other_pod %}
+    <p>
+      {% if p.contacted_by_my_pod %}contacted this week by your pod{% endif %}
+      {% if p.contacted_by_other_pod %}{% if p.contacted_by_my_pod %} · {% endif %}contacted this week by another pod{% endif %}
+    </p>
+  {% endif %}
+
+  <h2>Sources</h2>
+  <table>
+    <tr><th>Board</th><th>Seen</th><th>Email as given</th><th>Phone as given</th></tr>
+    {% for s in p.sources %}
+      <tr><td>{{ s.board }}</td><td>{{ s.seen_at }}</td><td>{{ s.email or "–" }}</td><td>{{ s.phone or "–" }}</td></tr>
+    {% else %}
+      <tr><td colspan="4" class="muted">No sources.</td></tr>
+    {% endfor %}
+  </table>
+
+  <h2>Your pod's notes</h2>
+  <p class="muted">Only your pod can see these.</p>
+  {% for n in p.notes %}
+    <div class="note">{{ n.body }}<br><span class="muted">{{ n.created_at }}</span></div>
+  {% else %}
+    <p class="muted">No notes yet.</p>
+  {% endfor %}
+  <form method="post" action="/candidates/{{ p.id }}/notes">
+    <label>Add a note<br><textarea name="body" rows="3" cols="60" maxlength="2000" required></textarea></label><br>
+    <button type="submit">Save note</button>
+  </form>
+
+  {% if p.cv_text %}
+    <h2>CV</h2>
+    <details><summary>Show CV text</summary><pre style="white-space: pre-wrap">{{ p.cv_text }}</pre></details>
+  {% endif %}
+{% endblock %}

@@ -232,3 +232,93 @@ def search(conn: psycopg.Connection, my_pod_id: str, skill: str = "", seniority:
          "q": q.strip(), "limit": SEARCH_LIMIT},
     ).fetchall()
     return [PoolHit(str(r[0]), r[1], r[2], r[3], r[4], r[5], r[6], r[7]) for r in rows]
+
+
+# ---------------------------------------------------------------------------------------------
+# Profile and pod notes (C-01-010, SPEC-01 FR-01-08)
+# ---------------------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Profile:
+    """One candidate as the viewer may see it. Pods appear only as "yours" or a count of "other" ones."""
+
+    id: str
+    full_name: str
+    email: str | None
+    phone: str | None
+    skills: list[str]
+    seniority: str | None
+    availability: str | None
+    available_from: str | None  # ISO date
+    cv_text: str
+    consent_at: str | None  # ISO date, Vietnam time; None = never verified
+    consent_source: str | None
+    active_in_my_pod: bool
+    active_in_other_pods: int
+    contacted_by_my_pod: bool  # contacted_at in the last 7 days, any status
+    contacted_by_other_pod: bool
+    sources: list[dict]  # board, seen_at, email, phone: as each board gave them, oldest first
+    notes: list[dict]  # this pod's notes only (RLS), newest first: body, created_at
+
+
+def get_profile(conn: psycopg.Connection, candidate_id: str, my_pod_id: str) -> Profile | None:
+    """The profile, or None when the viewer can't see this candidate (missing, another tenant's, or exec_band_L9 for a
+    recruiter: RLS answers all three the same way). Notes come back through the pod policy, so another pod's are not here."""
+    row = conn.execute(
+        """
+        select c.id, c.full_name, c.email, c.phone, c.skills, c.seniority, c.availability,
+               to_char(c.available_from, 'YYYY-MM-DD'),
+               c.cv_text,
+               to_char(c.consent_at at time zone 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD'), c.consent_source,
+               exists (select 1 from submittals s where s.candidate_id = c.id and s.status = 'active' and s.pod_id = %(pod)s),
+               (select count(distinct s.pod_id) from submittals s
+                 where s.candidate_id = c.id and s.status = 'active' and s.pod_id <> %(pod)s),
+               exists (select 1 from submittals s where s.candidate_id = c.id and s.pod_id = %(pod)s
+                          and s.contacted_at > now() - interval '7 days'),
+               exists (select 1 from submittals s where s.candidate_id = c.id and s.pod_id <> %(pod)s
+                          and s.contacted_at > now() - interval '7 days')
+          from candidates c
+         where c.id = %(id)s
+        """,
+        {"id": candidate_id, "pod": my_pod_id},
+    ).fetchone()
+    if row is None:
+        return None
+    sources = [
+        {"board": board, "seen_at": seen_at, "email": email, "phone": phone}
+        for board, seen_at, email, phone in conn.execute(
+            "select board, to_char(seen_at at time zone 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD'), email, phone"
+            "  from candidate_sources where candidate_id = %s order by candidate_sources.seen_at, id",
+            (candidate_id,),
+        )
+    ]
+    notes = [
+        {"body": body, "created_at": created_at}
+        for body, created_at in conn.execute(
+            "select body, to_char(created_at at time zone 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD HH24:MI')"
+            "  from pod_notes where candidate_id = %s order by pod_notes.created_at desc, id",
+            (candidate_id,),
+        )
+    ]
+    return Profile(str(row[0]), *row[1:], sources, notes)
+
+
+def add_note(conn: psycopg.Connection, candidate_id: str, body: str) -> bool:
+    """Add a note for the viewer's pod. False when the viewer can't see the candidate: the insert reads the candidate
+    through RLS, so a hidden one inserts nothing (the same answer as a missing one)."""
+    row = conn.execute(
+        """
+        insert into pod_notes (tenant_id, pod_id, candidate_id, body)
+        select nullif(current_setting('app.tenant_id', true), ''), nullif(current_setting('app.pod_id', true), ''), c.id, %s
+          from candidates c where c.id = %s
+        returning id
+        """,
+        (body, candidate_id),
+    ).fetchone()
+    return row is not None
+
+
+def can_see(conn: psycopg.Connection, candidate_id: str) -> bool:
+    """Whether RLS lets the viewer read this candidate."""
+    return conn.execute("select 1 from candidates where id = %s", (candidate_id,)).fetchone() is not None
