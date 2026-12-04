@@ -276,7 +276,7 @@ pages look, and the console panel updating.
 | AC-01-19 | pass | `test_ac_01_19_*` (2), `test_email_changer_is_one_candidate_with_three_sources`, `test_profile_lists_both_emails_of_a_changed_email`. |
 | AC-01-20 | pass | `test_sources_rls_recruiter_cannot_read_the_l9_candidates_sources`. |
 | AC-01-21 | pass | `test_ac_01_21_a_row_with_only_an_old_contact_of_the_l9_record_is_held`, `test_restricted_match_on_an_old_contact_of_the_l9_record`. |
-| AC-01-22 | pass | `test_worker_role_*` (6). Live: section 6 of `PROOF-01-live-run.txt` (flags, ownership, L9 with `system` as each role, 0 Silico rows in 9 tables) and the forged `role = system` JWT → `401`. |
+| AC-01-22 | pass | `test_worker_role_*` (7). Live: section 6 of `PROOF-01-live-run.txt` (flags, ownership, L9 with `system` as each role, 0 Silico rows in 9 tables) and the forged `role = system` JWT → `401`. |
 | AC-01-23 | pass; browser check open (H-01-008-6, H-01-009-2, H-01-010-1, H-01-011-2) | `test_ui_never_shows_another_pods_name` (whole-word match on `pod[ -]?[ac]`, over 7 pages), `test_import_page_shows_the_file_name_only_to_the_pod_that_uploaded_it`. Live: 0 matches in Pod B's profile and search. |
 | AC-01-24 | pass | `tests/test_event_console.py` (8 tests, among them `test_console_shows_other_pods_as_another_pod_and_keeps_stored_events`, `test_console_hides_candidate_ids_the_viewer_cannot_see`). |
 | AC-00-18 | pass | `tests/test_zz_no_pii_in_events.py` (6) plus the per-test scan in `fresh_db`. |
