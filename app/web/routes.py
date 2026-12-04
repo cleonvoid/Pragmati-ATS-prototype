@@ -15,8 +15,10 @@ from app.web.auth import COOKIE_NAME, TOKEN_SECONDS, Persona, issue_token, read_
 
 router = APIRouter()
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
-# base.html shows the Hires link only for a tenant whose hand-off adapters exist (config: hire_handoff)
-templates.env.globals["hire_handoff"] = lambda persona: bool(persona and TENANTS[persona.tenant_id]["hire_handoff"])
+# base.html shows the hires link only for a tenant whose hand-off adapters exist (config: hire_handoff), named by the
+# tenant's hire_ui ("Hires" for Carbon Bank, "Placements" for Silico); None hides it.
+templates.env.globals["hire_nav"] = lambda persona: (
+    TENANTS[persona.tenant_id]["hire_ui"]["nav"] if persona and TENANTS[persona.tenant_id]["hire_handoff"] else None)
 
 
 class NotLoggedIn(Exception):

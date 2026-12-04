@@ -28,6 +28,8 @@ REASON_CODES = {
     "system_locked",  # the client's system refuses writes for now (a hold, not a failure)
     "bad_signature",  # a request or webhook whose signature did not verify (replaces the unused signature_invalid)
     "engineer_unknown",  # a roll-off for an ERP id the ATS has no engineer for
+    "placed_by_another_pod",  # a submit or placement refused: the candidate is placed
+    "hire_in_progress_elsewhere",  # a placement refused: another pod's hire for the candidate is in progress
     "clock_skew",
     "http_error",
     "timeout",

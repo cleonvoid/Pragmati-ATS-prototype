@@ -1,6 +1,6 @@
 # PLAN-03: Bench ERP both ways (SI-F2 + SI-F9 + SI-F6)
 
-**Status:** Building (C-03-006) — next: the lock (`placements.py`, `confirm`/`record_offer`/`log_contact`/`cancel`, profile labels, `409` fragments, Silico form and nav)  <!-- Draft → Approved → Building (C-03-00X) — next: <one line> → Proof → Done -->
+**Status:** Building (C-03-007) — next: the webhook failure path through the worker (tries ≈0/1/3 s, `dead`, `webhook_alert`, Retry → delivered); cuttable  <!-- Draft → Approved → Building (C-03-00X) — next: <one line> → Proof → Done -->
 **Spec:** SPEC-03 (approved Dec 4, `c8ee499`, 19 ACs) · **Branch:** `feat/03-bench-erp` · **Roadmap row:** 03 (slot Fri 16:30–19:00; planning at ~14:45, so ahead)
 
 ## Context
@@ -55,6 +55,16 @@ failure), matching Silico's `held_message`. (3) `MESSAGES` gains `bad_signature`
 failure's hire reason). (4) The worker's failure log line now names the try that failed (`attempt 1/2/3`; it said the count
 before that try).
 
+**Noted Dec 4, at C-03-006:** (1) `hire_ui` gains `submit` (the button: "Record offer" / "Record placement"), and the
+Hires page's rows and Confirm form use `hire_ui` fields too (Silico rows show no national ID or branch). (2) `cancel` and
+`log_contact` take the candidate's row lock first for every tenant (the one lock order; Carbon Bank never has a `placed`
+candidate, so it is never blocked; `proof_02.sh` still passes). (3) Mutation check: without `for update` in
+`placements.lock_candidate`, `test_race_contact_waits_for_an_open_placement_then_is_blocked` fails (the two-pods race is
+also held by the unique index). (4) AC-03-09 said Log contact "answers `200`"; it answers `303` to the profile, as in row 01,
+and the test checks `303`: SPEC-03 wording fixed in this card. (5) One lock order, everywhere: outbox row → candidate row →
+hire row → submittals (CLAUDE.md Rules). Retry took the hire before its dead outbox row (the worker's order is the
+reverse); it now locks the outbox row first. New test: Cancel vs the worker sending the same placement.
+
 ## Files that change
 - `db/migrations/008_bench_erp.sql` (new): `candidates.availability` check adds `placed`; `hires.pod_id` (default, backfill, not null, FK to `pods`) and the hires policy recreated with the pod clause (worker-system excepted); `submittals` status adds `ended`, plus `hire_id`, `availability_before`, `available_from_before`, `updated_at`, and the index `submittals_one_placed_per_candidate`; `sim_bench_engineers` gains `rolloff_event_id` and `rolled_off_at`; new `sim_webhook_log`; `sim_settings.bench_fail_next = 0`; grants (`sim_role` only on the sim tables).
 - `app/config/tenants.py`: Silico `hire_handoff: True`, `placement_locks_candidate`, `availability_source`, `erp_events_secret_env`; both tenants get `hire_ui` and `handoff_events`; helpers `handoff_events()`, `hire_ui()`, `locks_candidate()`, `erp_event_tenants()`.
@@ -92,7 +102,7 @@ before that try).
 | C-03-004 | Roll-off in (and "Available from {date}" in results and profile, AC-03-20): `signing.py`, `erp_events.py` (`202` < 500 ms, reply before the work), `integration_tx`, `availability.run_release` (available, `ended`, event), worker registration | 01, 02, 09 (roll-off part), 14, 20 | `test_erp_events_inbound.py` passes: 10 timed calls < 500 ms, `pending` at reply time; the clinic task 3 search returns `ERP-ENG-111`; full suite + `proof_02.sh` | done | – |
 | C-03-004b | `pragmati_integration`: a DB role for `POST /v1/erp/events` only (migration 009: `outbox` select/insert + the reset columns, `events` insert + `select (id)`); `integration_tx` uses it; `INTEGRATION_DB_PASSWORD`; migration 010: a restrictive outbox policy for that role, roll-off rows only | 02, 16 | `test_integration_role.py` passes (no select/insert on candidates, submittals, hires, pod_notes; grants exactly as listed; can't see, requeue or insert a `hire.handoff` row, even a dead one in its tenant; both mutation-checked); inbound tests still pass; full suite + `proof_02.sh` | done | opus |
 | C-03-005 | Placement out: `NoHcmDirectory`, `BenchErpEvents` (signed key, retryable map), payload `pod_id`/`external_refs`, events from config, `Done`/latency in worker logs, Silico `hire_handoff` on | 03 (delivery), 04, 07, 15, 19 (log lines) | `test_bench_erp_placement.py` delivery, signature, replay and retryable tests pass; no `handoff_sent` for Silico; full suite + `proof_02.sh` | done | opus |
-| C-03-006 | The lock: `placements.py`, `confirm`/`record_offer`/`log_contact`/`cancel` changes, profile labels, hidden buttons, `409` fragments, Silico form (start date only), nav "Placements" | 03 (same transaction), 08, 09, 10, 11, 12, 13 | `test_placement_lock.py` and `test_carbon_bank_unchanged.py` pass, including the races; Silico's profile shows its own placement form (start date only, no national ID or branch field; `test_elsewhere_placements_nav_and_form_for_silico`); full suite + `proof_02.sh` | todo | opus |
+| C-03-006 | The lock: `placements.py`, `confirm`/`record_offer`/`log_contact`/`cancel` changes, profile labels, hidden buttons, `409` fragments, Silico form (start date only), nav "Placements" | 03 (same transaction), 08, 09, 10, 11, 12, 13 | `test_placement_lock.py` and `test_carbon_bank_unchanged.py` pass, including the races; Silico's profile shows its own placement form (start date only, no national ID or branch field; `test_elsewhere_placements_nav_and_form_for_silico`); full suite + `proof_02.sh` | done | opus |
 | C-03-007 | The webhook failure path through the worker (the toggle itself was built in C-03-003). **Cuttable** (cut list item 3) | 06, 05 (toggle part), 10 (failed variant) | failure-path tests pass: tries ≈0/1/3 s, `dead`, `webhook_alert`, 3 latency log lines, Retry → delivered; full suite + `proof_02.sh` | todo | opus |
 | C-03-008 | README (simulator, signature with a worked `openssl` example, `/v1/erp/events`, env, flag); `scripts/proof_03.sh` (real stack: flows 1–7, 20 placements → count/median/**p95** of attempt `latency_ms`, `scan_logs` on `docker compose logs`; `--reset` before and after, as Silico reset is parked); clean-volume run | 14, 17, 19 | clean `docker compose down -v && up --build`; full suite; `proof_02.sh`; `proof_03.sh` all PASS with p95 printed | todo | sonnet |
 

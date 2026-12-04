@@ -29,6 +29,7 @@ TENANTS = {
         "hire_ui": {
             "nav": "Hires",
             "form_title": "Record accepted offer",
+            "submit": "Record offer",
             "fields": ["national_id", "branch_code", "start_date"],
         },
         "handoff_events": {"sent": "handoff_sent", "failed": "handoff_failed"},
@@ -49,6 +50,7 @@ TENANTS = {
         "hire_ui": {
             "nav": "Placements",
             "form_title": "Record placement (client confirmed)",
+            "submit": "Record placement",
             "fields": ["start_date"],
         },
         "handoff_events": {"sent": "webhook_delivered", "failed": "webhook_alert"},
@@ -101,7 +103,7 @@ def handoff_events(tenant_id: str) -> dict:
 
 
 def hire_ui(tenant_id: str) -> dict:
-    """The hires pages' words and fields for this tenant: {"nav", "form_title", "fields"}."""
+    """The hires pages' words and fields for this tenant: {"nav", "form_title", "submit", "fields"}."""
     return TENANTS[tenant_id]["hire_ui"]
 
 

@@ -312,6 +312,57 @@ def test_race_two_pods_place_at_once_one_wins(bench, admin_conn):
         "select count(*) from submittals where candidate_id = %s and status = 'placed'", (cid,)).fetchone()[0] == 1
 
 
+def test_race_cancel_while_the_worker_sends_the_same_placement(bench, client, admin_conn, monkeypatch):
+    """Lock order (CLAUDE.md: outbox row → candidate row → hire row → submittals). Pod A's Cancel of a placement arrives
+    while the worker is in the middle of sending that same placement (holding its outbox row and the hire). Both finish,
+    with no deadlock and no error, and the end state is one consistent story: the placement was handed off, so it is
+    `sent` and still placed, and the Cancel is refused ("Sent to Bench ERP, contact HR to reverse")."""
+    from app.adapters.silico import bench_erp
+
+    cid, hid = place_136(client, admin_conn)
+    sending, go_on = threading.Event(), threading.Event()
+    real_send = bench_erp.BenchErpEvents.send
+
+    def paused_send(self, *args):
+        sending.set()  # the worker's transaction now holds the outbox row and the hire
+        go_on.wait(10)
+        return real_send(self, *args)
+
+    monkeypatch.setattr(bench_erp.BenchErpEvents, "send", paused_send)
+    worker_errors = []
+
+    def work():
+        try:
+            run_worker()
+        except Exception as exc:  # a deadlock would surface here or as a failed try below
+            worker_errors.append(type(exc).__name__)
+
+    worker = threading.Thread(target=work)
+    worker.start()
+    assert sending.wait(10), "the worker never reached the send"
+    canceller, out = in_thread("silico_pod_a", lambda c, _: c.post(f"/hires/{hid}/cancel"), cid)
+    time.sleep(0.5)  # Cancel runs while the send is still paused
+    go_on.set()
+    worker.join(timeout=15)
+    canceller.join(timeout=15)
+    assert not worker.is_alive() and not canceller.is_alive(), "something is still waiting: a lock cycle"
+    assert worker_errors == []
+
+    assert out["response"].status_code == 409
+    assert "Sent to Bench ERP, contact HR to reverse" in html.unescape(out["response"].text)
+    assert hire(admin_conn, hid)["status"] == "sent"
+    row = admin_conn.execute(
+        "select status, attempts, last_error from outbox where kind = 'hire.handoff' and payload->>'hire_id' = %s",
+        (hid,)).fetchone()
+    assert row == ("done", 1, None), row  # one try, no DeadlockDetected recorded as a failure
+    assert candidate_row(admin_conn, cid)["availability"] == "placed"
+    assert submittals_of(admin_conn, cid) == {"pod-a": "placed", "pod-b": "withdrawn"}
+    assert admin_conn.execute(
+        "select count(*) from sim_webhook_log where hire_ref::text = %s and status_code = 201", (hid,)).fetchone()[0] == 1
+    assert len(events_named(admin_conn, "webhook_delivered", hire_id=hid)) == 1
+    assert events_named(admin_conn, "hire_cancelled", hire_id=hid) == []
+
+
 def test_race_never_two_placed_submittals(bench, admin_conn):
     import psycopg
 

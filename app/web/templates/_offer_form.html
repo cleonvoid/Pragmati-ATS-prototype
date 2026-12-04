@@ -1,14 +1,21 @@
 {# Record accepted offer, on the candidate's page. A reply to the form replaces all of this section (outerHTML), so a
    rejected form comes back filled in, with the message. Sent as a POST body only: the national ID is never in an address.
    htmx 4: hx-* on the form itself; a valid offer answers HX-Redirect to /hires. Needs: offer (candidate_id, branches,
-   typed, error, blocked). #}
+   typed, error, blocked, ui, placed). The title, button and fields are the tenant's hire_ui (Silico: start date only).
+   A placed candidate (row 03) gets no form: only the 409's message ("Placed by another pod", "In progress in another
+   pod"), which never names a pod or a hire. #}
 <section id="offer-form">
-  <h2>Record accepted offer</h2>
-  {% if offer.blocked %}
-    <p class="muted">{{ offer.blocked }} <a href="/hires">Hires</a></p>
+  <h2>{{ offer.ui.form_title }}</h2>
+  {% if offer.placed %}
+    {% if offer.error %}<p class="error">{{ offer.error }}</p>{% endif %}
+  {% elif offer.blocked %}
+    <p class="muted">{{ offer.blocked }} <a href="/hires">{{ offer.ui.nav }}</a></p>
   {% else %}
     <form method="post" action="/candidates/{{ offer.candidate_id }}/hires" hx-post="/candidates/{{ offer.candidate_id }}/hires" hx-target="#offer-form" hx-swap="outerHTML">
+      {% if "national_id" in offer.ui.fields %}
       <label>National ID <input name="national_id" value="{{ offer.typed.national_id }}" inputmode="numeric" autocomplete="off"></label>
+      {% endif %}
+      {% if "branch_code" in offer.ui.fields %}
       <label>Branch
         <select name="branch_code">
           <option value="">(choose)</option>
@@ -16,8 +23,9 @@
           {% if offer.typed.branch_code and offer.typed.branch_code not in offer.branches %}<option value="{{ offer.typed.branch_code }}" selected>{{ offer.typed.branch_code }}</option>{% endif %}
         </select>
       </label>
+      {% endif %}
       <label>Start date <input type="date" name="start_date" value="{{ offer.typed.start_date }}" required></label>
-      <button type="submit">Record offer</button>
+      <button type="submit">{{ offer.ui.submit }}</button>
     </form>
     {% if offer.error %}<p class="error">{{ offer.error }}</p>{% endif %}
   {% endif %}

@@ -107,7 +107,8 @@ def row_response(request: Request, persona: Persona, hire_id: str, status_code: 
     return templates.TemplateResponse(
         request,
         "_hire_row.html",
-        {"h": found[0], "branches": branches, "error": say(error_code, persona) if error_code else None, "typed": typed},
+        {"h": found[0], "branches": branches, "error": say(error_code, persona) if error_code else None, "typed": typed,
+         "ui": tenant_config.hire_ui(persona.tenant_id)},
         status_code=status_code,
     )
 
@@ -131,7 +132,8 @@ def hires_page(request: Request, persona: Annotated[Persona, Depends(current_per
     with tenant_tx(persona) as conn:
         rows = load_hires(conn, persona)
         branches = load_branches(conn)
-    return templates.TemplateResponse(request, "hires.html", {"persona": persona, "personas": PERSONAS, "hires": rows, "branches": branches})
+    return templates.TemplateResponse(request, "hires.html", {"persona": persona, "personas": PERSONAS, "hires": rows,
+                                                             "branches": branches, "ui": tenant_config.hire_ui(persona.tenant_id)})
 
 
 @router.get(
@@ -177,9 +179,10 @@ def hire_confirm(
     fields = hires.HireFields(national_id, branch_code, day)
     try:
         with tenant_tx(persona) as conn:  # an exception below rolls this back: the hire stays as it was
-            hires.confirm(
+            result = hires.confirm(
                 conn, hid, fields,
                 tenant_config.adapter(persona.tenant_id, "hcm_directory"), tenant_config.adapter(persona.tenant_id, "approval"),
+                locks_candidate=tenant_config.locks_candidate(persona.tenant_id),
             )
     except hires.HireNotFound:
         return not_found()
@@ -187,6 +190,8 @@ def hire_confirm(
         return row_response(request, persona, hid, 409, exc.code)
     except DirectoryUnavailable:
         return row_response(request, persona, hid, 503, "directory_unavailable", typed)
+    if result.status == "blocked":  # the candidate is placed: nothing changed but the event, committed above
+        return row_response(request, persona, hid, 409, result.reason)
     return row_response(request, persona, hid)  # queued, or rejected (the reason shows, the form is filled in)
 
 
@@ -240,9 +245,12 @@ def change_hire(request: Request, persona: Persona, hire_id: str, action) -> HTM
 def offer_context(conn, persona: Persona, candidate_id: str, typed: dict | None = None, error_code: str | None = None) -> dict | None:
     """What _offer_form.html needs, or None for a tenant without hires. With no `typed`, the fields start from the
     candidate's accepted or rejected hire (so a rejected one is fixed in place), else blank with a date two weeks out.
-    A candidate whose hire is queued, held or failed gets a note instead of the form."""
+    A candidate whose hire is queued, held or failed gets a note instead of the form.
+    The title, button and fields come from the tenant's hire_ui (Silico: start date only). `placed`: the candidate is
+    placed (row 03), so no pod gets the form; only an error message, if any, is shown."""
     if not flagged(persona):
         return None
+    availability = conn.execute("select availability from candidates where id = %s", (candidate_id,)).fetchone()
     current = conn.execute(
         "select status, national_id, branch_code, start_date from hires where candidate_id = %s and status = any(%s)",
         (candidate_id, list(hires.HIRE_IN_PROGRESS)),
@@ -261,6 +269,8 @@ def offer_context(conn, persona: Persona, candidate_id: str, typed: dict | None 
         "typed": typed or start,
         "error": say(error_code, persona) if error_code else None,
         "blocked": blocked,
+        "ui": tenant_config.hire_ui(persona.tenant_id),
+        "placed": availability is not None and availability[0] == "placed",
     }
 
 
@@ -280,7 +290,8 @@ def offer_form_response(request: Request, persona: Persona, candidate_id: str, s
         200: {"description": "Rejected: the form fragment is re-shown filled in with the fixed message (the hire is kept as rejected)"},
         **UNAUTH,
         404: {"description": "Candidate invisible to this persona, or tenant without hire_handoff"},
-        409: {"description": "The candidate's hire is queued, held or failed, or a second offer lost on the index; nothing changes"},
+        409: {"description": "The candidate's hire is queued, held or failed, or a second offer lost on the index; or (row 03) "
+                              "'In progress in another pod' / 'Placed by another pod'; nothing changes but the event"},
         422: {"description": "Bad start_date: form fragment"},
         503: {"description": "The HR system can't be asked: form fragment, nothing created"},
     },
@@ -305,6 +316,7 @@ def record_offer(
             result = hires.record_offer(
                 conn, cid, hires.HireFields(national_id, branch_code, day),
                 tenant_config.adapter(persona.tenant_id, "hcm_directory"), tenant_config.adapter(persona.tenant_id, "approval"),
+                locks_candidate=tenant_config.locks_candidate(persona.tenant_id),
             )
     except hires.HireNotFound:
         return not_found()
@@ -312,6 +324,8 @@ def record_offer(
         return offer_form_response(request, persona, cid, 409, exc.code, typed)
     except DirectoryUnavailable:
         return offer_form_response(request, persona, cid, 503, "directory_unavailable", typed)
+    if result.status == "blocked":  # placed, or another pod's hire in progress: only the event was kept
+        return offer_form_response(request, persona, cid, 409, result.reason, typed)
     if result.status == "rejected":  # kept as a rejected hire; the form comes back filled in, with the reason
         return offer_form_response(request, persona, cid, 200, result.reason, typed)
     if "HX-Request" in request.headers:  # fetch() would follow a 303 and swap the whole /hires page into the form

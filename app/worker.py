@@ -11,6 +11,8 @@ don't, and are called exactly as before.)
 start runs in its own short transaction, committed before run_job begins, so what it writes (a job's `running`)
 survives a crash or rollback of the work. The order for one row is in app/core/outbox.py: lease, count the try,
 start, work. A try is counted only when the handler runs.
+Lock order (CLAUDE.md Rules: outbox row → candidate row → hire row → submittals): the worker always holds its outbox row
+first, then a handler takes the hire (hand-off) or the candidate (roll-off), never one after the other in reverse.
 Log lines carry ids, kinds and counts only. Never str(exc) or a traceback: a database error message can contain
 personal data ("Key (email_norm)=(...)").
 """

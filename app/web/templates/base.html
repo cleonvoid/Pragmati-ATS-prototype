@@ -37,7 +37,7 @@
 <body>
   <header>
     <strong>Pragmati ATS · prototype</strong>
-    {% if persona %}<nav><a href="/">Home</a> · <a href="/imports">Import</a> · <a href="/pool">Pool</a>{% if hire_handoff(persona) %} · <a href="/hires">Hires</a>{% endif %}</nav>{% endif %}
+    {% if persona %}<nav><a href="/">Home</a> · <a href="/imports">Import</a> · <a href="/pool">Pool</a>{% set nav = hire_nav(persona) %}{% if nav %} · <a href="/hires">{{ nav }}</a>{% endif %}</nav>{% endif %}
     <span>{% if persona %}You are: {{ persona.label }}{% else %}Not signed in{% endif %}</span>
     <form method="post" action="/login">
       <label for="persona-picker">Switch persona</label>

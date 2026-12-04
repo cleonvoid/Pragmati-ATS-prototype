@@ -29,6 +29,7 @@ from dataclasses import dataclass
 import psycopg
 from psycopg.types.json import Jsonb
 
+from app.core import placements
 from app.core.identity import normalize_email, normalize_phone_vn
 
 IMPORTED = "imported"
@@ -263,6 +264,8 @@ class Profile:
     active_in_other_pods: int
     contacted_by_my_pod: bool  # contacted_at in the last 7 days, any status
     contacted_by_other_pod: bool
+    placed_by_my_pod: bool  # this pod holds the `placed` submittal (row 03); read with availability == "placed"
+    my_submittal_withdrawn: bool  # this pod's submittal was withdrawn (by another pod's placement)
     sources: list[dict]  # board, seen_at, email, phone: as each board gave them, oldest first
     notes: list[dict]  # this pod's notes only (RLS), newest first: body, created_at
 
@@ -282,7 +285,9 @@ def get_profile(conn: psycopg.Connection, candidate_id: str, my_pod_id: str) -> 
                exists (select 1 from submittals s where s.candidate_id = c.id and s.pod_id = %(pod)s
                           and s.contacted_at > now() - interval '7 days'),
                exists (select 1 from submittals s where s.candidate_id = c.id and s.pod_id <> %(pod)s
-                          and s.contacted_at > now() - interval '7 days')
+                          and s.contacted_at > now() - interval '7 days'),
+               exists (select 1 from submittals s where s.candidate_id = c.id and s.status = 'placed' and s.pod_id = %(pod)s),
+               exists (select 1 from submittals s where s.candidate_id = c.id and s.status = 'withdrawn' and s.pod_id = %(pod)s)
           from candidates c
          where c.id = %(id)s
         """,
@@ -329,10 +334,26 @@ def can_see(conn: psycopg.Connection, candidate_id: str) -> bool:
     return conn.execute("select 1 from candidates where id = %s", (candidate_id,)).fetchone() is not None
 
 
-def log_contact(conn: psycopg.Connection, candidate_id: str) -> bool:
+CONTACT_LOGGED = "logged"
+CONTACT_MISSING = "missing"
+CONTACT_BLOCKED = "blocked"
+
+
+def log_contact(conn: psycopg.Connection, candidate_id: str) -> str:
     """Record that the viewer's pod contacted this person: set contacted_at = now() on the pod's active submittal, creating
-    one if there isn't one (SPEC FR-01-08). False when the viewer can't see the candidate (the insert reads the candidate
-    through RLS, so a hidden one inserts nothing)."""
+    one if there isn't one (SPEC FR-01-08). Returns CONTACT_LOGGED, or CONTACT_MISSING when the viewer can't see the
+    candidate (RLS: a hidden one is the same as a missing one).
+
+    Row 03 (FR-03-07): the candidate's row is locked first (the one lock order, placements.py), and a `placed` candidate
+    is refused: CONTACT_BLOCKED, no submittal, a `submittal_collision_blocked` event. Because a placement holds the same
+    lock, a submit and a placement at the same moment can't leave an active submittal beside a placed one. Data-driven:
+    a tenant whose candidates are never `placed` is never blocked."""
+    candidate = placements.lock_candidate(conn, candidate_id)
+    if candidate is None:
+        return CONTACT_MISSING
+    if placements.is_placed(candidate[0]):
+        placements.block(conn, candidate_id, "log_contact_button")
+        return CONTACT_BLOCKED
     row = conn.execute(
         """
         insert into submittals (tenant_id, candidate_id, pod_id, status, contacted_at)
@@ -344,4 +365,4 @@ def log_contact(conn: psycopg.Connection, candidate_id: str) -> bool:
         """,
         (candidate_id,),
     ).fetchone()
-    return row is not None
+    return CONTACT_LOGGED if row is not None else CONTACT_MISSING
