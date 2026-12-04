@@ -90,6 +90,7 @@ ALLOWED = {
     "handoff_failed": {"hire_id": ID, "outbox_id": ID, "reason": REASON},
     "hire_retried": {"hire_id": ID, "outbox_id": ID},
     "hire_cancelled": {"hire_id": ID},
+    "demo_reset": {"hires": COUNT, "outbox_rows": COUNT, "workers": COUNT},  # `seed --reset-hires`: counts only
     "bench_rolloff_received": {"candidate_id": ID, "latency_ms": LATENCY_MS},
     "webhook_delivered": {"outbox_id": ID, "latency_ms": LATENCY_MS, "attempts": COUNT},
     "webhook_alert": {"outbox_id": ID, "attempts": COUNT, "reason": REASON},

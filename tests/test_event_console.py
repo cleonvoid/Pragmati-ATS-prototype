@@ -180,3 +180,55 @@ def test_console_hides_candidate_ids_the_viewer_cannot_see(client):
             assert stored == [(l9_id,), (visible,), (nobody,)]
         finally:
             conn.execute("delete from events where id = any(%s)", (ids,))
+
+
+# AC-02-32: the console starts at the latest demo_reset; "show all" lifts that; nothing is deleted ---------
+
+def seen_results(page: str) -> set[int]:
+    return {int(n) for n in re.findall(r'"results": (5551\d\d)', page)}
+
+
+def test_console_starts_at_the_latest_demo_reset_and_show_all_lifts_it(fresh_db, client):
+    counts = {"hires": 1, "outbox_rows": 1, "workers": 1}
+    with psycopg.connect(admin_dsn(), autocommit=True) as conn:
+        search = lambda n: plant(conn, "carbon_bank", "pool_search", "cb-ta", "recruiter",
+                                 {"latency_ms": 5, "pods_covered": 1, "results": n})
+        search(555101)
+        first_reset = plant(conn, "carbon_bank", "demo_reset", "", "admin", counts)
+        search(555102)
+        second_reset = plant(conn, "carbon_bank", "demo_reset", "", "admin", counts)
+        search(555103)
+        silico_only = plant(conn, "silico", "pool_search", "pod-a", "recruiter",
+                            {"latency_ms": 5, "pods_covered": 1, "results": 555104})
+        total = conn.execute("select count(*) from events").fetchone()[0]
+
+        login(client, "cb_recruiter")
+        page = html.unescape(client.get("/events/recent").text)
+        assert seen_results(page) == {555103}, "only what came after the latest reset"
+        assert f"#{second_reset}" in page and f"#{first_reset}" not in page, "the latest reset is shown, as the first line"
+        assert 'id="console-all"' in page and "checked" not in page.split('id="console-all"')[1].split(">")[0]
+
+        everything = html.unescape(client.get("/events/recent?all=1").text)
+        assert seen_results(everything) == {555101, 555102, 555103}
+        assert f"#{first_reset}" in everything and f"#{second_reset}" in everything
+        assert re.search(r'id="console-all"[^>]*\bchecked\b', everything), "the box stays checked through the polls"
+
+        assert conn.execute("select count(*) from events").fetchone()[0] == total, "nothing was deleted"
+
+        login(client, "silico_pod_a")  # Silico has no reset of its own: all its events, and no toggle
+        silico = html.unescape(client.get("/events/recent").text)
+        assert 555104 in seen_results(silico) and "console-all" not in silico
+        assert silico_only
+
+
+def test_console_without_a_reset_shows_everything_and_no_toggle(fresh_db, client, admin_conn):
+    plant(admin_conn, "carbon_bank", "pool_search", "cb-ta", "recruiter", {"latency_ms": 5, "pods_covered": 1, "results": 555105})
+    login(client, "cb_recruiter")
+    page = html.unescape(client.get("/events/recent").text)
+    assert 555105 in seen_results(page) and "console-all" not in page
+
+
+def test_console_panel_sends_the_toggle_with_every_poll(client):
+    login(client, "cb_recruiter")
+    home = client.get("/").text
+    assert 'hx-include="#console-all"' in home and 'hx-trigger="load, every 2s"' in home

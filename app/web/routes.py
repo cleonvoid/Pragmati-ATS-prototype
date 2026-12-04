@@ -121,23 +121,29 @@ def home(request: Request, persona: Persona = Depends(current_persona)):
 @router.get(
     "/events/recent",
     response_class=HTMLResponse,
-    summary="Event console fragment: the newest 20 events for your tenant (polled every 2 s)",
+    summary="Event console fragment: the newest 20 events for your tenant (polled every 2 s), since the latest demo_reset unless all=1",
     responses={
         200: {"description": "HTML fragment with the events as JSON"},
         401: {"description": "One-line signed-out fragment (htmx 4 swaps 4xx into the panel)"},
     },
 )
-def recent_events(request: Request):
+def recent_events(request: Request, all: str = ""):
     # Not Depends(current_persona): that would answer 401 with the whole picker page, and
     # htmx 4 swaps 4xx responses into the target, so the page would land inside the panel.
     persona = read_token(request.cookies.get(COOKIE_NAME))
     if persona is None:
         return HTMLResponse('<p class="muted">Signed out: pick a persona.</p>', status_code=401)
+    show_all = all == "1"
     with tenant_tx(persona) as conn:  # RLS: this tenant's events only
+        # `seed --reset-hires` writes a demo_reset event. By default the console starts at the latest one (it is shown
+        # as the first line); "show all" lifts that. Nothing is ever deleted.
+        reset_id = conn.execute("select max(id) from events where event_name = 'demo_reset'").fetchone()[0]
+        since = reset_id if (reset_id is not None and not show_all) else 0
         rows = conn.execute(
             # Shown in ICT (UTC+7), the clinic's time zone; stored as timestamptz.
             "select id, ts at time zone 'Asia/Ho_Chi_Minh', event_name, ui_trigger, tenant_context, properties"
-            " from events order by id desc limit 20"
+            " from events where id >= %s order by id desc limit 20",
+            (since,),
         ).fetchall()
         # Which of the candidate ids in these events can this viewer read? Asked under their own RLS,
         # so exec_band_L9 (for a recruiter) and unknown ids both come back as "not visible".
@@ -158,4 +164,6 @@ def recent_events(request: Request):
                 "json": json.dumps({"tenant_context": context, "properties": props}, indent=2, ensure_ascii=False),
             }
         )
-    return templates.TemplateResponse(request, "_events.html", {"events": events})
+    return templates.TemplateResponse(
+        request, "_events.html", {"events": events, "has_reset": reset_id is not None, "show_all": show_all}
+    )

@@ -58,7 +58,8 @@
     </main>
     {% if persona %}
       {# Event console (Artifact 12). htmx 4: attributes sit on the element that fires; no inheritance. #}
-      <aside id="event-console" hx-get="/events/recent" hx-trigger="load, every 2s">
+      {# hx-include carries the "show all" checkbox (inside the panel) into every poll; no checkbox yet, nothing is sent. #}
+      <aside id="event-console" hx-get="/events/recent" hx-trigger="load, every 2s" hx-include="#console-all">
         <p class="muted">Loading events…</p>
       </aside>
     {% endif %}

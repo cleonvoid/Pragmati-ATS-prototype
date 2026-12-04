@@ -34,6 +34,8 @@ the first two outbound adapters, the first simulator, and the clinic task 2 shee
 
 **Changed Dec 4, before C-02-009 (Hoang; SPEC-02, C-02-007 and CLAUDE.md updated):** `held_reason_label` is replaced by `held_message`, the whole held text per tenant (Carbon Bank "Waiting for the payroll lock to lift", Silico "Waiting for the Bench ERP to accept hand-offs again"). The core's `system_locked` message is `{held_message}`.
 
+**Changed Dec 4, after C-02-009 (Hoang; SPEC-02 and CLAUDE.md updated):** `--reset-hires` also writes a `demo_reset` event, and the event console starts at the latest one with a "show all" checkbox (nothing deleted). New AC-02-32, built into C-02-009's code (reopened for it). New human check H-02-009-2.
+
 **Decided while planning (small; no SPEC change unless noted):**
 - **Handler interface stays** `run_job(conn, payload)` / `on_dead(conn, payload)`, so row 01's import handler and test
   stand-ins don't change. `run_job` may **return `outbox.HELD`**: the worker then calls `outbox.hold()` instead of
@@ -134,14 +136,14 @@ the first two outbound adapters, the first simulator, and the clinic task 2 shee
 | C-02-006b | **Retry, Cancel + events:** `retry` / `cancel` as one conditional `update` each (`409` if the status moved), `outbox.reset`, events `handoff_failed`, `hire_retried`, `hire_cancelled` in the allowlist | 24 (core), 25 (core), 27 (core), 28 | `pytest -k "retry or cancel"` passes for the core cases; `test_no_core_branching` passes | done |
 | C-02-007 | **Hand-off worker:** `outbox.HELD` / `hold(seconds=HELD_RETRY_SECONDS)`, `held` claimable, worker outcome; `hires.run_handoff` (read fresh, re-validate, send, delivered / held / re-rejected / failed) and `on_dead`; `Delivery.retryable` (set by the adapter; a permanent failure goes straight to `failed` in one attempt); `HireHandoff` registered | 01, 04, 07, 08, 09, 10 (DB), 21, 30, 31 | `pytest tests/test_handoff_core.py` passes; row 01's outbox tests still pass; `smoke_00.sh` passes | done |
 | C-02-008 | **Hires pages + offer form:** `/hires` (masked IDs, reasons, 2 s polling while queued/held), Confirm form, Record accepted offer on the profile (re-shown in place, fixed messages, `303 /hires` only when valid), Retry / Cancel buttons on a failed hire, Hires nav by flag, `/v1/hires/{id}`, console `hire_id` redaction | 05 (form), 10 (access log), 11, 13, 15, 20 (one row on the list, console order), 24, 25, 27 (buttons, page text) | `pytest tests/test_handoff_web.py tests/test_access_log.py` passes | done |
-| C-02-009 | **Clinic task 2:** `fixtures/clinic_task2_ids.md` (5 rows from the post-import pool, made by `make_fixtures.py`), `pii_scan` includes them, `seed --reset-hires` | 17, 18 | `pytest tests/test_clinic_task2_ids.py tests/test_reset_hires.py` passes; rerunning `make_fixtures.py` leaves `git status` clean | done (H-02-009-1 open) |
+| C-02-009 | **Clinic task 2:** `fixtures/clinic_task2_ids.md` (5 rows from the post-import pool, made by `make_fixtures.py`), `pii_scan` includes them, `seed --reset-hires` | 17, 18, 32 | `pytest tests/test_clinic_task2_ids.py tests/test_reset_hires.py tests/test_event_console.py` passes; rerunning `make_fixtures.py` leaves `git status` clean | done (H-02-009-1 open) |
 | C-02-010 | **README + full run:** the simulator API and toggle, the hand-off flow and states, `--reset-hires`, the clinic sheet, `.env.example`; `scripts/proof_02.sh`; full suite on a clean volume; `scan_logs` | 14 + all (regression), 10 (logs) | `docker compose down -v && up --build -d`; `smoke_00.sh` passes; `pytest` all green; `scan_logs.py` exits 0 | todo |
 
 ## Trace check
 - [x] Every AC has a card: 01→006a, 007 · 02→006a · 03→005, 006a · 04→007 · 05→006a, 008 · 06→004 · 07→007 · 08→005, 006a, 007 ·
   09→007 · 10→007, 008, 010 · 11→003, 008 · 12→003, 004 · 13→002, 008 · 14→010 · 15→006a, 008 · 16→005 · 17→009 · 18→009 ·
   19→003, 005, 006a · 20→003, 006a, 008 · 21→003, 007 · 22→006a · 23→005, 006a · 24→006b, 007, 008 ·
-  25→006b, 008 · 26→003 · 27→006b, 008 · 28→006b · 29→005 · 30→004, 005, 006a, 007, 008 · 31→007.
+  25→006b, 008 · 26→003 · 27→006b, 008 · 28→006b · 29→005 · 32→009 · 30→004, 005, 006a, 007, 008 · 31→007.
 - [x] Every card names its ACs.
 - [x] C-02-001 is the acceptance tests; C-02-002 sets the API contract before any handler.
 - [x] It follows CLAUDE.md:
@@ -184,6 +186,9 @@ A fail opens a FIX or reopens the card. At PROOF every result is copied into the
 - **H-02-009-1** Sheet row 1 end to end (typo → lock on → fix → held → lock off → sent): the Hires list shows **one** row
   for that candidate, ending `sent`; the console shows the five events for one `hire_id`. Then `--reset-hires`; row 1
   works again and task 1's imports are still there. ACs: AC-02-17, AC-02-18, AC-02-20.
+  Result:
+- **H-02-009-2** After `--reset-hires`: the console's first line is `demo_reset`, nothing older shows, and a "show all" box appears; ticking it
+  shows the older events and the box stays ticked through the 2 s polls; unticking goes back. ACs: AC-02-32.
   Result:
 
 ## Verification (PROOF)

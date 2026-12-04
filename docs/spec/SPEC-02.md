@@ -111,6 +111,12 @@ text, not a word to slot into a template: Carbon Bank "Waiting for the payroll l
 accept hand-offs again". The core's message is `system_locked` = `"{held_message}"`; `message_names` returns `system` and
 `held_message`. Carbon Bank's text is unchanged. (The `held_reason_label` entry above is the earlier wording.)
 
+**Change (Dec 4, after C-02-009, Hoang): `--reset-hires` writes a `demo_reset` event, and the console starts there.** The reset
+emits `demo_reset` {`hires`, `outbox_rows`, `workers`: counts removed} for `carbon_bank` (the tenant whose hand-off data it clears), in
+the same transaction. `GET /events/recent` shows only events from the latest `demo_reset` of the viewer's tenant on (that event is
+the first line), unless `?all=1`; the panel's "show all" checkbox (shown only once a reset exists) sends it with every poll through
+`hx-include`. Nothing is deleted and stored events are unchanged. New AC-02-32. Row 03 extends the reset to Silico's placements.
+
 CLAUDE.md Rules win over anything here.
 
 ## Requirements
@@ -260,6 +266,7 @@ never the values sent.
 | AC-02-29 | Over a full hand-off (confirm, send, lock on, held, lock off, sent), no request an adapter sends to the simulator carries an `at` query parameter, and no outbound adapter's source sets one (`"at"` as a key or `at=`) | FR-02-06 |
 | AC-02-30 | PeopleCore already holds a `hire_ref` with different details → the same `hire_ref` with another name, ID, branch or start date, under the same or a new key → `409` `{"error": "hire_ref_conflict"}`, the first record untouched, no value echoed; with the same body under a new key → `200` and the original result. `PeopleCoreHandoff` returns `failed` with detail `hire_ref_conflict` (and `delivered` for the `200`). A hand-off that meets it ends on the first attempt (it is a permanent failure, AC-02-31): the outbox row `dead` with `attempts = 1`, the hire `failed` with reason `hire_ref_conflict`, `handoff_failed` (`hire_ref_conflict`), and `/hires` shows "Already in PeopleCore with different details, contact HR" with no ID | FR-02-04, FR-02-06 |
 | AC-02-31 | `PeopleCoreHandoff` sets `Delivery.retryable`: a timeout, an unreachable host, `500` / `502` / `503` / `504` and `429` → `retryable = true`; `400`, `401`, `403`, `404`, `409` and `422` → `false` (checked over real HTTP against a small stand-in server). In a full hand-off a `503` or `429` is tried 3 times (outbox `dead`, `attempts = 3`, hire `failed`, `handoff_failed` `retries_exhausted`); a `401` or `422` is tried **once** (outbox `dead`, `attempts = 1`, hire `failed`, `handoff_failed` `http_error`), with no backoff wait. Neither reason holds a value | FR-02-04, FR-02-10 |
+| AC-02-32 | `--reset-hires` adds exactly one `demo_reset` event (`carbon_bank`, `ui_trigger` `seed_reset_hires`, properties only `hires`, `outbox_rows`, `workers`) and deletes no event. With a reset in the log, `/events/recent` shows the events from the latest `demo_reset` on and no earlier ones; `?all=1` shows all, with the box checked; a tenant with no reset sees everything and no checkbox; the stored event count is unchanged by reading | FR-02-12 |
 | AC-02-16 | `tests/test_adapters_no_db.py` passes on the row-02 code, and fails on a planted `import psycopg` in `app/adapters/carbon_bank/` (mutation check, file restored from a copy) | FR-02-10 |
 | AC-02-11 | No cookie → `401` on every row-02 route. Silico Pod A → `/hires` `404`, no Hires nav, `/v1/hires/<CB hire>` `404`. HR exec creates a hire for the L9 candidate → the CB recruiter doesn't see it on `/hires`, gets `404` on its URLs and its row in `hires` (0 rows by SQL), and sees its `hire_id` as `hidden` in the console. The HR exec sees all of it | FR-02-01, FR-02-09 |
 | AC-02-12 | Simulator API with no or a wrong key → `401`. `pragmati_app` and `pragmati_worker` have no grants on `sim_*`. `/sim/peoplecore` shows received hires with masked IDs and no names | FR-02-06 |

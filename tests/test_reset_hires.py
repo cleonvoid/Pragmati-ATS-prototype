@@ -63,7 +63,15 @@ def test_reset_hires_keeps_imports_and_restores_seeded_hires(unlocked, client, a
     assert admin_conn.execute("select count(*) from sim_peoplecore_workers where hire_ref is not null").fetchone()[0] == 0
     assert admin_conn.execute("select count(*) from sim_peoplecore_workers").fetchone()[0] > 0, "seeded workers stay"
     assert admin_conn.execute("select value from sim_settings where key = 'payroll_lock_override'").fetchone()[0] == "auto"
-    assert counts(admin_conn) == before
+    kept = {k: v for k, v in before.items() if k != "events"}
+    assert {k: v for k, v in counts(admin_conn).items() if k != "events"} == kept
+    # AC-02-32: events are only added to (one demo_reset, counts only), never deleted
+    assert counts(admin_conn)["events"] == before["events"] + 1
+    marker = admin_conn.execute(
+        "select tenant_id, ui_trigger, properties from events where event_name = 'demo_reset' order by id desc limit 1"
+    ).fetchone()
+    assert marker[0] == "carbon_bank" and marker[1] == "seed_reset_hires"
+    assert set(marker[2]) == {"hires", "outbox_rows", "workers"} and marker[2]["hires"] >= 3
 
     set_lock("off")
     run_task2(client, admin_conn, rows[0])
