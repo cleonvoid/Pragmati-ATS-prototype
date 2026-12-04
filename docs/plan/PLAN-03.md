@@ -1,6 +1,6 @@
 # PLAN-03: Bench ERP both ways (SI-F2 + SI-F9 + SI-F6)
 
-**Status:** Proof — approved by Hoang Dec 4; next: Hoang confirms rows 01 and 02 are on main, then merge and set Done  <!-- Draft → Approved → Building (C-03-00X) — next: <one line> → Proof → Done -->
+**Status:** Done  <!-- Draft → Approved → Building (C-03-00X) — next: <one line> → Proof → Done -->
 **Spec:** SPEC-03 (approved Dec 4, `c8ee499`, 19 ACs) · **Branch:** `feat/03-bench-erp` · **Roadmap row:** 03 (slot Fri 16:30–19:00; planning at ~14:45, so ahead)
 
 ## Context
