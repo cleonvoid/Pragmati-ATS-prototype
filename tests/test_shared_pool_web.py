@@ -72,6 +72,10 @@ def result_block(page: str, candidate_id: str) -> str:
 NAMES_A_POD = re.compile(r"\bpod[\s_-]*[a-c]\b", re.IGNORECASE)
 
 
+# What Pod B must never see: Pod A or Pod C by name or id ("Pod A", "pod-a", "pod c"), as whole words, any case.
+OTHER_PODS_FROM_POD_B = re.compile(r"\bpod[ -]?[ac]\b", re.IGNORECASE)
+
+
 def main_of(page: str) -> str:
     """What is inside <main>: the page without the header (whose persona picker lists every persona)
     and without the event console."""
@@ -648,5 +652,6 @@ def test_ui_never_shows_another_pods_name(fresh_db, client, admin_conn):
     for where, response in pages.items():
         assert response.status_code == 200, (where, response.status_code)
         content = main_of(text_of(response)) if "<main>" in response.text else text_of(response)
-        for other in ("Pod A", "pod-a", "Pod C", "pod-c"):
-            assert other.lower() not in content.lower(), f"{where} shows {other!r} to Pod B"
+        # Whole words, so "your pod can" is fine and "Pod C", "pod-c" or "pod c" are not.
+        leak = OTHER_PODS_FROM_POD_B.search(content)
+        assert not leak, f"{where} shows {leak.group(0)!r} to Pod B"

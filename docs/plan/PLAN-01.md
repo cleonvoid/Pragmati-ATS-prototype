@@ -104,8 +104,9 @@ For each tenant in `TENANTS`: connect as `pragmati_worker` and set `app.tenant_i
    row. Errors (400/409/413/422) render the same panel with a message, on purpose, because htmx 4 swaps 4xx responses
    into the page. Polling uses `hx-trigger="every 1s"` with `outerHTML` on the job row, and a finished row carries no
    trigger, so polling stops. I'll check `hx-encoding` and `hx-headers` against four.htmx.org before writing the markup.
-7. Job `running` is set inside the work transaction, so other sessions see `queued` → `done` / `failed`. That's acceptable
-   because a 150-row job takes well under a second. I'll say so in the README.
+7. Job `running` (changed in C-01-007b, noted Dec 4): the handler's `start` commits it in its own short transaction before the
+   work, so it stays `running` if the worker dies and the retry finishes the job. The import itself stays all-or-nothing.
+   The README says so.
 8. **For SPEC-03 (note only, not built here):** Log contact creates an `active` submittal, so row 03's collision block
    must also cover Log contact. The withdrawn notice reads "withdrawn: placed by another pod" (CLAUDE.md rule, Dec 4).
 9. Time: 12 cards in 5 h. If C-01-009 starts after 12:00, cut C-01-011 (cut list item 2, the contacted flag).
