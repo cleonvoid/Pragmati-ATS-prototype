@@ -48,6 +48,7 @@ Feature numbers 01–03 match the plan's flows #1–#3 on purpose. **Build order
 - **PostgreSQL 18.6**, image **`postgres:18.6-alpine3.24`**, which Hoang has already pulled; don't change the tag. Postgres 18 images moved the data directory, so mount the named volume at **`/var/lib/postgresql`**, not `/var/lib/postgresql/data`; check the image docs if startup fails. **Postgres is also the queue**: an `outbox` table plus a worker loop using `SELECT ... FOR UPDATE SKIP LOCKED`. No Redis, Celery or Kafka.
 - Also allowed (approved Dec 3): **uvicorn** (runs FastAPI), **httpx** (FastAPI's TestClient, and adapters' HTTP calls to the simulators), **PyJWT** (dev JWT, HS256 only). **python-multipart** (approved Dec 3: FastAPI file uploads for board imports).
 - The worker is a separate process in the same image (`python -m app.worker`), and is its own Compose service.
+- The simulators are their own Compose service too, `sims` (decided Dec 4, SPEC-02): same image, `uvicorn app.sims.main:app` on port 8001, serving only the simulator routers. Adapters call it by URL from settings. Tests start their own sims process from the same entry point on `127.0.0.1:8101` against `pragmati_test`, and reach it over real HTTP.
 - No React and no JS build step. One repo, one `docker compose up`.
 
 ## Architecture: ports and adapters (from Hoang's submitted Week 2 brief, ADR-2026-001; don't deviate)
@@ -119,6 +120,7 @@ Rules added during the build go at the end of this section, one line each.
 - **`hire_handoff` in `tenants.py` (decided Dec 4, SPEC-02)** means "this tenant's hand-off adapters exist", not "a Carbon Bank feature". In row 03, Silico placements go through the same hires core, outbox and `HiringEventsPort` (`BenchErpEvents`, `NoHcmDirectory`), and Silico's flag flips to `True`. There is no separate placement path.
 - **HCM keys are nullable (decided Dec 4, SPEC-02; ADR-2026-001 supersedes ADR-2022-014, "NOT NULL HCM keys removed"):** `hires.national_id` and `branch_code` may be NULL in the schema. The tenant's `HcmDirectoryPort` adapter decides what it requires: `PeopleCoreDirectory` rejects a missing one (`national_id_missing`, `branch_code_missing`); `NoHcmDirectory` doesn't need them.
 - **Secrets:** each new secret goes in `.env.example` with a dummy value; the real `.env` stays out of git.
+- **Held hand-offs (decided Dec 4, SPEC-02):** a `423` parks the outbox row as `held` with `next_try_at = now() + HELD_RETRY_SECONDS` (env, default 2 s, in `.env.example`) and never counts a try. After the lock lifts, the hire is sent within 5 s.
 - **One open hire per candidate (decided Dec 4, SPEC-02):** a partial unique index on `hires` (`tenant_id`, `candidate_id`) where status <> 'cancelled'. A corrected offer updates the existing hire through Confirm and never inserts a new one.
 
 ## Tables (from the plan)
@@ -147,7 +149,7 @@ Rules added during the build go at the end of this section, one line each.
 AI scoring and citations, CV anonymization, guest review links and portal, approval workflows, real PDF parsing, real auth, hosting.
 
 ## Commands (keep these working)
-- `docker compose up --build`: app on :8000, worker, db.
+- `docker compose up --build`: app on :8000, sims on :8001, worker, db.
 - `docker compose exec app python -m app.seed --reset`: wipe and re-seed (deliberate only). Plain `python -m app.seed` (run by the `init` service on every start) applies migrations and seeds only an empty DB, so a restart never wipes data.
 - `docker compose exec app python -m app.seed --reset-hires` (from row 02): clears only hires, their outbox rows and the PeopleCore simulator's received hires, resets the lock to `auto`, and restores the 3 seeded hires. Imports survive, so it's safe between clinic participants.
 - `docker compose exec app pytest`
