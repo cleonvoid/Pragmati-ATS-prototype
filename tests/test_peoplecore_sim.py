@@ -1,0 +1,183 @@
+"""Acceptance tests for SPEC-02, the PeopleCore + VN-PaySync simulator (row 02): AC-02-06, AC-02-12 and the API contract.
+
+Everything goes over real HTTP to the sims process the test session starts (conftest `sims_server`), the same entry point
+as the Compose `sims` service, on the test DB. No simulator code is called directly (Hoang, Dec 4). The lock-window edges
+use the read-only `?at=` query of GET /api/lock.
+
+Written before any row 02 code (C-02-001). Name keywords for `pytest -k`: sim, lock, grants.
+"""
+
+import uuid
+
+import pytest
+
+from conftest import SIMS_URL, new_cccd, set_lock, sim_api, sim_cookie
+
+ICT = "+07:00"
+
+
+def lock_at(when: str) -> dict:
+    r = sim_api("GET", "/api/lock", params={"at": when})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def a_hire(**changes) -> dict:
+    body = {
+        "hire_ref": str(uuid.uuid4()),
+        "national_id": new_cccd(),
+        "full_name": "Sim Test Person",
+        "branch_code": "CB-HN-01",
+        "start_date": "2027-01-04",
+    }
+    body.update(changes)
+    return body
+
+
+# AC-02-06: the lock window ------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "when, locked",
+    [
+        (f"2026-12-22T23:59:59{ICT}", False),
+        (f"2026-12-23T00:00:00{ICT}", True),
+        (f"2026-12-24T23:59:59{ICT}", True),
+        (f"2026-12-25T00:00:00{ICT}", False),
+        (f"2027-01-23T12:00:00{ICT}", True),   # every month, not only December
+        (f"2026-12-22T17:00:00+00:00", True),   # 00:00 ICT on the 23rd, written in UTC
+    ],
+)
+def test_sim_lock_auto_window_edges(unlocked, when, locked):
+    """AC-02-06: under `auto` the lock runs from the 23rd 00:00 ICT for 48 hours."""
+    set_lock("auto")
+    state = lock_at(when)
+    assert state["mode"] == "auto"
+    assert state["locked"] is locked
+
+
+def test_sim_lock_override_beats_auto(unlocked):
+    """AC-02-06: `on` and `off` override the window either way."""
+    set_lock("on")
+    assert lock_at(f"2026-12-10T10:00:00{ICT}")["locked"] is True
+    set_lock("off")
+    assert lock_at(f"2026-12-23T10:00:00{ICT}")["locked"] is False
+
+
+def test_sim_lock_reports_the_window(unlocked):
+    """AC-02-06: the API names the window it applies (start and end, 48 h apart)."""
+    set_lock("auto")
+    state = lock_at(f"2026-12-23T10:00:00{ICT}")
+    assert state["window_start"].startswith("2026-12-23T00:00:00")
+    assert state["window_end"].startswith("2026-12-25T00:00:00")
+
+
+def test_sim_lock_bad_at_is_422(unlocked):
+    assert sim_api("GET", "/api/lock", params={"at": "yesterday"}).status_code == 422
+
+
+def test_sim_lock_bad_mode_is_422(unlocked):
+    import httpx
+
+    r = httpx.post(f"{SIMS_URL}/lock", data={"mode": "sometimes"}, cookies=sim_cookie(), timeout=5)
+    assert r.status_code == 422
+
+
+def test_sim_lock_writes_423_reads_200_while_locked(unlocked):
+    """AC-02-06: while locked, hand-off writes get 423 and directory reads still answer 200."""
+    set_lock("on")
+    body = a_hire()
+    assert sim_api("POST", "/api/hires", json=body, headers={"Idempotency-Key": "t-locked"}).status_code == 423
+    check = sim_api("POST", "/api/directory/check",
+                    json={"national_id": body["national_id"], "branch_code": "CB-HN-01", "hire_ref": body["hire_ref"]})
+    assert check.status_code == 200
+    assert check.json() == {"branch_known": True, "national_id_taken": False}
+
+
+# The API contract -------------------------------------------------------------------------
+
+
+def test_sim_hires_created_then_already_received(unlocked, admin_conn):
+    """Same hire_ref twice → 201 then 200, one record (the worker-crash case relies on this)."""
+    body = a_hire()
+    first = sim_api("POST", "/api/hires", json=body, headers={"Idempotency-Key": "k1"})
+    again = sim_api("POST", "/api/hires", json=body, headers={"Idempotency-Key": "k1"})
+    assert (first.status_code, again.status_code) == (201, 200)
+    n = admin_conn.execute("select count(*) from sim_peoplecore_workers where hire_ref = %s", (body["hire_ref"],)).fetchone()[0]
+    assert n == 1
+
+
+def test_sim_hires_conflict_on_another_workers_id(unlocked):
+    body = a_hire()
+    assert sim_api("POST", "/api/hires", json=body, headers={"Idempotency-Key": "k2"}).status_code == 201
+    other = a_hire(national_id=body["national_id"])
+    r = sim_api("POST", "/api/hires", json=other, headers={"Idempotency-Key": "k3"})
+    assert r.status_code == 409
+    assert body["national_id"] not in r.text, "error bodies hold a code, never the value sent"
+
+
+def test_sim_hires_bad_fields_422(unlocked):
+    r = sim_api("POST", "/api/hires", json=a_hire(national_id="12345"), headers={"Idempotency-Key": "k4"})
+    assert r.status_code == 422
+    assert "12345" not in r.text
+
+
+def test_sim_directory_check_knows_branches_and_workers(unlocked):
+    body = a_hire()
+    sim_api("POST", "/api/hires", json=body, headers={"Idempotency-Key": "k5"})
+    theirs = sim_api("POST", "/api/directory/check",
+                     json={"national_id": body["national_id"], "branch_code": "CB-XX-99", "hire_ref": str(uuid.uuid4())})
+    assert theirs.json() == {"branch_known": False, "national_id_taken": True}
+    mine = sim_api("POST", "/api/directory/check",
+                   json={"national_id": body["national_id"], "branch_code": "CB-HN-01", "hire_ref": body["hire_ref"]})
+    assert mine.json() == {"branch_known": True, "national_id_taken": False}, "its own record is not a duplicate"
+
+
+# AC-02-12: who may call what -----------------------------------------------------------------
+
+
+@pytest.mark.parametrize("key", [None, "wrong-key"])
+@pytest.mark.parametrize(
+    "method, path, body",
+    [
+        ("GET", "/api/lock", None),
+        ("POST", "/api/directory/check", {"national_id": "000000000000", "branch_code": "CB-HN-01", "hire_ref": str(uuid.uuid4())}),
+        ("POST", "/api/hires", {"hire_ref": str(uuid.uuid4())}),
+    ],
+)
+def test_sim_api_needs_the_key(sims_server, key, method, path, body):
+    """AC-02-12: no key or a wrong key → 401 on every API route."""
+    r = sim_api(method, path, key=key, json=body)
+    assert r.status_code == 401
+
+
+def test_sim_page_needs_a_persona(sims_server):
+    """The page and toggle need a persona JWT (fail closed)."""
+    import httpx
+
+    assert httpx.get(SIMS_URL, timeout=5).status_code == 401
+    assert httpx.post(f"{SIMS_URL}/lock", data={"mode": "on"}, timeout=5).status_code == 401
+
+
+def test_sim_page_shows_masked_ids_and_no_names(unlocked):
+    """AC-02-12: received hires show a masked national ID, the branch and the time; no names."""
+    import httpx
+
+    body = a_hire(full_name="Sim Visible Name")
+    assert sim_api("POST", "/api/hires", json=body, headers={"Idempotency-Key": "k6"}).status_code == 201
+    page = httpx.get(SIMS_URL, cookies=sim_cookie("silico_pod_a"), timeout=5)
+    assert page.status_code == 200
+    assert body["national_id"] not in page.text
+    assert "•" * 9 + body["national_id"][-3:] in page.text
+    assert "Sim Visible Name" not in page.text
+
+
+def test_sim_grants_app_and_worker_have_none_on_sim_tables(admin_conn):
+    """AC-02-12: the ATS roles can't touch sim_* (only sim_role can); the simulator is reached over HTTP."""
+    tables = [r[0] for r in admin_conn.execute("select tablename from pg_tables where tablename like 'sim\\_%'")]
+    assert tables
+    for role in ("pragmati_app", "pragmati_worker"):
+        for t in tables:
+            for priv in ("select", "insert", "update", "delete"):
+                has = admin_conn.execute("select has_table_privilege(%s, %s, %s)", (role, t, priv)).fetchone()[0]
+                assert not has, f"{role} has {priv} on {t}"

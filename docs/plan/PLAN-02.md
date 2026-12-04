@@ -1,6 +1,6 @@
 # PLAN-02: Payroll-safe hand-off (CB-F9)
 
-**Status:** Approved (changed Dec 4: held retry 2 s, `sims` service) — next: C-02-001 (acceptance tests)  <!-- Draft → Approved → Building (C-02-00X) — next: <one line> → Proof → Done -->
+**Status:** Building (C-02-002) — next: API contract stubs + the `sims` Compose service  <!-- Draft → Approved → Building (C-02-00X) — next: <one line> → Proof → Done -->
 **Spec:** SPEC-02 (approved Dec 4, `375010c`; changed `66a774b`) · **Branch:** feat/02-payroll-handoff · **Roadmap row:** 02 (build-plan Fri 14:00–16:30; starting ~09:30, so ahead)
 
 SPEC-02's "one open hire per candidate" change (Hoang, Dec 4, before this PLAN) was committed on its own as `66a774b`:
@@ -115,7 +115,7 @@ the first two outbound adapters, the first simulator, and the clinic task 2 shee
 ## Cards
 | Card | Job | ACs | Done-check | Status |
 | --- | --- | --- | --- | --- |
-| C-02-001 | **Acceptance tests** for AC-02-01…26 (routes called exactly as the SPEC contract says), conftest `sims_server` (own sims process, real HTTP, test DB) + `peoplecore_requests`, `make_due(include_held)`, helpers | all | the new tests run and fail for the right reason (404/501, missing table columns, missing modules), the old 332 still pass | todo |
+| C-02-001 | **Acceptance tests** for AC-02-01…26 (routes called exactly as the SPEC contract says), conftest `sims_server` (own sims process, real HTTP, test DB) + `peoplecore_requests`, `make_due(include_held)`, helpers | all | the new tests run and fail for the right reason (404/501, missing table columns, missing modules), the old 332 still pass | done |
 | C-02-002 | **API contract + sims service:** `web/hires.py`, `/v1/hires/{id}`, `sims/main.py` + `sims/peoplecore.py` as `501` stubs with SPEC summaries and response codes; the `sims` Compose service | 13 (shape), all routes | the app's `/openapi.json` lists its 7 new routes and `localhost:8001/openapi.json` the 5 simulator routes; `docker compose ps` shows `sims` up; the tests now fail with 501 instead of 404 | todo |
 | C-02-003 | **DB + config:** migration `006`; seed writes `peoplecore_branches`; `tenants.py` flag + `adapter()`; settings (`peoplecore_*`, `held_retry_seconds`); Compose env; `.env.example` | 11 (SQL), 12 (grants), 19 (schema), 20 (index), 26 | `pytest -k "schema or hires_rls or grants or one_open"` passes; `docker compose up` applies 006 to the demo DB; `git status` shows `.env` untracked or absent | todo |
 | C-02-004 | **PeopleCore simulator:** `lock_state()`, `/api/lock`, `/api/directory/check`, `/api/hires` (201/200/409/422/423/401, idempotent per `hire_ref`), page with lock window, toggle, masked received hires | 06, 12 | `pytest tests/test_peoplecore_sim.py` passes; curl: no key → 401, lock on → 423 on write, 200 on check | todo |
