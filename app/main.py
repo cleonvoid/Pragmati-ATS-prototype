@@ -8,8 +8,10 @@ from fastapi.staticfiles import StaticFiles
 
 from app.adapters.inbound import rest_api
 from app.web import imports, pool, routes
+from app.web.access_log import add_access_log
 
 app = FastAPI(title="Pragmati ATS prototype", version="0.1.0")
+add_access_log(app)
 app.include_router(routes.router)
 app.include_router(rest_api.router)
 app.include_router(imports.router)

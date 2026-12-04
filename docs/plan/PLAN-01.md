@@ -58,6 +58,7 @@ this went into `docs/plan/PLAN-01.md` plus `docs/plan/cards/C-01-00N.md`, with n
   - the simulator names and IDs.
   
   Columns that don't exist yet are skipped.
+- **C-01-014 (added Dec 4):** `app/web/access_log.py` (new), `app/main.py`, `docker-compose.yml` (`--no-access-log`), `tests/test_access_log.py`, `tests/scan_logs.py`. The README gets one line in C-01-012.
 - `README.md`: 65 rows / 11 cross-board people, the ZIP, the import, search and profile flows, the worker role and the
   outbox. `docs/spec/SPEC-01.md` and `CLAUDE.md` got the two one-line changes above, committed with this PLAN.
 
@@ -125,11 +126,12 @@ For each tenant in `TENANTS`: connect as `pragmati_worker` and set `app.tenant_i
 | C-01-010 | **Profile + pod notes:** `/candidates/{id}` (fields, consent, sources with both emails, submittals, this pod's notes), add note, `pod_note_added` | 14, 15, 18, 19 (profile) | `pytest -k "profile or notes"` passes; L9 → 404 for the recruiter, 200 for the HR exec | todo |
 | C-01-011 | **"Contacted this week" + Log contact** (cut list item 2): flag in search and profile; `INSERT … ON CONFLICT (candidate_id, pod_id) WHERE status = 'active' DO UPDATE SET contacted_at = now()`; `contact_logged` | 13, 11 (contact_logged) | `pytest -k "contacted"` passes | todo |
 | C-01-013 | **Event console redaction** (added Dec 4, after C-01-003): `core/events.redact_for_viewer`, `/events/recent` redacts at read time | 24 | `pytest tests/test_event_console.py` passes: as Pod B other pods show `another-pod`; as the CB recruiter the L9 and unknown ids show `hidden`; stored events unchanged | done |
+| C-01-014 | **Access log without query strings or raw paths** (added Dec 4, after C-01-009): `--no-access-log`, `access_log.py` middleware, `test_access_log.py`, `scan_logs.py`, CLAUDE.md rule | 11 (no PII in what the app prints) | `pytest tests/test_access_log.py` passes and fails when the full URL is logged; `scan_logs.py` on the live logs exits 0 | done |
 | C-01-012 | **README + full run:** README sections, full suite on a clean volume (the SPEC/CLAUDE.md one-liners went in with this PLAN) | 16, 23 + all (regression) | `docker compose down -v && up --build -d`; `smoke_00.sh` passes; `pytest` all green | todo |
 
 ## Trace check
 - [x] Every AC has at least one card: 01→005 · 02→005 · 03→003, 007a, 007b · 04→006, 007b · 05→007a, 007b · 06→007a · 07→006, 007b ·
-  08→004, 007b · 09→004 · 10→008 · 11→007b, 009, 010, 011 · 12→009 · 13→011 · 14→010 · 15→005, 010 · 16→004, 007a, 012 ·
+  08→004, 007b · 09→004 · 10→008 · 11→007b, 009, 010, 011, 014 · 12→009 · 13→011 · 14→010 · 15→005, 010 · 16→004, 007a, 012 ·
   17→007a, 007b, 008 · 18→010 · 19→007a, 007b, 010 · 20→003 · 21→007a, 007b · 22→003, 004 · 23→012 · 24→013.
 - [x] Every card names its ACs.
 - [x] C-01-001 is the acceptance tests; C-01-002 sets the API contract (OpenAPI) before any handler.
@@ -184,7 +186,8 @@ At PROOF every result here is copied into the PROOF log, against the check's AC 
   - `GET /v1/imports/{id}` until `done`: 20/3/0, 12/8/1, 10/10/1;
   - repeat a key (same `job_id`), then send a different file under it (409);
   - upload a 150-row file;
-  - check that `docker compose logs worker` contains no `@` or `+84`.
+  - run a name search, then `docker compose logs --no-color app worker | docker compose exec -T app python tests/scan_logs.py`
+    must exit 0 (every name, email, phone and national ID in the DB is checked; replaces the `@` / `+84` grep); `docker compose logs app` must show no uvicorn access lines and no query strings.
 - Break-it:
   - as Silico, `GET` a CB job id → 404;
   - as the recruiter, open the L9 profile → 404;
