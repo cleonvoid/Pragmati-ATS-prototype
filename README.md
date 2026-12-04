@@ -20,7 +20,7 @@ Open http://localhost:8000 and pick a persona in the header.
 | --- | --- |
 | `docker compose up --build` | Starts everything. `init` applies migrations and seeds **only an empty DB**, so a restart never wipes data. |
 | `docker compose exec app python -m app.seed --reset` | Wipes the schema and reloads the seed. Deliberate only. |
-| `docker compose exec app python -m app.seed --reset-hires` | Clears only the hand-off data (see "Hand-off", below). Safe between clinic participants: imports survive. |
+| `docker compose exec app python -m app.seed --reset-hires` | Clears only Carbon Bank's hand-off data (see "Hand-off", below); never Silico's placements. Safe between clinic participants: imports survive. |
 | `docker compose exec app pytest` | Runs the tests against a separate database, `pragmati_test`, so the demo data is untouched. |
 | `scripts/smoke_00.sh` | From the host, after `up`: checks health, the services, the worker heartbeat and the seed. |
 | `scripts/proof_02.sh` | Live checks of row 02 against the running stack (runs `--reset-hires` before and after; prints counts and codes only). |
@@ -29,6 +29,26 @@ Open http://localhost:8000 and pick a persona in the header.
 
 Services: `db` (Postgres 18.6), `init` (one-shot), `app` (FastAPI + uvicorn, :8000), `sims` (the outside systems' simulators, :8001),
 `worker` (the outbox loop; it logs a heartbeat every 5 s).
+
+## Stack won't start
+
+`app`, `sims` and `worker` wait for `init`. If `init` fails, nothing else starts. See why with `docker compose logs init`.
+
+**`MigrationChanged: migration … was changed after it was applied (checksum mismatch)`** (or `… was applied but its file is
+gone`). When the runner applies a migration it stores the file's SHA-256 in `schema_migrations.checksum`. Before it applies
+anything, it checks that every applied file still matches. A mismatch means a file in `db/migrations/` was edited (or
+deleted) after it ran on this database, so the database no longer matches its own history. To fix it:
+
+1. See which file changed: `git status db/migrations/`, then `git diff db/migrations/` for the exact edit.
+2. If you meant the edit as a schema change, copy it into a **new** migration (the next number, e.g. `009_….sql`) first.
+3. Put the edited file back: `git restore db/migrations/<file>`. (If `git diff` shows nothing, the edit was already committed:
+   `git log -p -- db/migrations/<file>` finds the commit; take the file back from before it with
+   `git show <commit>^:db/migrations/<file> > db/migrations/<file>`.)
+4. `docker compose up -d` again.
+
+**Never update the stored checksum to match the edited file.** The check exists to stop exactly that: an applied migration
+must stay as it ran, and changes go in a new one (CLAUDE.md Rules). Migration files keep LF line endings (`.gitattributes`),
+so a checkout on Windows can't change their bytes and trip the check.
 
 ## Personas (dev JWT stub, not real auth)
 
