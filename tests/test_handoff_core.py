@@ -322,23 +322,27 @@ def test_confirm_double_click_is_409(unlocked, client, admin_conn):
     assert len(handoff_rows(admin_conn, hid)) == 1
 
 
+class CrashAfterSend:
+    """A worker that dies once, after the hand-off handler returned (PeopleCore has answered) but before its
+    transaction commits: the raise rolls back `sent`, exactly like a killed process."""
+
+    def __init__(self, real):
+        self.real, self.crashed = real, False
+
+    def run_job(self, conn, payload):
+        outcome = self.real.run_job(conn, payload)
+        if not self.crashed:
+            self.crashed = True
+            raise RuntimeError("worker died after PeopleCore answered")
+        return outcome
+
+    def on_dead(self, conn, payload):
+        return self.real.on_dead(conn, payload)
+
+
 def test_handoff_crash_after_peoplecore_accepted(unlocked, client, admin_conn):
     """AC-02-08: PeopleCore accepts, then the worker's transaction rolls back → the retry ends sent, one record."""
     from app import worker
-
-    class CrashAfterSend:
-        def __init__(self, real):
-            self.real, self.crashed = real, False
-
-        def run_job(self, conn, payload):
-            outcome = self.real.run_job(conn, payload)
-            if not self.crashed:
-                self.crashed = True
-                raise RuntimeError("worker died after PeopleCore answered")
-            return outcome
-
-        def on_dead(self, conn, payload):
-            return self.real.on_dead(conn, payload)
 
     login(client, "cb_recruiter")
     hid = seeded_hire_id(admin_conn, "valid")
@@ -346,6 +350,31 @@ def test_handoff_crash_after_peoplecore_accepted(unlocked, client, admin_conn):
     run_worker(handlers={"hire.handoff": CrashAfterSend(worker.HANDLERS["hire.handoff"])}, skip_backoff=True)
     assert hire(admin_conn, hid)["status"] == "sent"
     assert sim_records(admin_conn, hid) == 1
+
+
+def test_handoff_crash_after_peoplecore_accepted_second_try_replays_the_key(unlocked, client, admin_conn, peoplecore_requests):
+    """AC-02-08 (Hoang, Dec 4): the worker is killed after the PeopleCore call succeeded but before `sent` was committed.
+    The retry sends the same Idempotency-Key; PeopleCore answers 200 with the original result, the adapter counts that as
+    delivered, and the hire ends `sent` on try 2 with exactly one PeopleCore worker for its hire_ref."""
+    from app import worker
+
+    login(client, "cb_recruiter")
+    hid = seeded_hire_id(admin_conn, "valid")
+    confirm(client, hid, **hire_fields(admin_conn, hid))
+    run_worker(handlers={"hire.handoff": CrashAfterSend(worker.HANDLERS["hire.handoff"])}, skip_backoff=True)
+
+    (row,) = handoff_rows(admin_conn, hid)
+    assert hire(admin_conn, hid)["status"] == "sent"
+    assert row["status"] == "done" and row["attempts"] == 2, "the killed try counted; the retry was the second"
+    assert sim_records(admin_conn, hid) == 1, "exactly one PeopleCore worker for this hire_ref"
+    posts = [r for r in peoplecore_requests if r[0] == "POST" and r[1].endswith("/api/hires")]
+    assert len(posts) == 2, "PeopleCore was called twice: the replay, not a skipped call, is what kept it at one"
+    stored_key = admin_conn.execute("select idempotency_key from sim_peoplecore_workers where hire_ref::text = %s", (hid,)).fetchone()[0]
+    assert stored_key == row["idempotency_key"], "both calls carried the outbox row's key"
+    sent = admin_conn.execute(
+        "select properties->>'attempts' from events where event_name = 'handoff_sent' and properties->>'hire_id' = %s", (hid,)
+    ).fetchall()
+    assert sent == [("2",)]
 
 
 def test_handoff_two_workers_send_each_hire_once(unlocked, client, admin_conn):

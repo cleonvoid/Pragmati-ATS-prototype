@@ -107,6 +107,36 @@ def test_sim_hires_created_then_already_received(unlocked, admin_conn):
     assert n == 1
 
 
+def test_sim_hires_same_key_same_body_replays_the_original_result(unlocked, admin_conn):
+    """C-02-005 (Hoang, Dec 4): a repeated Idempotency-Key with the same body → 200 and the original result, no second worker."""
+    body, key = a_hire(), f"replay-{uuid.uuid4()}"
+    first = sim_api("POST", "/api/hires", json=body, headers={"Idempotency-Key": key})
+    again = sim_api("POST", "/api/hires", json=body, headers={"Idempotency-Key": key})
+    assert (first.status_code, again.status_code) == (201, 200)
+    assert again.json() == first.json(), "the original result, not a new one"
+    n = admin_conn.execute("select count(*) from sim_peoplecore_workers where idempotency_key = %s", (key,)).fetchone()[0]
+    assert n == 1
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"full_name": "Someone Else"},                                  # same person's record, one field different
+        {"start_date": "2027-02-01"},                                   # a field the table keeps only for this check
+        {"hire_ref": str(uuid.uuid4()), "national_id": new_cccd()},     # a different hire entirely
+    ],
+)
+def test_sim_hires_same_key_different_body_is_409(unlocked, admin_conn, change):
+    """C-02-005 (Hoang, Dec 4): a repeated Idempotency-Key with a different body → 409, nothing stored, no value echoed."""
+    body, key = a_hire(), f"reuse-{uuid.uuid4()}"
+    assert sim_api("POST", "/api/hires", json=body, headers={"Idempotency-Key": key}).status_code == 201
+    other = {**body, **change}
+    r = sim_api("POST", "/api/hires", json=other, headers={"Idempotency-Key": key})
+    assert r.status_code == 409
+    assert all(str(v) not in r.text for v in other.values()), "error bodies hold a code, never a value sent"
+    assert admin_conn.execute("select count(*) from sim_peoplecore_workers where idempotency_key = %s", (key,)).fetchone()[0] == 1
+
+
 def test_sim_hires_conflict_on_another_workers_id(unlocked):
     body = a_hire()
     assert sim_api("POST", "/api/hires", json=body, headers={"Idempotency-Key": "k2"}).status_code == 201

@@ -64,6 +64,14 @@ worker or a Confirm: if the status has moved on, nothing changes and the answer 
 conditional on `queued` / `held` in the same way. New ACs: AC-02-27 (Cancel states and page text), AC-02-28 (the race),
 AC-02-29 (no `at` from an adapter).
 
+**Change (Dec 4, during C-02-005, Hoang): the simulator replays an Idempotency-Key.** `POST …/api/hires` with an
+`Idempotency-Key` it has seen and the **same body** answers `200` with the original result and stores no second worker. The
+same key with a **different body** answers `409` (a code, no value). The simulator keeps the start date too, so it can tell
+(migration `007_sim_idempotency.sql`: `sim_peoplecore_workers.start_date` and a unique index on `idempotency_key`; 006 is
+not edited). A new key for an already-received `hire_ref` still answers `200` (a re-confirmed round). `PeopleCoreHandoff`
+already counted `200` as delivered. AC-02-08's crash case now also checks that the retry was try 2 and that PeopleCore
+holds exactly one worker for the `hire_ref`.
+
 CLAUDE.md Rules win over anything here.
 
 ## Requirements
@@ -88,7 +96,7 @@ CLAUDE.md Rules win over anything here.
 | --- | --- | --- |
 | `hires` | `status` check ∈ `accepted` / `rejected` / `queued` / `held` / `sent` / `failed` / `cancelled` (seeded rows stay `accepted`; Cancel sets `cancelled`); **partial unique index `hires_one_open_per_candidate`** (`tenant_id`, `candidate_id`) where status in `HIRE_IN_PROGRESS` (`accepted`, `rejected`, `queued`, `held`, `failed`): one in-progress hire per candidate; `sent` and `cancelled` don't block. The list lives once in `app/core/hires.py`; the migration repeats it and a test compares the index definition with the constant; **`national_id` and `branch_code` become nullable** (`drop not null`; ADR-2026-001 supersedes ADR-2022-014: NOT NULL HCM keys removed; the client's adapter decides what it requires); new `reason` (a reason code), `round` int default 0, `validated_at`, `sent_at`, `updated_at`; **partial unique index** (`tenant_id`, `national_id`) where status ∈ (`queued`, `held`). `branch_code` keeps no FK, so a bad code comes back as a rejection, not a DB error. | **tightened:** tenant AND the candidate is visible (`exists (select 1 from candidates c where c.id = candidate_id)`), the same pattern as `candidate_sources`. So a recruiter can't read an `exec_band_L9` candidate's hire or national ID. |
 | `outbox` | new kind `hire.handoff`; payload `{"hire_id"}` only; status `held` (already allowed) is now used | tenant (unchanged) |
-| `sim_peoplecore_workers` | new `hire_ref` uuid (null for seeded workers), `idempotency_key`, `received_at` | none (sim table; `sim_role` only) |
+| `sim_peoplecore_workers` | new `hire_ref` uuid (null for seeded workers), `idempotency_key`, `received_at`; from migration 007 (Dec 4): `start_date`, and `idempotency_key` unique | none (sim table; `sim_role` only) |
 | `sim_settings` | `payroll_lock_override` ∈ `auto` / `on` / `off` (seeded `auto`); new key `peoplecore_branches` = the 42 seeded branch codes (PeopleCore's own list, since `sim_role` can't read `branches`) | none |
 | grants | no new ATS tables; `pragmati_app` / `pragmati_worker` still have none on `sim_*` | |
 | `app/config/tenants.py` | `"hire_handoff": True` (Carbon Bank) / `False` (Silico until row 03). Meaning: this tenant's hand-off adapters exist. | |
@@ -125,7 +133,7 @@ nullable (decision 4), so row 03 needs no schema change to `hires` for Silico.
 | `GET /sim/peoplecore` · `POST /sim/peoplecore/lock` (on the **sims** service, :8001) | JWT (any persona, verified with the shared `DEV_JWT_SECRET`; it's the outside system's own page) | form `mode` ∈ `auto` / `on` / `off` | `200` page / `303 → page`; bad mode → `422` |
 | `GET /sim/peoplecore/api/lock` | Bearer `PEOPLECORE_API_KEY` | optional query `at` (ISO 8601 with offset; default now): the state at that instant, read-only, **simulator only** (approved Dec 4 so AC-02-06's edges are tested over HTTP; no adapter sends it, AC-02-29) | `200 {"locked","mode","window_start","window_end"}`; bad `at` → `422` |
 | `POST /sim/peoplecore/api/directory/check` | Bearer | JSON `{national_id, branch_code, hire_ref}` | `200 {"branch_known": bool, "national_id_taken": bool}` (`taken` is false when the record's `hire_ref` is this hire); works while locked; no or wrong key → `401` |
-| `POST /sim/peoplecore/api/hires` | Bearer + `Idempotency-Key` | JSON `{hire_ref, national_id, full_name, branch_code, start_date}` | `201` created; same `hire_ref` again → `200` already received (one record); national ID on another worker → `409`; bad fields → `422`; locked → `423`; no key → `401` |
+| `POST /sim/peoplecore/api/hires` | Bearer + `Idempotency-Key` | JSON `{hire_ref, national_id, full_name, branch_code, start_date}` | `201` created; the same `Idempotency-Key` with the same body → `200` and the original result (one record); the same key with a different body → `409`; same `hire_ref` again (new key) → `200` already received (one record); national ID on another worker → `409`; bad fields → `422`; locked → `423`; no key → `401` |
 
 Every HTML error fragment is returned deliberately (htmx 4 swaps 4xx/5xx by default). Simulator error bodies hold a code,
 never the values sent.
@@ -193,7 +201,7 @@ never the values sent.
 | AC-02-05 | While a hire with ID X is `held` (and again while `queued`), Record accepted offer for another candidate with ID X → `rejected` `national_id_duplicate_pending`, no outbox row. Two confirms with one ID started together → exactly one `queued` | FR-02-03, FR-02-07 |
 | AC-02-06 | `GET …/api/lock?at=…` under `auto` at 22nd 23:59:59 / 23rd 00:00 / 24th 23:59:59 / 25th 00:00 ICT → unlocked / locked / locked / unlocked. `on` / `off` override `auto`. While locked: `POST …/api/hires` → `423`, `POST …/api/directory/check` → `200` | FR-02-06 |
 | AC-02-07 | A hire held; then its national ID is added to PeopleCore under another `hire_ref`; lock off → hire `rejected` `national_id_duplicate_hcm`, nothing sent, outbox `done`, `hire_rejected` emitted | FR-02-04 |
-| AC-02-08 | Double Confirm → second `409`, 1 outbox row. The simulator accepts, then the worker's transaction is rolled back (crash) → the retry ends `sent` with 1 simulator record. Two worker loops over 5 queued hires → 5 records, each once | FR-02-02, FR-02-04 |
+| AC-02-08 | Double Confirm → second `409`, 1 outbox row. The simulator accepts, then the worker is killed before `sent` is committed (crash) → the retry sends the same `Idempotency-Key`, PeopleCore answers `200` with the original result, and the hire ends `sent` with `attempts = 2` and exactly 1 simulator record for its `hire_ref`. Two worker loops over 5 queued hires → 5 records, each once | FR-02-02, FR-02-04 |
 | AC-02-09 | With `PEOPLECORE_URL` pointed at a closed port (real HTTP) → tries at ~0 s, ~1 s, ~3 s → outbox `dead`, hire `failed`, `handoff_failed` (`retries_exhausted`); Retry (URL restored) → `sent` (AC-02-24). A `423` never raises `attempts` | FR-02-04, FR-02-05 |
 | AC-02-10 | After the row's tests: no seeded name or national ID in `events`, `outbox.payload`, `outbox.last_error`, `GET /v1/hires/{id}`, or `docker compose logs app sims worker` (`tests/scan_logs.py` extended with national IDs, after PROOF has also submitted the Record accepted offer and Confirm forms with valid and rejected IDs). The captured PeopleCore request **does** hold the hire's name and national ID (the one allowed place) | FR-02-04, FR-02-07, FR-02-09 |
 | AC-02-15 | Record accepted offer: a valid offer → `303` whose `Location` is `/hires` with no ID; an 11-digit ID → `200` form fragment with the field still filled and "National ID must be 12 digits"; an ID on a held hire → "This ID is already on a hire that is queued or held". No message text contains the ID. `tests/test_access_log.py` posts the form and finds no ID in the captured log | FR-02-07 |

@@ -81,7 +81,9 @@ class PeopleCoreHandoff:
         except httpx.HTTPError:
             return done("failed", "unreachable")
 
-        if response.status_code in (200, 201):  # 200 = PeopleCore already had this hire_ref: still delivered
+        # 201 = created. 200 = PeopleCore had this Idempotency-Key already (an earlier try whose answer we never saw,
+        # e.g. the worker died before saving `sent`) and replays the original result: that is delivered too.
+        if response.status_code in (200, 201):
             return done("delivered")
         if response.status_code == 423:  # payroll lock: a hold, not a failure
             return done("held", "payroll_locked")

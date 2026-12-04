@@ -246,15 +246,30 @@ def bad_field(body: HandoffHire, branches: set[str]) -> str | None:
     return None
 
 
+def replay_of(conn, body: HandoffHire, key: str) -> JSONResponse | None:
+    """What a repeated Idempotency-Key gets: the original result (200) if the body is the same, 409 if it differs.
+    None if this key was never used. Answers hold codes only, never a value sent."""
+    row = conn.execute(
+        "select hire_ref::text, national_id, full_name, branch_code, start_date::text "
+        "from sim_peoplecore_workers where idempotency_key = %s",
+        (key,),
+    ).fetchone()
+    if row is None:
+        return None
+    if row == (body.hire_ref, body.national_id, body.full_name.strip(), body.branch_code, body.start_date):
+        return JSONResponse({"status": "created"}, status_code=200)  # the original response, with 200 so the caller sees a replay
+    return JSONResponse({"error": "idempotency_key_reused"}, status_code=409)
+
+
 @router.post(
     "/api/hires",
     status_code=201,
-    summary="Hand-off write: one record per hire_ref (idempotent); refused with 423 while the payroll lock is on",
+    summary="Hand-off write: one record per hire_ref; a repeated Idempotency-Key replays the original result; refused with 423 while the payroll lock is on",
     responses={
         201: {"description": "Created"},
-        200: {"description": "Same hire_ref again: already received, still one record"},
+        200: {"description": "Replay: the same Idempotency-Key with the same body (the original result), or the same hire_ref again. Still one record"},
         **KEY_401,
-        409: {"description": "National ID is on another worker"},
+        409: {"description": "National ID is on another worker, or the Idempotency-Key was used with a different body"},
         422: {"description": "Bad fields"},
         423: {"description": "Payroll lock is on: writes are held, reads still work"},
     },
@@ -269,17 +284,25 @@ def api_hires(body: HandoffHire, idempotency_key: Annotated[str | None, Header(a
         field = bad_field(body, known_branches(conn))
         if field:
             return JSONResponse({"error": "invalid_request", "field": field}, status_code=422)
+        replay = replay_of(conn, body, idempotency_key)
+        if replay:
+            return replay
         if conn.execute("select 1 from sim_peoplecore_workers where hire_ref = %s", (body.hire_ref,)).fetchone():
-            return JSONResponse({"status": "already_received"}, status_code=200)
+            return JSONResponse({"status": "already_received"}, status_code=200)  # same hire, a new key (e.g. a re-confirmed round)
         try:
             with conn.transaction():
                 conn.execute(
-                    "insert into sim_peoplecore_workers (national_id, full_name, branch_code, hire_ref, idempotency_key, received_at) "
-                    "values (%s, %s, %s, %s, %s, now())",
-                    (body.national_id, body.full_name.strip(), body.branch_code, body.hire_ref, idempotency_key),
+                    "insert into sim_peoplecore_workers "
+                    "(national_id, full_name, branch_code, hire_ref, idempotency_key, start_date, received_at) "
+                    "values (%s, %s, %s, %s, %s, %s, now())",
+                    (body.national_id, body.full_name.strip(), body.branch_code, body.hire_ref, idempotency_key, body.start_date),
                 )
         except errors.UniqueViolation:  # caught by class: the message would quote the national ID
+            # Two identical requests at the same moment: the loser finds the winner's record.
+            replay = replay_of(conn, body, idempotency_key)
+            if replay:
+                return replay
             if conn.execute("select 1 from sim_peoplecore_workers where hire_ref = %s", (body.hire_ref,)).fetchone():
-                return JSONResponse({"status": "already_received"}, status_code=200)  # the same hire, sent twice at once
+                return JSONResponse({"status": "already_received"}, status_code=200)
             return JSONResponse({"error": "national_id_taken"}, status_code=409)
     return JSONResponse({"status": "created"}, status_code=201)
