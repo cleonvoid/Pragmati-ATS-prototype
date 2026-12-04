@@ -18,6 +18,12 @@ the first two outbound adapters, the first simulator, and the clinic task 2 shee
 - Held rows recheck every `HELD_RETRY_SECONDS` (env, default 2 s), and the try isn't counted. New AC-02-21: sent within 5 s after the lock is turned off.
 - The simulators run as their own Compose service `sims` (same image, `uvicorn app.sims.main:app`, port 8001). The app serves no simulator routes. Tests start their own sims process from that entry point on `127.0.0.1:8101` with `DB_NAME=pragmati_test`, and the adapters reach it over real HTTP. There's no nested TestClient and no direct calls into simulator code. The simulator page keeps the persona JWT.
 
+**Changed Dec 4, during C-02-001 (Hoang; SPEC-02 and CLAUDE.md updated):**
+- Only in-progress hires block a new one. `HIRE_IN_PROGRESS = ('accepted','rejected','queued','held','failed')` is one constant in `app/core/hires.py`; the migration repeats the list, and a test compares it with `pg_get_indexdef`. `sent` and `cancelled` don't block (re-placement).
+- A `failed` hire gets Retry (hire `queued`; the same outbox row back to `pending`, `attempts = 0`; `hire_retried`) and Cancel (`cancelled`; `hire_cancelled`). Confirm no longer works from `failed`.
+- The "PeopleCore down" tests point `PEOPLECORE_URL` at a closed port (real HTTP, no fake transport).
+- New ACs AC-02-22 to AC-02-26.
+
 **Decided while planning (small; no SPEC change unless noted):**
 - **Handler interface stays** `run_job(conn, payload)` / `on_dead(conn, payload)`, so row 01's import handler and test
   stand-ins don't change. `run_job` may **return `outbox.HELD`**: the worker then calls `outbox.hold()` instead of
@@ -36,8 +42,8 @@ the first two outbound adapters, the first simulator, and the clinic task 2 shee
   - `hires`: `national_id` / `branch_code` drop not null (ADR-2026-001 supersedes ADR-2022-014); status check
     (`accepted`/`rejected`/`queued`/`held`/`sent`/`failed`/`cancelled`); `reason`, `round`, `validated_at`, `sent_at`,
     `updated_at`; partial unique index (`tenant_id`, `national_id`) where status in (`queued`,`held`); partial unique
-    index `hires_one_open_per_candidate` (`tenant_id`, `candidate_id`) where status <> `cancelled` (seeded hires are on
-    3 different candidates, so it applies cleanly); policy recreated as "tenant AND
+    index `hires_one_open_per_candidate` (`tenant_id`, `candidate_id`) where status in (`accepted`,`rejected`,`queued`,`held`,`failed`),
+    the same list as `HIRE_IN_PROGRESS` (seeded hires are on 3 different candidates, so it applies cleanly); policy recreated as "tenant AND
     candidate visible" (USING + WITH CHECK).
   - `sim_peoplecore_workers` + `hire_ref`, `idempotency_key`, `received_at`.
 - `app/seed.py`: writes `sim_settings.peoplecore_branches`. New `--reset-hires` (FR-02-12) re-inserts the 3 seeded hires
@@ -50,16 +56,17 @@ the first two outbound adapters, the first simulator, and the clinic task 2 shee
   `http_client()` (httpx, base URL, bearer, 2 s timeout; tests swap it). `app/adapters/auto_approve.py` (new): `AutoApprove`.
 - `app/sims/__init__.py`, `app/sims/main.py` (new FastAPI app: the simulator routers, `/healthz`, the route-template access log) + `app/sims/peoplecore.py` (new): router. `lock_state(now, override)` is a pure function, then
   the API (bearer) and the page + toggle (persona JWT). It connects only as `sim_role`.
-- `app/core/hires.py` (new, client-neutral): `confirm(conn, hire_id, fields, directory, approval)`,
-  `record_offer(...)`, `run_handoff(conn, payload, directory, events)`, `on_dead(conn, payload)`, `MESSAGES`
+- `app/core/hires.py` (new, client-neutral): `HIRE_IN_PROGRESS`, `confirm(conn, hire_id, fields, directory, approval)`,
+  `record_offer(...)`, `retry(conn, hire_id)`, `cancel(conn, hire_id)`, `run_handoff(conn, payload, directory, events)`, `on_dead(conn, payload)`, `MESSAGES`
   (reason code → fixed text).
-- `app/core/outbox.py`: `HELD`, `hold(conn, id, seconds)` (the worker passes `settings.held_retry_seconds()`) (status `held`, give the try back, `next_try_at`).
+- `app/core/outbox.py`: `reset(conn, id)` (a dead row back to `pending`, `attempts = 0`, `last_error` null; used by Retry), `HELD`, `hold(conn, id, seconds)` (the worker passes `settings.held_retry_seconds()`) (status `held`, give the try back, `next_try_at`).
   `claim`, `begin_attempt` and `lock` accept `status in ('pending','held')`.
-- `app/core/events.py`: reason codes `national_id_missing`, `branch_code_missing`; event `handoff_failed`;
+- `app/core/events.py`: reason codes `national_id_missing`, `branch_code_missing`; events `handoff_failed`, `hire_retried`, `hire_cancelled`;
   `redact_for_viewer` also hides an unreadable `hire_id`.
 - `app/worker.py`: `HireHandoff` wrapper (`adapter()` per tenant → `hires.run_handoff` / `on_dead`), registered as
   `"hire.handoff"`; the `HELD` outcome → `outbox.hold`.
-- `app/web/hires.py` (new router): `/hires`, `/hires/{id}/status`, `/hires/{id}/confirm`, `/candidates/{id}/hires`.
+- `app/web/hires.py` (new router): `/hires`, `/hires/{id}/status`, `/hires/{id}/confirm`, `/hires/{id}/retry`,
+  `/hires/{id}/cancel`, `/candidates/{id}/hires`.
   `app/web/routes.py`: the console asks which `hire_id`s are visible. `app/main.py` includes the hires router (not the simulator).
 - Templates: `base.html` (Hires nav when the tenant has the flag), `hires.html`, `_hire_row.html`, `_hire_form.html`,
   `candidate.html` (Record accepted offer section), `sim_peoplecore.html`.
@@ -92,8 +99,9 @@ the first two outbound adapters, the first simulator, and the clinic task 2 shee
    worker (`system`) still sees L9 hires. Recreating the policy must keep its `WITH CHECK`.
 7. **Lock window.** The pure `lock_state()` is tested at the four edges (AC-02-06). ICT is fixed +7, and the window
    rolls over month ends (23rd 00:00 → 25th 00:00).
-7b. **One open hire per candidate.** `record_offer` first looks for the candidate's open hire (`for update`). If there
-   is one it's corrected through `confirm()`; if not, a new one is inserted in a savepoint, and a `UniqueViolation` on
+7b. **One in-progress hire per candidate.** `record_offer` first looks for the candidate's hire with status in
+   `HIRE_IN_PROGRESS` (`for update`). `accepted`/`rejected` → corrected through `confirm()`; `queued`/`held`/`failed` → `409`;
+   none (only `sent`/`cancelled`, or no hire) → a new one is inserted in a savepoint, and a `UniqueViolation` on
    `hires_one_open_per_candidate` (two creates at once) becomes the `409` (caught by class, never `str(exc)`). Two unique
    indexes can fire on a status change. The code tells them apart by `exc.diag.constraint_name` (a constraint name, not
    PII), so a national-ID clash still reads `national_id_duplicate_pending`.
@@ -107,21 +115,22 @@ the first two outbound adapters, the first simulator, and the clinic task 2 shee
 ## Cards
 | Card | Job | ACs | Done-check | Status |
 | --- | --- | --- | --- | --- |
-| C-02-001 | **Acceptance tests** for AC-02-01…21 (routes called exactly as the SPEC contract says), conftest `sims_server` (own sims process, real HTTP, test DB) + `peoplecore_requests`, `make_due(include_held)`, helpers | all | the new tests run and fail for the right reason (404/501, missing table columns, missing modules), the old 332 still pass | todo |
-| C-02-002 | **API contract + sims service:** `web/hires.py`, `/v1/hires/{id}`, `sims/main.py` + `sims/peoplecore.py` as `501` stubs with SPEC summaries and response codes; the `sims` Compose service | 13 (shape), all routes | the app's `/openapi.json` lists its 5 new routes and `localhost:8001/openapi.json` the 5 simulator routes; `docker compose ps` shows `sims` up; the tests now fail with 501 instead of 404 | todo |
-| C-02-003 | **DB + config:** migration `006`; seed writes `peoplecore_branches`; `tenants.py` flag + `adapter()`; settings (`peoplecore_*`, `held_retry_seconds`); Compose env; `.env.example` | 11 (SQL), 12 (grants), 19 (schema), 20 (index) | `pytest -k "schema or hires_rls or grants or one_open"` passes; `docker compose up` applies 006 to the demo DB; `git status` shows `.env` untracked or absent | todo |
+| C-02-001 | **Acceptance tests** for AC-02-01…26 (routes called exactly as the SPEC contract says), conftest `sims_server` (own sims process, real HTTP, test DB) + `peoplecore_requests`, `make_due(include_held)`, helpers | all | the new tests run and fail for the right reason (404/501, missing table columns, missing modules), the old 332 still pass | todo |
+| C-02-002 | **API contract + sims service:** `web/hires.py`, `/v1/hires/{id}`, `sims/main.py` + `sims/peoplecore.py` as `501` stubs with SPEC summaries and response codes; the `sims` Compose service | 13 (shape), all routes | the app's `/openapi.json` lists its 7 new routes and `localhost:8001/openapi.json` the 5 simulator routes; `docker compose ps` shows `sims` up; the tests now fail with 501 instead of 404 | todo |
+| C-02-003 | **DB + config:** migration `006`; seed writes `peoplecore_branches`; `tenants.py` flag + `adapter()`; settings (`peoplecore_*`, `held_retry_seconds`); Compose env; `.env.example` | 11 (SQL), 12 (grants), 19 (schema), 20 (index), 26 | `pytest -k "schema or hires_rls or grants or one_open"` passes; `docker compose up` applies 006 to the demo DB; `git status` shows `.env` untracked or absent | todo |
 | C-02-004 | **PeopleCore simulator:** `lock_state()`, `/api/lock`, `/api/directory/check`, `/api/hires` (201/200/409/422/423/401, idempotent per `hire_ref`), page with lock window, toggle, masked received hires | 06, 12 | `pytest tests/test_peoplecore_sim.py` passes; curl: no key → 401, lock on → 423 on write, 200 on check | todo |
 | C-02-005 | **Ports + outbound adapters:** `check_hire(…, hire_ref)`, `PeopleCoreDirectory` (missing → malformed → branch → hcm dup), `PeopleCoreHandoff` (→ `Delivery`), `AutoApprove`; `tests/test_adapters_no_db.py` | 03, 16, 19 (adapter) | `pytest -k "adapter"` passes; the planted `import psycopg` makes it fail (copy-and-restore) | todo |
-| C-02-006 | **Core confirm:** `hires.confirm` / `record_offer` (lock the hire, save fields, approval, directory, savepoint + unique index → `queued` + `enqueue`, or `rejected`; `record_offer` corrects the candidate's open hire, never inserts a second, `409` when it is queued/held/sent); events + reason codes + `handoff_failed`; CLAUDE.md Telemetry line | 01 (queue), 02, 03, 05, 08 (double confirm), 19, 20 (core) | `pytest -k "confirm or validate or duplicate"` passes; `test_no_core_branching` passes | todo |
+| C-02-006 | **Core confirm:** `hires.confirm` / `record_offer` (lock the hire, save fields, approval, directory, savepoint + unique index → `queued` + `enqueue`, or `rejected`; `record_offer` corrects the candidate's in-progress hire, never inserts a second, `409` when it is queued/held/failed, a new hire after sent/cancelled); `retry` / `cancel`; events + reason codes + `handoff_failed`; CLAUDE.md Telemetry line | 01 (queue), 02, 03, 05, 08 (double confirm), 19, 20 (core), 22, 23, 24 (core), 25 (core) | `pytest -k "confirm or validate or duplicate"` passes; `test_no_core_branching` passes | todo |
 | C-02-007 | **Hand-off worker:** `outbox.HELD` / `hold(seconds=HELD_RETRY_SECONDS)`, `held` claimable, worker outcome; `hires.run_handoff` (read fresh, re-validate, send, delivered / held / re-rejected / failed) and `on_dead`; `HireHandoff` registered | 01, 04, 07, 08, 09, 10 (DB), 21 | `pytest tests/test_handoff_core.py` passes; row 01's outbox tests still pass; `smoke_00.sh` passes | todo |
-| C-02-008 | **Hires pages + offer form:** `/hires` (masked IDs, reasons, 2 s polling while queued/held), Confirm form, Record accepted offer on the profile (re-shown in place, fixed messages, `303 /hires` only when valid), Hires nav by flag, `/v1/hires/{id}`, console `hire_id` redaction | 05 (form), 10 (access log), 11, 13, 15, 20 (one row on the list, console order) | `pytest tests/test_handoff_web.py tests/test_access_log.py` passes | todo |
+| C-02-008 | **Hires pages + offer form:** `/hires` (masked IDs, reasons, 2 s polling while queued/held), Confirm form, Record accepted offer on the profile (re-shown in place, fixed messages, `303 /hires` only when valid), Retry / Cancel buttons on a failed hire, Hires nav by flag, `/v1/hires/{id}`, console `hire_id` redaction | 05 (form), 10 (access log), 11, 13, 15, 20 (one row on the list, console order), 24, 25 (buttons) | `pytest tests/test_handoff_web.py tests/test_access_log.py` passes | todo |
 | C-02-009 | **Clinic task 2:** `fixtures/clinic_task2_ids.md` (5 rows from the post-import pool, made by `make_fixtures.py`), `pii_scan` includes them, `seed --reset-hires` | 17, 18 | `pytest tests/test_clinic_task2_ids.py tests/test_reset_hires.py` passes; rerunning `make_fixtures.py` leaves `git status` clean | todo |
 | C-02-010 | **README + full run:** the simulator API and toggle, the hand-off flow and states, `--reset-hires`, the clinic sheet, `.env.example`; `scripts/proof_02.sh`; full suite on a clean volume; `scan_logs` | 14 + all (regression), 10 (logs) | `docker compose down -v && up --build -d`; `smoke_00.sh` passes; `pytest` all green; `scan_logs.py` exits 0 | todo |
 
 ## Trace check
 - [x] Every AC has a card: 01→006, 007 · 02→006 · 03→005, 006 · 04→007 · 05→006, 008 · 06→004 · 07→007 · 08→006, 007 ·
   09→007 · 10→007, 008, 010 · 11→003, 008 · 12→003, 004 · 13→002, 008 · 14→010 · 15→008 · 16→005 · 17→009 · 18→009 ·
-  19→003, 005, 006 · 20→003, 006, 008 · 21→003, 007.
+  19→003, 005, 006 · 20→003, 006, 008 · 21→003, 007 · 22→006 · 23→005, 006 · 24→006, 007, 008 ·
+  25→006, 008 · 26→003.
 - [x] Every card names its ACs.
 - [x] C-02-001 is the acceptance tests; C-02-002 sets the API contract before any handler.
 - [x] It follows CLAUDE.md:
@@ -154,6 +163,10 @@ A fail opens a FIX or reopens the card. At PROOF every result is copied into the
   Result:
 - **H-02-008-4** As Silico Pod A: no Hires nav; a CB hire URL says "not found". ACs: AC-02-11.
   Result:
+- **H-02-008-5** Lock on, Confirm a hire → `held`; `docker compose stop sims`; the hire turns `failed` with Retry and
+  Cancel; `docker compose start sims`, lock off, Retry → `sent`. On another failed hire, Cancel → `cancelled`, and the
+  candidate's page offers Record accepted offer again. ACs: AC-02-24, AC-02-25.
+  Result:
 
 ### C-02-009 Clinic task 2 (steps: `docs/plan/cards/C-02-009.md`, "Human checks")
 - **H-02-009-1** Sheet row 1 end to end (typo → lock on → fix → held → lock off → sent): the Hires list shows **one** row
@@ -170,7 +183,7 @@ A fail opens a FIX or reopens the card. At PROOF every result is copied into the
   - Break-it: no cookie on every row-02 route; Silico → CB hire 404; recruiter → L9 hire 404.
 - PII: `tests/pii_scan.py` over events and outbox; `docker compose logs --no-color app sims worker | … tests/scan_logs.py`
   exits 0, after the forms have been posted with valid and rejected IDs.
-- PROOF log: every AC-02-01…21 with pass/fail and evidence, plus the Human check results with dates.
+- PROOF log: every AC-02-01…26 with pass/fail and evidence, plus the Human check results with dates.
 
 ## PROOF log
 (Human check results are copied in here with their dates.)
@@ -198,3 +211,8 @@ A fail opens a FIX or reopens the card. At PROOF every result is copied into the
 | AC-02-19 | | |
 | AC-02-20 | | |
 | AC-02-21 | | |
+| AC-02-22 | | |
+| AC-02-23 | | |
+| AC-02-24 | | |
+| AC-02-25 | | |
+| AC-02-26 | | |
