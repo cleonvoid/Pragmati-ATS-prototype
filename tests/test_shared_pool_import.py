@@ -833,6 +833,38 @@ def test_outbox_row_of_a_kind_with_no_handler_is_left_alone(fresh_db, admin_conn
     assert admin_conn.execute("select status, attempts from outbox where idempotency_key = 'k1'").fetchone() == ("pending", 0)
 
 
+def test_outbox_row_whose_lock_a_rival_claim_holds_for_a_moment_is_still_handled(fresh_db, admin_conn, monkeypatch):
+    """FIX-02. Another worker's claim query can look at a row that was just claimed, find it no longer due, and still
+    keep a lock on it until its own transaction ends (a moment). The worker that claimed the row must wait that moment
+    out and do the work; it must not mistake the lock for 'someone else is working it', burn an attempt and walk away.
+    The rival is played by a second connection that locks the row for 0.3 s just before the work lock is taken."""
+    from app.core import outbox
+
+    job_id = enqueue_job(admin_conn)
+    rival = psycopg.connect(admin_dsn())  # a transaction of its own: its row lock lasts until it commits
+    release = []
+    real_lock = outbox.lock
+
+    def lock_with_a_rival_in_the_way(conn, outbox_id):
+        rival.execute("select 1 from outbox where id = %s for update", (outbox_id,))
+        release.append(threading.Timer(0.3, rival.commit))
+        release[0].start()
+        return real_lock(conn, outbox_id)
+
+    monkeypatch.setattr(outbox, "lock", lock_with_a_rival_in_the_way)
+    ran = []
+    try:
+        claimed = run_worker(handlers_for(lambda conn, payload: ran.append(payload["job_id"])))
+    finally:
+        for timer in release:
+            timer.join()
+        rival.close()
+
+    assert claimed == 1
+    assert ran == [job_id], "the claimed row was skipped: the job never ran"
+    assert outbox_state(admin_conn, job_id)[:2] == ("done", 1)
+
+
 def test_outbox_enqueue_is_idempotent_and_takes_the_tenant_from_the_session(fresh_db, app_conn):
     from app.core import outbox
 
