@@ -141,12 +141,19 @@ def test_failure_three_tries_then_dead_and_webhook_alert(bench, client, admin_co
     set_fail_next("on")
     hid = placed_hire(client, admin_conn)
     started = time.monotonic()
-    run_worker()  # real backoff: tries at ~0 s, ~1 s, ~3 s
+    run_worker(wait_backoff=True)  # real backoff: tries at ~0 s, ~1 s, ~3 s
     elapsed = time.monotonic() - started
     h, row = hire(admin_conn, hid), outbox_row(admin_conn, hid)
     assert (row["status"], row["attempts"]) == ("dead", 3)
     assert (h["status"], h["reason"]) == ("failed", "retries_exhausted")
     assert 2.5 <= elapsed < 6, elapsed
+    # Each try's arrival at the ERP, from the simulator's own log: 503 three times, ~1 s then ~2 s apart.
+    tries = admin_conn.execute(
+        "select status_code, extract(epoch from received_at - min(received_at) over ())::float from sim_webhook_log "
+        "where idempotency_key like %s order by received_at", (f"handoff:{hid}:%",)).fetchall()
+    assert [code for code, _ in tries] == [503, 503, 503], tries
+    offsets = [at for _, at in tries]
+    assert 0.9 <= offsets[1] < 1.6 and 2.9 <= offsets[2] < 3.8, offsets
     (alert,) = events_named(admin_conn, "webhook_alert", hire_id=hid)
     assert alert == {"hire_id": hid, "outbox_id": str(row["id"]), "attempts": 3, "reason": "retries_exhausted"}
     assert events_named(admin_conn, "handoff_failed", hire_id=hid) == []

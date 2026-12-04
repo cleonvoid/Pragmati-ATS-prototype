@@ -202,7 +202,22 @@ def make_due(include_held: bool = False) -> bool:
         return waiting.rowcount > 0
 
 
-def run_worker(handlers=None, skip_backoff=False) -> int:
+def wait_for_backoff(limit_seconds: float = 10) -> bool:
+    """Sleep until the next `pending` row waiting out its retry backoff is due, like the real worker loop would.
+    True if one was waiting (and is now due); False if none waits within limit_seconds. `held` rows are not waited
+    for: they wait on the client's lock, not on time."""
+    with psycopg.connect(admin_dsn(), autocommit=True) as conn:
+        wait = conn.execute(
+            "select extract(epoch from min(next_try_at) - now()) from outbox "
+            "where status = 'pending' and next_try_at > now()"
+        ).fetchone()[0]
+    if wait is None or wait > limit_seconds:
+        return False
+    time.sleep(float(wait) + 0.05)
+    return True
+
+
+def run_worker(handlers=None, skip_backoff=False, wait_backoff=False) -> int:
     """Run the worker loop in this process until nothing is due. Returns how many rows it handled.
 
     The interface this pins for C-01-004 (the real worker, `python -m app.worker`, uses the same):
@@ -211,6 +226,8 @@ def run_worker(handlers=None, skip_backoff=False) -> int:
                                                   many rows it claimed. None = app.worker.HANDLERS.
       handlers = {kind: obj}, obj.run_job(conn, payload) and obj.on_dead(conn, payload)
     skip_backoff=True makes waiting rows due instead of sleeping (the retry tests).
+    wait_backoff=True really sleeps through the backoff (1 s, 2 s), so a test can time the tries (C-03-007).
+    With neither, the run stops at the first pass with nothing due, and a row waiting to retry stays pending.
     """
     from app import worker
 
@@ -218,7 +235,7 @@ def run_worker(handlers=None, skip_backoff=False) -> int:
     for _ in range(1000):  # a guard, so a worker bug can't hang the run
         claimed = worker.run_once(handlers)
         handled += claimed
-        if claimed or (skip_backoff and make_due()):
+        if claimed or (skip_backoff and make_due()) or (wait_backoff and wait_for_backoff()):
             continue
         return handled
     raise AssertionError("worker did not go idle after 1000 passes")
