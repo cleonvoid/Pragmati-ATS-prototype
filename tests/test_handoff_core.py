@@ -403,13 +403,107 @@ def test_retry_failed_hire_resets_and_sends(unlocked, client, admin_conn, monkey
     assert sim_records(admin_conn, hid) == 1
 
 
-def test_retry_and_cancel_only_from_failed(unlocked, client, admin_conn):
-    """AC-02-24: Retry or Cancel on a hire that isn't failed → 409."""
+def test_retry_only_from_failed(unlocked, client, admin_conn):
+    """AC-02-24: Retry on a hire that isn't failed → 409."""
     login(client, "cb_recruiter")
     hid = seeded_hire_id(admin_conn, "valid")
     assert client.post(f"/hires/{hid}/retry").status_code == 409
-    assert client.post(f"/hires/{hid}/cancel").status_code == 409
     assert hire(admin_conn, hid)["status"] == "accepted"
+
+
+def test_cancel_from_accepted_and_rejected_frees_the_candidate(unlocked, client, admin_conn):
+    """AC-02-27: Cancel works from accepted and rejected; each candidate can then get a new hire."""
+    login(client, "cb_recruiter")
+    accepted = seeded_hire_id(admin_conn, "valid")
+    rejected = seeded_hire_id(admin_conn, "bad_cccd_11_digits")
+    confirm(client, rejected, **hire_fields(admin_conn, rejected))
+    assert hire(admin_conn, rejected)["status"] == "rejected"
+    for hid in (accepted, rejected):
+        assert client.post(f"/hires/{hid}/cancel").status_code == 200
+        assert hire(admin_conn, hid)["status"] == "cancelled"
+        assert "hire_cancelled" in hire_events(admin_conn, hid)
+        assert offer(client, candidate_of(admin_conn, hid), new_cccd()).status_code == 303
+
+
+def test_cancel_refused_while_queued_or_held(unlocked, client, admin_conn):
+    """AC-02-27: Cancel on a queued or a held hire → 409, nothing changes, no hire_cancelled."""
+    login(client, "cb_recruiter")
+    set_lock("on")
+    held = seeded_hire_id(admin_conn, "payroll_lock_demo")
+    confirm(client, held, **hire_fields(admin_conn, held))
+    run_worker()                      # meets the lock → held
+    queued = seeded_hire_id(admin_conn, "valid")
+    confirm(client, queued, **hire_fields(admin_conn, queued))   # the worker hasn't run → queued
+    assert hire(admin_conn, queued)["status"] == "queued" and hire(admin_conn, held)["status"] == "held"
+    for hid, status in ((queued, "queued"), (held, "held")):
+        assert client.post(f"/hires/{hid}/cancel").status_code == 409
+        assert hire(admin_conn, hid)["status"] == status
+        assert "hire_cancelled" not in hire_events(admin_conn, hid)
+
+
+def change_status_while(admin_dsn_, hire_id, new_status, request) -> object:
+    """Hold the hire's row lock in another transaction and move it to new_status (as Confirm or the worker would),
+    start `request` meanwhile, check it waits, then commit. Returns the request's response."""
+    import psycopg
+
+    result = {}
+    with psycopg.connect(admin_dsn_) as locker:
+        with locker.transaction():
+            locker.execute("select 1 from hires where id = %s for update", (hire_id,))
+            locker.execute("update hires set status = %s where id = %s", (new_status, hire_id))
+            t = threading.Thread(target=lambda: result.setdefault("r", request()))
+            t.start()
+            time.sleep(0.5)
+            assert t.is_alive(), "the request must wait for the row lock, not act on the old status"
+    t.join(timeout=5)
+    return result["r"]
+
+
+def test_cancel_and_retry_never_race(unlocked, client, admin_conn):
+    """AC-02-28: Cancel waits for a Confirm that holds the row, sees `queued`, and answers 409; Retry likewise when
+    the failed hire was cancelled a moment earlier."""
+    from conftest import admin_dsn
+
+    login(client, "cb_recruiter")
+    hid = seeded_hire_id(admin_conn, "valid")
+    r = change_status_while(admin_dsn(), hid, "queued", lambda: client.post(f"/hires/{hid}/cancel"))
+    assert r.status_code == 409
+    assert hire(admin_conn, hid)["status"] == "queued"
+    assert "hire_cancelled" not in hire_events(admin_conn, hid)
+
+    (cand,) = free_cb_candidates(admin_conn, 1)
+    failed = str(admin_conn.execute(
+        "insert into hires (tenant_id, candidate_id, national_id, branch_code, start_date, status) "
+        "values ('carbon_bank', %s, %s, 'CB-HN-01', current_date + 14, 'failed') returning id",
+        (cand, new_cccd())).fetchone()[0])
+    r = change_status_while(admin_dsn(), failed, "cancelled", lambda: client.post(f"/hires/{failed}/retry"))
+    assert r.status_code == 409
+    assert hire(admin_conn, failed)["status"] == "cancelled"
+    assert "hire_retried" not in hire_events(admin_conn, failed)
+
+
+def test_handoff_adapters_never_send_at(unlocked, client, admin_conn, peoplecore_requests):
+    """AC-02-29: `at` is a simulator-only test hook: no adapter request carries it, and no adapter source sets it."""
+    from pathlib import Path
+
+    login(client, "cb_recruiter")
+    set_lock("on")
+    hid = seeded_hire_id(admin_conn, "payroll_lock_demo")
+    confirm(client, hid, **hire_fields(admin_conn, hid))
+    run_worker()
+    set_lock("off")
+    recheck_held()
+    assert hire(admin_conn, hid)["status"] == "sent"
+    assert peoplecore_requests, "the flow made adapter requests (otherwise this proves nothing)"
+    for method, path, body, query in peoplecore_requests:
+        assert "at" not in {pair.split("=")[0] for pair in query.split("&") if pair}, f"{method} {path} sent at="
+
+    adapters = Path(__file__).resolve().parent.parent / "app" / "adapters"
+    for src in adapters.rglob("*.py"):
+        if "inbound" in src.relative_to(adapters).parts:
+            continue
+        text = src.read_text(encoding="utf-8")
+        assert not re.search(r"""["']at["']\s*:|[?&]at=|\bat=""", text), f"{src.name} sets an at parameter"
 
 
 def test_cancel_failed_hire_frees_the_candidate(unlocked, client, admin_conn, monkeypatch):
@@ -481,7 +575,7 @@ def test_handoff_pii_only_in_the_peoplecore_request(unlocked, client, admin_conn
     name = admin_conn.execute(
         "select full_name from candidates where id = %s", (candidate_of(admin_conn, hid),)).fetchone()[0]
 
-    to_peoplecore = [body for method, path, body in peoplecore_requests if path.endswith("/api/hires")]
+    to_peoplecore = [body for method, path, body, query in peoplecore_requests if path.endswith("/api/hires")]
     assert to_peoplecore and nid in to_peoplecore[0] and name in to_peoplecore[0], "the one allowed place"
 
     assert pii_scan.find_pii(admin_conn) == [], "events, outbox payload and last_error"

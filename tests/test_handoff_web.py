@@ -101,7 +101,29 @@ def test_hires_page_failed_row_has_retry_and_cancel(unlocked, client, admin_conn
     rows = hire_rows(text_of(client.get("/hires")))
     assert "failed" in rows[hid]
     assert f'action="/hires/{hid}/retry"' in rows[hid] and f'action="/hires/{hid}/cancel"' in rows[hid]
-    assert "/retry" not in rows[other] and "/cancel" not in rows[other]
+    assert "/retry" not in rows[other], "Retry only on a failed row"
+    assert f'action="/hires/{other}/cancel"' in rows[other], "an accepted row can be cancelled"
+
+
+def test_hires_page_queued_and_held_say_contact_hr(unlocked, client, admin_conn):
+    """AC-02-27: queued and held rows say "Sent to payroll, contact HR to reverse" and have no Cancel form;
+    accepted and rejected rows have one."""
+    login(client, "cb_recruiter")
+    rejected = seeded_hire_id(admin_conn, "bad_cccd_11_digits")
+    confirm(client, rejected, **hire_fields(admin_conn, rejected))
+    set_lock("on")
+    held = seeded_hire_id(admin_conn, "payroll_lock_demo")
+    confirm(client, held, **hire_fields(admin_conn, held))
+    run_worker()
+    queued = seeded_hire_id(admin_conn, "valid")
+    confirm(client, queued, **hire_fields(admin_conn, queued))
+    rows = hire_rows(text_of(client.get("/hires")))
+    assert hire(admin_conn, held)["status"] == "held" and hire(admin_conn, queued)["status"] == "queued"
+    for hid in (queued, held):
+        assert "Sent to payroll, contact HR to reverse" in rows[hid]
+        assert "/cancel" not in rows[hid]
+    assert f'action="/hires/{rejected}/cancel"' in rows[rejected]
+    assert "Sent to payroll" not in rows[rejected]
 
 
 # AC-02-15: the Record accepted offer form ----------------------------------------------------------------

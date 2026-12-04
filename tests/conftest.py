@@ -404,16 +404,16 @@ def sims_server(seeded_db):
 
 @pytest.fixture
 def peoplecore_requests(sims_server, monkeypatch):
-    """Every request the PeopleCore adapters send, as (method, path, body text). They still go over real HTTP: this only
-    adds an httpx event hook to the client the adapter builds (AC-02-10)."""
+    """Every request the PeopleCore adapters send, as (method, path, body text, query string). They still go over real
+    HTTP: this only adds an httpx event hook to the client the adapter builds (AC-02-10, AC-02-29)."""
     from app.adapters.carbon_bank import peoplecore
 
-    sent: list[tuple[str, str, str]] = []
+    sent: list[tuple[str, str, str, str]] = []
     real_client = peoplecore.http_client
 
     def recording_client():
         c = real_client()
-        c.event_hooks["request"].append(lambda req: sent.append((req.method, req.url.path, req.read().decode())))
+        c.event_hooks["request"].append(lambda req: sent.append((req.method, req.url.path, req.read().decode(), req.url.query.decode())))
         return c
 
     monkeypatch.setattr(peoplecore, "http_client", recording_client)
