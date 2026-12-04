@@ -27,6 +27,15 @@ def http_client() -> httpx.Client:
     )
 
 
+def response_error_code(response: httpx.Response) -> str | None:
+    """The `error` code of a PeopleCore answer, if it is a plain lowercase code; None otherwise."""
+    try:
+        code = response.json().get("error")
+    except (ValueError, AttributeError):
+        return None
+    return code if isinstance(code, str) and re.fullmatch(r"[a-z_]{1,40}", code) else None
+
+
 class PeopleCoreDirectory:
     """HcmDirectoryPort for Carbon Bank: PeopleCore needs a national ID and a branch code."""
 
@@ -87,4 +96,9 @@ class PeopleCoreHandoff:
             return done("delivered")
         if response.status_code == 423:  # payroll lock: a hold, not a failure
             return done("held", "payroll_locked")
+        if response.status_code == 409:
+            # PeopleCore's own code, e.g. `hire_ref_conflict` (this hire is already there with different details).
+            # Only a code-shaped word is passed on, so a value can never ride along in `detail`.
+            code = response_error_code(response)
+            return done("failed", code or "http_409")
         return done("failed", f"http_{response.status_code}")

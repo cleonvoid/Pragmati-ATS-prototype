@@ -246,30 +246,34 @@ def bad_field(body: HandoffHire, branches: set[str]) -> str | None:
     return None
 
 
-def replay_of(conn, body: HandoffHire, key: str) -> JSONResponse | None:
-    """What a repeated Idempotency-Key gets: the original result (200) if the body is the same, 409 if it differs.
-    None if this key was never used. Answers hold codes only, never a value sent."""
-    row = conn.execute(
-        "select hire_ref::text, national_id, full_name, branch_code, start_date::text "
-        "from sim_peoplecore_workers where idempotency_key = %s",
-        (key,),
+def earlier_answer(conn, body: HandoffHire, key: str) -> JSONResponse | None:
+    """What a request gets if PeopleCore already knows this hire_ref or this Idempotency-Key; None if it knows neither.
+
+    The hire_ref decides first, whatever the key: the same body → 200 and the original result (no second worker);
+    a different body → 409 `hire_ref_conflict`. Otherwise a key already used for another hire → 409
+    `idempotency_key_reused`. Answers hold codes only, never a value sent."""
+    same_hire = conn.execute(
+        "select national_id, full_name, branch_code, start_date::text from sim_peoplecore_workers where hire_ref = %s",
+        (body.hire_ref,),
     ).fetchone()
-    if row is None:
-        return None
-    if row == (body.hire_ref, body.national_id, body.full_name.strip(), body.branch_code, body.start_date):
-        return JSONResponse({"status": "created"}, status_code=200)  # the original response, with 200 so the caller sees a replay
-    return JSONResponse({"error": "idempotency_key_reused"}, status_code=409)
+    if same_hire is not None:
+        if same_hire == (body.national_id, body.full_name.strip(), body.branch_code, body.start_date):
+            return JSONResponse({"status": "created"}, status_code=200)  # the original response, now with 200: the caller sees a replay
+        return JSONResponse({"error": "hire_ref_conflict"}, status_code=409)
+    if conn.execute("select 1 from sim_peoplecore_workers where idempotency_key = %s", (key,)).fetchone():
+        return JSONResponse({"error": "idempotency_key_reused"}, status_code=409)  # its hire_ref differs, so the body does too
+    return None
 
 
 @router.post(
     "/api/hires",
     status_code=201,
-    summary="Hand-off write: one record per hire_ref; a repeated Idempotency-Key replays the original result; refused with 423 while the payroll lock is on",
+    summary="Hand-off write: one record per hire_ref; a repeat with the same body replays the original result; refused with 423 while the payroll lock is on",
     responses={
         201: {"description": "Created"},
-        200: {"description": "Replay: the same Idempotency-Key with the same body (the original result), or the same hire_ref again. Still one record"},
+        200: {"description": "Replay: the same hire_ref with the same body, under any key (the original result). Still one record"},
         **KEY_401,
-        409: {"description": "National ID is on another worker, or the Idempotency-Key was used with a different body"},
+        409: {"description": "`hire_ref_conflict`: this hire_ref is already here with different details (any key). `idempotency_key_reused`: the key belongs to another hire. `national_id_taken`: the ID is on another worker"},
         422: {"description": "Bad fields"},
         423: {"description": "Payroll lock is on: writes are held, reads still work"},
     },
@@ -284,11 +288,9 @@ def api_hires(body: HandoffHire, idempotency_key: Annotated[str | None, Header(a
         field = bad_field(body, known_branches(conn))
         if field:
             return JSONResponse({"error": "invalid_request", "field": field}, status_code=422)
-        replay = replay_of(conn, body, idempotency_key)
-        if replay:
-            return replay
-        if conn.execute("select 1 from sim_peoplecore_workers where hire_ref = %s", (body.hire_ref,)).fetchone():
-            return JSONResponse({"status": "already_received"}, status_code=200)  # same hire, a new key (e.g. a re-confirmed round)
+        earlier = earlier_answer(conn, body, idempotency_key)
+        if earlier:
+            return earlier
         try:
             with conn.transaction():
                 conn.execute(
@@ -299,10 +301,8 @@ def api_hires(body: HandoffHire, idempotency_key: Annotated[str | None, Header(a
                 )
         except errors.UniqueViolation:  # caught by class: the message would quote the national ID
             # Two identical requests at the same moment: the loser finds the winner's record.
-            replay = replay_of(conn, body, idempotency_key)
-            if replay:
-                return replay
-            if conn.execute("select 1 from sim_peoplecore_workers where hire_ref = %s", (body.hire_ref,)).fetchone():
-                return JSONResponse({"status": "already_received"}, status_code=200)
+            earlier = earlier_answer(conn, body, idempotency_key)
+            if earlier:
+                return earlier
             return JSONResponse({"error": "national_id_taken"}, status_code=409)
     return JSONResponse({"status": "created"}, status_code=201)

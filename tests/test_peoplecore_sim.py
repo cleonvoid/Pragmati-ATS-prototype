@@ -119,22 +119,72 @@ def test_sim_hires_same_key_same_body_replays_the_original_result(unlocked, admi
 
 
 @pytest.mark.parametrize(
-    "change",
+    "change, code",
     [
-        {"full_name": "Someone Else"},                                  # same person's record, one field different
-        {"start_date": "2027-02-01"},                                   # a field the table keeps only for this check
-        {"hire_ref": str(uuid.uuid4()), "national_id": new_cccd()},     # a different hire entirely
+        ({"full_name": "Someone Else"}, "hire_ref_conflict"),   # same hire_ref: the hire_ref rule wins, whatever the key
+        ({"start_date": "2027-02-01"}, "hire_ref_conflict"),
+        ({"hire_ref": str(uuid.uuid4()), "national_id": new_cccd()}, "idempotency_key_reused"),  # a different hire, same key
     ],
 )
-def test_sim_hires_same_key_different_body_is_409(unlocked, admin_conn, change):
+def test_sim_hires_same_key_different_body_is_409(unlocked, admin_conn, change, code):
     """C-02-005 (Hoang, Dec 4): a repeated Idempotency-Key with a different body → 409, nothing stored, no value echoed."""
     body, key = a_hire(), f"reuse-{uuid.uuid4()}"
     assert sim_api("POST", "/api/hires", json=body, headers={"Idempotency-Key": key}).status_code == 201
     other = {**body, **change}
     r = sim_api("POST", "/api/hires", json=other, headers={"Idempotency-Key": key})
     assert r.status_code == 409
+    assert r.json() == {"error": code}
     assert all(str(v) not in r.text for v in other.values()), "error bodies hold a code, never a value sent"
     assert admin_conn.execute("select count(*) from sim_peoplecore_workers where idempotency_key = %s", (key,)).fetchone()[0] == 1
+
+
+@pytest.mark.parametrize(
+    "change",
+    [{"full_name": "Someone Else"}, {"start_date": "2027-02-01"}, {"branch_code": "CB-HN-02"}, {"national_id": new_cccd()}],
+)
+@pytest.mark.parametrize("same_key", [True, False])
+def test_sim_hires_same_hire_ref_different_body_is_409_hire_ref_conflict(unlocked, admin_conn, change, same_key):
+    """AC-02-30 (Hoang, Dec 4): the same hire_ref with a different body → 409 `hire_ref_conflict`, whatever the key.
+    The first record is untouched and nothing is echoed."""
+    body = a_hire()
+    first = sim_api("POST", "/api/hires", json=body, headers={"Idempotency-Key": "k-first"})
+    assert first.status_code == 201
+    other = {**body, **change}
+    r = sim_api("POST", "/api/hires", json=other, headers={"Idempotency-Key": "k-first" if same_key else f"k-{uuid.uuid4()}"})
+    assert r.status_code == 409
+    assert r.json() == {"error": "hire_ref_conflict"}
+    assert all(str(v) not in r.text for v in other.values())
+    rows = admin_conn.execute(
+        "select national_id, full_name, branch_code, start_date::text from sim_peoplecore_workers where hire_ref::text = %s",
+        (body["hire_ref"],),
+    ).fetchall()
+    assert rows == [(body["national_id"], body["full_name"], body["branch_code"], body["start_date"])]
+
+
+def test_sim_hires_same_hire_ref_same_body_new_key_is_200_with_the_original_result(unlocked, admin_conn):
+    """AC-02-30: the same hire_ref with the same body (even under a new key) → 200, the original result, still one record."""
+    body = a_hire()
+    first = sim_api("POST", "/api/hires", json=body, headers={"Idempotency-Key": "k-one"})
+    again = sim_api("POST", "/api/hires", json=body, headers={"Idempotency-Key": "k-two"})
+    assert (first.status_code, again.status_code) == (201, 200)
+    assert again.json() == first.json()
+    assert admin_conn.execute("select count(*) from sim_peoplecore_workers where hire_ref::text = %s", (body["hire_ref"],)).fetchone()[0] == 1
+
+
+def test_peoplecore_handoff_adapter_maps_the_conflict_to_a_failed_delivery(unlocked):
+    """AC-02-30: PeopleCoreHandoff sends the same hire twice (delivered both times: a 200 replay counts), then with
+    different details: failed, detail `hire_ref_conflict` (a code, no value)."""
+    from app.adapters.carbon_bank import PeopleCoreHandoff
+
+    hire_id = str(uuid.uuid4())
+    payload = {"hire_id": hire_id, "candidate_id": str(uuid.uuid4()), "full_name": "Adapter Test Person",
+               "national_id": new_cccd(), "branch_code": "CB-HN-01", "start_date": "2027-01-04"}
+    adapter = PeopleCoreHandoff()
+    assert adapter.send("hire.handoff", payload, "handoff:a:1").status == "delivered"
+    assert adapter.send("hire.handoff", payload, "handoff:a:2").status == "delivered"   # a 200, new key, same body
+    conflict = adapter.send("hire.handoff", {**payload, "full_name": "A Different Name"}, "handoff:a:3")
+    assert (conflict.status, conflict.detail) == ("failed", "hire_ref_conflict")
+    assert payload["national_id"] not in str(conflict) and "Different" not in str(conflict)
 
 
 def test_sim_hires_conflict_on_another_workers_id(unlocked):

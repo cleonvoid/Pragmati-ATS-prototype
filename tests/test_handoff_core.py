@@ -393,6 +393,39 @@ def test_handoff_two_workers_send_each_hire_once(unlocked, client, admin_conn):
 # AC-02-09, 24, 25: PeopleCore down, Retry, Cancel ---------------------------------------------------------
 
 
+def test_handoff_hire_ref_conflict_fails_with_its_own_message(unlocked, client, admin_conn):
+    """AC-02-30 (Hoang, Dec 4): PeopleCore already holds this hire_ref with different details → every send gets 409
+    `hire_ref_conflict` → after the 3 tries the hire is `failed` with that reason, and the Hires page says
+    "Already in PeopleCore with different details, contact HR" (no ID in it)."""
+    from app.core.events import REASON_CODES
+    from app.core.hires import MESSAGES
+
+    login(client, "cb_recruiter")
+    hid = seeded_hire_id(admin_conn, "valid")
+    h = hire(admin_conn, hid)
+    confirm(client, hid, **hire_fields(admin_conn, hid))
+    # PeopleCore got a record under this hire_ref from elsewhere, with other details (a different ID).
+    other = {"hire_ref": hid, "national_id": new_cccd(), "full_name": "Somebody Else", "branch_code": "CB-HN-02",
+             "start_date": "2027-03-01"}
+    assert sim_api("POST", "/api/hires", json=other, headers={"Idempotency-Key": "elsewhere"}).status_code == 201
+
+    run_worker(skip_backoff=True)
+
+    after = hire(admin_conn, hid)
+    (row,) = handoff_rows(admin_conn, hid)
+    assert (after["status"], after["reason"]) == ("failed", "hire_ref_conflict")
+    assert row["status"] == "dead" and row["attempts"] == 3
+    assert "hire_ref_conflict" in REASON_CODES
+    assert MESSAGES["hire_ref_conflict"] == "Already in PeopleCore with different details, contact HR"
+    page = client.get("/hires")
+    assert MESSAGES["hire_ref_conflict"] in page.text
+    assert h["national_id"] not in page.text and other["national_id"] not in page.text
+    failed = admin_conn.execute(
+        "select properties->>'reason' from events where event_name = 'handoff_failed' and properties->>'hire_id' = %s", (hid,)
+    ).fetchall()
+    assert failed == [("hire_ref_conflict",)]
+
+
 def fail_a_hire(client, admin_conn, monkeypatch) -> str:
     """Confirm a hire while PeopleCore answers, then let every send hit a closed port until the row is dead."""
     login(client, "cb_recruiter")
