@@ -119,6 +119,7 @@ Rules added during the build go at the end of this section, one line each.
 - **`hire_handoff` in `tenants.py` (decided Dec 4, SPEC-02)** means "this tenant's hand-off adapters exist", not "a Carbon Bank feature". In row 03, Silico placements go through the same hires core, outbox and `HiringEventsPort` (`BenchErpEvents`, `NoHcmDirectory`), and Silico's flag flips to `True`. There is no separate placement path.
 - **HCM keys are nullable (decided Dec 4, SPEC-02; ADR-2026-001 supersedes ADR-2022-014, "NOT NULL HCM keys removed"):** `hires.national_id` and `branch_code` may be NULL in the schema. The tenant's `HcmDirectoryPort` adapter decides what it requires: `PeopleCoreDirectory` rejects a missing one (`national_id_missing`, `branch_code_missing`); `NoHcmDirectory` doesn't need them.
 - **Secrets:** each new secret goes in `.env.example` with a dummy value; the real `.env` stays out of git.
+- **One open hire per candidate (decided Dec 4, SPEC-02):** a partial unique index on `hires` (`tenant_id`, `candidate_id`) where status <> 'cancelled'. A corrected offer updates the existing hire through Confirm and never inserts a new one.
 
 ## Tables (from the plan)
 `tenants`, `pods`, `candidates`, `candidate_sources`, `pod_notes`, `submittals`, `import_jobs`, `import_rows`, `hires`, `branches`, `outbox`, `events`, plus simulator-owned tables prefixed `sim_` (`sim_peoplecore_workers`, `sim_bench_engineers`, `sim_webhook_log`, `sim_settings`).
