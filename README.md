@@ -5,13 +5,13 @@ engineering firm), on a real backend: Postgres row-level security, Postgres as t
 Every outside system is a mock, and everything in the data is fake. Build order: `docs/roadmap/ROADMAP-01.md`.
 Rules: `CLAUDE.md`. How we work: `docs/WORKFLOW.md`.
 
-> Status: rows 00 (foundation), 04 (event console) and 01 (shared pool: import, search, profile, notes) are built.
-> Rows 02 and 03 add the payroll-safe hand-off and the Bench ERP flows. This README grows with each row.
+> Status: rows 00 (foundation), 04 (event console), 01 (shared pool: import, search, profile, notes) and 02 (payroll-safe
+> hand-off) are built. Row 03 adds the Bench ERP flows. This README grows with each row.
 
 ## Run it
 
 ```bash
-docker compose up --build          # db → init (migrate + seed if empty) → app on http://localhost:8000 + worker
+docker compose up --build          # db → init (migrate + seed if empty) → app on :8000, sims on :8001, worker
 ```
 
 Open http://localhost:8000 and pick a persona in the header.
@@ -20,12 +20,15 @@ Open http://localhost:8000 and pick a persona in the header.
 | --- | --- |
 | `docker compose up --build` | Starts everything. `init` applies migrations and seeds **only an empty DB**, so a restart never wipes data. |
 | `docker compose exec app python -m app.seed --reset` | Wipes the schema and reloads the seed. Deliberate only. |
+| `docker compose exec app python -m app.seed --reset-hires` | Clears only the hand-off data (see "Hand-off", below). Safe between clinic participants: imports survive. |
 | `docker compose exec app pytest` | Runs the tests against a separate database, `pragmati_test`, so the demo data is untouched. |
 | `scripts/smoke_00.sh` | From the host, after `up`: checks health, the services, the worker heartbeat and the seed. |
-| `docker compose logs --no-color app worker \| docker compose exec -T app python tests/scan_logs.py` | Checks the container logs for any name, email, phone or national ID in the demo DB (counts only; exit 0 = clean). |
+| `scripts/proof_02.sh` | Live checks of row 02 against the running stack (runs `--reset-hires` before and after; prints counts and codes only). |
+| `docker compose logs --no-color app sims worker \| docker compose exec -T app python tests/scan_logs.py` | Checks the container logs for any name, email, phone or national ID in the demo DB (counts only; exit 0 = clean). |
 | `docker compose exec app python scripts/make_fixtures.py` | Regenerates every fixture (deterministic; the output is committed). |
 
-Services: `db` (Postgres 18.6), `init` (one-shot), `app` (FastAPI + uvicorn, :8000), `worker` (the outbox loop; it logs a heartbeat every 5 s).
+Services: `db` (Postgres 18.6), `init` (one-shot), `app` (FastAPI + uvicorn, :8000), `sims` (the outside systems' simulators, :8001),
+`worker` (the outbox loop; it logs a heartbeat every 5 s).
 
 ## Personas (dev JWT stub, not real auth)
 
@@ -47,7 +50,8 @@ Every signed-in page has a right-hand panel that polls `GET /events/recent` ever
 `tenant_context` and `properties`, with times in ICT. Events are tenant-scoped by RLS, not pod-scoped: they hold no PII,
 only IDs and counts. `emit()` (`app/core/events.py`) accepts only allowlisted keys per event, and a test searches
 events for every seeded name, email, phone and national ID. Signed out, the endpoint returns a one-line `401` fragment.
-Row 01 emits `import_started`, `import_completed`, `import_failed`, `import_row_discarded`, `pool_search`, `pod_note_added` and
+Once `--reset-hires` has written a `demo_reset` event, the panel starts at the latest one and offers a "show all" checkbox (nothing is
+ever deleted). Row 01 emits `import_started`, `import_completed`, `import_failed`, `import_row_discarded`, `pool_search`, `pod_note_added` and
 `contact_logged`. The console redacts at read time and never changes what is stored: another pod's id shows as `another-pod`, and a
 candidate id you can't read (the `exec_band_L9` one, or an unknown id) shows as `hidden`.
 
@@ -135,10 +139,51 @@ latency_ms=7`: the route **template**, never the query string or the raw path. A
 - **Import order isn't data age.** The exports carry no last-updated date, so an older profile imported later can overwrite name, skills or CV text.
 - Seniority is not derived for imports (the case gives no years-to-level mapping); `years` stays in the raw row on the review page.
 
+## Hand-off to PeopleCore (row 02, Carbon Bank)
+
+A recruiter records an accepted offer (**Record accepted offer** on a candidate's page, or **Confirm** on a seeded one on `/hires`).
+The core asks `HcmDirectoryPort` (Carbon Bank: `PeopleCoreDirectory`) at once: the national ID must be exactly 12 digits, not already a
+PeopleCore worker, not already on a queued or held hire; the branch code must be in the 42-branch list. A rejected hire goes back to
+the recruiter with a reason and **never reaches the outbox**. A valid one is queued, the worker sends it through `HiringEventsPort`
+(`PeopleCoreHandoff`), and the Hires page polls it until it is `sent`. The ID is only ever sent in a POST body, shown masked
+(`•••••••••123`), and errors name the problem without echoing the value. Silico has no hand-off yet (`/hires` answers 404 for it).
+
+| Hire status | Meaning |
+| --- | --- |
+| `accepted` | Offer recorded, waiting for Confirm. |
+| `rejected` | The directory refused it; the reason is shown. Fix the fields and Confirm again. |
+| `queued` | Validated and in the outbox. The worker sends it. |
+| `held` | PeopleCore answered `423 Locked`: the payroll lock is on. It stays in the outbox, no try is counted, and it is rechecked every `HELD_RETRY_SECONDS` (default 2). Within 5 s of the lock lifting it is sent. |
+| `sent` | PeopleCore has it. |
+| `failed` | Three tries failed (a timeout, an unreachable host, a `5xx` or a `429`), or PeopleCore refused it for good (any other `4xx`: one try). **Retry** puts it back in the queue; **Cancel** closes it. |
+| `cancelled` | Closed. A new offer for the candidate creates a new hire. |
+
+One in-progress hire per candidate (`accepted`, `rejected`, `queued`, `held`, `failed`); a corrected offer updates it. Events, in
+order, for one hire (all carry its `hire_id`): `hire_rejected` or `hire_validated`, then `handoff_held` (once per hold),
+`handoff_released`, `handoff_sent` or `handoff_failed`; `hire_retried` and `hire_cancelled` for the buttons.
+`GET /v1/hires/{id}` gives `hire_id`, `status`, `reason`, `outbox_status` and `attempts`, with no name or ID.
+
+**The simulator** (`sims`, http://localhost:8001/sim/peoplecore, any persona cookie): the payroll lock window (the 23rd 00:00 to the 25th
+00:00 ICT, 48 h, from the handout) and its state now, a toggle **auto / on / off** that overrides the calendar for the demo, and the hires
+it has received (IDs masked, no names). While locked it answers `423` to hand-off writes; directory reads still work. The API the adapters
+call needs `Authorization: Bearer $PEOPLECORE_API_KEY` (`401` without it): `GET /api/lock`, `POST /api/directory/check`,
+`POST /api/hires` (idempotent on `hire_ref`: the same hire again returns the original, different details `409`). It connects to Postgres
+as its own role, `sim_role`, which touches only `sim_*` tables; the app reaches it over HTTP.
+
+**Clinic task 2** (`fixtures/clinic_task2_ids.md`): five rows, each a candidate from the three board exports with a valid fake ID and the
+same ID with a digit dropped. Typo → rejected; lock **on**; fixed ID → held; lock **off** → sent.
+`python -m app.seed --reset-hires` between participants deletes every hire and its outbox rows and the simulator's received hires, sets
+the lock to `auto`, restores the three seeded hires, writes a `demo_reset` event, and prints counts only. Candidates, imports, notes
+and events stay.
+
+**Settings** (`.env.example`, dummy values; the real `.env` stays out of git): `PEOPLECORE_API_KEY`, `HELD_RETRY_SECONDS`, and the
+existing passwords and `DEV_JWT_SECRET`. Each tenant's words for its messages (`handoff_system_name`, `held_message`) are in
+`app/config/tenants.py`; the core names no client's system.
+
 ## Mock services
 
-None have endpoints yet. Row 00 only seeds their tables (`sim_peoplecore_workers`, `sim_bench_engineers`, `sim_settings`).
-The PeopleCore/VN-PaySync simulator arrives in row 02, and the Bench ERP simulator in row 03.
+The PeopleCore/VN-PaySync simulator is built (row 02, above). The Bench ERP simulator arrives in row 03; its table
+(`sim_bench_engineers`) is already seeded.
 
 ## Vendored front-end
 
