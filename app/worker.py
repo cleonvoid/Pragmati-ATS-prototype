@@ -7,7 +7,8 @@ imports an adapter.
 
 A handler is an object with  run_job(conn, payload)  and  on_dead(conn, payload), and optionally  start(conn, payload):
 start runs in its own short transaction, committed before run_job begins, so what it writes (a job's `running`)
-survives a crash or rollback of the work.
+survives a crash or rollback of the work. The order for one row is in app/core/outbox.py: lease, count the try,
+start, work. A try is counted only when the handler runs.
 Log lines carry ids, kinds and counts only. Never str(exc) or a traceback: a database error message can contain
 personal data ("Key (email_norm)=(...)").
 """
@@ -47,34 +48,66 @@ def log(message: str) -> None:
 
 
 def process_one(conn: psycopg.Connection, tenant_id: str, handlers: dict) -> int:
-    """Claim and handle at most one due row of this tenant. Returns 1 if a row was claimed, else 0."""
-    with conn.transaction():  # 1. claim, committed before any work
+    """Claim and handle at most one due row of this tenant. Returns 1 if a row was claimed, else 0.
+    A try is counted only when the handler is about to run. A lock that can't be had in time leaves the row pending."""
+    with conn.transaction():  # 1. claim: a lease, committed before anything else
         set_system_context(conn, tenant_id)
         row = outbox.claim(conn, list(handlers))
     if row is None:
         return 0
 
     handler = handlers[row.kind]
-    if row.attempts > outbox.MAX_ATTEMPTS:
-        # A worker died on the last try: it counted the attempt but never recorded the failure.
+    if row.attempts >= outbox.MAX_ATTEMPTS:
+        # The last try was counted (that happens before the handler starts) but never recorded how it ended: the worker
+        # died. End the row without running it again, and without counting a try that never ran.
         fail(conn, tenant_id, row, handler, "WorkerCrashed", give_up=True)
         return 1
+
+    try:
+        with conn.transaction():  # 1b. count the try, in a short transaction of its own, committed before the handler
+            set_system_context(conn, tenant_id)
+            counted = outbox.begin_attempt(conn, row.id)
+    except outbox.LockBusy:
+        log(f"{row.kind} {row.id} busy (row locked for over {outbox.LOCK_TIMEOUT}), left pending for a later pass")
+        return 1
+    if counted is None:
+        return 1  # no longer pending: someone finished it first, and nothing was counted
+
+    start_ran = False
     try:
         start = getattr(handler, "start", None)
         if start is not None:
-            with conn.transaction():  # 1b. a short transaction of its own, committed before the work starts
+            with conn.transaction():  # 1c. also committed before the work: a job reads `running` even if the work rolls back
                 set_system_context(conn, tenant_id)
                 start(conn, row.payload)
         with conn.transaction():  # 2. work: the handler's writes, its events and `done` commit together
             set_system_context(conn, tenant_id)
-            if not outbox.lock(conn, row.id):
-                return 1
-            handler.run_job(conn, row.payload)
-            outbox.finish(conn, row.id)
-        log(f"{row.kind} {row.id} done (attempt {row.attempts})")
+            if outbox.lock(conn, row.id):
+                start_ran = True
+                handler.run_job(conn, row.payload)
+                outbox.finish(conn, row.id)
+    except outbox.LockBusy:
+        pass  # the work rolled back; start_ran is False, so the try is given back below
     except Exception as exc:  # the work rolled back; keep only the class name
         fail(conn, tenant_id, row, handler, type(exc).__name__)
+        return 1
+
+    if start_ran:
+        log(f"{row.kind} {row.id} done (attempt {counted})")
+    else:
+        give_back_attempt(conn, tenant_id, row)
     return 1
+
+
+def give_back_attempt(conn: psycopg.Connection, tenant_id: str, row: outbox.Claimed) -> None:
+    """The handler never ran (the work lock timed out, or the row was finished first): the try it was counted for is returned."""
+    try:
+        with conn.transaction():
+            set_system_context(conn, tenant_id)
+            outbox.release_attempt(conn, row.id)
+        log(f"{row.kind} {row.id} not run (row locked or already finished), attempt given back, left for a later pass")
+    except outbox.LockBusy:
+        log(f"{row.kind} {row.id} not run, and the attempt could not be given back in time (it stays counted)")
 
 
 def fail(conn: psycopg.Connection, tenant_id: str, row: outbox.Claimed, handler, error_code: str, give_up=False) -> None:

@@ -883,7 +883,7 @@ def test_outbox_lock_timeout_at_the_count_step_leaves_the_row_pending_and_uses_n
     assert state[:3] == ("pending", 0, None), "pending, no attempt used, and no failure recorded"
     assert ran == []
 
-    assert make_due()  # the 1 s wait the claim set has passed anyway
+    make_due()  # the 1 s lease has most likely passed already; this just makes sure
     assert run_worker(handlers) == 1
     assert ran == [job_id]
     assert outbox_state(admin_conn, job_id)[:3] == ("done", 1, None)
@@ -914,7 +914,7 @@ def test_outbox_lock_timeout_at_the_work_lock_gives_the_attempt_back(fresh_db, a
     assert ran == [], "the handler must not run while the rival holds the row"
     assert state[:3] == ("pending", 0, None)
 
-    assert make_due()
+    make_due()
     assert run_worker(handlers) == 1
     assert ran == [job_id]
     assert outbox_state(admin_conn, job_id)[:3] == ("done", 1, None)

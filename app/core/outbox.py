@@ -5,11 +5,16 @@ Every function takes a connection that already carries the tenant's settings (ap
 so RLS decides which rows it can see. Nothing here knows which client a row belongs to.
 
 How one row is handled (app/worker.py drives it):
-  1. claim:   attempts + 1 and the next try time are written and COMMITTED before any work. So a worker that
-              crashes mid-job has still used an attempt, and a second worker can't take the row for 1 s or more.
-  2. work:    lock the row (waiting out a rival claim's moment lock), run the handler, mark it done, commit: the handler's writes, its events
-              and `done` land together or not at all.
+  1. claim:   a LEASE. The row's next try time is pushed out (1 s, 2 s) and committed, so no other worker claims it
+              while this one starts on it. attempts is not touched: a claim that never reaches the handler uses no try.
+  1b. count:  one short statement that takes the row's lock (waiting at most LOCK_TIMEOUT) and adds 1 to attempts, then
+              commits, BEFORE the handler runs. So a worker that dies mid-job has still used a try, and a lock that can't
+              be had in time (a timeout) counts nothing: the row stays pending for a later pass. Not a failure.
+  2. work:    lock the row (same timeout), run the handler, mark it done, commit: the handler's writes, its events and
+              `done` land together or not at all. If this lock times out, the try is given back (release_attempt).
   3. failure: roll the work back, then record the failure in a new transaction. After MAX_ATTEMPTS the row is dead.
+
+An attempt counts only when the handler actually runs (or was running when the worker died).
 
 PII: the payload holds ids only, and last_error holds the exception's class name only. A database error message can
 contain the offending value ("Key (email_norm)=(...)"), so a message is never stored or printed.
@@ -18,12 +23,14 @@ contain the offending value ("Key (email_norm)=(...)"), so a message is never st
 from dataclasses import dataclass
 
 import psycopg
+from psycopg import errors
 from psycopg.types.json import Jsonb
 
 # Wait before the next try, indexed by the attempt that just failed: fail → wait 1 s → fail → wait 2 s → fail → dead.
 # The 4 s step is unused while MAX_ATTEMPTS = 3 (CLAUDE.md Rules, decided Dec 3).
 BACKOFF = (1, 2, 4)
 MAX_ATTEMPTS = 3
+LOCK_TIMEOUT = "2s"  # the longest a worker waits for a row lock before it leaves the row for a later pass (FIX-02)
 
 
 @dataclass(frozen=True)
@@ -31,7 +38,7 @@ class Claimed:
     id: str
     kind: str
     payload: dict
-    attempts: int  # including this one
+    attempts: int  # tries used so far, NOT counting this one (begin_attempt adds it)
 
 
 def enqueue(conn: psycopg.Connection, kind: str, idempotency_key: str, payload: dict) -> str | None:
@@ -52,13 +59,13 @@ def enqueue(conn: psycopg.Connection, kind: str, idempotency_key: str, payload: 
 
 
 def claim(conn: psycopg.Connection, kinds: list[str]) -> Claimed | None:
-    """Step 1. Take the oldest due row of a kind we can handle and count the attempt. The caller commits at once.
+    """Step 1. Take the oldest due row of a kind we can handle and lease it: its next try time moves out by the backoff
+    for the tries used so far. The caller commits at once. attempts is not changed here.
     SKIP LOCKED: a row another worker is claiming or working on is passed over, not waited for."""
     row = conn.execute(
         """
         update outbox
-           set attempts = attempts + 1,
-               next_try_at = now() + coalesce((%s::int[])[attempts + 1], %s) * interval '1 second',
+           set next_try_at = now() + coalesce((%s::int[])[attempts + 1], %s) * interval '1 second',
                updated_at = now()
          where id = (
                select id from outbox
@@ -73,16 +80,55 @@ def claim(conn: psycopg.Connection, kinds: list[str]) -> Claimed | None:
     return Claimed(str(row[0]), row[1], row[2], row[3]) if row else None
 
 
+class LockBusy(Exception):
+    """The row's lock could not be had within LOCK_TIMEOUT. The transaction it happened in is aborted: the caller rolls
+    it back (leaving a `with conn.transaction()` block does) and leaves the row pending. It is not a failure."""
+
+
+def _wait_for_row(conn: psycopg.Connection, sql: str, params: tuple):
+    """Run a statement that locks the row, waiting at most LOCK_TIMEOUT. Raises LockBusy on a timeout. The timeout is
+    local to the transaction and the previous value is put back, so the handler's own statements are not limited by it."""
+    previous = conn.execute("select current_setting('lock_timeout')").fetchone()[0]
+    conn.execute("select set_config('lock_timeout', %s, true)", (LOCK_TIMEOUT,))
+    try:
+        row = conn.execute(sql, params).fetchone()
+    except errors.LockNotAvailable:
+        raise LockBusy() from None
+    conn.execute("select set_config('lock_timeout', %s, true)", (previous,))
+    return row
+
+
+def begin_attempt(conn: psycopg.Connection, outbox_id: str) -> int | None:
+    """Step 1b: count this try. The worker runs it in a transaction of its own and commits before the handler starts.
+    The UPDATE takes the row's lock, so it waits for a rival's moment lock (see lock) but gives up after LOCK_TIMEOUT
+    with LockBusy and counts nothing. Returns the new count, or None if the row is no longer pending (someone finished
+    it first): nothing is counted then either."""
+    row = _wait_for_row(
+        conn,
+        "update outbox set attempts = attempts + 1, updated_at = now() where id = %s and status = 'pending' returning attempts",
+        (outbox_id,),
+    )
+    return row[0] if row else None
+
+
+def release_attempt(conn: psycopg.Connection, outbox_id: str) -> None:
+    """Give a counted try back, because the handler never ran (the work lock timed out, or the row was finished first).
+    Takes the lock like begin_attempt, so it can raise LockBusy too: the worker then logs it and the count stays."""
+    _wait_for_row(
+        conn, "update outbox set attempts = greatest(attempts - 1, 0), updated_at = now() where id = %s returning 1", (outbox_id,)
+    )
+
+
 def lock(conn: psycopg.Connection, outbox_id: str) -> bool:
     """Step 2, first line. Lock the claimed row for the length of the work. False: it is no longer pending (someone
-    finished it), so do nothing.
+    finished it), so do nothing. Raises LockBusy if the lock takes longer than LOCK_TIMEOUT.
     This WAITS for the lock instead of skipping a locked row (FIX-02). Whoever holds the row at this moment is either a
     rival worker's claim query, which looked at the row, found it no longer due and keeps a lock on it until its own
     transaction ends (a moment), or a worker that really took it. Skipping would have read the first as the second:
-    the attempt would be used and the job never run. After the wait, `status = 'pending'` is checked again."""
-    return conn.execute(
-        "select 1 from outbox where id = %s and status = 'pending' for update", (outbox_id,)
-    ).fetchone() is not None
+    the job would never run. After the wait, `status = 'pending'` is checked again."""
+    return _wait_for_row(
+        conn, "select 1 from outbox where id = %s and status = 'pending' for update", (outbox_id,)
+    ) is not None
 
 
 def finish(conn: psycopg.Connection, outbox_id: str) -> None:
