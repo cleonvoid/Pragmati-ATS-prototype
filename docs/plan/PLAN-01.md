@@ -1,6 +1,6 @@
 # PLAN-01: Shared pool (import, dedupe, cross-pod search, pod-private notes)
 
-**Status:** Building (C-01-008) — next: C-01-009 pool search (/pool, /pool/results, pool_search event, Pool link in the nav)  <!-- Draft → Approved → Building (C-01-00X) — next: <one line> → Proof → Done -->
+**Status:** Building (C-01-009) — next: C-01-010 profile + pod notes (/candidates/{id}, add note, pod_note_added)  <!-- Draft → Approved → Building (C-01-00X) — next: <one line> → Proof → Done -->
 **Spec:** SPEC-01 · **Branch:** feat/01-shared-pool · **Roadmap row:** 01 (build-plan Fri 08:00–13:00)
 
 ## Context
@@ -121,7 +121,7 @@ For each tenant in `TENANTS`: connect as `pragmati_worker` and set `app.tenant_i
 | C-01-007a | **Dedupe rules:** `core/pool.import_row` (the six rules, sources, consent) and `tests/test_pool_dedupe.py`, one test per rule with its AC id | 03 (rules), 05, 06, 16, 17 (DB), 19, 21 | `pytest tests/test_pool_dedupe.py` passes; `test_no_core_branching.py` passes | done |
 | C-01-007b | **Import worker:** `unified_import.run_job` / `on_dead`, job counts, file bytes cleared, events allowlist, handler registered in `worker.py` | 03 (totals), 04, 05, 07, 08, 11, 17 (job count), 19, 21 | from a fresh `--reset`: 42 / 21 / 2, recruiter 57, HR exec 58; `pytest -k "import_counts or reimport or two_candidates or restricted or email_changer or failed or no_pii"` passes | done |
 | C-01-008 | **Import pages:** `/imports` (htmx upload, 1 s polling), `/imports/{id}` (counts, review rows, "N rows held for HR review"), Discard | 10, 17 (page) | `pytest -k "import_page or discard"` passes; screenshots or curl of the two pages for each persona | done |
-| C-01-009 | **Pool search:** `/pool` + `/pool/results`, tenant-wide under RLS, `pool_search` event; nav in `base.html` | 12, 11 (pool_search) | `pytest -k "pool_search"` passes; Pod B "Go · senior · available" → 0, `pods_covered = 3` | todo |
+| C-01-009 | **Pool search:** `/pool` + `/pool/results`, tenant-wide under RLS, `pool_search` event; nav in `base.html` | 12, 11 (pool_search) | `pytest -k "pool_search"` passes; Pod B "Go · senior · available" → 0, `pods_covered = 3` | done |
 | C-01-010 | **Profile + pod notes:** `/candidates/{id}` (fields, consent, sources with both emails, submittals, this pod's notes), add note, `pod_note_added` | 14, 15, 18, 19 (profile) | `pytest -k "profile or notes"` passes; L9 → 404 for the recruiter, 200 for the HR exec | todo |
 | C-01-011 | **"Contacted this week" + Log contact** (cut list item 2): flag in search and profile; `INSERT … ON CONFLICT (candidate_id, pod_id) WHERE status = 'active' DO UPDATE SET contacted_at = now()`; `contact_logged` | 13, 11 (contact_logged) | `pytest -k "contacted"` passes | todo |
 | C-01-013 | **Event console redaction** (added Dec 4, after C-01-003): `core/events.redact_for_viewer`, `/events/recent` redacts at read time | 24 | `pytest tests/test_event_console.py` passes: as Pod B other pods show `another-pod`; as the CB recruiter the L9 and unknown ids show `hidden`; stored events unchanged | done |
@@ -163,6 +163,16 @@ At PROOF every result here is copied into the PROOF log, against the check's AC 
 - **H-01-008-5** As Silico Pod A: no Carbon Bank jobs on `/imports`; a Carbon Bank job URL says "Import job not found". AC: AC-01-15.
   Result:
 - **H-01-008-6** A job uploaded by Silico Pod A shows to Pod B as "another pod's upload" with no file name and no pod name; Pod A sees the name. AC: AC-01-23.
+  Result:
+
+### C-01-009 pool search (steps: `docs/plan/cards/C-01-009.md`, "Human checks")
+- **H-01-009-1** As Pod B, "Go · senior · available" → "0 results" in place, no page reload. AC: AC-01-12.
+  Result:
+- **H-01-009-2** "Go" alone → 8 results from every pod, each with seniority, availability and the pod counts, no pod name. ACs: AC-01-12.
+  Result:
+- **H-01-009-3** Each search shows a `pool_search` event in the console with `pods_covered: 3`. AC: AC-01-11.
+  Result:
+- **H-01-009-4** CB recruiter searching the L9 candidate's name → no result; HR exec → one. AC: AC-01-12 (RLS).
   Result:
 
 ## Verification plan (PROOF)

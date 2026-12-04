@@ -183,3 +183,52 @@ def _review(conn, job, row, reason) -> RowResult:
     """File the row for a human. Nothing else is written: no candidate, no source."""
     _add_import_row(conn, job, row, NEEDS_REVIEW, reason, None)
     return RowResult(NEEDS_REVIEW, reason, None)
+
+
+# ---------------------------------------------------------------------------------------------
+# Search (C-01-009, SPEC-01 FR-01-07)
+# ---------------------------------------------------------------------------------------------
+
+SEARCH_LIMIT = 100  # a prototype pool is under 100 per tenant; the cap only stops an empty search from growing forever
+
+
+@dataclass(frozen=True)
+class PoolHit:
+    """One search result. The pod counts are numbers only: a pod's name is a client account and never leaves here."""
+
+    id: str
+    full_name: str
+    skills: list[str]
+    seniority: str | None
+    availability: str | None
+    available_from: object  # a date or None
+    active_in_my_pod: bool
+    active_in_other_pods: int
+
+
+def search(conn: psycopg.Connection, my_pod_id: str, skill: str = "", seniority: str = "",
+           availability: str = "", q: str = "") -> list[PoolHit]:
+    """Candidates matching every filter that is not empty, across the WHOLE tenant: there is no pod filter on
+    purpose. Row-level security supplies the tenant and hides exec_band_L9 from a recruiter. `skill` must equal one
+    skill (so "Go" does not find "Django"), in any case; `q` is a part of the name, in any case.
+
+    `my_pod_id` is used only to count: whether this pod has an active submittal, and in how many OTHER pods there is one."""
+    rows = conn.execute(
+        """
+        select c.id, c.full_name, c.skills, c.seniority, c.availability, c.available_from,
+               coalesce(bool_or(s.pod_id = %(pod)s), false) as active_in_my_pod,
+               count(distinct s.pod_id) filter (where s.pod_id <> %(pod)s) as active_in_other_pods
+          from candidates c
+          left join submittals s on s.candidate_id = c.id and s.status = 'active'
+         where (%(skill)s = '' or exists (select 1 from unnest(c.skills) k where lower(k) = lower(%(skill)s)))
+           and (%(seniority)s = '' or c.seniority = %(seniority)s)
+           and (%(availability)s = '' or c.availability = %(availability)s)
+           and (%(q)s = '' or position(lower(%(q)s) in lower(c.full_name)) > 0)
+         group by c.id
+         order by c.full_name
+         limit %(limit)s
+        """,
+        {"pod": my_pod_id, "skill": skill.strip(), "seniority": seniority.strip(), "availability": availability.strip(),
+         "q": q.strip(), "limit": SEARCH_LIMIT},
+    ).fetchall()
+    return [PoolHit(str(r[0]), r[1], r[2], r[3], r[4], r[5], r[6], r[7]) for r in rows]

@@ -1,0 +1,15 @@
+{# Pool search results. Each result starts with data-candidate-id (the tests split on it). Never a pod name:
+   only "your pod" and a count of other pods. #}
+<p class="muted">{{ hits | length }} result{{ "" if hits | length == 1 else "s" }}{% if capped %} (showing the first {{ hits | length }}){% endif %}</p>
+{% for h in hits %}
+  <div class="job" data-candidate-id="{{ h.id }}">
+    <strong>{{ h.full_name }}</strong>
+    · {{ h.seniority or "seniority not set" }}
+    {% if h.availability %}· {{ h.availability }}{% if h.availability == "available" and h.available_from %} from {{ h.available_from.isoformat() }}{% endif %}{% endif %}
+    <br><span class="muted">{{ h.skills | join(", ") or "no skills listed" }}</span>
+    {% if h.active_in_my_pod %}<br>active in your pod{% endif %}
+    {% if h.active_in_other_pods %}<br>active in {{ h.active_in_other_pods }} other pod{{ "" if h.active_in_other_pods == 1 else "s" }}{% endif %}
+  </div>
+{% else %}
+  <p>No one matches.</p>
+{% endfor %}

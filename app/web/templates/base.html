@@ -32,7 +32,7 @@
 <body>
   <header>
     <strong>Pragmati ATS · prototype</strong>
-    {% if persona %}<nav><a href="/">Home</a> · <a href="/imports">Import</a></nav>{% endif %}
+    {% if persona %}<nav><a href="/">Home</a> · <a href="/imports">Import</a> · <a href="/pool">Pool</a></nav>{% endif %}
     <span>{% if persona %}You are: {{ persona.label }}{% else %}Not signed in{% endif %}</span>
     <form method="post" action="/login">
       <label for="persona-picker">Switch persona</label>
