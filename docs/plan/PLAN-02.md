@@ -1,6 +1,6 @@
 # PLAN-02: Payroll-safe hand-off (CB-F9)
 
-**Status:** Proof — log written; open: H-02-008-2 to 008-5 (browser), then Done  <!-- Draft → Approved → Building (C-02-00X) — next: <one line> → Proof → Done -->
+**Status:** Done (PROOF approved Dec 4 by Hoang, with H-02-008-2 to 008-5 left open)  <!-- Draft → Approved → Building (C-02-00X) — next: <one line> → Proof → Done -->
 **Spec:** SPEC-02 (approved Dec 4, `375010c`; changed `66a774b`) · **Branch:** feat/02-payroll-handoff · **Roadmap row:** 02 (build-plan Fri 14:00–16:30; starting ~09:30, so ahead)
 
 SPEC-02's "one open hire per candidate" change (Hoang, Dec 4, before this PLAN) was committed on its own as `66a774b`:
@@ -212,7 +212,7 @@ Run on **2026-12-04**, branch `feat/02-payroll-handoff`, on a clean volume (`doc
 - Mutation checks, run live and undone: AC-02-14 and AC-02-16 (see their rows).
 - Human checks: H-02-004-1, H-02-008-1, H-02-009-1, H-02-009-2 **pass** (Hoang, 2026-12-04).
 
-**Open (not a fail)**: H-02-008-2, H-02-008-3, H-02-008-4, H-02-008-5 haven't been run in a browser. Every AC they touch passes on automated tests and live
+**Approved Dec 4 (Hoang) with these four left open.** **Open (not a fail)**: H-02-008-2, H-02-008-3, H-02-008-4, H-02-008-5 haven't been run in a browser. Every AC they touch passes on automated tests and live
 checks, and the rows above name the open human check; only the browser look is missing (008-4: no Hires nav as Silico; 008-5: the `failed` state with Retry and Cancel after
 `docker compose stop sims`, which only tests have exercised).
 
