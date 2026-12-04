@@ -32,6 +32,11 @@ def worker_dsn() -> str:
     return _dsn("pragmati_worker", worker_db_password())
 
 
+def integration_dsn() -> str:
+    """POST /v1/erp/events only: may insert and read outbox rows and insert events, nothing else (migration 009)."""
+    return _dsn("pragmati_integration", integration_db_password())
+
+
 def app_db_password() -> str:
     return os.environ["APP_DB_PASSWORD"]
 
@@ -42,6 +47,10 @@ def sim_db_password() -> str:
 
 def worker_db_password() -> str:
     return os.environ["WORKER_DB_PASSWORD"]
+
+
+def integration_db_password() -> str:
+    return os.environ["INTEGRATION_DB_PASSWORD"]
 
 
 def jwt_secret() -> str:

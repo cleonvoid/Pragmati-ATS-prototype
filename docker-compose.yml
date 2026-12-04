@@ -7,6 +7,8 @@ x-app-env: &app-env
   SIM_DB_PASSWORD: ${SIM_DB_PASSWORD:-sim_dev_only}
   # Only app/worker.py connects with it; the real gate is the policy test current_user = 'pragmati_worker'.
   WORKER_DB_PASSWORD: ${WORKER_DB_PASSWORD:-worker_dev_only}
+  # Only POST /v1/erp/events connects with it; its grants (migration 009) are the outbox and inserting events.
+  INTEGRATION_DB_PASSWORD: ${INTEGRATION_DB_PASSWORD:-integration_dev_only}
   DEV_JWT_SECRET: ${DEV_JWT_SECRET:-dev-only-jwt-secret-not-for-production}
   # PeopleCore simulator (row 02): where the adapters call it, the bearer key it checks, and how often a held hand-off rechecks the lock.
   PEOPLECORE_URL: ${PEOPLECORE_URL:-http://sims:8001/sim/peoplecore}

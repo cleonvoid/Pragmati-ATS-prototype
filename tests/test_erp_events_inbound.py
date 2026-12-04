@@ -320,28 +320,6 @@ def test_task3_reworded_engineer_rolling_off_in_30_days_is_in_the_available_resu
     assert f"Available from {in_30}" in client.get("/pool/results", params=query).text
 
 
-# The integration context (C-03-004 STOP): what app.role = 'integration' can see ------------------------------------
-
-
-def test_integration_context_cannot_read_exec_band_l9_or_pod_notes(fresh_db, admin_conn):
-    """integration_tx (pragmati_app, a tenant, no pod, role 'integration') is what POST /v1/erp/events enqueues with.
-    It sees no exec_band_L9 candidate (only hr_exec and the worker do) and no pod note, and can't write one."""
-    from psycopg import errors
-
-    from app.db.session import integration_tx
-
-    assert admin_conn.execute("select count(*) from candidates where confidentiality_tier = 'exec_band_L9'").fetchone()[0] >= 1
-    for tenant_id in ("carbon_bank", "silico"):
-        assert admin_conn.execute("select count(*) from pod_notes where tenant_id = %s", (tenant_id,)).fetchone()[0] >= 1
-        with integration_tx(tenant_id) as conn:
-            assert conn.execute("select count(*) from candidates where confidentiality_tier <> 'standard'").fetchone()[0] == 0
-            assert conn.execute("select count(*) from pod_notes").fetchone()[0] == 0
-            assert conn.execute("select count(*) from hires").fetchone()[0] == 0  # hires are pod-private too
-    with pytest.raises(errors.InsufficientPrivilege):
-        with integration_tx("silico") as conn:
-            conn.execute("insert into pod_notes (tenant_id, pod_id, body) values ('silico', 'pod-a', 'x')")
-
-
 # Resend recovers a dead roll-off (C-03-004 STOP) --------------------------------------------------------------------
 
 

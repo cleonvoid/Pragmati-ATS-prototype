@@ -83,6 +83,7 @@ candidate id you can't read (the `exec_band_L9` one, or an unknown id) shows as 
 | `pragmati_owner` | nobody (NOLOGIN) | owns every table |
 | `pragmati_app` | the web app, tests | ATS tables only, always under RLS (not superuser, no BYPASSRLS, owns nothing) |
 | `pragmati_worker` | the worker only | the same tables, and the only role RLS honours `app.role = 'system'` for (see "The worker" below) |
+| `pragmati_integration` | `POST /v1/erp/events` only | `outbox` (read, insert, and update the columns a Resend resets) and inserting `events`; nothing else, under RLS (migration 009). In the outbox it sees only roll-off rows (`availability.released`; a restrictive policy for this role, migration 010) |
 | `sim_role` | the simulators (rows 02–03) | `sim_*` tables only |
 
 Each request opens a transaction as `pragmati_app` and sets `app.tenant_id`, `app.pod_id` and `app.role` with
