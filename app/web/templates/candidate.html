@@ -28,6 +28,11 @@
     </p>
   {% endif %}
 
+  <form method="post" action="/candidates/{{ p.id }}/contact">
+    <button type="submit">Log contact</button>
+    <span class="muted">Marks this person as contacted by your pod.</span>
+  </form>
+
   <h2>Sources</h2>
   <table>
     <tr><th>Board</th><th>Seen</th><th>Email as given</th><th>Phone as given</th></tr>
@@ -39,7 +44,7 @@
   </table>
 
   <h2>Your pod's notes</h2>
-  <p class="muted">Only your pod can see these.</p>
+  <p class="muted">Private to your pod.</p>
   {% for n in p.notes %}
     <div class="note">{{ n.body }}<br><span class="muted">{{ n.created_at }}</span></div>
   {% else %}

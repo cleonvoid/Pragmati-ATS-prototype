@@ -9,6 +9,8 @@
     <br><span class="muted">{{ h.skills | join(", ") or "no skills listed" }}</span>
     {% if h.active_in_my_pod %}<br>active in your pod{% endif %}
     {% if h.active_in_other_pods %}<br>active in {{ h.active_in_other_pods }} other pod{{ "" if h.active_in_other_pods == 1 else "s" }}{% endif %}
+    {% if h.contacted_by_my_pod %}<br>contacted this week by your pod{% endif %}
+    {% if h.contacted_by_other_pod %}<br>contacted this week by another pod{% endif %}
   </div>
 {% else %}
   <p>No one matches.</p>

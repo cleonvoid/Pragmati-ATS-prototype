@@ -1,5 +1,5 @@
 """Pool search, profile, notes, Log contact (SPEC-01 API contract).
-C-01-002: every route was a 501 stub. C-01-009 built search, 010 the profile and notes; 011 builds Log contact."""
+C-01-002: every route was a 501 stub. C-01-009 built search, 010 the profile and notes, 011 Log contact and the contacted flag."""
 
 import time
 from typing import Annotated
@@ -130,7 +130,6 @@ def add_note(
         303: {"description": "Redirect to the profile"},
         **UNAUTH,
         404: {"description": "Candidate not visible to you"},
-        501: {"description": "Not built yet (C-01-011); a candidate you can't see is already a 404"},
     },
 )
 def log_contact(request: Request, candidate_id: str, persona: Annotated[Persona, Depends(current_persona)]):
@@ -138,7 +137,7 @@ def log_contact(request: Request, candidate_id: str, persona: Annotated[Persona,
     if cid is None:
         return missing_page(request, persona)
     with tenant_tx(persona) as conn:
-        visible = pool.can_see(conn, cid)
-    if not visible:
-        return missing_page(request, persona)
-    raise HTTPException(status_code=501, detail="not built yet (C-01-011)")
+        if not pool.log_contact(conn, cid):
+            return missing_page(request, persona)
+        emit(conn, "contact_logged", "log_contact_button", {"candidate_id": cid, "pod_id": persona.pod_id})
+    return RedirectResponse(f"/candidates/{cid}", status_code=303)

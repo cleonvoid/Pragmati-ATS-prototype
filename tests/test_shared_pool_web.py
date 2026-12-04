@@ -497,7 +497,8 @@ def profile(client, candidate_id):
     return client.get(f"/candidates/{candidate_id}")
 
 
-def test_profile_shows_how_many_other_pods_are_active_and_the_contacted_flag(client, admin_conn):
+def test_profile_shows_how_many_other_pods_are_active_and_the_contacted_flag(fresh_db, client, admin_conn):
+    # fresh_db: it reads the seeded contact times, and the contacted tests above change them in the shared test DB.
     cid = engineer_id(admin_conn, "ERP-ENG-136")  # active in Pod A and Pod B; Pod A contacted 2 days ago
     # persona -> (what its profile must say, what it must not). Pod B's own contact is 9 days old: no "your pod" flag.
     expected = {

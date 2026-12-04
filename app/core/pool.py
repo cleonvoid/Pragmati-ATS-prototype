@@ -204,6 +204,8 @@ class PoolHit:
     available_from: object  # a date or None
     active_in_my_pod: bool
     active_in_other_pods: int
+    contacted_by_my_pod: bool  # a submittal of this pod with contacted_at in the last 7 days (any status)
+    contacted_by_other_pod: bool  # the same for any other pod: one flag however many pods
 
 
 def search(conn: psycopg.Connection, my_pod_id: str, skill: str = "", seniority: str = "",
@@ -212,14 +214,17 @@ def search(conn: psycopg.Connection, my_pod_id: str, skill: str = "", seniority:
     purpose. Row-level security supplies the tenant and hides exec_band_L9 from a recruiter. `skill` must equal one
     skill (so "Go" does not find "Django"), in any case; `q` is a part of the name, in any case.
 
-    `my_pod_id` is used only to count: whether this pod has an active submittal, and in how many OTHER pods there is one."""
+    `my_pod_id` is used only to tell "yours" from "others": whether this pod has an active submittal, in how many OTHER
+    pods there is one, and whether this pod or another one contacted the person in the last 7 days."""
     rows = conn.execute(
         """
         select c.id, c.full_name, c.skills, c.seniority, c.availability, c.available_from,
-               coalesce(bool_or(s.pod_id = %(pod)s), false) as active_in_my_pod,
-               count(distinct s.pod_id) filter (where s.pod_id <> %(pod)s) as active_in_other_pods
+               coalesce(bool_or(s.status = 'active' and s.pod_id = %(pod)s), false) as active_in_my_pod,
+               count(distinct s.pod_id) filter (where s.status = 'active' and s.pod_id <> %(pod)s) as active_in_other_pods,
+               coalesce(bool_or(s.pod_id = %(pod)s and s.contacted_at > now() - interval '7 days'), false) as contacted_by_my_pod,
+               coalesce(bool_or(s.pod_id <> %(pod)s and s.contacted_at > now() - interval '7 days'), false) as contacted_by_other_pod
           from candidates c
-          left join submittals s on s.candidate_id = c.id and s.status = 'active'
+          left join submittals s on s.candidate_id = c.id
          where (%(skill)s = '' or exists (select 1 from unnest(c.skills) k where lower(k) = lower(%(skill)s)))
            and (%(seniority)s = '' or c.seniority = %(seniority)s)
            and (%(availability)s = '' or c.availability = %(availability)s)
@@ -231,7 +236,7 @@ def search(conn: psycopg.Connection, my_pod_id: str, skill: str = "", seniority:
         {"pod": my_pod_id, "skill": skill.strip(), "seniority": seniority.strip(), "availability": availability.strip(),
          "q": q.strip(), "limit": SEARCH_LIMIT},
     ).fetchall()
-    return [PoolHit(str(r[0]), r[1], r[2], r[3], r[4], r[5], r[6], r[7]) for r in rows]
+    return [PoolHit(str(r[0]), *r[1:]) for r in rows]
 
 
 # ---------------------------------------------------------------------------------------------
@@ -322,3 +327,21 @@ def add_note(conn: psycopg.Connection, candidate_id: str, body: str) -> bool:
 def can_see(conn: psycopg.Connection, candidate_id: str) -> bool:
     """Whether RLS lets the viewer read this candidate."""
     return conn.execute("select 1 from candidates where id = %s", (candidate_id,)).fetchone() is not None
+
+
+def log_contact(conn: psycopg.Connection, candidate_id: str) -> bool:
+    """Record that the viewer's pod contacted this person: set contacted_at = now() on the pod's active submittal, creating
+    one if there isn't one (SPEC FR-01-08). False when the viewer can't see the candidate (the insert reads the candidate
+    through RLS, so a hidden one inserts nothing)."""
+    row = conn.execute(
+        """
+        insert into submittals (tenant_id, candidate_id, pod_id, status, contacted_at)
+        select nullif(current_setting('app.tenant_id', true), ''), c.id, nullif(current_setting('app.pod_id', true), ''),
+               'active', now()
+          from candidates c where c.id = %s
+        on conflict (candidate_id, pod_id) where status = 'active' do update set contacted_at = now()
+        returning id
+        """,
+        (candidate_id,),
+    ).fetchone()
+    return row is not None

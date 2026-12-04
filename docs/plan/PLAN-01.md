@@ -1,6 +1,6 @@
 # PLAN-01: Shared pool (import, dedupe, cross-pod search, pod-private notes)
 
-**Status:** Building (C-01-010) — next: C-01-011 contacted flag in search + Log contact (cut list item 2; contacted flag already shows on the profile)  <!-- Draft → Approved → Building (C-01-00X) — next: <one line> → Proof → Done -->
+**Status:** Building (C-01-011) — next: C-01-012 README + full run on a clean volume (then PROOF)  <!-- Draft → Approved → Building (C-01-00X) — next: <one line> → Proof → Done -->
 **Spec:** SPEC-01 · **Branch:** feat/01-shared-pool · **Roadmap row:** 01 (build-plan Fri 08:00–13:00)
 
 ## Context
@@ -124,7 +124,7 @@ For each tenant in `TENANTS`: connect as `pragmati_worker` and set `app.tenant_i
 | C-01-008 | **Import pages:** `/imports` (htmx upload, 1 s polling), `/imports/{id}` (counts, review rows, "N rows held for HR review"), Discard | 10, 17 (page) | `pytest -k "import_page or discard"` passes; screenshots or curl of the two pages for each persona | done |
 | C-01-009 | **Pool search:** `/pool` + `/pool/results`, tenant-wide under RLS, `pool_search` event; nav in `base.html` | 12, 11 (pool_search) | `pytest -k "pool_search"` passes; Pod B "Go · senior · available" → 0, `pods_covered = 3` | done |
 | C-01-010 | **Profile + pod notes:** `/candidates/{id}` (fields, consent, sources with both emails, submittals, this pod's notes), add note, `pod_note_added` | 14, 15, 18, 19 (profile) | `pytest -k "profile or notes"` passes; L9 → 404 for the recruiter, 200 for the HR exec | done |
-| C-01-011 | **"Contacted this week" + Log contact** (cut list item 2): flag in search and profile; `INSERT … ON CONFLICT (candidate_id, pod_id) WHERE status = 'active' DO UPDATE SET contacted_at = now()`; `contact_logged` | 13, 11 (contact_logged) | `pytest -k "contacted"` passes | todo |
+| C-01-011 | **"Contacted this week" + Log contact** (cut list item 2): flag in search and profile; `INSERT … ON CONFLICT (candidate_id, pod_id) WHERE status = 'active' DO UPDATE SET contacted_at = now()`; `contact_logged` | 13, 11 (contact_logged) | `pytest -k "contacted"` passes | done |
 | C-01-013 | **Event console redaction** (added Dec 4, after C-01-003): `core/events.redact_for_viewer`, `/events/recent` redacts at read time | 24 | `pytest tests/test_event_console.py` passes: as Pod B other pods show `another-pod`; as the CB recruiter the L9 and unknown ids show `hidden`; stored events unchanged | done |
 | C-01-014 | **Access log without query strings or raw paths** (added Dec 4, after C-01-009): `--no-access-log`, `access_log.py` middleware, `test_access_log.py`, `scan_logs.py`, CLAUDE.md rule | 11 (no PII in what the app prints) | `pytest tests/test_access_log.py` passes and fails when the full URL is logged; `scan_logs.py` on the live logs exits 0 | done |
 | C-01-012 | **README + full run:** README sections, full suite on a clean volume (the SPEC/CLAUDE.md one-liners went in with this PLAN) | 16, 23 + all (regression) | `docker compose down -v && up --build -d`; `smoke_00.sh` passes; `pytest` all green | todo |
@@ -185,6 +185,14 @@ At PROOF every result here is copied into the PROOF log, against the check's AC 
 - **H-01-010-3** An empty note is stopped by the browser. AC: AC-01-14 (limits).
   Result:
 - **H-01-010-4** The L9 profile: "Candidate not found" for the CB recruiter, opens for the HR exec. AC: AC-01-15.
+  Result:
+
+### C-01-011 contacted flag + Log contact (steps: `docs/plan/cards/C-01-011.md`, "Human checks")
+- **H-01-011-1** Pod B: the engineer shows "by another pod" in search; Log contact on the profile adds "by your pod". AC: AC-01-13.
+  Result:
+- **H-01-011-2** Pod C sees "by another pod" only, then after its own Log contact both flags; no pod name. AC: AC-01-13.
+  Result:
+- **H-01-011-3** The console shows `contact_logged` for each press. AC: AC-01-11.
   Result:
 
 ## Verification plan (PROOF)
