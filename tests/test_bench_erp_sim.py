@@ -172,7 +172,7 @@ def test_bench_sim_roll_off_sends_a_signed_event_and_shows_the_ats_answer(bench,
     r = roll_off("ERP-ENG-111")
     assert r.status_code in (200, 303)
     page = bench_page().text
-    assert "202" in page
+    assert "202 in " in page, "the row shows the ATS's answer and the round trip, e.g. '202 in 37 ms'"
     rolled, event_id = admin_conn.execute(
         "select rolled_off, rolloff_event_id from sim_bench_engineers where erp_id = 'ERP-ENG-111'").fetchone()
     assert rolled is True and event_id is not None

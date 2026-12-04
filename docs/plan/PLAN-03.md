@@ -1,6 +1,6 @@
 # PLAN-03: Bench ERP both ways (SI-F2 + SI-F9 + SI-F6)
 
-**Status:** Building (C-03-003) — next: the Bench ERP simulator (page, Roll off, placements API with its own HMAC)  <!-- Draft → Approved → Building (C-03-00X) — next: <one line> → Proof → Done -->
+**Status:** Building (C-03-004) — next: roll-off in (`signing.py`, `POST /v1/erp/events`, the release handler, "Available from")  <!-- Draft → Approved → Building (C-03-00X) — next: <one line> → Proof → Done -->
 **Spec:** SPEC-03 (approved Dec 4, `c8ee499`, 19 ACs) · **Branch:** `feat/03-bench-erp` · **Roadmap row:** 03 (slot Fri 16:30–19:00; planning at ~14:45, so ahead)
 
 ## Context
@@ -54,7 +54,7 @@ PLAN approved Dec 4 by Hoang (plan mode).
 | --- | --- | --- | --- | --- |
 | C-03-001 | Acceptance tests from SPEC-03, fail first: the conftest pieces (`ats_server`, recorders, `sign`), the five new test files, `scan_logs` extended | all except 17, 18 (human), 19 (PROOF run) | new tests collected and failing for the right reason (404 / missing module / missing column); the old suite still green | done |
 | C-03-002 | Migration 008, seed `pod_id`, `--reset-hires` limited to Carbon Bank (AC-03-21), `tenants.py` keys and helpers, settings/env, OpenAPI stubs (`/v1/erp/events`, sim routes → 501) | 13 (visibility), 15 (config part), 16 (grants), 21 | migration applies on the test DB and on `docker compose up`; AC-03-13 visibility and grants tests pass; full suite + `proof_02.sh` green | done |
-| C-03-003 | Bench ERP simulator: page, Roll off / Resend (signs, calls `ATS_URL`), placements API (own HMAC, skew, idempotency, `201` marks the engineer assigned), log | 05, 01 (sim side), 16 | `test_bench_erp_sim.py` passes over real HTTP (including the changed-key replay → `401 bad_signature`); full suite + `proof_02.sh` | todo |
+| C-03-003 | Bench ERP simulator: page, Roll off / Resend (signs, calls `ATS_URL`), placements API (own HMAC, skew, idempotency, `201` marks the engineer assigned), log | 05, 01 (sim side), 16 | `test_bench_erp_sim.py` passes over real HTTP (including the changed-key replay → `401 bad_signature`); full suite + `proof_02.sh` | done |
 | C-03-004 | Roll-off in (and "Available from {date}" in results and profile, AC-03-20): `signing.py`, `erp_events.py` (`202` < 500 ms, reply before the work), `integration_tx`, `availability.run_release` (available, `ended`, event), worker registration | 01, 02, 09 (roll-off part), 14, 20 | `test_erp_events_inbound.py` passes: 10 timed calls < 500 ms, `pending` at reply time; the clinic task 3 search returns `ERP-ENG-111`; full suite + `proof_02.sh` | todo |
 | C-03-005 | Placement out: `NoHcmDirectory`, `BenchErpEvents` (signed key, retryable map), payload `pod_id`/`external_refs`, events from config, `Done`/latency in worker logs, Silico `hire_handoff` on | 03 (delivery), 04, 07, 15, 19 (log lines) | `test_bench_erp_placement.py` delivery, signature, replay and retryable tests pass; no `handoff_sent` for Silico; full suite + `proof_02.sh` | todo |
 | C-03-006 | The lock: `placements.py`, `confirm`/`record_offer`/`log_contact`/`cancel` changes, profile labels, hidden buttons, `409` fragments, Silico form (start date only), nav "Placements" | 03 (same transaction), 08, 09, 10, 11, 12, 13 | `test_placement_lock.py` and `test_carbon_bank_unchanged.py` pass, including the races; full suite + `proof_02.sh` | todo |
