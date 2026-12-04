@@ -24,11 +24,13 @@ the first two outbound adapters, the first simulator, and the clinic task 2 shee
 - The "PeopleCore down" tests point `PEOPLECORE_URL` at a closed port (real HTTP, no fake transport).
 - New ACs AC-02-22 to AC-02-26.
 
-**Changed Dec 4, after C-02-001 (Hoang):** `?at=` is simulator-only, and a test proves no adapter sends it (AC-02-29). Cancel works from `accepted`/`rejected`/`failed`; `queued`/`held` rows say "Sent to payroll, contact HR to reverse". Retry and Cancel are each one conditional `update … where status = any(…)`, and the worker's hire updates are conditional too (AC-02-27, AC-02-28).
+**Changed Dec 4, after C-02-001 (Hoang):** `?at=` is simulator-only, and a test proves no adapter sends it (AC-02-29). Cancel works from `accepted`/`rejected`/`failed`; `queued`/`held` rows say "Sent to PeopleCore, contact HR to reverse". Retry and Cancel are each one conditional `update … where status = any(…)`, and the worker's hire updates are conditional too (AC-02-27, AC-02-28).
 
 **Changed Dec 4, after C-02-005 (Hoang; SPEC-02 updated):** the simulator replays a repeated `Idempotency-Key` (same body → `200` with the original result; different body → `409`), via the new migration `007`. AC-02-08's crash case checks `attempts = 2` and one worker for the `hire_ref`. **Refined before 006a (Hoang):** the `hire_ref` decides whatever the key: same body → `200` original result, different body → `409` `hire_ref_conflict`; `PeopleCoreHandoff` maps it to `failed` / `hire_ref_conflict`, and the hire shows "Already in PeopleCore with different details, contact HR" (new reason code, new AC-02-30).
 
 **Changed Dec 4, before C-02-007 (Hoang; SPEC-02, C-02-007 and CLAUDE.md updated):** `Delivery` gets `retryable`, set by the adapter. Timeout, unreachable, 5xx and 429 are retried (3 tries); any other 4xx is permanent: `dead` and the hire `failed` after one attempt, with its code. So the `hire_ref_conflict` hand-off now ends on its first attempt. Row 03's `BenchErpEvents` uses the same flag. New AC-02-31. C-02-006 is split into **006a** (`confirm`, `record_offer`) and **006b** (`retry`, `cancel`, events, race guards), as C-01-007 was.
+
+**Changed Dec 4, before C-02-007 (Hoang; SPEC-02, C-02-007 and CLAUDE.md updated):** `Delivery.retryable` has no default (every adapter sets it; a test checks). Messages in `app/core/` are `{system}` templates filled from each tenant's `handoff_system_name`, and `test_no_core_branching` also searches `app/core/` for PeopleCore, VN-PaySync, Bench ERP and payroll. Fixed: the messages, the reason code `payroll_locked` → `system_locked`, `hire_with_payroll` → `hire_handed_off`. For Carbon Bank the Cancel text is now "Sent to PeopleCore, contact HR to reverse".
 
 **Decided while planning (small; no SPEC change unless noted):**
 - **Handler interface stays** `run_job(conn, payload)` / `on_dead(conn, payload)`, so row 01's import handler and test

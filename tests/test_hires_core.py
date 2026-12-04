@@ -173,24 +173,32 @@ def test_validate_works_while_the_payroll_is_locked(unlocked, admin_conn):
 
 
 def test_messages_fixed_text_for_every_reason_code():
-    """AC-02-15, AC-02-30: each reason has one fixed message, and none can hold a value (no digits at all)."""
+    """AC-02-15, AC-02-30: each reason has one fixed message. For Carbon Bank (system name PeopleCore) the texts are the
+    SPEC's; none can hold a value (no digits besides "12 digits"); the templates themselves name no client system."""
+    from app.config.tenants import system_name
     from app.core.events import REASON_CODES
-    from app.core.hires import MESSAGES
+    from app.core.hires import MESSAGES, describe
 
-    assert MESSAGES["national_id_missing"] == "National ID is required"
-    assert MESSAGES["branch_code_missing"] == "Branch code is required"
-    assert MESSAGES["national_id_malformed"] == "National ID must be 12 digits"
-    assert MESSAGES["branch_code_unknown"] == "This branch code isn't in PeopleCore's branch list"
-    assert MESSAGES["national_id_duplicate_hcm"] == "This ID is already on a PeopleCore worker"
-    assert MESSAGES["national_id_duplicate_pending"] == "This ID is already on a hire that is queued or held"
-    assert MESSAGES["hire_ref_conflict"] == "Already in PeopleCore with different details, contact HR"
-    assert MESSAGES["start_date_invalid"] == "Start date must be a date"
-    assert MESSAGES["hire_queued_or_held"] == "This candidate already has a hire that is queued or held"
-    assert MESSAGES["hire_failed"] == "This candidate's hire failed to send: retry or cancel it on the Hires page"
+    system = system_name("carbon_bank")
+    assert system == "PeopleCore"
+    shown = {code: describe(code, system) for code in MESSAGES}
+    assert shown["national_id_missing"] == "National ID is required"
+    assert shown["branch_code_missing"] == "Branch code is required"
+    assert shown["national_id_malformed"] == "National ID must be 12 digits"
+    assert shown["branch_code_unknown"] == "This branch code isn't in PeopleCore's branch list"
+    assert shown["national_id_duplicate_hcm"] == "This ID is already on a PeopleCore worker"
+    assert shown["national_id_duplicate_pending"] == "This ID is already on a hire that is queued or held"
+    assert shown["hire_ref_conflict"] == "Already in PeopleCore with different details, contact HR"
+    assert shown["http_error"] == "PeopleCore refused this hand-off, contact HR"
+    assert shown["start_date_invalid"] == "Start date must be a date"
+    assert shown["hire_queued_or_held"] == "This candidate already has a hire that is queued or held"
+    assert shown["hire_failed"] == "This candidate's hire failed to send: retry or cancel it on the Hires page"
     for code in ("national_id_missing", "branch_code_missing", "national_id_malformed", "branch_code_unknown",
-                 "national_id_duplicate_hcm", "national_id_duplicate_pending", "hire_ref_conflict"):
+                 "national_id_duplicate_hcm", "national_id_duplicate_pending", "hire_ref_conflict", "http_error",
+                 "retries_exhausted", "system_locked"):
         assert code in REASON_CODES, f"{code} must be allowed in events"
-    assert not any(ch.isdigit() for ch in "".join(m for m in MESSAGES.values() if "12 digits" not in m))
+    assert not any(ch.isdigit() for ch in "".join(m for m in shown.values() if "12 digits" not in m))
+    assert not any(w in m.lower() for m in MESSAGES.values() for w in ("peoplecore", "bench erp", "payroll", "vn-paysync"))
 
 
 def test_reason_codes_reach_events_for_every_rejection(unlocked, admin_conn):

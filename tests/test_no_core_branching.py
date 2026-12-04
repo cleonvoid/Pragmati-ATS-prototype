@@ -2,6 +2,9 @@
 
 Fails if a tenant id, a tenant display name, or "carbon" / "silico" appears
 anywhere in app/core/. Which adapter a tenant uses belongs in app/config/tenants.py.
+
+It also fails if app/core/ names a client's system: PeopleCore, VN-PaySync, Bench ERP or payroll (Hoang, Dec 4). A
+message that needs the name is a template with a {system} slot, filled from the tenant's `handoff_system_name`.
 """
 
 from pathlib import Path
@@ -39,3 +42,45 @@ def test_core_branching_none_in_app_core():
 def test_core_branching_check_catches_a_planted_name(tmp_path):
     (tmp_path / "planted.py").write_text('if tenant == "silico":\n    pass\n')
     assert find_tenant_names(tmp_path) != []
+
+
+# A client's system is as much a client difference as its name (Hoang, Dec 4).
+SYSTEM_WORDS = ("peoplecore", "vn-paysync", "bench erp", "payroll")
+
+
+def find_system_names(folder):
+    """Return (file, line number, word) for every client-system word under folder (case-insensitive, comments included)."""
+    hits = []
+    for path in sorted(Path(folder).rglob("*.py")):
+        for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+            for word in SYSTEM_WORDS:
+                if word in line.lower():
+                    hits.append((str(path), n, word))
+    return hits
+
+
+def test_core_branching_no_client_system_named_in_app_core():
+    assert find_system_names(CORE) == []
+
+
+def test_core_branching_system_check_catches_planted_words(tmp_path):
+    (tmp_path / "planted.py").write_text(
+        'MESSAGE = "Sent to PeopleCore"\n# VN-PaySync\nTEXT = "the Bench ERP says no"\nLOCK = "Payroll locked"\n'
+    )
+    assert {h[2] for h in find_system_names(tmp_path)} == set(SYSTEM_WORDS)
+
+
+def test_core_branching_every_tenant_names_its_handoff_system():
+    """The messages' {system} comes from config: each tenant has a non-empty handoff_system_name."""
+    from app.config.tenants import TENANTS, system_name
+
+    assert {t: system_name(t) for t in TENANTS} == {"carbon_bank": "PeopleCore", "silico": "Bench ERP"}
+
+
+def test_core_branching_messages_are_templates_filled_from_config():
+    """The core's messages carry {system}, never a system's name; describe() fills it for the tenant at hand."""
+    from app.core.hires import MESSAGES, describe
+
+    assert any("{system}" in m for m in MESSAGES.values())
+    assert describe("http_error", "PeopleCore") == "PeopleCore refused this hand-off, contact HR"
+    assert describe("http_error", "Bench ERP") == "Bench ERP refused this hand-off, contact HR"

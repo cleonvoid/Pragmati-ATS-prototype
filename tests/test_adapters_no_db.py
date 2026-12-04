@@ -59,3 +59,42 @@ def test_adapters_check_catches_a_planted_import(tmp_path):
     hits = find_db_use(tmp_path)
     assert {h[2] for h in hits} == {"imports psycopg", "imports app.db.session", "imports app.db.session.tenant_tx", "send() takes conn"}
     assert not any("inbound" in h[0] for h in hits)
+
+
+# Delivery.retryable (Hoang, Dec 4): no default, every adapter sets it ---------------------------------------------
+
+
+def deliveries_without_retryable(folder: Path) -> list[tuple[str, int]]:
+    """(file, line) of every `Delivery(...)` call in an outbound adapter that doesn't pass `retryable`
+    (as a keyword, or as the third positional argument)."""
+    hits = []
+    for path in outbound_modules(folder):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Call) and getattr(node.func, "id", getattr(node.func, "attr", None)) == "Delivery":
+                if "retryable" not in {k.arg for k in node.keywords} and len(node.args) < 3:
+                    hits.append((str(path), node.lineno))
+    return hits
+
+
+def test_adapters_every_delivery_sets_retryable():
+    assert deliveries_without_retryable(ADAPTERS) == []
+
+
+def test_adapters_delivery_check_catches_a_missing_flag(tmp_path):
+    (tmp_path / "carbon_bank").mkdir()
+    (tmp_path / "carbon_bank" / "planted.py").write_text(
+        "def send():\n    a = Delivery('failed', 5, detail='x')\n    b = Delivery('delivered', 5, retryable=False)\n"
+        "    c = Delivery('held', 5, False)\n    return a, b, c\n"
+    )
+    assert deliveries_without_retryable(tmp_path) == [(str(tmp_path / "carbon_bank" / "planted.py"), 2)]
+
+
+def test_adapters_delivery_without_retryable_is_a_type_error():
+    """No default: a missing value fails at once, at runtime too."""
+    import pytest
+
+    from app.ports import Delivery
+
+    with pytest.raises(TypeError):
+        Delivery("failed", 5)
+    assert Delivery("failed", 5, retryable=False).retryable is False

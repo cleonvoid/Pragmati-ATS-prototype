@@ -72,8 +72,8 @@ class PeopleCoreHandoff:
     def send(self, event_type: str, payload: dict, idempotency_key: str) -> Delivery:
         started = time.perf_counter()
 
-        def done(status: str, detail: str | None = None) -> Delivery:
-            return Delivery(status, round((time.perf_counter() - started) * 1000), detail)
+        def done(status: str, retryable: bool, detail: str | None = None) -> Delivery:
+            return Delivery(status, round((time.perf_counter() - started) * 1000), retryable=retryable, detail=detail)
 
         body = {
             "hire_ref": str(payload["hire_id"]),
@@ -86,19 +86,20 @@ class PeopleCoreHandoff:
             with http_client() as client:
                 response = client.post("/api/hires", json=body, headers={"Idempotency-Key": idempotency_key})
         except httpx.TimeoutException:
-            return done("failed", "timeout")
+            return done("failed", retryable=True, detail="timeout")
         except httpx.HTTPError:
-            return done("failed", "unreachable")
+            return done("failed", retryable=True, detail="unreachable")
 
-        # 201 = created. 200 = PeopleCore had this Idempotency-Key already (an earlier try whose answer we never saw,
-        # e.g. the worker died before saving `sent`) and replays the original result: that is delivered too.
-        if response.status_code in (200, 201):
-            return done("delivered")
-        if response.status_code == 423:  # payroll lock: a hold, not a failure
-            return done("held", "payroll_locked")
-        if response.status_code == 409:
-            # PeopleCore's own code, e.g. `hire_ref_conflict` (this hire is already there with different details).
-            # Only a code-shaped word is passed on, so a value can never ride along in `detail`.
-            code = response_error_code(response)
-            return done("failed", code or "http_409")
-        return done("failed", f"http_{response.status_code}")
+        code = response.status_code
+        # 201 = created. 200 = PeopleCore had this hire already (same Idempotency-Key or same hire_ref, same body: an
+        # earlier try whose answer we never saw, e.g. the worker died before saving `sent`) and replays the original
+        # result: that is delivered too.
+        if code in (200, 201):
+            return done("delivered", retryable=False)
+        if code == 423:  # the payroll lock: a hold, not a failure
+            return done("held", retryable=False, detail="system_locked")
+        # A failed answer. Worth another try only if it may pass by itself: a 5xx, or a 429 (slow down).
+        # Every other answer (the other 4xx, and anything unexpected such as a 3xx) is permanent.
+        # The detail is a code: PeopleCore's own when it is code-shaped (e.g. `hire_ref_conflict`), never a value.
+        retryable = code >= 500 or code == 429
+        return done("failed", retryable=retryable, detail=response_error_code(response) or f"http_{code}")

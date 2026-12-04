@@ -16,6 +16,7 @@ TENANTS = {
         "pods": ["cb-ta"],
         "pod_names": {"cb-ta": "Talent Acquisition"},
         "hire_handoff": True,
+        "handoff_system_name": "PeopleCore",  # what messages call the client's system; the core never names it
         "adapters": {
             "hcm_directory": "app.adapters.carbon_bank.PeopleCoreDirectory",
             "hiring_events": "app.adapters.carbon_bank.PeopleCoreHandoff",
@@ -27,6 +28,7 @@ TENANTS = {
         "pods": ["pod-a", "pod-b", "pod-c"],
         "pod_names": {"pod-a": "Pod A", "pod-b": "Pod B", "pod-c": "Pod C"},
         "hire_handoff": False,
+        "handoff_system_name": "Bench ERP",
         "adapters": {
             "hcm_directory": "app.adapters.silico.NoHcmDirectory",
             "hiring_events": "app.adapters.silico.BenchErpEvents",
@@ -51,6 +53,12 @@ def find_persona(tenant_id: str, pod_id: str, role: str) -> str | None:
         if (p["tenant_id"], p["pod_id"], p["role"]) == (tenant_id, pod_id, role):
             return key
     return None
+
+
+def system_name(tenant_id: str) -> str:
+    """How this tenant's messages name its hand-off system ("PeopleCore", "Bench ERP"). The core's messages are templates
+    with a {system} slot; the web layer and the worker fill it from here, so no client's system is named in app/core/."""
+    return TENANTS[tenant_id]["handoff_system_name"]
 
 
 def adapter(tenant_id: str, port: str):

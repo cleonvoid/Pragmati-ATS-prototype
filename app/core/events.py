@@ -25,7 +25,7 @@ REASON_CODES = {
     "national_id_duplicate_hcm",
     "national_id_duplicate_pending",
     "branch_code_unknown",
-    "payroll_locked",
+    "system_locked",  # the client's system refuses writes for now (a hold, not a failure)
     "signature_invalid",
     "clock_skew",
     "http_error",

@@ -106,7 +106,7 @@ def test_hires_page_failed_row_has_retry_and_cancel(unlocked, client, admin_conn
 
 
 def test_hires_page_queued_and_held_say_contact_hr(unlocked, client, admin_conn):
-    """AC-02-27: queued and held rows say "Sent to payroll, contact HR to reverse" and have no Cancel form;
+    """AC-02-27: queued and held rows say "Sent to PeopleCore, contact HR to reverse" and have no Cancel form;
     accepted and rejected rows have one."""
     login(client, "cb_recruiter")
     rejected = seeded_hire_id(admin_conn, "bad_cccd_11_digits")
@@ -120,10 +120,10 @@ def test_hires_page_queued_and_held_say_contact_hr(unlocked, client, admin_conn)
     rows = hire_rows(text_of(client.get("/hires")))
     assert hire(admin_conn, held)["status"] == "held" and hire(admin_conn, queued)["status"] == "queued"
     for hid in (queued, held):
-        assert "Sent to payroll, contact HR to reverse" in rows[hid]
+        assert "Sent to PeopleCore, contact HR to reverse" in rows[hid]
         assert "/cancel" not in rows[hid]
     assert f'action="/hires/{rejected}/cancel"' in rows[rejected]
-    assert "Sent to payroll" not in rows[rejected]
+    assert "Sent to PeopleCore" not in rows[rejected]
 
 
 # AC-02-15: the Record accepted offer form ----------------------------------------------------------------

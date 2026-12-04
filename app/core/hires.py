@@ -19,31 +19,34 @@ from app.core import outbox
 from app.core.events import emit
 
 # A candidate may have at most one hire in these states (the partial unique index `hires_one_open_per_candidate` in
-# db/migrations/006_payroll_handoff.sql repeats this list; tests/test_handoff_core.py compares the two).
+# db/migrations/006_*.sql repeats this list; tests/test_handoff_core.py compares the two).
 # `sent` and `cancelled` are not here: a candidate can be placed again after either.
 HIRE_IN_PROGRESS = ("accepted", "rejected", "queued", "held", "failed")
 
 CONFIRMABLE = ("accepted", "rejected")  # Confirm works from these; a `failed` hire uses Retry or Cancel
 RETRYABLE = ("failed",)
-CANCELLABLE = ("accepted", "rejected", "failed")  # a queued or held hire is already with payroll; sent and cancelled are closed
-WAITING_ID_INDEX = "hires_national_id_waiting"  # two hires waiting for payroll can't share a national ID
+CANCELLABLE = ("accepted", "rejected", "failed")  # a queued or held hire is already handed off; sent and cancelled are closed
+WAITING_ID_INDEX = "hires_national_id_waiting"  # two waiting hires can't share a national ID
 ONE_OPEN_INDEX = "hires_one_open_per_candidate"
 
-# Reason code → the fixed text a person reads. A reason is a hire's `reason` column and an event's `reason`;
-# a conflict code is only ever an HTTP 409's message. None of them holds a value the person typed.
+# Reason code → the fixed text a person reads, as a template. `{system}` is the client's system for the hand-off,
+# filled by `describe` from the tenant's config (`handoff_system_name`): this module never names a client's system.
+# A reason is a hire's `reason` column and an event's `reason`; a conflict code is only ever an HTTP 409's message.
+# None holds a value the person typed.
 MESSAGES = {
     # rejections (validation)
     "national_id_missing": "National ID is required",
     "branch_code_missing": "Branch code is required",
     "national_id_malformed": "National ID must be 12 digits",
-    "branch_code_unknown": "This branch code isn't in PeopleCore's branch list",
-    "national_id_duplicate_hcm": "This ID is already on a PeopleCore worker",
+    "branch_code_unknown": "This branch code isn't in {system}'s branch list",
+    "national_id_duplicate_hcm": "This ID is already on a {system} worker",
     "national_id_duplicate_pending": "This ID is already on a hire that is queued or held",
     "start_date_invalid": "Start date must be a date",
-    # why a hire is held or failed (set by the hand-off, C-02-007)
-    "payroll_locked": "Waiting for the payroll lock to lift",
-    "retries_exhausted": "PeopleCore didn't answer",
-    "hire_ref_conflict": "Already in PeopleCore with different details, contact HR",
+    # why a hire is held or failed (set by the hand-off)
+    "system_locked": "Waiting for {system} to accept hand-offs again",
+    "retries_exhausted": "{system} didn't answer",
+    "http_error": "{system} refused this hand-off, contact HR",
+    "hire_ref_conflict": "Already in {system} with different details, contact HR",
     # conflicts (HTTP 409)
     "hire_not_confirmable": "This hire has already been confirmed or closed",
     "hire_queued_or_held": "This candidate already has a hire that is queued or held",
@@ -51,9 +54,14 @@ MESSAGES = {
     "hire_in_progress": "This candidate already has a hire in progress",
     "not_approved": "This offer isn't approved yet",
     "hire_not_failed": "Only a failed hire can be retried",
-    "hire_with_payroll": "Sent to payroll, contact HR to reverse",
+    "hire_handed_off": "Sent to {system}, contact HR to reverse",
     "hire_closed": "This hire is already closed",
 }
+
+
+def describe(code: str, system: str) -> str:
+    """The message for a reason or conflict code, with the tenant's system name filled in (config: handoff_system_name)."""
+    return MESSAGES[code].format(system=system)
 
 
 @dataclass(frozen=True)
@@ -182,7 +190,7 @@ def _refuse(conn, hire_id, action: str):
         raise HireNotFound()
     if action == "retry":
         raise HireConflict("hire_not_failed")
-    raise HireConflict("hire_with_payroll" if row[0] in ("queued", "held") else "hire_closed")
+    raise HireConflict("hire_handed_off" if row[0] in ("queued", "held") else "hire_closed")
 
 
 def retry(conn, hire_id, ui_trigger: str = "hires_retry") -> Result:
@@ -217,7 +225,7 @@ def retry(conn, hire_id, ui_trigger: str = "hires_retry") -> Result:
 
 def cancel(conn, hire_id, ui_trigger: str = "hires_cancel") -> Result:
     """Cancel a hire that is `accepted`, `rejected` or `failed`; the candidate is then free for a new hire.
-    A queued or held hire is already with payroll (HireConflict "Sent to payroll, contact HR to reverse").
+    A queued or held hire is already handed off (HireConflict "hire_handed_off": "Sent to {system}, contact HR to reverse").
 
     ONE conditional statement, like retry: it can't race a Confirm or the worker."""
     row = conn.execute(

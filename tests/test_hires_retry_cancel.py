@@ -144,12 +144,12 @@ def test_cancel_failed_hire_frees_the_candidate(unlocked, admin_conn):
 
 @pytest.mark.parametrize(
     "status, code",
-    [("queued", "hire_with_payroll"), ("held", "hire_with_payroll"), ("sent", "hire_closed"), ("cancelled", "hire_closed")],
+    [("queued", "hire_handed_off"), ("held", "hire_handed_off"), ("sent", "hire_closed"), ("cancelled", "hire_closed")],
 )
 def test_cancel_refused_once_the_hire_is_with_payroll_or_closed(unlocked, admin_conn, status, code):
-    """AC-02-27: Cancel on a queued or held hire → HireConflict "Sent to payroll, contact HR to reverse"; status unchanged,
+    """AC-02-27: Cancel on a queued or held hire → HireConflict "Sent to PeopleCore, contact HR to reverse"; status unchanged,
     no hire_cancelled. A sent or cancelled one is closed."""
-    from app.core.hires import MESSAGES, HireConflict
+    from app.core.hires import HireConflict, describe
 
     hid, _ = a_hire_in(admin_conn, status)
     with pytest.raises(HireConflict) as caught:
@@ -157,7 +157,7 @@ def test_cancel_refused_once_the_hire_is_with_payroll_or_closed(unlocked, admin_
     assert caught.value.code == code
     assert hire(admin_conn, hid)["status"] == status
     assert hire_events(admin_conn, hid) == []
-    assert MESSAGES["hire_with_payroll"] == "Sent to payroll, contact HR to reverse"
+    assert describe("hire_handed_off", "PeopleCore") == "Sent to PeopleCore, contact HR to reverse"
 
 
 def test_cancel_unknown_or_invisible_hire_is_not_found(unlocked, admin_conn):
@@ -210,7 +210,7 @@ def test_cancel_waits_for_a_confirm_in_flight_then_answers_conflict(unlocked, ad
     hid, _ = a_hire_in(admin_conn, "accepted")
     outcome = run_while_another_transaction_holds_the_hire(
         hid, "update hires set status = 'queued', round = 1 where id = %s", cancel)
-    assert isinstance(outcome, HireConflict) and outcome.code == "hire_with_payroll"
+    assert isinstance(outcome, HireConflict) and outcome.code == "hire_handed_off"
     assert hire(admin_conn, hid)["status"] == "queued"
     assert events_named(admin_conn, hid, "hire_cancelled") == []
 

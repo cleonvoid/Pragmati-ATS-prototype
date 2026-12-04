@@ -1,5 +1,5 @@
 """The outbox: Postgres is the queue (CLAUDE.md). One table, `outbox`, and a worker loop that uses
-SELECT ... FOR UPDATE SKIP LOCKED. Rows 02 and 03 reuse it for the PeopleCore hand-off and the Bench ERP webhook.
+SELECT ... FOR UPDATE SKIP LOCKED. Rows 02 and 03 reuse it for the hire hand-off and the placement webhook.
 
 Every function takes a connection that already carries the tenant's settings (app.tenant_id, app.role),
 so RLS decides which rows it can see. Nothing here knows which client a row belongs to.
