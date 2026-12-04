@@ -1,6 +1,6 @@
 # PLAN-02: Payroll-safe hand-off (CB-F9)
 
-**Status:** Building done (all cards) — next: Hoang's remaining human checks (H-02-008-2 to 008-5), then PROOF log  <!-- Draft → Approved → Building (C-02-00X) — next: <one line> → Proof → Done -->
+**Status:** Proof — log written; open: H-02-008-2 to 008-5 (browser), then Done  <!-- Draft → Approved → Building (C-02-00X) — next: <one line> → Proof → Done -->
 **Spec:** SPEC-02 (approved Dec 4, `375010c`; changed `66a774b`) · **Branch:** feat/02-payroll-handoff · **Roadmap row:** 02 (build-plan Fri 14:00–16:30; starting ~09:30, so ahead)
 
 SPEC-02's "one open hire per candidate" change (Hoang, Dec 4, before this PLAN) was committed on its own as `66a774b`:
@@ -203,36 +203,52 @@ A fail opens a FIX or reopens the card. At PROOF every result is copied into the
 - PROOF log: every AC-02-01…29 with pass/fail and evidence, plus the Human check results with dates.
 
 ## PROOF log
-(Human check results are copied in here with their dates.)
+Run on **2026-12-04**, branch `feat/02-payroll-handoff`, on a clean volume (`docker compose down -v && up --build -d`).
+
+**Whole-row results**
+- `scripts/smoke_00.sh`: PASS (AC-00-01).
+- `docker compose exec app pytest`: **520 passed, 0 failed** (re-run with `-v`: 520 PASSED lines, no FAILED or ERROR).
+- `scripts/proof_02.sh` (`--reset-hires` before and after): **ALL PASS**, 62 checks, plus the PII scan and `scan_logs` (0 found).
+- Mutation checks, run live and undone: AC-02-14 and AC-02-16 (see their rows).
+- Human checks: H-02-004-1, H-02-008-1, H-02-009-1, H-02-009-2 **pass** (Hoang, 2026-12-04).
+
+**Open (not a fail)**: H-02-008-2, H-02-008-3, H-02-008-4, H-02-008-5 haven't been run in a browser. Every AC they touch passes on automated tests and live
+checks, and the rows above name the open human check; only the browser look is missing (008-4: no Hires nav as Silico; 008-5: the `failed` state with Retry and Cancel after
+`docker compose stop sims`, which only tests have exercised).
 
 | AC | Pass / fail | Evidence |
 | --- | --- | --- |
-| AC-02-01 | | |
-| AC-02-02 | | |
-| AC-02-03 | | |
-| AC-02-04 | | |
-| AC-02-05 | | |
-| AC-02-06 | | |
-| AC-02-07 | | |
-| AC-02-08 | | |
-| AC-02-09 | | |
-| AC-02-10 | | |
-| AC-02-11 | | |
-| AC-02-12 | | |
-| AC-02-13 | | |
-| AC-02-14 | | |
-| AC-02-15 | | |
-| AC-02-16 | | |
-| AC-02-17 | | |
-| AC-02-18 | | |
-| AC-02-19 | | |
-| AC-02-20 | | |
-| AC-02-21 | | |
-| AC-02-22 | | |
-| AC-02-23 | | |
-| AC-02-24 | | |
-| AC-02-25 | | |
-| AC-02-26 | | |
-| AC-02-27 | | |
-| AC-02-28 | | |
-| AC-02-29 | | |
+| AC-02-01 | pass | 5 tests (test_hires_core, test_handoff_core, test_hires_handoff, test_handoff_web): Confirm → 200, `queued`, one outbox row with only `hire_id`, `hire_validated`, then `sent` in 5 s. Live: `proof_02.sh` §1 (valid hire → `sent`, outbox `done` after 1 attempt, 1 PeopleCore record, events `hire_validated > handoff_sent`). Human: H-02-008-1 pass (Hoang, 2026-12-04) |
+| AC-02-02 | pass | 3 tests (test_hires_core, test_handoff_core): 11-digit ID → `rejected` `national_id_malformed`, 0 outbox rows, 0 simulator requests; a fixed ID → `sent`. Live: `proof_02.sh` §2. Human: **H-02-008-2 not yet run** |
+| AC-02-03 | pass | 4 tests (test_hires_core, test_handoff_core): duplicate worker, `CB-XX-99`, spaces around a valid ID. Live: the directory read answers 200 while locked (`proof_02.sh` §3) |
+| AC-02-04 | pass | 3 tests (test_hires_core, test_handoff_core, test_hires_handoff): `held`, one `handoff_held` over ≥3 rechecks, `attempts` 0, 0 records; lock off → `sent`. Live: `proof_02.sh` §3 (held, `attempts` 0, 0 PeopleCore records, page says "Waiting for the payroll lock to lift", then `sent` with events `hire_validated > handoff_held > handoff_released > handoff_sent`). Human: H-02-009-1 pass (2026-12-04) covered held → sent in the browser; **H-02-008-3 not yet run** |
+| AC-02-05 | pass | 5 tests (test_hires_core, test_handoff_core): a duplicate of a queued or held ID → `national_id_duplicate_pending`, no outbox row; two concurrent confirms with one ID → one wins. Live: `proof_02.sh` §2 (rejected hire has 0 outbox rows) |
+| AC-02-06 | pass | 9 tests (test_peoplecore_sim): the four boundary instants under `auto`, `on`/`off` override, `423` while locked, directory reads work. Live: `proof_02.sh` §4 and §3. Human: H-02-004-1 pass (Hoang, 2026-12-04) |
+| AC-02-07 | pass | 2 tests (test_handoff_core, test_hires_handoff): a held hire whose ID appears in PeopleCore meanwhile → `rejected` `national_id_duplicate_hcm` on release, nothing sent |
+| AC-02-08 | pass | 7 tests (test_hires_core, test_handoff_core, test_hires_handoff): double Confirm → 409 with 1 outbox row; crash after the simulator accepted → retry replays the same key, 1 worker, `attempts` 2 |
+| AC-02-09 | pass | 3 tests (test_handoff_core, test_hires_handoff): closed port over real HTTP → 3 tries at ~0/1/3 s → outbox `dead`, hire `failed`, `handoff_failed` `retries_exhausted`; a `423` never counts |
+| AC-02-10 | pass | 3 tests (test_handoff_core, test_handoff_web, test_hires_handoff) plus the final PII scan (test_zz_no_pii_in_events). Live: `proof_02.sh` §6: 35 events and 5 outbox rows scanned against every name, email, phone and national ID in the DB, including the clinic sheet's: 0 found; `scan_logs` over `app sims worker` logs, which by then include the forms Hoang posted in the browser (rejected and valid IDs): 1088 lines, 871 values, 0 found. (An earlier run on the empty-import DB: 0 found as well) |
+| AC-02-11 | pass | 3 tests (test_handoff_web). Live: `proof_02.sh` §5: no cookie → 401 on all 7 row-02 routes; Silico Pod A → 404 on `/hires`, `/v1/hires/<CB hire>`, status, retry, cancel; recruiter → 404 on an inserted L9 hire (`/v1/hires`, confirm) and the Hires page doesn't list it; HR exec → 200. Human: **H-02-008-4 (no Hires nav as Silico) not yet run** |
+| AC-02-12 | pass | 8 tests (test_peoplecore_sim): wrong or no key → 401, `pragmati_app` / `pragmati_worker` have no grants on `sim_*`. Live: `proof_02.sh` §4 (no key, wrong key, no cookie, bad mode 422, no 12-digit number on the simulator page). Human: masked `•••••••••925`, no name: H-02-008-1 pass (2026-12-04) |
+| AC-02-13 | pass | 1 test (test_handoff_web): exactly five keys, no national ID. Live: `proof_02.sh` §1 prints the five keys (`attempts hire_id outbox_status reason status`) |
+| AC-02-14 | pass | test_no_core_branching.py: 6 tests pass (`app/core/` holds no tenant name, PeopleCore, VN-PaySync, Bench ERP or payroll). Mutation check, run live: a planted `X = "carbon_bank"` in `app/core/zz_planted.py` made `test_core_branching_none_in_app_core` fail (1 failed, 5 passed); file removed, 6 pass again. The Hires nav and routes follow `hire_handoff` in `tenants.py` (Silico → 404, `proof_02.sh` §5) |
+| AC-02-15 | pass | 5 tests (test_handoff_web, test_hires_core): valid offer → 303 to `/hires` with no ID, 11 digits → 200 form with the field kept and the fixed message. Human: H-02-009-1 pass (2026-12-04): typo shown as "National ID must be 12 digits", form filled in, no ID in the address bar. **H-02-008-2 not yet run** |
+| AC-02-16 | pass | test_adapters_no_db.py: 6 tests pass. Mutation check, run live: a planted `import psycopg` in `app/adapters/carbon_bank/zz_planted.py` made `test_adapters_outbound_never_touch_the_database` fail (1 failed, 5 passed); the planted file (a new one) was deleted, 12 pass again with test_no_core_branching |
+| AC-02-17 | pass | test_clinic_task2_ids.py: 4 tests (5 rows, IDs unused and unique, typos drop one digit, steps in order, each name one visible `standard` candidate after the three imports). Human: H-02-009-1 pass (Hoang, 2026-12-04), sheet row 1 end to end |
+| AC-02-18 | pass | test_reset_hires.py: 1 test (2 task runs + a seeded send → reset → 3 seeded hires `accepted`, 0 `hire.handoff` rows, 0 hand-off workers, lock `auto`, imports/notes/submittals unchanged, row 1 runs again). Live: `proof_02.sh` §7 after a real run: removed 4 hires, 2 outbox rows, 2 workers. Human: H-02-009-1 pass (reset, imports and row 1 intact) |
+| AC-02-19 | pass | 3 tests (test_hires_core, test_handoff_core): NULL `national_id` / `branch_code` accepted by the schema; Carbon Bank rejects them (`national_id_missing`, `branch_code_missing`) with no simulator request |
+| AC-02-20 | pass | 7 tests (test_handoff_web, test_hires_core): typo → lock on → fix → held → lock off → sent is one hire; a second offer while held → 409; a second insert fails on `hires_one_open_per_candidate`; console order. Human: H-02-009-1 pass (2026-12-04): one row for the candidate ending `sent`, the five events for one `hire_id` |
+| AC-02-21 | pass | 2 tests (test_handoff_core, test_hires_handoff): real-time worker, lock off → `sent` within 5 s with `attempts` 1. Live: `proof_02.sh` §3 (sent within 5 s of lock off; 1 try, 1 record) |
+| AC-02-22 | pass | 3 tests (test_handoff_core, test_hires_core): a `sent` hire's candidate gets a new hire with a new ID, sent in turn |
+| AC-02-23 | pass | 2 tests (test_handoff_core, test_hires_core): the same ID after `sent` → `rejected` `national_id_duplicate_hcm`, no outbox row |
+| AC-02-24 | pass | 12 tests (test_hires_retry_cancel, test_handoff_core, test_hires_handoff, test_handoff_web): 3 failed tries → Retry → same outbox row `pending`, `attempts` 0, `hire_retried`, then sent once; 409 when not `failed`; Silico 404; no cookie 401. Live: `proof_02.sh` §2 (Retry on rejected and sent → 409). Human: **H-02-008-5 not yet run** |
+| AC-02-25 | pass | 5 tests (test_hires_retry_cancel, test_handoff_core, test_handoff_web): `failed` → Cancel → `cancelled`, `hire_cancelled`, a new hire can follow. Live: `proof_02.sh` §2 (Cancel on a rejected hire → `cancelled`). Human: **H-02-008-5 not yet run** |
+| AC-02-26 | pass | 1 test (test_handoff_core): `HIRE_IN_PROGRESS` equals the status list parsed from `pg_get_indexdef` of the live index |
+| AC-02-27 | pass | 9 tests (test_hires_retry_cancel, test_handoff_core, test_handoff_web): Cancel from `accepted` and `rejected`; `queued` and `held` rows say "Sent to PeopleCore, contact HR to reverse" with no Cancel button. Live: `proof_02.sh` §2 (Cancel on a sent hire → 409) |
+| AC-02-28 | pass | 4 tests (test_hires_retry_cancel, test_handoff_core): Cancel waits on a row lock held by a Confirm in flight, then answers 409; the hire stays `queued` |
+| AC-02-29 | pass | 1 test (test_handoff_core): over a full hand-off no adapter request carries `at`, and no outbound adapter's source sets one |
+| AC-02-30 | pass | 13 tests (test_peoplecore_sim, test_handoff_core, test_hires_core, test_hires_handoff): same `hire_ref`, other details → 409 `hire_ref_conflict`, first record untouched, no value echoed; same body, new key → 200 original; ends on the first attempt |
+| AC-02-31 | pass | 23 tests (test_handoff_core, test_hires_handoff): `Delivery.retryable` per status (503/429 → 3 tries, 401/422 → 1 try with no backoff), checked over real HTTP; every adapter sets it (source scan, AC-02-16) |
+| AC-02-32 | pass | test_reset_hires.py (one `demo_reset`, `carbon_bank`, counts only, no event deleted) and test_event_console.py (3 tests: starts at the latest reset and `?all=1` lifts it; no toggle without a reset; `hx-include` on the panel). Live: `proof_02.sh` §7 (one event added, the console starts at `demo_reset`, "show all" offered, `?all=1` shows older events). Human: H-02-009-2 pass (Hoang, 2026-12-04) |
+
+**Fails:** none. **Not covered by anything run so far:** the browser look at H-02-008-2 to 008-5 (above); the clinic task run for rows 2–5 of the sheet (row 1 passed by hand; every row's data is checked by `test_clinic_task2_ids.py`).
