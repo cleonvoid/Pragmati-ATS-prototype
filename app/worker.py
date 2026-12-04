@@ -35,16 +35,19 @@ class HireHandoff:
     """Serves the outbox kind "hire.handoff" (SPEC-02). The worker is the composition root: it picks the tenant's
     adapters from the config map and hands them to the core, which only ever sees the ports."""
 
-    def adapters(self, conn: psycopg.Connection):
-        tenant_id = conn.execute("select current_setting('app.tenant_id')").fetchone()[0]
-        return tenant_config.adapter(tenant_id, "hcm_directory"), tenant_config.adapter(tenant_id, "hiring_events")
+    def tenant(self, conn: psycopg.Connection) -> str:
+        return conn.execute("select current_setting('app.tenant_id')").fetchone()[0]
 
     def run_job(self, conn: psycopg.Connection, payload: dict):
-        directory, events = self.adapters(conn)
-        return hires.run_handoff(conn, payload, directory, events)
+        tenant_id = self.tenant(conn)
+        return hires.run_handoff(
+            conn, payload,
+            tenant_config.adapter(tenant_id, "hcm_directory"), tenant_config.adapter(tenant_id, "hiring_events"),
+            event_names=tenant_config.handoff_events(tenant_id),  # e.g. handoff_sent, or webhook_delivered (row 03)
+        )
 
     def on_dead(self, conn: psycopg.Connection, payload: dict) -> None:
-        hires.on_dead(conn, payload)
+        hires.on_dead(conn, payload, event_names=tenant_config.handoff_events(self.tenant(conn)))
 
 
 class AvailabilityRelease:
@@ -88,6 +91,11 @@ def log(message: str) -> None:
     print(f"worker: {message}", flush=True)
 
 
+def timing(latency_ms: int | None) -> str:
+    """The latency part of an attempt's log line (AC-03-19): a number only, and nothing if the handler gave none."""
+    return f", latency_ms={latency_ms}" if latency_ms is not None else ""
+
+
 def process_one(conn: psycopg.Connection, tenant_id: str, handlers: dict) -> int:
     """Claim and handle at most one due row of this tenant. Returns 1 if a row was claimed, else 0.
     A try is counted only when the handler is about to run. A lock that can't be had in time leaves the row pending."""
@@ -101,7 +109,7 @@ def process_one(conn: psycopg.Connection, tenant_id: str, handlers: dict) -> int
     if row.attempts >= outbox.MAX_ATTEMPTS:
         # The last try was counted (that happens before the handler starts) but never recorded how it ended: the worker
         # died. End the row without running it again, and without counting a try that never ran.
-        fail(conn, tenant_id, row, handler, "WorkerCrashed", give_up=True)
+        fail(conn, tenant_id, row, handler, "WorkerCrashed", attempt=row.attempts, give_up=True)
         return 1
 
     try:
@@ -137,14 +145,18 @@ def process_one(conn: psycopg.Connection, tenant_id: str, handlers: dict) -> int
     except outbox.LockBusy:
         pass  # the work rolled back; start_ran is False, so the try is given back below
     except Exception as exc:  # the work rolled back; keep only a code: a Retry's, else the class name
-        fail(conn, tenant_id, row, handler, exc.code if isinstance(exc, outbox.Retry) else type(exc).__name__)
+        if isinstance(exc, outbox.Retry):
+            fail(conn, tenant_id, row, handler, exc.code, attempt=counted, latency_ms=exc.latency_ms)
+        else:
+            fail(conn, tenant_id, row, handler, type(exc).__name__, attempt=counted)
         return 1
 
-    if permanent is not None:
-        fail(conn, tenant_id, row, handler, permanent.code, give_up=True)  # dead at once, on one attempt
+    if permanent is not None:  # dead at once, on one attempt
+        fail(conn, tenant_id, row, handler, permanent.code, attempt=counted, latency_ms=permanent.latency_ms, give_up=True)
         return 1
     if start_ran:
-        log(f"{row.kind} {row.id} {'held' if outcome == outbox.HELD else 'done'} (attempt {counted})")
+        latency_ms = outcome.latency_ms if isinstance(outcome, outbox.Done) else None
+        log(f"{row.kind} {row.id} {'held' if outcome == outbox.HELD else 'done'} (attempt {counted}{timing(latency_ms)})")
     else:
         give_back_attempt(conn, tenant_id, row)
     return 1
@@ -161,8 +173,10 @@ def give_back_attempt(conn: psycopg.Connection, tenant_id: str, row: outbox.Clai
         log(f"{row.kind} {row.id} not run, and the attempt could not be given back in time (it stays counted)")
 
 
-def fail(conn: psycopg.Connection, tenant_id: str, row: outbox.Claimed, handler, error_code: str, give_up=False) -> None:
-    """3. Record the failure in a new transaction; after the last attempt the row is dead and on_dead runs."""
+def fail(conn: psycopg.Connection, tenant_id: str, row: outbox.Claimed, handler, error_code: str, attempt: int,
+         latency_ms: int | None = None, give_up=False) -> None:
+    """3. Record the failure in a new transaction; after the last attempt the row is dead and on_dead runs.
+    `attempt` is the try that failed (its number), `latency_ms` its call's round trip if the handler gave one."""
     with conn.transaction():
         set_system_context(conn, tenant_id)
         status = outbox.record_failure(conn, row.id, error_code, give_up)
@@ -173,7 +187,7 @@ def fail(conn: psycopg.Connection, tenant_id: str, row: outbox.Claimed, handler,
             except Exception as exc:
                 log(f"{row.kind} {row.id} on_dead failed ({type(exc).__name__})")
     log(f"{row.kind} {row.id} {'dead' if status == 'dead' else 'failed, will retry'} "
-        f"(attempt {row.attempts}, {error_code})")
+        f"(attempt {attempt}, {error_code}{timing(latency_ms)})")
 
 
 def run_once(handlers: dict | None = None) -> int:

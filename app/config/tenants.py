@@ -44,7 +44,7 @@ TENANTS = {
         "name": "Silico",
         "pods": ["pod-a", "pod-b", "pod-c"],
         "pod_names": {"pod-a": "Pod A", "pod-b": "Pod B", "pod-c": "Pod C"},
-        "hire_handoff": False,  # True from C-03-005, when its adapters exist
+        "hire_handoff": True,  # since C-03-005: NoHcmDirectory and BenchErpEvents exist
         "placement_locks_candidate": True,
         "hire_ui": {
             "nav": "Placements",

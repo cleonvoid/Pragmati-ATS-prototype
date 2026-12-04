@@ -98,15 +98,15 @@ ALLOWED = {
     "handoff_sent": {"hire_id": ID, "outbox_id": ID, "attempts": COUNT, "latency_ms": LATENCY_MS},
     "handoff_held": {"hire_id": ID, "outbox_id": ID, "reason": REASON},
     "handoff_released": {"hire_id": ID, "outbox_id": ID},
-    "handoff_failed": {"hire_id": ID, "outbox_id": ID, "reason": REASON},
+    "handoff_failed": {"hire_id": ID, "outbox_id": ID, "attempts": COUNT, "reason": REASON},
     "hire_retried": {"hire_id": ID, "outbox_id": ID},
     "hire_cancelled": {"hire_id": ID},
     "demo_reset": {"hires": COUNT, "outbox_rows": COUNT, "workers": COUNT},  # `seed --reset-hires`: counts only
     "bench_rolloff_received": {"candidate_id": ID, "outbox_id": ID, "reason": REASON, "latency_ms": LATENCY_MS},
     "rolloff_failed": {"erp_id": EXTERNAL_REF, "outbox_id": ID, "reason": REASON},  # the roll-off's outbox row is dead
     "rolloff_requeued": {"erp_id": EXTERNAL_REF, "outbox_id": ID},  # a Resend brought that dead row back to pending
-    "webhook_delivered": {"outbox_id": ID, "latency_ms": LATENCY_MS, "attempts": COUNT},
-    "webhook_alert": {"outbox_id": ID, "attempts": COUNT, "reason": REASON},
+    "webhook_delivered": {"hire_id": ID, "outbox_id": ID, "latency_ms": LATENCY_MS, "attempts": COUNT},
+    "webhook_alert": {"hire_id": ID, "outbox_id": ID, "attempts": COUNT, "reason": REASON},
     "submittal_withdrawn": {"submittal_id": ID, "candidate_id": ID, "pod_id": POD},
     "submittal_collision_blocked": {"candidate_id": ID, "pod_id": POD},
 }

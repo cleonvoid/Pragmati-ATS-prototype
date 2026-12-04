@@ -183,17 +183,16 @@ def test_offer_form_ids_never_reach_the_access_log(unlocked, client, admin_conn,
     assert [v for v in pii_scan.current_pii(admin_conn) if v in logged] == []
 
 
-def test_offer_form_is_on_the_profile_for_carbon_bank_only(unlocked, client, admin_conn):
-    """FR-02-07: the Record accepted offer section shows on a Carbon Bank profile (branches from `branches`), not on Silico's."""
+def test_offer_form_is_on_the_profile_for_carbon_bank(unlocked, client, admin_conn):
+    """FR-02-07: the Record accepted offer section shows on a Carbon Bank profile (branches from `branches`).
+    Silico's profile had no form in row 02; SPEC-03 FR-03-05 gives it "Record placement (client confirmed)", tested in
+    test_placement_lock.py::test_elsewhere_placements_nav_and_form_for_silico."""
     cand = str(admin_conn.execute(
         "select id from candidates c where tenant_id = 'carbon_bank' and confidentiality_tier = 'standard' "
         "and not exists (select 1 from hires h where h.candidate_id = c.id) limit 1").fetchone()[0])
     login(client, "cb_recruiter")
     page = client.get(f"/candidates/{cand}").text
     assert "Record accepted offer" in page and f'action="/candidates/{cand}/hires"' in page and "CB-HN-01" in page
-    silico = str(admin_conn.execute("select id from candidates where tenant_id = 'silico' limit 1").fetchone()[0])
-    login(client, "silico_pod_a")
-    assert "Record accepted offer" not in client.get(f"/candidates/{silico}").text
 
 
 def test_offer_form_from_htmx_redirects_with_a_header_not_a_303(unlocked, client, admin_conn):
@@ -264,12 +263,13 @@ def test_hires_access_no_cookie_is_401(unlocked, client, admin_conn):
     assert [c.status_code for c in calls] == [401] * len(calls)
 
 
-def test_hires_access_silico_sees_nothing(unlocked, client, admin_conn):
-    """AC-02-11: Silico has no Hires nav; /hires and a CB hire's URLs are 404."""
+def test_hires_access_silico_sees_no_carbon_bank_hire(unlocked, client, admin_conn):
+    """AC-02-11: Silico sees no Carbon Bank hire: not on its /hires, and a CB hire's URLs are 404.
+    (Row 02 had no Silico hires page at all; SPEC-03 FR-03-05 turns Silico's on, so its /hires answers 200 now.)"""
     login(client, "silico_pod_a")
     hid = seeded_hire_id(admin_conn, "valid")
-    assert 'href="/hires"' not in client.get("/").text
-    assert client.get("/hires").status_code == 404
+    page = client.get("/hires")
+    assert page.status_code == 200 and hid not in page.text
     assert client.get(f"/hires/{hid}/status").status_code == 404
     assert client.get(f"/v1/hires/{hid}").status_code == 404
     assert client.post(f"/hires/{hid}/retry").status_code == 404

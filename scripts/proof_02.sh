@@ -106,7 +106,9 @@ check "POST /candidates/{id}/hires" 401 "$(code -X POST "$BASE/candidates/$(sql 
 check "GET /v1/hires/{id}" 401 "$(code "$BASE/v1/hires/$VALID")"
 echo "  Silico Pod A against a Carbon Bank hire:"
 check "GET /v1/hires/{id}" 404 "$(code -b "$J/a" "$BASE/v1/hires/$VALID")"
-check "GET /hires (Silico has no hand-off yet)" 404 "$(code -b "$J/a" "$BASE/hires")"
+# Row 02 had no Silico /hires page (404); SPEC-03 FR-03-05 turns it on, so it answers 200 and must not list this hire.
+check "GET /hires (Silico's own page)" 200 "$(code -b "$J/a" "$BASE/hires")"
+check "the Silico Hires page does not list it" 0 "$(curl -s -b "$J/a" "$BASE/hires" | grep -c "$VALID")"
 check "GET /hires/{id}/status" 404 "$(code -b "$J/a" "$BASE/hires/$VALID/status")"
 check "POST retry" 404 "$(code -b "$J/a" -X POST "$BASE/hires/$VALID/retry")"
 check "POST cancel" 404 "$(code -b "$J/a" -X POST "$BASE/hires/$VALID/cancel")"

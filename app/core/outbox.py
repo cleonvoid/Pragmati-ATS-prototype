@@ -17,10 +17,11 @@ How one row is handled (app/worker.py drives it):
 
 An attempt counts only when the handler actually runs (or was running when the worker died).
 
-What a handler's run_job may return (row 02): nothing (the row is `done`), HELD (the client's system is locked for now:
-`hold` parks the row as `held`, gives the try back and sets the next look), or Permanent(code) (the failure won't pass by
-retrying: the row goes `dead` at once, after the one attempt already counted). It may also raise: a Retry(code) or any
-other exception is an ordinary failed try (1 s, 2 s, then `dead` after MAX_ATTEMPTS).
+What a handler's run_job may return (row 02): nothing or Done(latency_ms) (the row is `done`), HELD (the client's
+system is locked for now: `hold` parks the row as `held`, gives the try back and sets the next look), or Permanent(code)
+(the failure won't pass by retrying: the row goes `dead` at once, after the one attempt already counted). It may also
+raise: a Retry(code) or any other exception is an ordinary failed try (1 s, 2 s, then `dead` after MAX_ATTEMPTS).
+Done, Permanent and Retry may carry the attempt's `latency_ms` (row 03): the worker writes it on the attempt's log line.
 
 PII: the payload holds ids only, and last_error holds the exception's class name only. A database error message can
 contain the offending value ("Key (email_norm)=(...)"), so a message is never stored or printed.
@@ -43,20 +44,30 @@ HELD = "held"  # returned by a handler: not a failure, not a try; see `hold`
 
 
 @dataclass(frozen=True)
+class Done:
+    """Returned by a handler instead of None when the job called out and the call's time is worth logging: the row is
+    `done`, exactly as for None. `latency_ms` is that call's round trip."""
+
+    latency_ms: int | None = None
+
+
+@dataclass(frozen=True)
 class Permanent:
     """Returned by a handler: this failure won't pass by retrying (e.g. the client's system refused with a 4xx).
     `code` is a code, never a message or a value; it is kept as the row's last_error."""
 
     code: str
+    latency_ms: int | None = None
 
 
 class Retry(Exception):
     """Raised by a handler for a failure worth another try. `code` (e.g. "timeout", "http_503") is kept as the row's
     last_error instead of the exception's class name. Never put a message or a value in it."""
 
-    def __init__(self, code: str):
+    def __init__(self, code: str, latency_ms: int | None = None):
         super().__init__(code)
         self.code = code
+        self.latency_ms = latency_ms
 
 
 @dataclass(frozen=True)

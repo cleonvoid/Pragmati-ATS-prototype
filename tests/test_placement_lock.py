@@ -230,7 +230,7 @@ def test_elsewhere_placements_nav_and_form_for_silico(bench, client, admin_conn)
     page = client.get(f"/candidates/{cid}").text
     assert ">Placements<" in page
     main = main_of(page)
-    assert "Record placement (client confirmed)" in main
+    assert "Record placement (client confirmed)" in main and "Record accepted offer" not in main
     assert 'name="start_date"' in main and 'name="national_id"' not in main and 'name="branch_code"' not in main
 
 
