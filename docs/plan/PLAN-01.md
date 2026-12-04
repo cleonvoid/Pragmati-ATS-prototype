@@ -188,6 +188,11 @@ At PROOF every result here is copied into the PROOF log, against the check's AC 
   Result:
 
 ## Verification plan (PROOF)
+- **Live checks against the demo DB (decided Dec 4):** reset before, check, reset after: `docker compose exec app python -m app.seed --reset`,
+  then the curl or browser check, then `--reset` again. This holds for any check that writes, and a search writes a `pool_search`
+  event, so it counts. Never clean up by hand-deleting rows. Say so before the first reset of a session (a reset is deliberate only,
+  CLAUDE.md). Prefer the pytest client, which uses `pragmati_test`. Human checks in the browser leave their notes and events
+  behind, so reset once the human has finished a round.
 - `docker compose down -v && docker compose up --build -d`, then `scripts/smoke_00.sh`, then
   `docker compose exec app pytest -v`. The real output goes in the PROOF log.
 - curl against the live stack, with the real `worker` service processing:
