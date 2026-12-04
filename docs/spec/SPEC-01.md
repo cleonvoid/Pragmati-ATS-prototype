@@ -30,6 +30,8 @@ replaces the displayed one only if it is new to that candidate (AC-01-19 needs i
 email A and must not undo TopDev's new email B); name, skills and CV text overwrite whenever the row has them. CLAUDE.md
 Rules updated to match. New "Known limits" section.
 
+**Change (Dec 4, during C-01-014):** AC-01-11 now covers the app's access log as well as worker stdout. "Name contains" is a GET, so a name typed in the search would reach `docker compose logs` through uvicorn's access log. The search stays a GET (route and tests unchanged); the uvicorn access log is off and a middleware logs route templates only. Evidence: `tests/test_access_log.py` (real requests with seeded personal data in the query string and path; the captured log must hold none of it) and `tests/scan_logs.py` (PROOF scan of the container logs). CLAUDE.md Rules has the matching line.
+
 CLAUDE.md Rules win over anything here.
 
 ## Requirements
@@ -143,7 +145,7 @@ Every HTML error fragment is returned deliberately (htmx 4 swaps 4xx/5xx by defa
 | AC-01-08 | Two worker loops over 5 queued jobs → each job `done` once, counts correct, no duplicates | FR-01-02 |
 | AC-01-09 | Handler raising once → retried after backoff and then `done`; raising 3 times → `dead` with `last_error` | FR-01-02 |
 | AC-01-10 | Job page lists the 2 needs-review rows with raw fields and reason; Discard → `discarded`, still in `import_rows`, `import_row_discarded` emitted; second Discard → `409` | FR-01-06 |
-| AC-01-11 | `import_started`, `import_completed` (rows, created, merged, needs_review, duration_sec), `pool_search`, `pod_note_added`, `contact_logged`, `import_row_discarded` emitted with allowlisted properties; outbox payloads hold only `job_id`; worker stdout for a job contains no imported name, email or phone | FR-01-09 |
+| AC-01-11 | `import_started`, `import_completed` (rows, created, merged, needs_review, duration_sec), `pool_search`, `pod_note_added`, `contact_logged`, `import_row_discarded` emitted with allowlisted properties; outbox payloads hold only `job_id`; worker stdout for a job contains no imported name, email or phone; **the app's access log holds one line per request (method, route template, status, `latency_ms`) and never a query string, a raw path or any name, email, phone or national ID** (evidence: `tests/test_access_log.py`; PROOF: `docker compose logs app worker` piped through `tests/scan_logs.py` exits 0) | FR-01-09 |
 | AC-01-12 | As Pod B, search `skill=Go&seniority=senior&availability=available` → 0 results (before row 03); `skill=Go` → every Go engineer in Silico, whichever pod (if any) has them; `pool_search` has `pods_covered = 3` | FR-01-07 |
 | AC-01-13 | The collision engineer (active in Pod A, contacted 2 days ago, and Pod B, 9 days ago) shows "active in your pod" and "active in 1 other pod" in Pod B's search (Pod C sees "active in 2 other pods"), and shows "contacted this week by another pod" and not "by your pod" in Pod B's search; Log contact as Pod C → Pod C sees "by your pod" and "by another pod"; Pod A sees "by your pod" and "by another pod" (one "another pod" flag, not one per pod); the flag text never contains a pod name | FR-01-07, FR-01-08 |
 | AC-01-14 | Profile as Pod A shows Pod A's note on it, not Pod B's; a note added by Pod A is invisible to Pod B | FR-01-08 |
