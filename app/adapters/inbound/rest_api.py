@@ -91,3 +91,17 @@ def import_status(job_id: UUID, persona: Annotated[Persona, Depends(current_pers
     if job is None:
         raise HTTPException(status_code=404, detail="no such import job")
     return job
+
+
+@router.get(
+    "/v1/hires/{hire_id}",
+    summary="Status of a hand-off: hire status, reason code, outbox status and attempts (your tenant's hires only)",
+    responses={
+        200: {"description": '{"hire_id", "status", "reason", "outbox_status", "attempts"}'},
+        401: {"description": "No valid persona cookie"},
+        404: {"description": "Unknown, or not visible to this persona (same 404)"},
+        501: {"description": "Not built yet (C-02-008)"},
+    },
+)
+def hire_status(hire_id: UUID, persona: Annotated[Persona, Depends(current_persona)]):
+    raise HTTPException(status_code=501, detail="not built yet (C-02-008)")

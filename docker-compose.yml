@@ -1,4 +1,4 @@
-# One `docker compose up --build`: db → init (migrate + seed if empty) → app (:8000) + worker.
+# One `docker compose up --build`: db → init (migrate + seed if empty) → app (:8000) + sims (:8001) + worker.
 x-app-env: &app-env
   DB_HOST: db
   DB_NAME: pragmati
@@ -43,6 +43,16 @@ services:
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload --no-access-log
     ports:
       - "8000:8000"
+    depends_on:
+      init:
+        condition: service_completed_successfully
+
+  # The simulators (PeopleCore now, Bench ERP in row 03): their own service, DB role sim_role. The ATS calls them over HTTP.
+  sims:
+    <<: *app-service
+    command: uvicorn app.sims.main:app --host 0.0.0.0 --port 8001 --reload --no-access-log
+    ports:
+      - "8001:8001"
     depends_on:
       init:
         condition: service_completed_successfully
