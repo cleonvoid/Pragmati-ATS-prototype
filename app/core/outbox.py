@@ -7,6 +7,7 @@ so RLS decides which rows it can see. Nothing here knows which client a row belo
 How one row is handled (app/worker.py drives it):
   1. claim:   a LEASE. The row's next try time is pushed out (1 s, 2 s) and committed, so no other worker claims it
               while this one starts on it. attempts is not touched: a claim that never reaches the handler uses no try.
+              Rows `pending` or `held` are claimed alike.
   1b. count:  one short statement that takes the row's lock (waiting at most LOCK_TIMEOUT) and adds 1 to attempts, then
               commits, BEFORE the handler runs. So a worker that dies mid-job has still used a try, and a lock that can't
               be had in time (a timeout) counts nothing: the row stays pending for a later pass. Not a failure.
@@ -15,6 +16,11 @@ How one row is handled (app/worker.py drives it):
   3. failure: roll the work back, then record the failure in a new transaction. After MAX_ATTEMPTS the row is dead.
 
 An attempt counts only when the handler actually runs (or was running when the worker died).
+
+What a handler's run_job may return (row 02): nothing (the row is `done`), HELD (the client's system is locked for now:
+`hold` parks the row as `held`, gives the try back and sets the next look), or Permanent(code) (the failure won't pass by
+retrying: the row goes `dead` at once, after the one attempt already counted). It may also raise: a Retry(code) or any
+other exception is an ordinary failed try (1 s, 2 s, then `dead` after MAX_ATTEMPTS).
 
 PII: the payload holds ids only, and last_error holds the exception's class name only. A database error message can
 contain the offending value ("Key (email_norm)=(...)"), so a message is never stored or printed.
@@ -31,6 +37,26 @@ from psycopg.types.json import Jsonb
 BACKOFF = (1, 2, 4)
 MAX_ATTEMPTS = 3
 LOCK_TIMEOUT = "2s"  # the longest a worker waits for a row lock before it leaves the row for a later pass (FIX-02)
+
+
+HELD = "held"  # returned by a handler: not a failure, not a try; see `hold`
+
+
+@dataclass(frozen=True)
+class Permanent:
+    """Returned by a handler: this failure won't pass by retrying (e.g. the client's system refused with a 4xx).
+    `code` is a code, never a message or a value; it is kept as the row's last_error."""
+
+    code: str
+
+
+class Retry(Exception):
+    """Raised by a handler for a failure worth another try. `code` (e.g. "timeout", "http_503") is kept as the row's
+    last_error instead of the exception's class name. Never put a message or a value in it."""
+
+    def __init__(self, code: str):
+        super().__init__(code)
+        self.code = code
 
 
 @dataclass(frozen=True)
@@ -69,7 +95,7 @@ def claim(conn: psycopg.Connection, kinds: list[str]) -> Claimed | None:
                updated_at = now()
          where id = (
                select id from outbox
-                where status = 'pending' and next_try_at <= now() and kind = any(%s)
+                where status in ('pending', 'held') and next_try_at <= now() and kind = any(%s)
                 order by created_at
                 limit 1
                 for update skip locked)
@@ -105,7 +131,7 @@ def begin_attempt(conn: psycopg.Connection, outbox_id: str) -> int | None:
     it first): nothing is counted then either."""
     row = _wait_for_row(
         conn,
-        "update outbox set attempts = attempts + 1, updated_at = now() where id = %s and status = 'pending' returning attempts",
+        "update outbox set attempts = attempts + 1, updated_at = now() where id = %s and status in ('pending', 'held') returning attempts",
         (outbox_id,),
     )
     return row[0] if row else None
@@ -127,8 +153,22 @@ def lock(conn: psycopg.Connection, outbox_id: str) -> bool:
     transaction ends (a moment), or a worker that really took it. Skipping would have read the first as the second:
     the job would never run. After the wait, `status = 'pending'` is checked again."""
     return _wait_for_row(
-        conn, "select 1 from outbox where id = %s and status = 'pending' for update", (outbox_id,)
+        conn, "select 1 from outbox where id = %s and status in ('pending', 'held') for update", (outbox_id,)
     ) is not None
+
+
+def hold(conn: psycopg.Connection, outbox_id: str, seconds: float) -> None:
+    """The client's system is locked for now (SPEC-02 FR-02-05). Park the row as `held`, give back the try that was
+    counted for this run (a hold is not a failure), and look again in `seconds`. A held row is claimed like a pending one."""
+    conn.execute(
+        """
+        update outbox
+           set status = 'held', attempts = greatest(attempts - 1, 0),
+               next_try_at = now() + %s * interval '1 second', updated_at = now()
+         where id = %s
+        """,
+        (seconds, outbox_id),
+    )
 
 
 def finish(conn: psycopg.Connection, outbox_id: str) -> None:

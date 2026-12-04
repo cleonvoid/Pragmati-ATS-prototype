@@ -1,6 +1,6 @@
 """Hires core (SPEC-02). Client-neutral: no tenant names here; the ports arrive as arguments.
 
-C-02-006a: `confirm` and `record_offer`. C-02-006b: `retry` and `cancel`. C-02-007 adds the hand-off itself.
+C-02-006a: `confirm` and `record_offer`. C-02-006b: `retry` and `cancel`. C-02-007: the hand-off itself (`run_handoff`, `on_dead`).
 
 Every function runs in the caller's transaction, on a connection whose tenant context is already set (the web layer's
 `tenant_tx`), so row-level security decides what a hire or candidate is visible. Nothing here commits. If a function
@@ -16,7 +16,7 @@ from datetime import date
 from psycopg import errors
 
 from app.core import outbox
-from app.core.events import emit
+from app.core.events import REASON_CODES, emit
 
 # A candidate may have at most one hire in these states (the partial unique index `hires_one_open_per_candidate` in
 # db/migrations/006_*.sql repeats this list; tests/test_handoff_core.py compares the two).
@@ -25,6 +25,8 @@ HIRE_IN_PROGRESS = ("accepted", "rejected", "queued", "held", "failed")
 
 CONFIRMABLE = ("accepted", "rejected")  # Confirm works from these; a `failed` hire uses Retry or Cancel
 RETRYABLE = ("failed",)
+WAITING = ("queued", "held")  # the statuses the worker's own hire updates are conditional on
+HANDOFF_KIND = "hire.handoff"
 CANCELLABLE = ("accepted", "rejected", "failed")  # a queued or held hire is already handed off; sent and cancelled are closed
 WAITING_ID_INDEX = "hires_national_id_waiting"  # two waiting hires can't share a national ID
 ONE_OPEN_INDEX = "hires_one_open_per_candidate"
@@ -236,3 +238,93 @@ def cancel(conn, hire_id, ui_trigger: str = "hires_cancel") -> Result:
         _refuse(conn, str(hire_id), "cancel")
     emit(conn, "hire_cancelled", ui_trigger, {"hire_id": row[0]})
     return Result(row[0], "cancelled", None)
+
+
+# The hand-off (C-02-007) -------------------------------------------------------------------------------------
+
+
+def _move_waiting(conn, hire_id: str, status: str, reason: str | None = None) -> bool:
+    """The worker's only way to change a hire: conditional on it still being queued or held. False if it moved on
+    (then the caller emits nothing). Setting `sent` also stamps sent_at."""
+    return conn.execute(
+        "update hires set status = %s, reason = %s, sent_at = case when %s = 'sent' then now() else sent_at end, "
+        "updated_at = now() where id = %s and status = any(%s) returning id",
+        (status, reason, status, hire_id, list(WAITING)),
+    ).fetchone() is not None
+
+
+def _outbox_row(conn, hire_id: str, round_: int) -> tuple[str | None, int]:
+    """(id, attempts) of the hire's outbox row for this round, found by its key. The worker holds that row's lock."""
+    row = conn.execute(
+        "select id::text, attempts from outbox where idempotency_key = %s", (f"handoff:{hire_id}:{round_}",)
+    ).fetchone()
+    return (row[0], row[1]) if row else (None, 0)
+
+
+def run_handoff(conn, payload: dict, directory, events, ui_trigger: str = "handoff_worker"):
+    """One try at handing a queued or held hire to the tenant's system (the worker calls this inside its work
+    transaction, as `system`, with the tenant's ports). The outbox payload holds only the hire id: everything else is read
+    fresh here, so a hire corrected since it was queued is sent as it is now.
+
+    Returns None (the row is done), outbox.HELD (the system is locked: not a failure, no try counted) or
+    outbox.Permanent(code) (it won't pass by retrying). Raises outbox.Retry (or lets DirectoryUnavailable through) for a
+    failure worth another try: the worker records it as a failed try. Every hire update is conditional on the hire still
+    being queued or held, so a hire that moved on is left alone and nothing is sent."""
+    hire_id = str(payload["hire_id"])
+    row = conn.execute(
+        "select h.id::text, h.candidate_id::text, h.national_id, h.branch_code, h.start_date, h.status, h.round, c.full_name "
+        "from hires h join candidates c on c.id = h.candidate_id where h.id = %s for update of h",
+        (hire_id,),
+    ).fetchone()
+    if row is None or row[5] not in WAITING:
+        return None  # gone, or already sent / rejected / failed / cancelled: nothing to send
+    _, candidate_id, national_id, branch_code, start_date, status, round_, full_name = row
+    outbox_id, attempts = _outbox_row(conn, hire_id, round_)
+    ids = {"hire_id": hire_id, **({"outbox_id": outbox_id} if outbox_id else {})}
+
+    # Re-validate just before sending: the world may have changed while it was queued or held.
+    check = directory.check_hire(national_id, branch_code, hire_id)  # DirectoryUnavailable: an ordinary failed try
+    if not check.ok:
+        if _move_waiting(conn, hire_id, "rejected", check.reason):
+            emit(conn, "hire_rejected", ui_trigger, {"hire_id": hire_id, "reason": check.reason})
+        return None
+
+    delivery = events.send(
+        HANDOFF_KIND,
+        {"hire_id": hire_id, "candidate_id": candidate_id, "full_name": full_name, "national_id": national_id,
+         "branch_code": branch_code, "start_date": start_date},
+        f"handoff:{hire_id}:{round_}",
+    )
+
+    if delivery.status == "delivered":
+        if _move_waiting(conn, hire_id, "sent"):
+            if status == "held":
+                emit(conn, "handoff_released", ui_trigger, ids)
+            emit(conn, "handoff_sent", ui_trigger, {**ids, "attempts": attempts, "latency_ms": delivery.latency_ms})
+        return None
+
+    if delivery.status == "held":
+        if status == "queued" and _move_waiting(conn, hire_id, "held", "system_locked"):  # once per hold, not per recheck
+            emit(conn, "handoff_held", ui_trigger, {**ids, "reason": "system_locked"})
+        return outbox.HELD
+
+    code = delivery.detail or "http_error"  # a code from the adapter, never a value
+    if delivery.retryable:
+        raise outbox.Retry(code)
+    reason = code if code in REASON_CODES else "http_error"
+    if _move_waiting(conn, hire_id, "failed", reason):
+        emit(conn, "handoff_failed", ui_trigger, {**ids, "reason": reason})
+    return outbox.Permanent(code)
+
+
+def on_dead(conn, payload: dict, ui_trigger: str = "handoff_worker") -> None:
+    """The outbox row is dead after its last try (or the worker died on it): the hire is `failed` and the recruiter
+    chooses Retry or Cancel. (A permanent failure was already recorded by run_handoff: the hire is no longer waiting,
+    so nothing happens here.)"""
+    hire_id = str(payload["hire_id"])
+    row = conn.execute("select round, status from hires where id = %s for update", (hire_id,)).fetchone()
+    if row is None or row[1] not in WAITING:
+        return
+    outbox_id, _ = _outbox_row(conn, hire_id, row[0])
+    if _move_waiting(conn, hire_id, "failed", "retries_exhausted"):
+        emit(conn, "handoff_failed", ui_trigger, {"hire_id": hire_id, **({"outbox_id": outbox_id} if outbox_id else {}), "reason": "retries_exhausted"})
