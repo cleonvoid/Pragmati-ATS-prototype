@@ -9,6 +9,7 @@ Writes:
   fixtures/linkedin_export.csv     LinkedIn board export (CSV)
   fixtures/seed/carbon_bank.json   Carbon Bank: branches, people already in the pool, hires, PeopleCore workers
   fixtures/seed/silico.json        Silico: engineers (ATS + Bench ERP), submittals
+  fixtures/clinic_task2_ids.md     clinic task 2 sheet: 5 candidates from the board exports, each with a valid ID and a typo
 
 Everything is obviously fake: emails @example.vn, phones +84 900 000 xxx, national IDs start
 with 999, companies are "Test Co." names. CV text never contains an email or phone.
@@ -344,6 +345,46 @@ def build_silico():
     return {"engineers": engineers, "submittals": submittals}
 
 
+# --- clinic task 2 sheet ---------------------------------------------------------------------
+
+SHEET_STEPS = """\
+# Clinic task 2: hand an accepted offer over to PeopleCore
+
+One row of the table below is yours. Everything here is fake. Do these steps in order:
+
+1. Open your candidate (Pool, search the name) and use **Record accepted offer** with the typo ID from your row.
+   Pick any branch and any start date. The ID is rejected at once, with a reason.
+2. Open the PeopleCore simulator (http://localhost:8001/sim/peoplecore) and turn the payroll lock on (press **on**).
+3. Back on the candidate, fix the ID: type the valid ID from your row into the form that is shown again, and record the offer.
+4. Look at the Hires page: your hire is validated, then held (waiting for the payroll lock to lift).
+5. In the simulator, turn the payroll lock off (press **off**). Within a few seconds your hire is sent.
+
+At the end the Hires page has one row for your candidate, and the event console shows the same hire through every state.
+
+"""
+
+
+def build_clinic_sheet(board_people):
+    """Five people who exist after the three exports are imported, appear on one board only (so they are created, not
+    merged) and are not in the seeded pool, each with a valid fake CCCD and the same ID with one digit dropped.
+    Its own random generator, so adding or changing the sheet never moves any other fixture."""
+    sheet_rng = random.Random(20261204)
+    taken = set(_national_ids)  # every ID the seed already uses
+    rows = []
+    for person in board_people[15:20]:  # people[0:10] are on several boards, [10:15] are in the seeded pool
+        while True:
+            valid = "999" + "".join(sheet_rng.choice("0123456789") for _ in range(9))
+            cut = sheet_rng.randrange(3, 12)  # never drop one of the leading 999
+            typo = valid[:cut] + valid[cut + 1:]
+            if valid not in taken and typo not in taken:
+                taken |= {valid, typo}
+                break
+        rows.append((person["name"], valid, typo))
+    table = ["| # | Candidate | Valid ID | Typo |", "| --- | --- | --- | --- |"]
+    table += [f"| {n} | {name} | `{valid}` | `{typo}` |" for n, (name, valid, typo) in enumerate(rows, start=1)]
+    (FIXTURES / "clinic_task2_ids.md").write_text(SHEET_STEPS + "\n".join(table) + "\n", encoding="utf-8")
+
+
 def main():
     board_people, boards = build_board_exports()
     write_board_exports(boards)
@@ -351,6 +392,7 @@ def main():
     seed_dir.mkdir(parents=True, exist_ok=True)
     for name, data in [("carbon_bank.json", build_carbon_bank(board_people)), ("silico.json", build_silico())]:
         (seed_dir / name).write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    build_clinic_sheet(board_people)
     print({b: len(r) for b, r in boards.items()}, "rows written to fixtures/")
 
 

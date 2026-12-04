@@ -12,6 +12,7 @@ Tables and columns that don't exist yet are skipped, so the scan works at every 
 """
 
 import re
+from pathlib import Path
 
 from psycopg import sql
 
@@ -32,6 +33,21 @@ SCANNED = [
     ("outbox", "last_error"),
     ("sim_webhook_log", "payload"),
 ]
+
+
+CLINIC_SHEET = Path(__file__).resolve().parent.parent / "fixtures" / "clinic_task2_ids.md"
+
+
+def clinic_sheet_pii() -> set[str]:
+    """The clinic task 2 sheet's names, valid IDs and typos. A participant types these in, so they are personal data
+    from the moment they are used, even before the database holds them."""
+    values: set[str] = set()
+    if CLINIC_SHEET.exists():
+        for line in CLINIC_SHEET.read_text(encoding="utf-8").splitlines():
+            cells = [c.strip().strip("`") for c in line.strip().strip("|").split("|")]
+            if line.startswith("|") and cells[0].isdigit():
+                values |= set(cells[1:4])
+    return values
 
 
 def phone_forms(phone_norm: str) -> set[str]:
@@ -91,6 +107,7 @@ def current_pii(conn) -> set[str]:
         values |= {name, nid}
     for (name,) in conn.execute("select full_name from sim_bench_engineers"):
         values.add(name)
+    values |= clinic_sheet_pii()
     return {v for v in values if v}
 
 

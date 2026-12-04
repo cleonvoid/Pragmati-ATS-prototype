@@ -1,6 +1,6 @@
 # PLAN-02: Payroll-safe hand-off (CB-F9)
 
-**Status:** Building (C-02-009) — next: clinic task 2 sheet, `--reset-hires`, PII scan additions  <!-- Draft → Approved → Building (C-02-00X) — next: <one line> → Proof → Done -->
+**Status:** Building (C-02-010) — next: README, `proof_02.sh`, full run on a clean volume; H-02-009-1 waits for Hoang  <!-- Draft → Approved → Building (C-02-00X) — next: <one line> → Proof → Done -->
 **Spec:** SPEC-02 (approved Dec 4, `375010c`; changed `66a774b`) · **Branch:** feat/02-payroll-handoff · **Roadmap row:** 02 (build-plan Fri 14:00–16:30; starting ~09:30, so ahead)
 
 SPEC-02's "one open hire per candidate" change (Hoang, Dec 4, before this PLAN) was committed on its own as `66a774b`:
@@ -134,7 +134,7 @@ the first two outbound adapters, the first simulator, and the clinic task 2 shee
 | C-02-006b | **Retry, Cancel + events:** `retry` / `cancel` as one conditional `update` each (`409` if the status moved), `outbox.reset`, events `handoff_failed`, `hire_retried`, `hire_cancelled` in the allowlist | 24 (core), 25 (core), 27 (core), 28 | `pytest -k "retry or cancel"` passes for the core cases; `test_no_core_branching` passes | done |
 | C-02-007 | **Hand-off worker:** `outbox.HELD` / `hold(seconds=HELD_RETRY_SECONDS)`, `held` claimable, worker outcome; `hires.run_handoff` (read fresh, re-validate, send, delivered / held / re-rejected / failed) and `on_dead`; `Delivery.retryable` (set by the adapter; a permanent failure goes straight to `failed` in one attempt); `HireHandoff` registered | 01, 04, 07, 08, 09, 10 (DB), 21, 30, 31 | `pytest tests/test_handoff_core.py` passes; row 01's outbox tests still pass; `smoke_00.sh` passes | done |
 | C-02-008 | **Hires pages + offer form:** `/hires` (masked IDs, reasons, 2 s polling while queued/held), Confirm form, Record accepted offer on the profile (re-shown in place, fixed messages, `303 /hires` only when valid), Retry / Cancel buttons on a failed hire, Hires nav by flag, `/v1/hires/{id}`, console `hire_id` redaction | 05 (form), 10 (access log), 11, 13, 15, 20 (one row on the list, console order), 24, 25, 27 (buttons, page text) | `pytest tests/test_handoff_web.py tests/test_access_log.py` passes | done |
-| C-02-009 | **Clinic task 2:** `fixtures/clinic_task2_ids.md` (5 rows from the post-import pool, made by `make_fixtures.py`), `pii_scan` includes them, `seed --reset-hires` | 17, 18 | `pytest tests/test_clinic_task2_ids.py tests/test_reset_hires.py` passes; rerunning `make_fixtures.py` leaves `git status` clean | todo |
+| C-02-009 | **Clinic task 2:** `fixtures/clinic_task2_ids.md` (5 rows from the post-import pool, made by `make_fixtures.py`), `pii_scan` includes them, `seed --reset-hires` | 17, 18 | `pytest tests/test_clinic_task2_ids.py tests/test_reset_hires.py` passes; rerunning `make_fixtures.py` leaves `git status` clean | done (H-02-009-1 open) |
 | C-02-010 | **README + full run:** the simulator API and toggle, the hand-off flow and states, `--reset-hires`, the clinic sheet, `.env.example`; `scripts/proof_02.sh`; full suite on a clean volume; `scan_logs` | 14 + all (regression), 10 (logs) | `docker compose down -v && up --build -d`; `smoke_00.sh` passes; `pytest` all green; `scan_logs.py` exits 0 | todo |
 
 ## Trace check
