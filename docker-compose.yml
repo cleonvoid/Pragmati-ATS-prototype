@@ -8,6 +8,10 @@ x-app-env: &app-env
   # Only app/worker.py connects with it; the real gate is the policy test current_user = 'pragmati_worker'.
   WORKER_DB_PASSWORD: ${WORKER_DB_PASSWORD:-worker_dev_only}
   DEV_JWT_SECRET: ${DEV_JWT_SECRET:-dev-only-jwt-secret-not-for-production}
+  # PeopleCore simulator (row 02): where the adapters call it, the bearer key it checks, and how often a held hand-off rechecks the lock.
+  PEOPLECORE_URL: ${PEOPLECORE_URL:-http://sims:8001/sim/peoplecore}
+  PEOPLECORE_API_KEY: ${PEOPLECORE_API_KEY:-peoplecore_dev_only}
+  HELD_RETRY_SECONDS: ${HELD_RETRY_SECONDS:-2}
 
 x-app: &app-service
   build: .

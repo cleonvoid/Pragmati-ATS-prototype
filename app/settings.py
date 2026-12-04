@@ -46,3 +46,17 @@ def worker_db_password() -> str:
 
 def jwt_secret() -> str:
     return os.environ["DEV_JWT_SECRET"]
+
+
+def peoplecore_url() -> str:
+    """Base URL of the PeopleCore simulator, e.g. http://sims:8001/sim/peoplecore. Read at call time, so tests can repoint it."""
+    return os.environ["PEOPLECORE_URL"]
+
+
+def peoplecore_api_key() -> str:
+    return os.environ["PEOPLECORE_API_KEY"]
+
+
+def held_retry_seconds() -> float:
+    """How long a held hand-off waits before the worker rechecks the payroll lock."""
+    return float(os.environ.get("HELD_RETRY_SECONDS", "2"))

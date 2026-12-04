@@ -116,6 +116,11 @@ def seed_carbon_bank(conn) -> None:
     conn.execute(
         "insert into sim_settings (key, value) values ('payroll_lock_override', %s)", (Jsonb("auto"),)
     )
+    # PeopleCore's own branch list (the simulator's role can't read `branches`).
+    conn.execute(
+        "insert into sim_settings (key, value) values ('peoplecore_branches', %s) on conflict (key) do nothing",
+        (Jsonb([b["code"] for b in data["branches"]]),),
+    )
 
 
 def seed_silico(conn) -> None:
