@@ -97,6 +97,9 @@ The fast lane ends when the human says so, or when the feature's PROOF is approv
 - C-NN-001 first: write the acceptance tests, run them, **show them failing** for the right reason. Commit.
 - Then each card: build it, run the checks, show the real output, commit, say what's next. Only the tests the card's risk needs.
 - Set the PLAN Status to `Building (C-NN-00X)` as you go.
+- A card with a browser step (anything a person must click through that the tests and curl can't prove) writes its steps in
+  the card ("Human checks (browser)") and adds each check to the PLAN's **Human checks** section with a blank `Result:` line.
+  When the human runs a check and reports it, record the result on that line with the date. Never fill a result you didn't get.
 - The plan turns out wrong → stop, explain, propose the change, wait.
 - A requirement turns out wrong or missing → stop, propose the SPEC change, and after OK update the SPEC, the trace
   and the affected cards before building on.
@@ -104,9 +107,10 @@ The fast lane ends when the human says so, or when the feature's PROOF is approv
 ## 5. PROOF — does it really work?   (verify → commit)
 - Set the PLAN Status to `Proof`. Run all the checks and show the real output.
 - Prove each new endpoint with real calls (curl or the test client) and show the responses. Don't claim a UI or
-  `/docs` (Swagger UI) check you couldn't run: if no browser tool is available, put those steps in the human's checklist.
+  `/docs` (Swagger UI) check you couldn't run: put those steps in the PLAN's Human checks section.
 - In the PLAN's PROOF log, list **every AC id** with pass / fail and its evidence (test name, command output, or
-  "human checked: …").
+  "human checked: …"). Copy every result from the PLAN's Human checks section into the log, with its date, against the check's
+  AC ids. A Human check with a blank result is not a pass: ask the human to run it, or list it as open at the STOP.
 - Give the human a short checklist of what to try in the app and what they must see, including the *now* edge cases.
 - Personal data or access → try to break it: call it without logging in, change an id, look for data a stranger
   shouldn't see. Write it all in the PROOF log. **STOP.** On OK: commit, merge the branch, and set the PLAN's Status to Done.

@@ -22,7 +22,18 @@
 - [ ] The plan follows the Stack, Architecture and Rules in CLAUDE.md (or says where it can't).
 - [ ] No tenant names in `app/core/` (`tests/test_no_core_branching.py` passes).
 
+## Human checks
+<!-- Checks only a person in a real browser can do. A card with a browser step adds its checklist here, with a blank
+     `Result:` line per check (the steps can live in the card). Hoang runs a check and reports it; record it on that line
+     with the date: `Result: pass / fail: what was seen (YYYY-MM-DD)`. A fail opens a FIX or reopens the card.
+     At PROOF every result is copied into the PROOF log against its AC ids. -->
+### C-NN-00X <card title> (steps: `docs/plan/cards/C-NN-00X.md`, "Human checks")
+- **H-NN-00X-1** <what to do, what must be seen>. ACs: AC-NN-0X.
+  Result:
+
 ## PROOF log
+(Results of the Human checks are copied in here with their dates: evidence "human checked: H-NN-00X-1, <date>: <what was seen>".)
+
 | AC | Pass / fail | Evidence |
 | --- | --- | --- |
 | AC-NN-01 | | |

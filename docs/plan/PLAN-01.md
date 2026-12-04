@@ -142,6 +142,29 @@ For each tenant in `TENANTS`: connect as `pragmati_worker` and set `app.tenant_i
 - [x] No tenant names in `app/core/`. `pool_search.pods_covered` reads `TENANTS[tenant]["pods"]` in the web layer.
   `test_no_core_branching.py` covers the new `outbox.py`, `pool.py` and `imports.py`.
 
+## Human checks
+Checks only a person in a real browser can do. **A card that has a browser step adds its checklist here**, with a blank
+`Result:` line per check (the steps themselves can live in the card). When Hoang runs a check he reports the result, and it is
+recorded on that line with the date: `Result: pass / fail: what was seen (YYYY-MM-DD)`. A fail opens a FIX or reopens the card.
+At PROOF every result here is copied into the PROOF log, against the check's AC ids. Same section in every PLAN.
+
+### C-01-008 import pages (steps: `docs/plan/cards/C-01-008.md`, "Human checks")
+- **H-01-008-1** Upload the ITviec ZIP; the job row polls to **done · 23 rows: 20 new, 3 merged, 0 to review**, the polling
+  stops, the console shows `import_started` and `import_completed`. ACs: AC-01-01, AC-01-03, AC-01-04.
+  Result:
+- **H-01-008-2** TopDev then LinkedIn uploaded on the same page without reloading, no "different file" message: **12 / 8 / 1** and
+  **10 / 10 / 1**. ACs: AC-01-02, AC-01-03.
+  Result:
+- **H-01-008-3** TopDev job page lists Row 5 (`missing_name_and_contact`) with its raw fields; Discard turns it into "Discarded",
+  button gone. AC: AC-01-10.
+  Result:
+- **H-01-008-4** Upload with no file: the browser stops you. A 0-byte file: a red "the file is empty" in the panel, still usable. AC: AC-01-02.
+  Result:
+- **H-01-008-5** As Silico Pod A: no Carbon Bank jobs on `/imports`; a Carbon Bank job URL says "Import job not found". AC: AC-01-15.
+  Result:
+- **H-01-008-6** A job uploaded by Silico Pod A shows to Pod B as "another pod's upload" with no file name and no pod name; Pod A sees the name. AC: AC-01-23.
+  Result:
+
 ## Verification plan (PROOF)
 - `docker compose down -v && docker compose up --build -d`, then `scripts/smoke_00.sh`, then
   `docker compose exec app pytest -v`. The real output goes in the PROOF log.
@@ -159,12 +182,15 @@ For each tenant in `TENANTS`: connect as `pragmati_worker` and set `app.tenant_i
   - as `pragmati_worker` with tenant `carbon_bank` → 0 Silico rows;
   - a forged JWT with `role = system` → 401;
   - Pod B sees no Pod A note on any profile.
-- Human checklist (no browser tool): clinic task 1 in the UI (upload the ZIP, watch the job poll to done, see
-  42/21/2 across the three files, Discard a malformed row); clinic task 3, search half (Pod B "Go · senior ·
-  available" → none; "Go" → engineers from every pod with the "contacted this week by another pod" flag; open a profile, add
-  a note, switch to Pod A and the note is gone); events appear in the console within 2 s for each step.
+- Human checks: every check in the "Human checks" section, with its result and date, is copied into the PROOF log against its AC
+  ids. C-01-012 adds the end-to-end ones: clinic task 1 in the UI (upload the ZIP, watch the job poll to done, see 42/21/2 across
+  the three files, Discard a malformed row); clinic task 3, search half (Pod B "Go · senior · available" → none; "Go" → engineers
+  from every pod with the "contacted this week by another pod" flag; open a profile, add a note, switch to Pod A and the note is
+  gone); events appear in the console within 2 s for each step.
 
 ## PROOF log
+(Results of the Human checks are copied in here with their dates: evidence "human checked: H-01-0NN-N, <date>: <what was seen>".)
+
 | AC | Pass / fail | Evidence |
 | --- | --- | --- |
 | AC-01-01 … AC-01-22 | | |

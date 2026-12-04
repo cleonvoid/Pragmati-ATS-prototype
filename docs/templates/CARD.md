@@ -11,3 +11,7 @@
 
 ## Done-check
 <the command or click that proves it, and what it must show>
+
+## Human checks (browser)  <!-- only if the card has a browser step; drop the section otherwise -->
+Steps for a person in a real browser, numbered `H-NN-00X-N`. Each check also goes into the PLAN's "Human checks" section with a
+blank `Result:` line; results and dates are recorded there.
