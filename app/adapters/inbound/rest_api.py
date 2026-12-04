@@ -10,6 +10,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Request, UploadFile
 
+from app.config.tenants import TENANTS
 from app.core import imports
 from app.db.session import tenant_tx
 from app.web import imports as imports_pages
@@ -91,3 +92,28 @@ def import_status(job_id: UUID, persona: Annotated[Persona, Depends(current_pers
     if job is None:
         raise HTTPException(status_code=404, detail="no such import job")
     return job
+
+
+@router.get(
+    "/v1/hires/{hire_id}",
+    summary="Status of a hand-off: hire status, reason code, outbox status and attempts (your tenant's hires only)",
+    responses={
+        200: {"description": '{"hire_id", "status", "reason", "outbox_status", "attempts"}'},
+        401: {"description": "No valid persona cookie"},
+        404: {"description": "Unknown, or not visible to this persona (same 404)"},
+    },
+)
+def hire_status(hire_id: UUID, persona: Annotated[Persona, Depends(current_persona)]):
+    """Five fields and nothing else: no name, no national ID. The outbox row is the one for the hire's current round."""
+    if not TENANTS[persona.tenant_id]["hire_handoff"]:
+        raise HTTPException(status_code=404, detail="no such hire")
+    with tenant_tx(persona) as conn:
+        row = conn.execute(
+            "select h.id::text, h.status, h.reason, o.status, o.attempts "
+            "from hires h left join outbox o on o.idempotency_key = 'handoff:' || h.id::text || ':' || h.round::text "
+            "where h.id = %s",
+            (str(hire_id),),
+        ).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="no such hire")
+    return {"hire_id": row[0], "status": row[1], "reason": row[2], "outbox_status": row[3], "attempts": row[4] or 0}

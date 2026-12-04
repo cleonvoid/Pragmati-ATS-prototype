@@ -20,16 +20,34 @@ import psycopg
 
 from app import settings
 from app.adapters.inbound import unified_import
+from app.config import tenants as tenant_config
 from app.config.tenants import TENANTS
-from app.core import outbox
+from app.core import hires, outbox
 
 HEARTBEAT_SECONDS = 5
 IDLE_SECONDS = 0.3
 running = True
 
+class HireHandoff:
+    """Serves the outbox kind "hire.handoff" (SPEC-02). The worker is the composition root: it picks the tenant's
+    adapters from the config map and hands them to the core, which only ever sees the ports."""
+
+    def adapters(self, conn: psycopg.Connection):
+        tenant_id = conn.execute("select current_setting('app.tenant_id')").fetchone()[0]
+        return tenant_config.adapter(tenant_id, "hcm_directory"), tenant_config.adapter(tenant_id, "hiring_events")
+
+    def run_job(self, conn: psycopg.Connection, payload: dict):
+        directory, events = self.adapters(conn)
+        return hires.run_handoff(conn, payload, directory, events)
+
+    def on_dead(self, conn: psycopg.Connection, payload: dict) -> None:
+        hires.on_dead(conn, payload)
+
+
 # outbox kind -> handler. Each roadmap row adds its own:
 #   row 01: "import.parse" → app.adapters.inbound.unified_import (C-01-007b)
-HANDLERS: dict = {"import.parse": unified_import}
+#   row 02: "hire.handoff"  → HireHandoff (C-02-007)
+HANDLERS: dict = {"import.parse": unified_import, "hire.handoff": HireHandoff()}
 
 
 def stop(signum, frame):
@@ -74,6 +92,8 @@ def process_one(conn: psycopg.Connection, tenant_id: str, handlers: dict) -> int
         return 1  # no longer pending: someone finished it first, and nothing was counted
 
     start_ran = False
+    outcome = None
+    permanent = None  # a Permanent(code) outcome: the failure won't pass by retrying
     try:
         start = getattr(handler, "start", None)
         if start is not None:
@@ -84,16 +104,24 @@ def process_one(conn: psycopg.Connection, tenant_id: str, handlers: dict) -> int
             set_system_context(conn, tenant_id)
             if outbox.lock(conn, row.id):
                 start_ran = True
-                handler.run_job(conn, row.payload)
-                outbox.finish(conn, row.id)
+                outcome = handler.run_job(conn, row.payload)
+                if outcome == outbox.HELD:
+                    outbox.hold(conn, row.id, settings.held_retry_seconds())
+                elif isinstance(outcome, outbox.Permanent):
+                    permanent = outcome  # the handler's own writes commit; the row is ended below, not finished
+                else:
+                    outbox.finish(conn, row.id)
     except outbox.LockBusy:
         pass  # the work rolled back; start_ran is False, so the try is given back below
-    except Exception as exc:  # the work rolled back; keep only the class name
-        fail(conn, tenant_id, row, handler, type(exc).__name__)
+    except Exception as exc:  # the work rolled back; keep only a code: a Retry's, else the class name
+        fail(conn, tenant_id, row, handler, exc.code if isinstance(exc, outbox.Retry) else type(exc).__name__)
         return 1
 
+    if permanent is not None:
+        fail(conn, tenant_id, row, handler, permanent.code, give_up=True)  # dead at once, on one attempt
+        return 1
     if start_ran:
-        log(f"{row.kind} {row.id} done (attempt {counted})")
+        log(f"{row.kind} {row.id} {'held' if outcome == outbox.HELD else 'done'} (attempt {counted})")
     else:
         give_back_attempt(conn, tenant_id, row)
     return 1

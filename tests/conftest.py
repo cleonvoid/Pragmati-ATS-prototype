@@ -6,12 +6,19 @@ App modules are imported inside fixtures, not at the top of a file, so a
 missing module fails one test instead of stopping collection.
 
 Row 01 adds: `worker_conn`, `fresh_db`, `run_worker()` and the upload helpers.
+Row 02 adds: `sims_server` (a real sims process on the test DB), `peoplecore_requests`, `unlocked`, and the hire helpers.
 """
 
 import csv
 import io
 import itertools
+import json
 import os
+import socket
+import subprocess
+import sys
+import tempfile
+import time
 import uuid
 from pathlib import Path
 
@@ -181,11 +188,14 @@ def login(client, persona):
 # The worker --------------------------------------------------------------------------
 
 
-def make_due() -> bool:
-    """Skip the retry wait: make every waiting outbox row due now. True if any was waiting."""
+def make_due(include_held: bool = False) -> bool:
+    """Skip the retry wait: make every waiting outbox row due now. True if any was waiting.
+    include_held=True also makes `held` rows (row 02: parked by the payroll lock) due, so a test can recheck them
+    without sleeping HELD_RETRY_SECONDS."""
+    statuses = ["pending", "held"] if include_held else ["pending"]
     with psycopg.connect(admin_dsn(), autocommit=True) as conn:
         waiting = conn.execute(
-            "update outbox set next_try_at = now() where status = 'pending' and next_try_at > now()"
+            "update outbox set next_try_at = now() where status = any(%s) and next_try_at > now()", (statuses,)
         )
         return waiting.rowcount > 0
 
@@ -335,3 +345,208 @@ def attempt(conn, run) -> str:
         return "inserted"
     except psycopg.Error:
         return "refused"
+
+
+# The PeopleCore simulator (row 02) ------------------------------------------------------
+# CLAUDE.md: the simulators are their own Compose service, `sims`. That service is wired to the demo DB, so the test
+# session starts its own sims process from the same entry point (`uvicorn app.sims.main:app`) on the test DB, and the
+# adapters reach it over real HTTP. Tests never call simulator code directly.
+
+SIMS_PORT = 8101
+SIMS_BASE = f"http://127.0.0.1:{SIMS_PORT}"
+SIMS_URL = f"{SIMS_BASE}/sim/peoplecore"
+CLOSED_URL = "http://127.0.0.1:8199/sim/peoplecore"  # nothing listens here: "PeopleCore is down", over real HTTP
+os.environ.setdefault("PEOPLECORE_API_KEY", "peoplecore_dev_only")
+os.environ.setdefault("HELD_RETRY_SECONDS", "2")
+CB_SEED = json.loads((FIXTURES / "seed" / "carbon_bank.json").read_text(encoding="utf-8"))
+
+
+def _port_open(port: int) -> bool:
+    with socket.socket() as s:
+        return s.connect_ex(("127.0.0.1", port)) == 0
+
+
+@pytest.fixture(scope="session")
+def sims_server(seeded_db):
+    """Start the sims app as its own process on 127.0.0.1:8101 with DB_NAME=pragmati_test, and point the adapters at it.
+    Yields the path of the file holding the process's stdout and stderr (AC-02-10 scans it).
+    If it never answers /healthz, the session fails with that reason: there is no in-process fallback (Hoang, Dec 4)."""
+    import httpx
+
+    if _port_open(SIMS_PORT):
+        pytest.fail(f"port {SIMS_PORT} is already in use: a sims process from an earlier run is still up", pytrace=False)
+    log = tempfile.NamedTemporaryFile(prefix="sims-", suffix=".log", delete=False)
+    env = dict(os.environ, DB_NAME=TEST_DB)
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "uvicorn", "app.sims.main:app", "--host", "127.0.0.1", "--port", str(SIMS_PORT), "--no-access-log"],
+        env=env, stdout=log, stderr=subprocess.STDOUT,
+    )
+    deadline = time.monotonic() + 10
+    while True:
+        if proc.poll() is not None:
+            log.flush()
+            tail = Path(log.name).read_text(errors="replace").strip().splitlines()[-1:] or ["(no output)"]
+            pytest.fail(f"the sims process exited before answering /healthz: {tail[0]}", pytrace=False)
+        try:
+            if httpx.get(f"{SIMS_BASE}/healthz", timeout=0.5).status_code == 200:
+                break
+        except httpx.HTTPError:
+            pass
+        if time.monotonic() > deadline:
+            proc.kill()
+            pytest.fail("the sims process did not answer /healthz within 10 s", pytrace=False)
+        time.sleep(0.1)
+    os.environ["PEOPLECORE_URL"] = SIMS_URL
+    yield log.name
+    proc.terminate()
+    proc.wait(timeout=5)
+
+
+@pytest.fixture
+def peoplecore_requests(sims_server, monkeypatch):
+    """Every request the PeopleCore adapters send, as (method, path, body text, query string). They still go over real
+    HTTP: this only adds an httpx event hook to the client the adapter builds (AC-02-10, AC-02-29)."""
+    from app.adapters.carbon_bank import peoplecore
+
+    sent: list[tuple[str, str, str, str]] = []
+    real_client = peoplecore.http_client
+
+    def recording_client():
+        c = real_client()
+        c.event_hooks["request"].append(lambda req: sent.append((req.method, req.url.path, req.read().decode(), req.url.query.decode())))
+        return c
+
+    monkeypatch.setattr(peoplecore, "http_client", recording_client)
+    return sent
+
+
+def sim_cookie(persona: str = "cb_recruiter") -> dict:
+    """The persona cookie the sims page checks (the browser sends the localhost cookie to port 8001 too)."""
+    from app.web.auth import issue_token
+
+    return {COOKIE: issue_token(persona)}
+
+
+def sim_api(method: str, path: str, key: str | None = "", **kw):
+    """Call the simulator's API over HTTP. key="" = the configured key, None = no Authorization header."""
+    import httpx
+
+    key = os.environ["PEOPLECORE_API_KEY"] if key == "" else key
+    headers = kw.pop("headers", {})
+    if key is not None:
+        headers["Authorization"] = f"Bearer {key}"
+    return httpx.request(method, f"{SIMS_URL}{path}", headers=headers, timeout=5, **kw)
+
+
+def set_lock(mode: str) -> None:
+    """Switch the simulator's payroll lock (auto / on / off) through its page, as a person would."""
+    import httpx
+
+    r = httpx.post(f"{SIMS_URL}/lock", data={"mode": mode}, cookies=sim_cookie(), timeout=5)
+    assert r.status_code == 303, f"lock toggle answered {r.status_code}"
+
+
+@pytest.fixture
+def unlocked(fresh_db, sims_server):
+    """A fresh DB with the lock explicitly off, so a test doesn't depend on today's date (auto locks on the 23rd)."""
+    set_lock("off")
+    return fresh_db
+
+
+# Hires --------------------------------------------------------------------------------
+
+_next_cccd = itertools.count(1)
+
+
+def new_cccd() -> str:
+    """An obviously fake, unused 12-digit CCCD (seeded ones start with 999; these start with 0000)."""
+    return f"0000{next(_next_cccd):08d}"
+
+
+def seeded_hire_id(conn, case: str) -> str:
+    """A seeded hire by its fixture case: 'valid', 'bad_cccd_11_digits' or 'payroll_lock_demo'."""
+    nid = next(h["national_id"] for h in CB_SEED["hires"] if h["case"] == case)
+    return str(conn.execute("select id from hires where national_id = %s", (nid,)).fetchone()[0])
+
+
+def hire(conn, hire_id: str) -> dict:
+    """A hires row as a dict (use admin_conn)."""
+    cur = conn.execute("select * from hires where id = %s", (hire_id,))
+    names = [c.name for c in cur.description]
+    return dict(zip(names, cur.fetchone()))
+
+
+def hire_fields(conn, hire_id: str, **changes) -> dict:
+    """The confirm form as the page prefills it, with some fields changed."""
+    h = hire(conn, hire_id)
+    fields = {"national_id": h["national_id"] or "", "branch_code": h["branch_code"] or "", "start_date": h["start_date"].isoformat()}
+    fields.update(changes)
+    return fields
+
+
+def confirm(client, hire_id: str, **fields):
+    """POST /hires/{id}/confirm exactly as the SPEC contract says (form body)."""
+    return client.post(f"/hires/{hire_id}/confirm", data=fields, follow_redirects=False)
+
+
+def offer(client, candidate_id: str, national_id: str, branch_code: str = "CB-HN-01", start_date: str = "2027-01-04"):
+    """POST /candidates/{id}/hires (Record accepted offer), form body only."""
+    return client.post(
+        f"/candidates/{candidate_id}/hires",
+        data={"national_id": national_id, "branch_code": branch_code, "start_date": start_date},
+        follow_redirects=False,
+    )
+
+
+def free_cb_candidates(conn, n: int) -> list[str]:
+    """n standard Carbon Bank candidates with no hire at all (use admin_conn)."""
+    rows = conn.execute(
+        "select id from candidates c where tenant_id = 'carbon_bank' and confidentiality_tier = 'standard' "
+        "and not exists (select 1 from hires h where h.candidate_id = c.id) order by full_name limit %s", (n,)
+    ).fetchall()
+    assert len(rows) == n, "not enough Carbon Bank candidates without a hire"
+    return [str(r[0]) for r in rows]
+
+
+def handoff_rows(conn, hire_id: str) -> list[dict]:
+    """The hire.handoff outbox rows of a hire, oldest first."""
+    cur = conn.execute(
+        "select * from outbox where kind = 'hire.handoff' and payload->>'hire_id' = %s order by created_at", (hire_id,)
+    )
+    names = [c.name for c in cur.description]
+    return [dict(zip(names, r)) for r in cur.fetchall()]
+
+
+def hire_events(conn, hire_id: str) -> list[str]:
+    """The names of the events about a hire, oldest first."""
+    return [r[0] for r in conn.execute(
+        "select event_name from events where properties->>'hire_id' = %s order by id", (hire_id,)
+    )]
+
+
+def sim_records(conn, hire_id: str) -> int:
+    """How many PeopleCore workers the simulator holds for this hire."""
+    return conn.execute("select count(*) from sim_peoplecore_workers where hire_ref::text = %s", (hire_id,)).fetchone()[0]
+
+
+# Clinic task 2 sheet (C-02-009) ---------------------------------------------------------
+# Format pinned here: a Markdown table whose header row is exactly
+#   | # | Candidate | Valid ID | Typo |
+# followed by one row per participant, e.g. | 1 | <full name> | <12 digits> | <11 digits> |
+
+CLINIC_SHEET = FIXTURES / "clinic_task2_ids.md"
+
+
+def clinic_sheet_rows() -> list[dict]:
+    """The participant rows of fixtures/clinic_task2_ids.md as dicts: n, name, valid, typo."""
+    rows, in_table = [], False
+    for line in CLINIC_SHEET.read_text(encoding="utf-8").splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")] if line.strip().startswith("|") else None
+        if cells == ["#", "Candidate", "Valid ID", "Typo"]:
+            in_table = True
+            continue
+        if in_table and cells and cells[0].isdigit():
+            rows.append({"n": int(cells[0]), "name": cells[1], "valid": cells[2].strip("`"), "typo": cells[3].strip("`")})
+        elif in_table and cells is None:
+            in_table = False
+    return rows

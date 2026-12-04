@@ -22,6 +22,11 @@
     #upload-panel label { display: flex; flex-direction: column; gap: .2rem; font-size: .85rem; }
     .fields { display: grid; grid-template-columns: max-content 1fr; gap: .1rem .8rem; margin: .4rem 0; font-size: .85rem; }
     .fields dt { color: #667; } .fields dd { margin: 0; white-space: pre-wrap; word-break: break-word; }
+    .hire { border: 1px solid #e3e6ee; border-radius: 4px; padding: .5rem .8rem; margin: .5rem 0; }
+    .hire form { display: flex; gap: .6rem; align-items: end; flex-wrap: wrap; margin: .4rem 0; }
+    .hire label, #offer-form label { display: flex; flex-direction: column; gap: .2rem; font-size: .85rem; }
+    #offer-form form { display: flex; gap: .6rem; align-items: end; flex-wrap: wrap; }
+    .status { font-weight: 600; }
     .layout { display: flex; align-items: flex-start; }
     .layout main { flex: 1; }
     #event-console { width: 26rem; max-height: calc(100vh - 3rem); overflow-y: auto; position: sticky; top: 0;
@@ -32,7 +37,7 @@
 <body>
   <header>
     <strong>Pragmati ATS · prototype</strong>
-    {% if persona %}<nav><a href="/">Home</a> · <a href="/imports">Import</a> · <a href="/pool">Pool</a></nav>{% endif %}
+    {% if persona %}<nav><a href="/">Home</a> · <a href="/imports">Import</a> · <a href="/pool">Pool</a>{% if hire_handoff(persona) %} · <a href="/hires">Hires</a>{% endif %}</nav>{% endif %}
     <span>{% if persona %}You are: {{ persona.label }}{% else %}Not signed in{% endif %}</span>
     <form method="post" action="/login">
       <label for="persona-picker">Switch persona</label>
@@ -53,7 +58,8 @@
     </main>
     {% if persona %}
       {# Event console (Artifact 12). htmx 4: attributes sit on the element that fires; no inheritance. #}
-      <aside id="event-console" hx-get="/events/recent" hx-trigger="load, every 2s">
+      {# hx-include carries the "show all" checkbox (inside the panel) into every poll; no checkbox yet, nothing is sent. #}
+      <aside id="event-console" hx-get="/events/recent" hx-trigger="load, every 2s" hx-include="#console-all">
         <p class="muted">Loading events…</p>
       </aside>
     {% endif %}

@@ -18,11 +18,14 @@ from app.config.tenants import TENANTS
 
 # Fixed code lists. A "code" value must be one of these, never free text.
 REASON_CODES = {
+    "national_id_missing",
+    "branch_code_missing",
+    "hire_ref_conflict",
     "national_id_malformed",
     "national_id_duplicate_hcm",
     "national_id_duplicate_pending",
     "branch_code_unknown",
-    "payroll_locked",
+    "system_locked",  # the client's system refuses writes for now (a hold, not a failure)
     "signature_invalid",
     "clock_skew",
     "http_error",
@@ -84,6 +87,10 @@ ALLOWED = {
     "handoff_sent": {"hire_id": ID, "outbox_id": ID, "attempts": COUNT, "latency_ms": LATENCY_MS},
     "handoff_held": {"hire_id": ID, "outbox_id": ID, "reason": REASON},
     "handoff_released": {"hire_id": ID, "outbox_id": ID},
+    "handoff_failed": {"hire_id": ID, "outbox_id": ID, "reason": REASON},
+    "hire_retried": {"hire_id": ID, "outbox_id": ID},
+    "hire_cancelled": {"hire_id": ID},
+    "demo_reset": {"hires": COUNT, "outbox_rows": COUNT, "workers": COUNT},  # `seed --reset-hires`: counts only
     "bench_rolloff_received": {"candidate_id": ID, "latency_ms": LATENCY_MS},
     "webhook_delivered": {"outbox_id": ID, "latency_ms": LATENCY_MS, "attempts": COUNT},
     "webhook_alert": {"outbox_id": ID, "attempts": COUNT, "reason": REASON},
@@ -114,14 +121,19 @@ HIDDEN = "hidden"
 
 
 def redact_for_viewer(
-    context: dict, properties: dict, viewer_pod: str, visible_candidate_ids: set[str]
+    context: dict,
+    properties: dict,
+    viewer_pod: str,
+    visible_candidate_ids: set[str],
+    visible_hire_ids: set[str] | None = None,
 ) -> tuple[dict, dict]:
     """What the event console may show a recruiter, worked out when the page is read (the stored event is untouched).
 
     - any `pod_id` that is not the viewer's pod becomes "another-pod": a pod name is a client account;
     - any `candidate_id` the viewer can't see becomes "hidden". A candidate that doesn't exist is hidden too,
       so the console can't be used to confirm that a hidden candidate (exec_band_L9) exists.
-    `visible_candidate_ids` are lower-case ids the viewer's own RLS lets them read.
+    - the same for a `hire_id` (a hire of a candidate the viewer can't see), when `visible_hire_ids` is given.
+    `visible_candidate_ids` and `visible_hire_ids` are lower-case ids the viewer's own RLS lets them read.
     """
 
     def clean(fields: dict) -> dict:
@@ -133,6 +145,8 @@ def redact_for_viewer(
             shown["pod_id"] = OTHER_POD
         if "candidate_id" in shown and str(shown["candidate_id"]).lower() not in visible_candidate_ids:
             shown["candidate_id"] = HIDDEN
+        if visible_hire_ids is not None and "hire_id" in shown and str(shown["hire_id"]).lower() not in visible_hire_ids:
+            shown["hire_id"] = HIDDEN
         return shown
 
     return clean(context), clean(properties)

@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block content %}
+  <h1>Hires</h1>
+  <p class="muted">Accepted offers and where each one is. National IDs are masked.</p>
+  <section id="hires">
+    {% for h in hires %}
+      {% include "_hire_row.html" %}
+    {% else %}
+      <p class="muted">No hires yet. Record an accepted offer on a candidate's page.</p>
+    {% endfor %}
+  </section>
+{% endblock %}

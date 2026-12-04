@@ -8,13 +8,15 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
-from app.config.tenants import PERSONAS
+from app.config.tenants import PERSONAS, TENANTS
 from app.core.events import redact_for_viewer
 from app.db.session import tenant_tx
 from app.web.auth import COOKIE_NAME, TOKEN_SECONDS, Persona, issue_token, read_token
 
 router = APIRouter()
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
+# base.html shows the Hires link only for a tenant whose hand-off adapters exist (config: hire_handoff)
+templates.env.globals["hire_handoff"] = lambda persona: bool(persona and TENANTS[persona.tenant_id]["hire_handoff"])
 
 
 class NotLoggedIn(Exception):
@@ -119,31 +121,39 @@ def home(request: Request, persona: Persona = Depends(current_persona)):
 @router.get(
     "/events/recent",
     response_class=HTMLResponse,
-    summary="Event console fragment: the newest 20 events for your tenant (polled every 2 s)",
+    summary="Event console fragment: the newest 20 events for your tenant (polled every 2 s), since the latest demo_reset unless all=1",
     responses={
         200: {"description": "HTML fragment with the events as JSON"},
         401: {"description": "One-line signed-out fragment (htmx 4 swaps 4xx into the panel)"},
     },
 )
-def recent_events(request: Request):
+def recent_events(request: Request, all: str = ""):
     # Not Depends(current_persona): that would answer 401 with the whole picker page, and
     # htmx 4 swaps 4xx responses into the target, so the page would land inside the panel.
     persona = read_token(request.cookies.get(COOKIE_NAME))
     if persona is None:
         return HTMLResponse('<p class="muted">Signed out: pick a persona.</p>', status_code=401)
+    show_all = all == "1"
     with tenant_tx(persona) as conn:  # RLS: this tenant's events only
+        # `seed --reset-hires` writes a demo_reset event. By default the console starts at the latest one (it is shown
+        # as the first line); "show all" lifts that. Nothing is ever deleted.
+        reset_id = conn.execute("select max(id) from events where event_name = 'demo_reset'").fetchone()[0]
+        since = reset_id if (reset_id is not None and not show_all) else 0
         rows = conn.execute(
             # Shown in ICT (UTC+7), the clinic's time zone; stored as timestamptz.
             "select id, ts at time zone 'Asia/Ho_Chi_Minh', event_name, ui_trigger, tenant_context, properties"
-            " from events order by id desc limit 20"
+            " from events where id >= %s order by id desc limit 20",
+            (since,),
         ).fetchall()
         # Which of the candidate ids in these events can this viewer read? Asked under their own RLS,
         # so exec_band_L9 (for a recruiter) and unknown ids both come back as "not visible".
         wanted = {p["candidate_id"].lower() for *_, p in rows if isinstance(p, dict) and isinstance(p.get("candidate_id"), str)}
         visible = {r[0] for r in conn.execute("select id::text from candidates where id::text = any(%s)", (list(wanted),))}
+        wanted_hires = {p["hire_id"].lower() for *_, p in rows if isinstance(p, dict) and isinstance(p.get("hire_id"), str)}
+        visible_hires = {r[0] for r in conn.execute("select id::text from hires where id::text = any(%s)", (list(wanted_hires),))}
     events = []
     for event_id, ts, name, trigger, context, props in rows:
-        context, props = redact_for_viewer(context, props, persona.pod_id, visible)  # read time: stored events stay as they are
+        context, props = redact_for_viewer(context, props, persona.pod_id, visible, visible_hires)  # read time: stored events stay as they are
         events.append(
             {
                 "id": event_id,
@@ -154,4 +164,6 @@ def recent_events(request: Request):
                 "json": json.dumps({"tenant_context": context, "properties": props}, indent=2, ensure_ascii=False),
             }
         )
-    return templates.TemplateResponse(request, "_events.html", {"events": events})
+    return templates.TemplateResponse(
+        request, "_events.html", {"events": events, "has_reset": reset_id is not None, "show_all": show_all}
+    )

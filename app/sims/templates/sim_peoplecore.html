@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PeopleCore + VN-PaySync (simulator)</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0; color: #1d2330; }
+    header { padding: .6rem 1rem; background: #4a2a6b; color: #fff; }
+    main { padding: 1rem 1.5rem; max-width: 50rem; }
+    .state { padding: .6rem .9rem; border-radius: 4px; font-weight: 600; display: inline-block; }
+    .locked { background: #fde8e8; color: #b00020; border: 1px solid #b00020; }
+    .open { background: #e6f4ea; color: #1a6b32; border: 1px solid #1a6b32; }
+    .muted { color: #667; }
+    form { display: flex; gap: .5rem; margin: .6rem 0; }
+    button.current { font-weight: 700; outline: 2px solid #4a2a6b; }
+    table { border-collapse: collapse; } td, th { padding: .25rem .6rem; border-bottom: 1px solid #e3e6ee; text-align: left; }
+  </style>
+</head>
+<body>
+  <header><strong>PeopleCore + VN-PaySync</strong> <span class="muted" style="color:#d9c9ee">simulator: an outside system, not part of the ATS</span></header>
+  <main>
+    <h2>Payroll lock</h2>
+    <p>
+      <span id="lock-state" class="state {{ 'locked' if state.locked else 'open' }}">
+        {{ 'LOCKED: hand-off writes are refused (423), directory reads still work' if state.locked else 'Not locked: hand-offs are accepted' }}
+      </span>
+    </p>
+    <p class="muted">
+      Mode: <strong>{{ state.mode }}</strong>.
+      {{ 'Current' if state.locked and state.mode == 'auto' else 'Next' }} monthly window (auto):
+      {{ state.window_start.strftime('%a %d %b %Y %H:%M') }} → {{ state.window_end.strftime('%a %d %b %Y %H:%M') }} ICT
+      (the 23rd 00:00 for 48 hours). Now: {{ now.strftime('%d %b %Y %H:%M') }} ICT.
+    </p>
+    <form method="post" action="/sim/peoplecore/lock">
+      {% for m in modes %}
+        <button name="mode" value="{{ m }}" {% if m == state.mode %}class="current"{% endif %}>{{ m }}</button>
+      {% endfor %}
+    </form>
+    <p class="muted"><em>auto</em> follows the monthly window; <em>on</em> and <em>off</em> override it for the demo.</p>
+
+    <h2>Received hires</h2>
+    {% if received %}
+    <table>
+      <tr><th>National ID</th><th>Branch</th><th>Received (ICT)</th></tr>
+      {% for r in received %}
+      <tr><td>{{ r.national_id }}</td><td>{{ r.branch_code }}</td><td>{{ r.received_at.strftime('%d %b %H:%M:%S') }}</td></tr>
+      {% endfor %}
+    </table>
+    {% else %}
+    <p class="muted">Nothing received yet.</p>
+    {% endif %}
+  </main>
+</body>
+</html>

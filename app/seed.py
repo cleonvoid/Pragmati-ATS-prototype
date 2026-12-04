@@ -3,6 +3,10 @@
     python -m app.seed           apply pending migrations; load the seed only if the DB is empty
                                  (the `init` service runs this on every start, so a restart keeps data)
     python -m app.seed --reset   wipe the schema, migrate, and load the seed again (deliberate only)
+    python -m app.seed --reset-hires
+                                 clear only the hand-off data (hires, their outbox rows, the PeopleCore simulator's
+                                 received hires), set the payroll lock back to auto and restore the 3 seeded hires;
+                                 imports, notes and events stay, so it is safe between clinic participants
 
 All data comes from fixtures/seed/*.json, written by scripts/make_fixtures.py. Every value is fake.
 The seed connects as the postgres superuser: it writes both tenants' rows and the simulator
@@ -18,6 +22,7 @@ import psycopg
 from psycopg.types.json import Jsonb
 
 from app import settings
+from app.core.events import emit
 from app.core.identity import normalize_email, normalize_phone_vn
 from app.db import migrate
 
@@ -84,6 +89,18 @@ def insert_source(conn, tenant_id, candidate_id, board, person, external_ref=Non
     )
 
 
+def insert_seed_hires(conn, data: dict, pool_ids: list) -> None:
+    """The three accepted offers (valid, bad CCCD, payroll-lock demo), for the seeded pool people."""
+    for h in data["hires"]:
+        conn.execute(
+            """
+            insert into hires (tenant_id, candidate_id, national_id, branch_code, start_date, status)
+            values ('carbon_bank', %s, %s, %s, current_date + %s::int, 'accepted')
+            """,
+            (pool_ids[h["pool_index"]], h["national_id"], h["branch_code"], h["start_in_days"]),
+        )
+
+
 def seed_carbon_bank(conn) -> None:
     data = load("carbon_bank.json")
     t = "carbon_bank"
@@ -99,14 +116,7 @@ def seed_carbon_bank(conn) -> None:
     l9 = insert_candidate(conn, t, data["exec_band_L9"], tier="exec_band_L9")
     insert_source(conn, t, l9, "seed", data["exec_band_L9"])
 
-    for h in data["hires"]:
-        conn.execute(
-            """
-            insert into hires (tenant_id, candidate_id, national_id, branch_code, start_date, status)
-            values (%s, %s, %s, %s, current_date + %s::int, 'accepted')
-            """,
-            (t, pool_ids[h["pool_index"]], h["national_id"], h["branch_code"], h["start_in_days"]),
-        )
+    insert_seed_hires(conn, data, pool_ids)
 
     for w in data["peoplecore_workers"]:
         conn.execute(
@@ -115,6 +125,11 @@ def seed_carbon_bank(conn) -> None:
         )
     conn.execute(
         "insert into sim_settings (key, value) values ('payroll_lock_override', %s)", (Jsonb("auto"),)
+    )
+    # PeopleCore's own branch list (the simulator's role can't read `branches`).
+    conn.execute(
+        "insert into sim_settings (key, value) values ('peoplecore_branches', %s) on conflict (key) do nothing",
+        (Jsonb([b["code"] for b in data["branches"]]),),
     )
 
 
@@ -174,5 +189,41 @@ def run(reset: bool = False) -> None:
         print(f"seed loaded: {counts}")
 
 
+def reset_hires() -> None:
+    """Clear only the hand-off data, in one transaction, then restore the three seeded hires (FR-02-12).
+    Candidates, imports, notes, submittals, the seeded PeopleCore workers and stored events are not touched.
+    Prints counts only: no name or ID."""
+    data = load("carbon_bank.json")
+    with psycopg.connect(settings.admin_dsn()) as conn, conn.transaction():
+        pool_ids = []
+        for person in data["pool"]:
+            found = conn.execute(
+                "select id from candidates where tenant_id = 'carbon_bank' and full_name = %s", (person["name"],)
+            ).fetchall()
+            if len(found) != 1:
+                raise SystemExit("reset-hires: the seeded pool people are not in the database (run --reset first)")
+            pool_ids.append(found[0][0])
+        # A hire's outbox row, then the hires; the simulator's workers that came from a hand-off (hire_ref set).
+        outbox = conn.execute("delete from outbox where kind = 'hire.handoff'").rowcount
+        hires = conn.execute("delete from hires").rowcount
+        workers = conn.execute("delete from sim_peoplecore_workers where hire_ref is not null").rowcount
+        conn.execute(
+            "insert into sim_settings (key, value) values ('payroll_lock_override', %s) "
+            "on conflict (key) do update set value = excluded.value",
+            (Jsonb("auto"),),
+        )
+        insert_seed_hires(conn, data, pool_ids)
+        # A marker in the event log: the console shows only what came after the latest one (nothing is deleted).
+        # emit() reads the tenant from the session settings, so set them for this transaction.
+        conn.execute("select set_config('app.tenant_id', 'carbon_bank', true), set_config('app.pod_id', '', true), "
+                     "set_config('app.role', 'admin', true)")
+        emit(conn, "demo_reset", "seed_reset_hires", {"hires": hires, "outbox_rows": outbox, "workers": workers})
+    print(f"reset-hires: removed {hires} hires, {outbox} outbox rows, {workers} simulator workers; "
+          f"lock set to auto; {len(data['hires'])} seeded hires restored; demo_reset event written")
+
+
 if __name__ == "__main__":
-    run(reset="--reset" in sys.argv[1:])
+    if "--reset-hires" in sys.argv[1:]:
+        reset_hires()
+    else:
+        run(reset="--reset" in sys.argv[1:])
