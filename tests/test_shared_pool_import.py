@@ -809,7 +809,8 @@ def test_outbox_row_is_dead_after_three_failed_attempts(fresh_db, admin_conn):
 
 
 def test_outbox_row_claimed_after_a_crash_on_its_last_try_goes_dead_without_running(fresh_db, admin_conn):
-    """A worker that died on attempt 3 counted it but never recorded the failure: the next claim (attempt 4) ends the row."""
+    """A worker that died on attempt 3 counted it (the count is committed before the handler starts) but never recorded
+    the failure. The next claim ends the row without running it, and without counting a try that never ran: attempts stays 3."""
     from app import worker
 
     job_id = enqueue_job(admin_conn)
@@ -818,7 +819,7 @@ def test_outbox_row_claimed_after_a_crash_on_its_last_try_goes_dead_without_runn
     handlers = handlers_for(lambda conn, payload: calls.append(payload), on_dead=lambda conn, payload: dead.append(payload))
 
     assert worker.run_once(handlers) == 1
-    assert outbox_state(admin_conn, job_id)[:3] == ("dead", 4, "WorkerCrashed")
+    assert outbox_state(admin_conn, job_id)[:3] == ("dead", 3, "WorkerCrashed")
     assert calls == [] and dead == [{"job_id": job_id}]
 
 
@@ -831,6 +832,110 @@ def test_outbox_row_of_a_kind_with_no_handler_is_left_alone(fresh_db, admin_conn
     )
     assert worker.run_once(handlers_for(lambda conn, payload: None)) == 0
     assert admin_conn.execute("select status, attempts from outbox where idempotency_key = 'k1'").fetchone() == ("pending", 0)
+
+
+class RowHeldByARival:
+    """A second connection that takes the row's lock now and lets go after `seconds` (its own transaction)."""
+
+    def __init__(self, outbox_id, seconds):
+        self.conn = psycopg.connect(admin_dsn())
+        self.released = threading.Event()
+        self.conn.execute("select 1 from outbox where id = %s for update", (outbox_id,))
+        self.timer = threading.Timer(seconds, self._release)
+        self.timer.start()
+
+    def _release(self):
+        self.conn.commit()
+        self.released.set()
+
+    def finish(self):
+        self.timer.join()
+        self.conn.close()
+
+
+def test_outbox_lock_timeout_at_the_count_step_leaves_the_row_pending_and_uses_no_attempt(fresh_db, admin_conn, monkeypatch):
+    """FIX-02 guard. The worker waits at most 2 s for the row. A rival holds it for 3 s: the worker gives up while the
+    rival still has it, leaves the row pending (not a failure: no last_error), and attempts is unchanged. A later
+    pass, once the rival has let go, runs the job once."""
+    from app import worker
+    from app.core import outbox
+
+    job_id = enqueue_job(admin_conn)
+    real, rival, ran = outbox.begin_attempt, [], []
+
+    def held_by_a_rival(conn, outbox_id):
+        if not rival:
+            rival.append(RowHeldByARival(outbox_id, 3))
+        return real(conn, outbox_id)
+
+    monkeypatch.setattr(outbox, "begin_attempt", held_by_a_rival)
+    handlers = handlers_for(lambda conn, payload: ran.append(payload["job_id"]))
+    started = time.perf_counter()
+    try:
+        assert worker.run_once(handlers) == 1
+        waited = time.perf_counter() - started
+        gave_up_while_held = not rival[0].released.is_set()
+        state = outbox_state(admin_conn, job_id)
+    finally:
+        rival[0].finish()
+
+    assert gave_up_while_held and waited >= 1.9, "the worker should give up after about 2 s, not wait for the rival's 3 s"
+    assert state[:3] == ("pending", 0, None), "pending, no attempt used, and no failure recorded"
+    assert ran == []
+
+    assert make_due()  # the 1 s wait the claim set has passed anyway
+    assert run_worker(handlers) == 1
+    assert ran == [job_id]
+    assert outbox_state(admin_conn, job_id)[:3] == ("done", 1, None)
+
+
+def test_outbox_lock_timeout_at_the_work_lock_gives_the_attempt_back(fresh_db, admin_conn, monkeypatch):
+    """FIX-02 guard, second place: the count went through, then the work lock times out (a rival holds the row for 3 s).
+    The handler never ran, so the attempt is given back: attempts is 0 again and the row is pending, not failed."""
+    from app import worker
+    from app.core import outbox
+
+    job_id = enqueue_job(admin_conn)
+    real, rival, ran = outbox.lock, [], []
+
+    def held_by_a_rival(conn, outbox_id):
+        if not rival:
+            rival.append(RowHeldByARival(outbox_id, 3))
+        return real(conn, outbox_id)
+
+    monkeypatch.setattr(outbox, "lock", held_by_a_rival)
+    handlers = handlers_for(lambda conn, payload: ran.append(payload["job_id"]))
+    try:
+        assert worker.run_once(handlers) == 1
+        state = outbox_state(admin_conn, job_id)
+    finally:
+        rival[0].finish()
+
+    assert ran == [], "the handler must not run while the rival holds the row"
+    assert state[:3] == ("pending", 0, None)
+
+    assert make_due()
+    assert run_worker(handlers) == 1
+    assert ran == [job_id]
+    assert outbox_state(admin_conn, job_id)[:3] == ("done", 1, None)
+
+
+def test_outbox_row_finished_by_someone_else_before_the_count_uses_no_attempt(fresh_db, admin_conn, monkeypatch):
+    """FIX-02 guard: a claim that finds the row no longer pending when it comes to count the try does nothing."""
+    from app import worker
+    from app.core import outbox
+
+    job_id = enqueue_job(admin_conn)
+    real, ran = outbox.begin_attempt, []
+
+    def finished_meanwhile(conn, outbox_id):
+        admin_conn.execute("update outbox set status = 'done' where id = %s", (outbox_id,))
+        return real(conn, outbox_id)
+
+    monkeypatch.setattr(outbox, "begin_attempt", finished_meanwhile)
+    assert worker.run_once(handlers_for(lambda conn, payload: ran.append(payload))) == 1
+    assert ran == []
+    assert outbox_state(admin_conn, job_id)[:2] == ("done", 0)
 
 
 def test_outbox_row_whose_lock_a_rival_claim_holds_for_a_moment_is_still_handled(fresh_db, admin_conn, monkeypatch):
