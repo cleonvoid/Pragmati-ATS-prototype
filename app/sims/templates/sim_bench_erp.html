@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bench ERP (simulator)</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0; color: #1d2330; }
+    header { padding: .6rem 1rem; background: #1f5f5b; color: #fff; }
+    main { padding: 1rem 1.5rem; max-width: 60rem; }
+    .muted { color: #667; }
+    form.inline { display: inline; margin: 0; }
+    .toggle { display: flex; gap: .5rem; align-items: center; margin: .6rem 0; }
+    .failing { background: #fde8e8; color: #b00020; border: 1px solid #b00020; padding: .2rem .6rem; border-radius: 4px; font-weight: 600; }
+    table { border-collapse: collapse; } td, th { padding: .25rem .6rem; border-bottom: 1px solid #e3e6ee; text-align: left; }
+    tr.scheduled td { background: #f3faf9; }
+  </style>
+</head>
+<body>
+  {# No names and no pods on this page: any persona may open it, and a pod is a client account. #}
+  <header><strong>Bench ERP</strong> <span style="color:#c9e6e3">simulator: Silico's Bench-Allocation ERP, an outside system, not part of the ATS</span></header>
+  <main>
+    <h2>Placement webhook</h2>
+    <div class="toggle">
+      {% if fail_next %}<span class="failing">Failing the next {{ fail_next }} call{{ "" if fail_next == 1 else "s" }} with 503</span>
+      {% else %}<span class="muted">Accepting placements</span>{% endif %}
+      <form class="inline" method="post" action="/sim/bench-erp/fail-next"><button name="mode" value="on">Fail the next 3 calls</button></form>
+      <form class="inline" method="post" action="/sim/bench-erp/fail-next"><button name="mode" value="off">Clear</button></form>
+    </div>
+
+    <h2>Engineers</h2>
+    <p class="muted">Roll off sends a signed <code>engineer.rolled_off</code> event to the ATS; the answer and round trip show on the row.
+      Scheduled roll-offs come first.</p>
+    <table>
+      <tr><th>ERP id</th><th>Seniority</th><th>Skills</th><th>Client</th><th>Roll-off date</th><th></th><th>ATS answer</th></tr>
+      {% for e in engineers %}
+      <tr class="{{ 'scheduled' if e.rolloff_date }}">
+        <td>{{ e.erp_id }}</td><td>{{ e.seniority }}</td><td>{{ e.skills | join(", ") }}</td>
+        <td>{{ e.current_client or "bench" }}</td>
+        <td>{{ e.rolloff_date.isoformat() if e.rolloff_date else "–" }}</td>
+        <td>
+          {% if e.rolled_off %}
+            rolled off <form class="inline" method="post" action="/sim/bench-erp/engineers/{{ e.erp_id }}/roll-off"><button>Resend</button></form>
+          {% elif e.can_roll_off %}
+            <form class="inline" method="post" action="/sim/bench-erp/engineers/{{ e.erp_id }}/roll-off"><button>Roll off</button></form>
+          {% endif %}
+        </td>
+        <td>{{ e.answer or "" }}</td>
+      </tr>
+      {% endfor %}
+    </table>
+
+    <h2>Received placements</h2>
+    {% if received %}
+    <table>
+      <tr><th>Received (ICT)</th><th>Hire ref</th><th>ERP id</th><th>Start date</th><th>Signature</th><th>Answer</th></tr>
+      {% for r in received %}
+      <tr>
+        <td>{{ r.received_at.strftime('%d %b %H:%M:%S') }}</td><td>{{ r.hire_ref or "–" }}</td><td>{{ r.erp_id or "–" }}</td>
+        <td>{{ r.start_date.isoformat() if r.start_date else "–" }}</td>
+        <td>{{ "valid" if r.signature_ok else "not checked / invalid" }}</td>
+        <td>{{ r.status_code }}{% if r.error %} {{ r.error }}{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </table>
+    {% else %}
+    <p class="muted">Nothing received yet.</p>
+    {% endif %}
+  </main>
+</body>
+</html>

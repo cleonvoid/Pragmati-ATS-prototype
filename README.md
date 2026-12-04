@@ -5,8 +5,8 @@ engineering firm), on a real backend: Postgres row-level security, Postgres as t
 Every outside system is a mock, and everything in the data is fake. Build order: `docs/roadmap/ROADMAP-01.md`.
 Rules: `CLAUDE.md`. How we work: `docs/WORKFLOW.md`.
 
-> Status: rows 00 (foundation), 04 (event console), 01 (shared pool: import, search, profile, notes) and 02 (payroll-safe
-> hand-off) are built. Row 03 adds the Bench ERP flows. This README grows with each row.
+> Status: rows 00 (foundation), 04 (event console), 01 (shared pool: import, search, profile, notes), 02 (payroll-safe
+> hand-off) and 03 (Bench ERP both ways, Silico) are built; row 03 is awaiting its PROOF. This README grows with each row.
 
 ## Run it
 
@@ -20,15 +20,36 @@ Open http://localhost:8000 and pick a persona in the header.
 | --- | --- |
 | `docker compose up --build` | Starts everything. `init` applies migrations and seeds **only an empty DB**, so a restart never wipes data. |
 | `docker compose exec app python -m app.seed --reset` | Wipes the schema and reloads the seed. Deliberate only. |
-| `docker compose exec app python -m app.seed --reset-hires` | Clears only the hand-off data (see "Hand-off", below). Safe between clinic participants: imports survive. |
+| `docker compose exec app python -m app.seed --reset-hires` | Clears only Carbon Bank's hand-off data (see "Hand-off", below); never Silico's placements. Safe between clinic participants: imports survive. |
 | `docker compose exec app pytest` | Runs the tests against a separate database, `pragmati_test`, so the demo data is untouched. |
 | `scripts/smoke_00.sh` | From the host, after `up`: checks health, the services, the worker heartbeat and the seed. |
 | `scripts/proof_02.sh` | Live checks of row 02 against the running stack (runs `--reset-hires` before and after; prints counts and codes only). |
+| `scripts/proof_03.sh` | Live checks of row 03 against the running stack, **and it runs `proof_02.sh` in the same run**: the Bench ERP flows, the full bench cycle, 20 timed placements (prints the roll-off reply time and the webhook `latency_ms`: max and p95), the signature by hand, break-it checks and the personal-data scans. It runs `--reset` before and after, so it **wipes the demo DB** and leaves it freshly seeded (see "Proof script", below). |
 | `docker compose logs --no-color app sims worker \| docker compose exec -T app python tests/scan_logs.py` | Checks the container logs for any name, email, phone or national ID in the demo DB (counts only; exit 0 = clean). |
 | `docker compose exec app python scripts/make_fixtures.py` | Regenerates every fixture (deterministic; the output is committed). |
 
 Services: `db` (Postgres 18.6), `init` (one-shot), `app` (FastAPI + uvicorn, :8000), `sims` (the outside systems' simulators, :8001),
 `worker` (the outbox loop; it logs a heartbeat every 5 s).
+
+## Stack won't start
+
+`app`, `sims` and `worker` wait for `init`. If `init` fails, nothing else starts. See why with `docker compose logs init`.
+
+**`MigrationChanged: migration … was changed after it was applied (checksum mismatch)`** (or `… was applied but its file is
+gone`). When the runner applies a migration it stores the file's SHA-256 in `schema_migrations.checksum`. Before it applies
+anything, it checks that every applied file still matches. A mismatch means a file in `db/migrations/` was edited (or
+deleted) after it ran on this database, so the database no longer matches its own history. To fix it:
+
+1. See which file changed: `git status db/migrations/`, then `git diff db/migrations/` for the exact edit.
+2. If you meant the edit as a schema change, copy it into a **new** migration (the next number, e.g. `009_….sql`) first.
+3. Put the edited file back: `git restore db/migrations/<file>`. (If `git diff` shows nothing, the edit was already committed:
+   `git log -p -- db/migrations/<file>` finds the commit; take the file back from before it with
+   `git show <commit>^:db/migrations/<file> > db/migrations/<file>`.)
+4. `docker compose up -d` again.
+
+**Never update the stored checksum to match the edited file.** The check exists to stop exactly that: an applied migration
+must stay as it ran, and changes go in a new one (CLAUDE.md Rules). Migration files keep LF line endings (`.gitattributes`),
+so a checkout on Windows can't change their bytes and trip the check.
 
 ## Personas (dev JWT stub, not real auth)
 
@@ -63,6 +84,7 @@ candidate id you can't read (the `exec_band_L9` one, or an unknown id) shows as 
 | `pragmati_owner` | nobody (NOLOGIN) | owns every table |
 | `pragmati_app` | the web app, tests | ATS tables only, always under RLS (not superuser, no BYPASSRLS, owns nothing) |
 | `pragmati_worker` | the worker only | the same tables, and the only role RLS honours `app.role = 'system'` for (see "The worker" below) |
+| `pragmati_integration` | `POST /v1/erp/events` only | `outbox` (read, insert, and update the columns a Resend resets) and inserting `events`; nothing else, under RLS (migration 009). In the outbox it sees only roll-off rows (`availability.released`; a restrictive policy for this role, migration 010) |
 | `sim_role` | the simulators (rows 02–03) | `sim_*` tables only |
 
 Each request opens a transaction as `pragmati_app` and sets `app.tenant_id`, `app.pod_id` and `app.role` with
@@ -146,7 +168,7 @@ The core asks `HcmDirectoryPort` (Carbon Bank: `PeopleCoreDirectory`) at once: t
 PeopleCore worker, not already on a queued or held hire; the branch code must be in the 42-branch list. A rejected hire goes back to
 the recruiter with a reason and **never reaches the outbox**. A valid one is queued, the worker sends it through `HiringEventsPort`
 (`PeopleCoreHandoff`), and the Hires page polls it until it is `sent`. The ID is only ever sent in a POST body, shown masked
-(`•••••••••123`), and errors name the problem without echoing the value. Silico has no hand-off yet (`/hires` answers 404 for it).
+(`•••••••••123`), and errors name the problem without echoing the value. Silico uses the same hires core and outbox for its placements: see "Bench ERP both ways", below.
 
 | Hire status | Meaning |
 | --- | --- |
@@ -180,10 +202,155 @@ and events stay.
 existing passwords and `DEV_JWT_SECRET`. Each tenant's words for its messages (`handoff_system_name`, `held_message`) are in
 `app/config/tenants.py`; the core names no client's system.
 
+## Bench ERP both ways (row 03, Silico)
+
+Silico's **Bench-Allocation ERP** and the ATS talk to each other in both directions, with one signature scheme:
+
+| Direction | What happens | Where |
+| --- | --- | --- |
+| **ERP → ATS** | An engineer rolls off a client. The ERP sends a signed `engineer.rolled_off` event. The ATS answers `202` at once (the target is under 500 ms), and the engineer is `available`, with a release date, in **every pod's** search within seconds. | `POST /v1/erp/events` |
+| **ATS → ERP** | A pod records that the client confirmed a placement. The worker sends a signed `placement.confirmed` webhook, with retries, so nobody re-keys it (0.5–2 days by hand today). | the simulator's `POST /sim/bench-erp/api/placements` |
+
+The same confirmation also **withdraws the engineer from every other pod and blocks them** while they are placed (the multi-pod lock, below).
+
+### Try it (clinic tasks 3 and 1 for Silico)
+
+Open http://localhost:8000 and pick a persona. The simulator is on :8001, and the persona cookie is shared by both ports of `localhost`.
+
+**Flow 1: a roll-off reaches every pod (a senior Go engineer, starting next week)**
+1. Pick **Silico · Pod B**. Pool → skill `Go`, seniority `senior`, availability `available` → *No one matches*.
+2. Open http://localhost:8001/sim/bench-erp and press **Roll off** on `ERP-ENG-111` (it is the fixture's *Đặng Thanh Giang*). The row shows `202 in N ms`.
+3. Search again: that engineer is the only result, **Available from** the ERP's release date. The console shows `bench_rolloff_received`.
+
+**Flow 2: a placement goes out, and the other pods are locked out**
+1. Pick **Silico · Pod A**. Pool → skill `.NET`, seniority `junior`: the `assigned` result marked *active in your pod* and *active in 1 other pod* is `ERP-ENG-136` (*Huỳnh Bảo An*). Open the profile.
+2. **Record placement (client confirmed)** asks for a start date only. Submit it: you land on **Placements** (`/hires`), and the row goes `queued` → `sent` within a second or two. The simulator page lists the placement, with a valid signature, and no pod name.
+3. Pick **Silico · Pod B** and open the same profile: **Placed by another pod**, *Your pod's submittal was withdrawn*, and no *Log contact* or *Record placement*. A forced POST gets `409` and a `submittal_collision_blocked` event.
+4. Back in the simulator, **Roll off** `ERP-ENG-136`. Pod B can log contact again, and the engineer is available in every search.
+
+### The Bench ERP simulator
+
+`http://localhost:8001/sim/bench-erp` (any persona cookie; no names and no pod names, because a pod is a client account):
+the engineers by ERP id, seniority, skills, client and scheduled roll-off date (five are scheduled, the nearest first); **Roll off** and **Resend**
+(the same event id again) with the ATS's answer and round trip on the row; **Fail the next 3 calls** / **Clear** (the next three placement calls answer `503
+erp_unavailable`, which is how you show the failure path); and the placements it has received, newest first. It connects to Postgres as its own
+role, `sim_role`, and it has **its own copy** of the signing code, so a bug in one side's signing can't pass by agreeing with itself.
+The placement API (`POST /sim/bench-erp/api/placements`) answers `201` (recorded), `200` (the same key and body again: the first answer, no second record),
+`401 bad_signature` / `clock_skew`, `409 idempotency_key_reused`, `422 invalid_request` or `503 erp_unavailable`.
+
+### The signature (both directions)
+
+| Header | Value |
+| --- | --- |
+| `X-Pragmati-Timestamp` | unix seconds |
+| `X-Pragmati-Signature` | `sha256=` + hex(HMAC-SHA256(secret, `"{timestamp}.{idempotency_key}.{raw_body}"`)) |
+| `Idempotency-Key` | the event id (roll-off) or `handoff:<hire_id>:<round>` (placement). It is **signed too**, so a changed key fails verification. |
+
+The body is signed **as sent, byte for byte**: never re-serialised. A timestamp more than 300 s off is `401 clock_skew`. One secret per direction:
+`BENCH_ERP_EVENTS_SECRET` signs roll-offs (ERP → ATS) and `BENCH_ERP_WEBHOOK_SECRET` signs placements (ATS → ERP); a request signed with the other one is refused.
+
+**A worked example** (the dev secret from `.env.example`; every value is fake). Fixed inputs, so you can check the maths without a server:
+
+```bash
+SECRET=bench_events_dev_only
+TS=1796000000
+KEY=0b1c2d3e-4f50-4a61-8b72-93a4b5c6d7e8
+BODY='{"type":"engineer.rolled_off","erp_id":"ERP-ENG-111","release_date":"2026-12-10"}'
+
+printf 'sha256=%s\n' "$(printf '%s.%s.%s' "$TS" "$KEY" "$BODY" | openssl dgst -sha256 -hmac "$SECRET" -r | cut -d' ' -f1)"
+# sha256=8c361a192f5b820830bf72c0f5588568de6d55c450fb50a101ddfceb983009b3
+```
+
+(`printf '%s'` adds no trailing newline: one extra byte would change the signature.) To send a real roll-off to the running ATS, use a fresh key and
+the current time, and send the body exactly as signed (`--data-binary`, never `-d`'s form encoding):
+
+```bash
+SECRET=bench_events_dev_only                       # BENCH_ERP_EVENTS_SECRET
+KEY=$(python3 -c 'import uuid; print(uuid.uuid4())')   # the event id; it must be a UUID
+TS=$(date +%s)
+BODY='{"type":"engineer.rolled_off","erp_id":"ERP-ENG-137","release_date":"2026-12-10"}'
+SIG="sha256=$(printf '%s.%s.%s' "$TS" "$KEY" "$BODY" | openssl dgst -sha256 -hmac "$SECRET" -r | cut -d' ' -f1)"
+
+curl -i http://localhost:8000/v1/erp/events \
+  -H "X-Pragmati-Timestamp: $TS" -H "X-Pragmati-Signature: $SIG" -H "Idempotency-Key: $KEY" \
+  -H 'Content-Type: application/json' --data-binary "$BODY"
+# HTTP/1.1 202 Accepted     {"status":"accepted"}
+```
+
+Run the `curl` again **without** recomputing `KEY`, `TS` and `SIG` (running the whole block makes a new event id, so it is a new event) and you get `202 {"status":"duplicate"}`: nothing changes. Change one byte of the body, or the key, and keep the old signature: `401 {"error":"bad_signature"}`.
+`scripts/proof_03.sh` runs exactly this, and the failures too.
+
+### `POST /v1/erp/events` (ERP → ATS)
+
+No JWT: the signature is the auth (Silico's secret identifies the tenant). Body: `{"type": "engineer.rolled_off", "erp_id": "ERP-ENG-111", "release_date": "YYYY-MM-DD"}`.
+
+| Answer | When |
+| --- | --- |
+| `202 {"status":"accepted"}` | Verified and queued. **The reply comes first; the work happens after it** (Week 2 risk R6). |
+| `202 {"status":"duplicate"}` | This event id was received already and is pending, running or done: one outbox row, one event, nothing changes. |
+| `202 {"status":"requeued"}` | A **Resend** of an event whose work had failed for good (`dead`): the same row runs again. |
+| `409 {"error":"event_mismatch"}` | A Resend of a dead event id with a different body. Nothing changes. |
+| `401 {"error":"bad_signature"}` / `{"error":"clock_skew"}` | A header missing, no secret verifies (including the other direction's, or a changed key or body), or a timestamp more than 300 s off. |
+| `422 {"error":"invalid_event","fields":[…]}` | Signed, but the type, `erp_id`, `release_date` or key is not valid. Field names only; the value is never echoed. |
+
+After the reply the worker sets the engineer `available` with the release date, ends a placement that was running, and writes `bench_rolloff_received`
+(`candidate_id`, `outbox_id`, and `latency_ms` from the `202` to the change). An engineer the ATS doesn't know is `202` too, with `reason: engineer_unknown`.
+The route connects as its own DB role, `pragmati_integration`, which can only read, add and requeue **roll-off** rows in the outbox and add events
+(migrations 009 and 010): it can't see a hire, a candidate or a note.
+
+### The placement webhook (ATS → ERP)
+
+**Record placement** is the same hires core as row 02: a hire, one outbox row, the worker, and a port (`HiringEventsPort`). Silico's adapters are
+`NoHcmDirectory` (standalone: no national ID, no branch code; the form asks for a start date only) and `BenchErpEvents`. The webhook body holds ids and a date only:
+`{"type":"placement.confirmed","hire_ref":…,"candidate_id":…,"erp_id":…,"pod_id":…,"start_date":…}`; never a name, an email or a phone.
+
+- **Retries:** 3 attempts: fail → 1 s → fail → 2 s → fail → the row is `dead`, the hire is `failed` (*Bench ERP didn't answer*), and `webhook_alert` is raised
+  (`hire_id`, `outbox_id`, `attempts`, `reason: retries_exhausted`). A timeout, an unreachable host, a `5xx` and a `429` are retried; any other `4xx` (for example `401 bad_signature`) is permanent: dead after one try. **Retry** on the Placements page sends it again; **Cancel** closes it.
+- **Latency:** every attempt's round trip is a `latency_ms` on the worker's log line (`hire.handoff <id> done (attempt 1, latency_ms=14)`), and `webhook_delivered` carries `attempts` and `latency_ms`.
+- The ERP ignores a repeated `Idempotency-Key` with the same body (`200`, one record), so a retry whose answer was lost can't book a placement twice.
+
+### The multi-pod lock (`placement_locks_candidate`)
+
+Recording a placement does these in **one transaction**: the hire is queued, other pods' active submittals for that engineer are `withdrawn` (`submittal_withdrawn` for each),
+the placing pod's is `placed`, and the engineer is `placed`. While `placed`, no pod can Log contact or Record placement (`409`, `submittal_collision_blocked`).
+Pods see only *Placed by your pod* / *Placed by another pod*, never a pod's name. The block lifts when a verified roll-off makes the engineer `available` again, or when
+the placement is **Cancel**led (the engineer goes back to what they were). A pod blocked because another pod's hire is in progress sees only *In progress in another pod*:
+hires are private to the pod that made them. Rows are always locked in one order (outbox row, candidate, hire, submittals), and `tests/test_lock_order.py` and `tests/test_placement_lock.py` prove it with real concurrent transactions.
+
+### Settings and the flag
+
+| Setting | Default (`.env.example`, dummy values) | Used by |
+| --- | --- | --- |
+| `BENCH_ERP_EVENTS_SECRET` | `bench_events_dev_only` | signs roll-offs (simulator) and verifies them (`/v1/erp/events`) |
+| `BENCH_ERP_WEBHOOK_SECRET` | `bench_webhook_dev_only` | signs placements (`BenchErpEvents`) and verifies them (simulator) |
+| `BENCH_ERP_URL` | `http://sims:8001/sim/bench-erp` | where the ATS finds the simulator |
+| `ATS_URL` | `http://app:8000` | where the simulator finds the ATS |
+| `INTEGRATION_DB_PASSWORD` | `integration_dev_only` | the `pragmati_integration` DB role |
+
+Tenant behaviour is configuration, never a branch in the core (`app/config/tenants.py`; `tests/test_no_core_branching.py` greps `app/core/` for client names):
+
+| Key | Carbon Bank | Silico | Meaning |
+| --- | --- | --- | --- |
+| `hire_handoff` | `True` | `True` | This tenant's hand-off adapters exist (not "a Carbon Bank feature"). |
+| `placement_locks_candidate` | `False` | `True` | **The flag.** Confirming a hire also places the candidate: other pods withdrawn, the engineer `placed`, the block above. Carbon Bank's hand-off stays exactly as row 02 proved it. |
+| `hire_ui` | Hires, national ID + branch + start date | Placements, start date only | The words and fields of the hires pages. |
+| `handoff_events` | `handoff_sent` / `handoff_failed` | `webhook_delivered` / `webhook_alert` | The event names a hand-off emits. |
+| `availability_source`, `erp_events_secret_env` | – | `bench_erp`, `BENCH_ERP_EVENTS_SECRET` | Only a tenant with both receives `POST /v1/erp/events`. |
+
+A new client is a new adapter plus a `tenants` row and an entry here, never a change to the core.
+
+### Proof script
+
+`scripts/proof_03.sh` (after `docker compose up --build -d`; about a minute) runs `proof_02.sh`, then SPEC-03's seven flows over real HTTP, the full bench cycle
+(roll off → search shows *Available from* → Pod A places → Pod B sees *Placed by another pod* → roll off again → available again), and a loop of **20 placements, each followed by a roll-off**.
+It then prints, as `n / min / median / p95 / max` (nearest-rank percentiles): the ATS's `202` reply time to a roll-off, as the ERP simulator measured it (every reply must be under 500 ms), and the webhook `latency_ms` from the worker's log.
+Then the signature by hand with `openssl`, the break-it checks, and the personal-data scans: events, outbox and the simulator's log, `docker compose logs`, the simulator page and the consoles.
+**It runs `--reset` before and after** (the Silico reset is parked, so `--reset-hires` is not enough), which wipes the demo database and leaves it freshly seeded. Don't run it while someone is using the demo.
+
 ## Mock services
 
-The PeopleCore/VN-PaySync simulator is built (row 02, above). The Bench ERP simulator arrives in row 03; its table
-(`sim_bench_engineers`) is already seeded.
+Both simulators are built, as their own Compose service (`sims`, :8001): the PeopleCore/VN-PaySync simulator (row 02, above) and the Bench ERP simulator (row 03, above). Each connects as `sim_role`,
+which touches only `sim_*` tables; adapters reach them over HTTP.
 
 ## Vendored front-end
 

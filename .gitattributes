@@ -1,0 +1,3 @@
+# Migration files keep LF line endings on every checkout: the runner stores each applied file's SHA-256 and refuses to start
+# if the bytes change, so a CRLF conversion (e.g. a Windows checkout) must never happen to them.
+db/migrations/*.sql text eol=lf

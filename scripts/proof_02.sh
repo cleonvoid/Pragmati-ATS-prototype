@@ -106,13 +106,15 @@ check "POST /candidates/{id}/hires" 401 "$(code -X POST "$BASE/candidates/$(sql 
 check "GET /v1/hires/{id}" 401 "$(code "$BASE/v1/hires/$VALID")"
 echo "  Silico Pod A against a Carbon Bank hire:"
 check "GET /v1/hires/{id}" 404 "$(code -b "$J/a" "$BASE/v1/hires/$VALID")"
-check "GET /hires (Silico has no hand-off yet)" 404 "$(code -b "$J/a" "$BASE/hires")"
+# Row 02 had no Silico /hires page (404); SPEC-03 FR-03-05 turns it on, so it answers 200 and must not list this hire.
+check "GET /hires (Silico's own page)" 200 "$(code -b "$J/a" "$BASE/hires")"
+check "the Silico Hires page does not list it" 0 "$(curl -s -b "$J/a" "$BASE/hires" | grep -c "$VALID")"
 check "GET /hires/{id}/status" 404 "$(code -b "$J/a" "$BASE/hires/$VALID/status")"
 check "POST retry" 404 "$(code -b "$J/a" -X POST "$BASE/hires/$VALID/retry")"
 check "POST cancel" 404 "$(code -b "$J/a" -X POST "$BASE/hires/$VALID/cancel")"
 echo "  the exec_band_L9 candidate's hire (inserted here as the DB admin; the reset below removes it):"
 L9=$(sql "select id from candidates where confidentiality_tier = 'exec_band_L9'")
-L9HIRE=$(sql "insert into hires (tenant_id, candidate_id, national_id, branch_code, start_date, status) values ('carbon_bank', '$L9', '999000000001', 'CB-HN-01', current_date + 7, 'accepted') returning id" | head -1)
+L9HIRE=$(sql "insert into hires (tenant_id, pod_id, candidate_id, national_id, branch_code, start_date, status) values ('carbon_bank', 'cb-ta', '$L9', '999000000001', 'CB-HN-01', current_date + 7, 'accepted') returning id" | head -1)
 check "recruiter: GET /v1/hires/{id}" 404 "$(code -b "$J/cb" "$BASE/v1/hires/$L9HIRE")"
 check "recruiter: the Hires page does not list it" 0 "$(curl -s -b "$J/cb" "$BASE/hires" | grep -c "$L9HIRE")"
 check "recruiter: POST confirm" 404 "$(code -b "$J/cb" -d 'national_id=999000000001&branch_code=CB-HN-01&start_date=2030-01-01' "$BASE/hires/$L9HIRE/confirm")"

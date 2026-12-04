@@ -49,8 +49,8 @@ from conftest import (
 def insert_hire(conn, candidate_id, national_id=None, branch_code="CB-HN-01") -> str:
     """An `accepted` hire, inserted as the seed would (admin)."""
     return str(conn.execute(
-        "insert into hires (tenant_id, candidate_id, national_id, branch_code, start_date, status) "
-        "values ('carbon_bank', %s, %s, %s, current_date + 14, 'accepted') returning id",
+        "insert into hires (tenant_id, pod_id, candidate_id, national_id, branch_code, start_date, status) "
+        "values ('carbon_bank', 'cb-ta', %s, %s, %s, current_date + 14, 'accepted') returning id",
         (candidate_id, national_id, branch_code),
     ).fetchone()[0])
 
@@ -680,8 +680,8 @@ def test_cancel_and_retry_never_race(unlocked, client, admin_conn):
 
     (cand,) = free_cb_candidates(admin_conn, 1)
     failed = str(admin_conn.execute(
-        "insert into hires (tenant_id, candidate_id, national_id, branch_code, start_date, status) "
-        "values ('carbon_bank', %s, %s, 'CB-HN-01', current_date + 14, 'failed') returning id",
+        "insert into hires (tenant_id, pod_id, candidate_id, national_id, branch_code, start_date, status) "
+        "values ('carbon_bank', 'cb-ta', %s, %s, 'CB-HN-01', current_date + 14, 'failed') returning id",
         (cand, new_cccd())).fetchone()[0])
     r = change_status_while(admin_dsn(), failed, "cancelled", lambda: client.post(f"/hires/{failed}/retry"))
     assert r.status_code == 409

@@ -26,7 +26,10 @@ REASON_CODES = {
     "national_id_duplicate_pending",
     "branch_code_unknown",
     "system_locked",  # the client's system refuses writes for now (a hold, not a failure)
-    "signature_invalid",
+    "bad_signature",  # a request or webhook whose signature did not verify (replaces the unused signature_invalid)
+    "engineer_unknown",  # a roll-off for an ERP id the ATS has no engineer for
+    "placed_by_another_pod",  # a submit or placement refused: the candidate is placed
+    "hire_in_progress_elsewhere",  # a placement refused: another pod's hire for the candidate is in progress
     "clock_skew",
     "http_error",
     "timeout",
@@ -54,6 +57,15 @@ def _int_between(low: int, high: int):
     return lambda v: isinstance(v, int) and not isinstance(v, bool) and low <= v <= high
 
 
+# An id from a client's own system, e.g. "ERP-ENG-111": upper-case letters first, then dash-separated parts. A phone,
+# an email, a name or a 12-digit national ID can't match it.
+EXTERNAL_REF_PATTERN = re.compile(r"[A-Z][A-Z0-9]{1,15}(-[A-Z0-9]{1,16}){1,3}")
+
+
+def _external_ref(value) -> bool:
+    return isinstance(value, str) and EXTERNAL_REF_PATTERN.fullmatch(value) is not None
+
+
 def _number_between(low: float, high: float):
     return lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and low <= v <= high
 
@@ -69,6 +81,7 @@ DURATION_SEC = _number_between(0, 86_400)
 REASON = _code(REASON_CODES)
 BOARD = _code(BOARDS)
 POD = _code(POD_IDS)
+EXTERNAL_REF = _external_ref
 
 # event_name -> {key: type check}. Keys may be omitted; nothing else may be added.
 ALLOWED = {
@@ -87,13 +100,15 @@ ALLOWED = {
     "handoff_sent": {"hire_id": ID, "outbox_id": ID, "attempts": COUNT, "latency_ms": LATENCY_MS},
     "handoff_held": {"hire_id": ID, "outbox_id": ID, "reason": REASON},
     "handoff_released": {"hire_id": ID, "outbox_id": ID},
-    "handoff_failed": {"hire_id": ID, "outbox_id": ID, "reason": REASON},
+    "handoff_failed": {"hire_id": ID, "outbox_id": ID, "attempts": COUNT, "reason": REASON},
     "hire_retried": {"hire_id": ID, "outbox_id": ID},
     "hire_cancelled": {"hire_id": ID},
     "demo_reset": {"hires": COUNT, "outbox_rows": COUNT, "workers": COUNT},  # `seed --reset-hires`: counts only
-    "bench_rolloff_received": {"candidate_id": ID, "latency_ms": LATENCY_MS},
-    "webhook_delivered": {"outbox_id": ID, "latency_ms": LATENCY_MS, "attempts": COUNT},
-    "webhook_alert": {"outbox_id": ID, "attempts": COUNT, "reason": REASON},
+    "bench_rolloff_received": {"candidate_id": ID, "outbox_id": ID, "reason": REASON, "latency_ms": LATENCY_MS},
+    "rolloff_failed": {"erp_id": EXTERNAL_REF, "outbox_id": ID, "reason": REASON},  # the roll-off's outbox row is dead
+    "rolloff_requeued": {"erp_id": EXTERNAL_REF, "outbox_id": ID},  # a Resend brought that dead row back to pending
+    "webhook_delivered": {"hire_id": ID, "outbox_id": ID, "latency_ms": LATENCY_MS, "attempts": COUNT},
+    "webhook_alert": {"hire_id": ID, "outbox_id": ID, "attempts": COUNT, "reason": REASON},
     "submittal_withdrawn": {"submittal_id": ID, "candidate_id": ID, "pod_id": POD},
     "submittal_collision_blocked": {"candidate_id": ID, "pod_id": POD},
 }

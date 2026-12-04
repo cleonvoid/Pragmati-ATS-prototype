@@ -32,6 +32,11 @@ def worker_dsn() -> str:
     return _dsn("pragmati_worker", worker_db_password())
 
 
+def integration_dsn() -> str:
+    """POST /v1/erp/events only: may insert and read outbox rows and insert events, nothing else (migration 009)."""
+    return _dsn("pragmati_integration", integration_db_password())
+
+
 def app_db_password() -> str:
     return os.environ["APP_DB_PASSWORD"]
 
@@ -42,6 +47,10 @@ def sim_db_password() -> str:
 
 def worker_db_password() -> str:
     return os.environ["WORKER_DB_PASSWORD"]
+
+
+def integration_db_password() -> str:
+    return os.environ["INTEGRATION_DB_PASSWORD"]
 
 
 def jwt_secret() -> str:
@@ -60,3 +69,28 @@ def peoplecore_api_key() -> str:
 def held_retry_seconds() -> float:
     """How long a held hand-off waits before the worker rechecks the payroll lock."""
     return float(os.environ.get("HELD_RETRY_SECONDS", "2"))
+
+
+def bench_erp_url() -> str:
+    """Base URL of the Bench ERP simulator, e.g. http://sims:8001/sim/bench-erp. Read at call time (tests repoint it)."""
+    return os.environ["BENCH_ERP_URL"]
+
+
+def ats_url() -> str:
+    """Where the Bench ERP simulator sends roll-off events: the ATS, e.g. http://app:8000."""
+    return os.environ["ATS_URL"]
+
+
+def bench_erp_webhook_secret() -> str:
+    """Signs placements, ATS → Bench ERP (the ERP verifies with the same secret)."""
+    return os.environ["BENCH_ERP_WEBHOOK_SECRET"]
+
+
+def bench_erp_events_secret() -> str:
+    """Signs roll-off events, Bench ERP → ATS (the ATS verifies with the same secret)."""
+    return os.environ["BENCH_ERP_EVENTS_SECRET"]
+
+
+def secret(env_name: str) -> str | None:
+    """A secret by its env var name (tenants.py names it); None if it isn't set, so the caller fails closed."""
+    return os.environ.get(env_name) or None

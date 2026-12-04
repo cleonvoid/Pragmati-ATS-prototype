@@ -23,3 +23,17 @@ def tenant_tx(persona: Persona) -> Iterator[psycopg.Connection]:
             conn.execute("select set_config('app.pod_id', %s, true)", (persona.pod_id,))
             conn.execute("select set_config('app.role', %s, true)", (persona.role,))
             yield conn
+
+
+@contextmanager
+def integration_tx(tenant_id: str) -> Iterator[psycopg.Connection]:
+    """For POST /v1/erp/events only: a signed event from a client's ERP, no person behind it. It connects as its own DB
+    role, pragmati_integration, which may touch only the outbox and insert events (migration 009); RLS still applies.
+    The tenant is the one whose secret verified the signature; there is no pod, and app.role 'integration' gives no
+    extra right in any policy."""
+    with psycopg.connect(settings.integration_dsn()) as conn:
+        with conn.transaction():
+            conn.execute("select set_config('app.tenant_id', %s, true)", (tenant_id,))
+            conn.execute("select set_config('app.pod_id', '', true)")
+            conn.execute("select set_config('app.role', 'integration', true)")
+            yield conn

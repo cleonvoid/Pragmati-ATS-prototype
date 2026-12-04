@@ -20,7 +20,7 @@ INSERTS = {
     "candidate_sources": "insert into candidate_sources (tenant_id, candidate_id, board) select %s, id, 'seed' from candidates limit 1",
     "pod_notes": "insert into pod_notes (tenant_id, pod_id, body) values (%s, 'pod-a', 'b')",
     "submittals": "insert into submittals (tenant_id, candidate_id, pod_id) select %s, id, 'pod-a' from candidates limit 1",
-    "hires": "insert into hires (tenant_id, candidate_id, national_id, branch_code, start_date) select %s, id, '1', 'b', current_date from candidates limit 1",
+    "hires": "insert into hires (tenant_id, pod_id, candidate_id, national_id, branch_code, start_date) select %s, 'cb-ta', id, '1', 'b', current_date from candidates limit 1",
     "events": "insert into events (tenant_id, event_name, ui_trigger, tenant_context) values (%s, 'x', 'x', '{}')",
     "import_jobs": "insert into import_jobs (tenant_id, uploaded_by_pod, uploaded_by_role, idempotency_key, board, file_name, file_sha256) values (%s, 'pod-a', 'r', 'k', 'topdev', 'f', 's')",
     "import_rows": "insert into import_rows (tenant_id, job_id, row_no, raw, status) select %s, id, 1, '{}', 'imported' from import_jobs limit 1",
@@ -134,3 +134,18 @@ def test_an_unknown_tenant_in_the_session_cannot_insert_either(app_conn):
 
     assert attempt(app_conn, as_nobody(lambda: emit(app_conn, "pool_search", "pytest", {"results": 1}))) == "refused"
     assert attempt(app_conn, as_nobody(lambda: outbox.enqueue(app_conn, "import.parse", "import:fix-01-b", {}))) == "refused"
+
+
+def test_every_tenant_table_keeps_force_row_level_security_after_all_migrations(admin_conn):
+    """Hoang, Dec 4 (after C-03-002): a backfill lifts FORCE RLS around its one statement and must put it back. After every
+    migration has run, every tenant table has RLS enabled AND forced (so even the owner is filtered)."""
+    tables = tables_with_tenant_id(admin_conn)
+    flags = {
+        name: (enabled, forced)
+        for name, enabled, forced in admin_conn.execute(
+            "select relname, relrowsecurity, relforcerowsecurity from pg_class "
+            "where relnamespace = 'public'::regnamespace and relkind = 'r' and relname = any(%s)", (sorted(tables),)
+        )
+    }
+    assert set(flags) == tables
+    assert {t for t, f in flags.items() if f != (True, True)} == set(), flags

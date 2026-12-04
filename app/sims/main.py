@@ -2,19 +2,20 @@
 
 Same image as the ATS, `uvicorn app.sims.main:app` on port 8001. It serves only the simulator routers and connects to
 Postgres as `sim_role`, so it can touch only sim_* tables. The ATS reaches it over HTTP, never through the database.
-Row 03 adds the Bench ERP router here.
+Row 03 adds the Bench ERP router (app/sims/bench_erp.py).
 """
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from app.sims import peoplecore
+from app.sims import bench_erp, peoplecore
 from app.web.access_log import add_access_log
 
 app = FastAPI(title="Pragmati simulators", version="0.1.0")
 add_access_log(app)
 app.include_router(peoplecore.router)
+app.include_router(bench_erp.router)
 
 
 @app.exception_handler(RequestValidationError)

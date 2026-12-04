@@ -134,6 +134,7 @@ def add_note(
         303: {"description": "Redirect to the profile"},
         **UNAUTH,
         404: {"description": "Candidate not visible to you"},
+        409: {"description": "The candidate is placed (row 03): 'Placed by another pod: can't be submitted', no submittal"},
     },
 )
 def log_contact(request: Request, candidate_id: str, persona: Annotated[Persona, Depends(current_persona)]):
@@ -141,7 +142,14 @@ def log_contact(request: Request, candidate_id: str, persona: Annotated[Persona,
     if cid is None:
         return missing_page(request, persona)
     with tenant_tx(persona) as conn:
-        if not pool.log_contact(conn, cid):
+        outcome = pool.log_contact(conn, cid)
+        if outcome == pool.CONTACT_MISSING:
             return missing_page(request, persona)
-        emit(conn, "contact_logged", "log_contact_button", {"candidate_id": cid, "pod_id": persona.pod_id})
+        if outcome == pool.CONTACT_BLOCKED:  # the refusal's event commits with this transaction; nothing else changed
+            mine = pool.get_profile(conn, cid, persona.pod_id).placed_by_my_pod
+        else:
+            emit(conn, "contact_logged", "log_contact_button", {"candidate_id": cid, "pod_id": persona.pod_id})
+    if outcome == pool.CONTACT_BLOCKED:
+        text = "Placed by your pod" if mine else "Placed by another pod: can't be submitted"
+        return HTMLResponse(f'<p class="error" id="contact-blocked">{text}</p>', status_code=409)
     return RedirectResponse(f"/candidates/{cid}", status_code=303)

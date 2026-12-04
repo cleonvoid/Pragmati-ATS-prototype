@@ -10,10 +10,12 @@
 1. <step> — risk: <what could go wrong>
 
 ## Cards
-| Card | Job | ACs | Done-check | Status |
-| --- | --- | --- | --- | --- |
-| C-NN-001 | Acceptance tests from the SPEC (fail first) | all | tests run and fail for the right reason | todo |
-| C-NN-002 | | | | todo |
+<!-- Model: opus for a card touching signatures, concurrency, RLS, migrations, the outbox or a 500 ms path; sonnet for
+     pages, templates, fixtures, README, and cards whose tests are already written. Opus wins when both apply. -->
+| Card | Job | ACs | Done-check | Status | Model |
+| --- | --- | --- | --- | --- | --- |
+| C-NN-001 | Acceptance tests from the SPEC (fail first) | all | tests run and fail for the right reason | todo | |
+| C-NN-002 | | | | todo | |
 
 ## Trace check
 - [ ] Every AC has at least one card.

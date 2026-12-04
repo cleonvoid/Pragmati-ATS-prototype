@@ -6,6 +6,7 @@ role (pragmati_app) owns nothing. A table owner would bypass RLS, which is
 why the app must never be the owner.
 """
 
+import hashlib
 import time
 from pathlib import Path
 
@@ -43,12 +44,13 @@ def ensure_database() -> None:
 
 
 def ensure_roles(conn: psycopg.Connection) -> None:
-    """Create the four roles if missing, and (re)state their attributes every time."""
+    """Create the five roles if missing, and (re)state their attributes every time."""
     roles = [
         ("pragmati_owner", None),  # NOLOGIN: owns the tables, never connects
         ("pragmati_app", settings.app_db_password()),
         ("sim_role", settings.sim_db_password()),
         ("pragmati_worker", settings.worker_db_password()),  # the background worker (row 01)
+        ("pragmati_integration", settings.integration_db_password()),  # POST /v1/erp/events only (C-03-004b; grants in 009)
     ]
     for name, password in roles:
         exists = conn.execute("select 1 from pg_roles where rolname = %s", (name,)).fetchone()
@@ -75,25 +77,60 @@ def reset_schema(conn: psycopg.Connection) -> None:
 def prepare_schema(conn: psycopg.Connection) -> None:
     conn.execute("alter schema public owner to pragmati_owner")
     conn.execute("revoke all on schema public from public")
-    conn.execute("grant usage on schema public to pragmati_app, sim_role, pragmati_worker")
+    conn.execute("grant usage on schema public to pragmati_app, sim_role, pragmati_worker, pragmati_integration")
+
+
+class MigrationChanged(Exception):
+    """An applied migration's file no longer matches the SHA-256 stored when it was applied (or is gone). The runner
+    refuses to start: never edit a migration after it has run; add a new one (CLAUDE.md, enforced from Dec 4)."""
+
+
+def file_checksum(path: Path) -> str:
+    """SHA-256 of the file's bytes, as hex."""
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def check_applied(conn: psycopg.Connection) -> None:
+    """Every applied migration's file must still exist and still hash to its stored checksum. Raises MigrationChanged.
+
+    Rows applied before checksums existed (001-008, applied before Dec 4's change) have none: they get the hash of their
+    file as it is now, once. From then on every apply stores its hash with the row, in the same transaction."""
+    for name, checksum in conn.execute("select name, checksum from schema_migrations order by name").fetchall():
+        path = MIGRATIONS_DIR / name
+        if not path.exists():
+            raise MigrationChanged(f"migration {name} was applied but its file is gone: restore it, add a new migration instead")
+        current = file_checksum(path)
+        if checksum is None:
+            conn.execute("update schema_migrations set checksum = %s where name = %s", (current, name))
+            print(f"migrate: recorded the checksum of {name} (applied before checksums existed)", flush=True)
+        elif checksum != current:
+            raise MigrationChanged(
+                f"migration {name} was changed after it was applied (checksum mismatch): "
+                "put the file back as it was and add a new migration instead"
+            )
 
 
 def apply_migrations(conn: psycopg.Connection) -> list[str]:
-    """Apply db/migrations/*.sql in name order, each once. Returns the names applied now."""
+    """Apply db/migrations/*.sql in name order, each once, storing each file's SHA-256. Returns the names applied now.
+    First checks every migration already applied: if one's file has changed since, it refuses to start (MigrationChanged)."""
     applied_now = []
     conn.execute("set role pragmati_owner")
     try:
         conn.execute(
             "create table if not exists schema_migrations ("
-            " name text primary key, applied_at timestamptz not null default now())"
+            " name text primary key, applied_at timestamptz not null default now(), checksum text)"
         )
+        conn.execute("alter table schema_migrations add column if not exists checksum text")  # DBs from before Dec 4
+        check_applied(conn)
         done = {r[0] for r in conn.execute("select name from schema_migrations")}
         for path in sorted(MIGRATIONS_DIR.glob("*.sql")):
             if path.name in done:
                 continue
             with conn.transaction():
                 conn.execute(path.read_text(encoding="utf-8"))
-                conn.execute("insert into schema_migrations (name) values (%s)", (path.name,))
+                conn.execute(
+                    "insert into schema_migrations (name, checksum) values (%s, %s)", (path.name, file_checksum(path))
+                )
             applied_now.append(path.name)
     finally:
         conn.execute("reset role")

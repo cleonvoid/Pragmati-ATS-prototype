@@ -76,7 +76,7 @@ These hours assume you use an AI coding assistant for boilerplate and seed data.
 
 1. *Carbon Bank recruiter:* "Here's this morning's ITviec and LinkedIn export. Get these candidates into the system and tell me how many are new." Watch whether they reach for Excel.
 2. *Carbon Bank RecOps:* "This candidate just accepted. Show me where the hire is, and what happens if payroll is locked right now."
-3. *Silico recruiter:* "A client needs a senior Go engineer today. Find someone who's available across all pods." The rolled-off engineer should be the answer.
+3. *Silico recruiter:* "A client needs a senior Go engineer starting next week. Find someone across all pods." The rolled-off engineer should be the answer: they show as "Available from <date>", a few days ahead, because Bench ERP roll-offs come with 14–30 days' notice (SI-F2) and seeing engineers before they reach the bench is the point. (Reworded Dec 4, SPEC-03; it used to say "today".)
 
 **Mom Test prompts (ask about the past, not about your idea)**
 
