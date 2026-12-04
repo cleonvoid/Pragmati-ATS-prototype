@@ -279,6 +279,13 @@ echo "  outbound placement webhook, latency_ms per delivered attempt (worker log
 check "at least 10 deliveries measured" yes "$([ "$n" -ge 10 ] && echo yes || echo no)"
 check "p95 under 500 ms (the handout's target; max $hi ms is reported, not gated)" yes "$ok"
 check "one worker log line per delivery = one webhook_delivered event" "$n" "$(sql "select count(*) from events where event_name = 'webhook_delivered'")"
+DELIVERED=$n
+# AC-03-19 says every attempt: the delivered ones above, plus the failed ones of Flows 4 and 7 (3 tries each, retried or dead).
+grep -E "hire\.handoff ($OBIDS) (done|failed, will retry|dead) \(attempt [0-9]+(, [A-Za-z0-9_]+)?, latency_ms=[0-9]+\)" "$J/worker.log" | sed -E 's/.*latency_ms=([0-9]+)\).*/\1/' > "$J/attempt_ms"
+read -r n lo med p95 hi ok <<<"$(summary "$J/attempt_ms" p95 500)"
+echo "  outbound placement webhook, EVERY attempt (delivered and failed): n=$n min=$lo median=$med p95=$p95 MAX=$hi ms"
+check "every attempt has a latency_ms: $DELIVERED deliveries + 6 failed attempts" "$((DELIVERED + 6))" "$n"
+check "p95 of every attempt under 500 ms" yes "$ok"
 sql "select (properties->>'latency_ms')::int from events where event_name = 'bench_rolloff_received' and properties ? 'latency_ms'" > "$J/lag_ms"
 read -r n lo med p95 hi ok <<<"$(summary "$J/lag_ms" max 5000)"
 echo "  roll-off to searchable, the worker's own measure (bench_rolloff_received.latency_ms): n=$n min=$lo median=$med p95=$p95 MAX=$hi ms"
