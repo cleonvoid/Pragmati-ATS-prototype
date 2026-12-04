@@ -55,6 +55,8 @@
     <button type="submit">Save note</button>
   </form>
 
+  {% if offer %}{% include "_offer_form.html" %}{% endif %}
+
   {% if p.cv_text %}
     <h2>CV</h2>
     <details><summary>Show CV text</summary><pre style="white-space: pre-wrap">{{ p.cv_text }}</pre></details>

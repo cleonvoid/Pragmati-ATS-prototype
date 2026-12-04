@@ -55,6 +55,7 @@ MESSAGES = {
     "hire_queued_or_held": "This candidate already has a hire that is queued or held",
     "hire_failed": "This candidate's hire failed to send: retry or cancel it on the Hires page",
     "hire_in_progress": "This candidate already has a hire in progress",
+    "directory_unavailable": "Can't check with {system} right now, try again in a moment",
     "not_approved": "This offer isn't approved yet",
     "hire_not_failed": "Only a failed hire can be retried",
     "hire_handed_off": "Sent to {system}, contact HR to reverse",

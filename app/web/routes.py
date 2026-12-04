@@ -8,13 +8,15 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
-from app.config.tenants import PERSONAS
+from app.config.tenants import PERSONAS, TENANTS
 from app.core.events import redact_for_viewer
 from app.db.session import tenant_tx
 from app.web.auth import COOKIE_NAME, TOKEN_SECONDS, Persona, issue_token, read_token
 
 router = APIRouter()
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
+# base.html shows the Hires link only for a tenant whose hand-off adapters exist (config: hire_handoff)
+templates.env.globals["hire_handoff"] = lambda persona: bool(persona and TENANTS[persona.tenant_id]["hire_handoff"])
 
 
 class NotLoggedIn(Exception):
@@ -141,9 +143,11 @@ def recent_events(request: Request):
         # so exec_band_L9 (for a recruiter) and unknown ids both come back as "not visible".
         wanted = {p["candidate_id"].lower() for *_, p in rows if isinstance(p, dict) and isinstance(p.get("candidate_id"), str)}
         visible = {r[0] for r in conn.execute("select id::text from candidates where id::text = any(%s)", (list(wanted),))}
+        wanted_hires = {p["hire_id"].lower() for *_, p in rows if isinstance(p, dict) and isinstance(p.get("hire_id"), str)}
+        visible_hires = {r[0] for r in conn.execute("select id::text from hires where id::text = any(%s)", (list(wanted_hires),))}
     events = []
     for event_id, ts, name, trigger, context, props in rows:
-        context, props = redact_for_viewer(context, props, persona.pod_id, visible)  # read time: stored events stay as they are
+        context, props = redact_for_viewer(context, props, persona.pod_id, visible, visible_hires)  # read time: stored events stay as they are
         events.append(
             {
                 "id": event_id,

@@ -1,0 +1,45 @@
+{# One hire. While it is queued or held it asks for itself again every 2 s and swaps itself out (outerHTML); any other
+   status has no hx-trigger, so the polling stops. htmx 4: attributes sit on the element that fires (no inheritance), and a
+   4xx/5xx reply is swapped in too, so the server answers the row (with a message) on purpose.
+   Needs: h (the hire), branches; optional: error (a message), typed (what was just submitted, to re-show). #}
+{% set f = typed or h %}
+<div class="hire" id="hire-{{ h.id }}" data-hire-id="{{ h.id }}"{% if h.polling %} hx-get="/hires/{{ h.id }}/status" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
+  <a href="/candidates/{{ h.candidate_id }}">{{ h.name }}</a>
+  · <span class="status">{{ h.status_label }}</span>
+  <dl class="fields">
+    <dt>National ID</dt><dd>{{ h.masked_id }}</dd>
+    <dt>Branch</dt><dd>{{ h.branch_code or "–" }}</dd>
+    <dt>Start date</dt><dd>{{ h.start_date }}</dd>
+  </dl>
+  {% if error %}
+    <p class="error">{{ error }}</p>
+  {% elif h.reason_text %}
+    <p class="{{ 'error' if h.status in ('rejected', 'failed') else 'muted' }}">{{ h.reason_text }}</p>
+  {% endif %}
+  {% if h.handed_off_text %}<p class="muted">{{ h.handed_off_text }}</p>{% endif %}
+
+  {% if h.can_confirm %}
+    <form method="post" action="/hires/{{ h.id }}/confirm" hx-post="/hires/{{ h.id }}/confirm" hx-target="#hire-{{ h.id }}" hx-swap="outerHTML">
+      <label>National ID <input name="national_id" value="{{ f.national_id }}" inputmode="numeric" autocomplete="off"></label>
+      <label>Branch
+        <select name="branch_code">
+          <option value="">(choose)</option>
+          {% for b in branches %}<option value="{{ b }}" {% if b == f.branch_code %}selected{% endif %}>{{ b }}</option>{% endfor %}
+          {% if f.branch_code and f.branch_code not in branches %}<option value="{{ f.branch_code }}" selected>{{ f.branch_code }}</option>{% endif %}
+        </select>
+      </label>
+      <label>Start date <input type="date" name="start_date" value="{{ f.start_date }}" required></label>
+      <button type="submit">Confirm</button>
+    </form>
+  {% endif %}
+  {% if h.can_retry %}
+    <form method="post" action="/hires/{{ h.id }}/retry" hx-post="/hires/{{ h.id }}/retry" hx-target="#hire-{{ h.id }}" hx-swap="outerHTML">
+      <button type="submit">Retry</button>
+    </form>
+  {% endif %}
+  {% if h.can_cancel %}
+    <form method="post" action="/hires/{{ h.id }}/cancel" hx-post="/hires/{{ h.id }}/cancel" hx-target="#hire-{{ h.id }}" hx-swap="outerHTML">
+      <button type="submit">Cancel hire</button>
+    </form>
+  {% endif %}
+</div>

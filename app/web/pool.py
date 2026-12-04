@@ -13,6 +13,7 @@ from app.core import pool
 from app.core.events import emit
 from app.db.session import tenant_tx
 from app.web.auth import Persona
+from app.web import hires as hires_web
 from app.web.routes import current_persona, templates
 
 router = APIRouter(tags=["pool"])
@@ -87,9 +88,12 @@ def profile_page(request: Request, candidate_id: str, persona: Annotated[Persona
         return missing_page(request, persona)
     with tenant_tx(persona) as conn:
         found = pool.get_profile(conn, cid, persona.pod_id)
+        offer = hires_web.offer_context(conn, persona, cid) if found is not None else None  # None for a tenant without hires
     if found is None:
         return missing_page(request, persona)
-    return templates.TemplateResponse(request, "candidate.html", {"persona": persona, "personas": PERSONAS, "p": found})
+    return templates.TemplateResponse(
+        request, "candidate.html", {"persona": persona, "personas": PERSONAS, "p": found, "offer": offer}
+    )
 
 
 @router.post(

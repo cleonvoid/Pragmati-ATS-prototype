@@ -10,6 +10,7 @@ Written before any row 02 code (C-02-001). Name keywords for `pytest -k`: confir
 handoff, held, retry, cancel.
 """
 
+import html
 import re
 import threading
 import time
@@ -133,7 +134,7 @@ def test_validate_peoplecore_worker_id_and_unknown_branch(unlocked, client, admi
     assert "This ID is already on a PeopleCore worker" in r1.text
     r2 = confirm(client, h2, **hire_fields(admin_conn, h2, national_id=new_cccd(), branch_code="CB-XX-99"))
     assert hire(admin_conn, h2)["reason"] == "branch_code_unknown"
-    assert "This branch code isn't in PeopleCore's branch list" in r2.text
+    assert "This branch code isn't in PeopleCore's branch list" in html.unescape(r2.text)  # the page escapes the apostrophe
     assert worker_id not in error_text(r1), "messages never repeat the value"
 
 

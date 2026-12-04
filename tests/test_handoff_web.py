@@ -183,6 +183,67 @@ def test_offer_form_ids_never_reach_the_access_log(unlocked, client, admin_conn,
     assert [v for v in pii_scan.current_pii(admin_conn) if v in logged] == []
 
 
+def test_offer_form_is_on_the_profile_for_carbon_bank_only(unlocked, client, admin_conn):
+    """FR-02-07: the Record accepted offer section shows on a Carbon Bank profile (branches from `branches`), not on Silico's."""
+    cand = str(admin_conn.execute(
+        "select id from candidates c where tenant_id = 'carbon_bank' and confidentiality_tier = 'standard' "
+        "and not exists (select 1 from hires h where h.candidate_id = c.id) limit 1").fetchone()[0])
+    login(client, "cb_recruiter")
+    page = client.get(f"/candidates/{cand}").text
+    assert "Record accepted offer" in page and f'action="/candidates/{cand}/hires"' in page and "CB-HN-01" in page
+    silico = str(admin_conn.execute("select id from candidates where tenant_id = 'silico' limit 1").fetchone()[0])
+    login(client, "silico_pod_a")
+    assert "Record accepted offer" not in client.get(f"/candidates/{silico}").text
+
+
+def test_offer_form_from_htmx_redirects_with_a_header_not_a_303(unlocked, client, admin_conn):
+    """htmx 4 follows a 303 with fetch() and would swap the whole /hires page into the form: an htmx request gets HX-Redirect."""
+    login(client, "cb_recruiter")
+    cand = str(admin_conn.execute(
+        "select id from candidates c where tenant_id = 'carbon_bank' and confidentiality_tier = 'standard' "
+        "and not exists (select 1 from hires h where h.candidate_id = c.id) limit 1").fetchone()[0])
+    r = client.post(f"/candidates/{cand}/hires", data={"national_id": new_cccd(), "branch_code": "CB-HN-01", "start_date": "2027-01-04"},
+                    headers={"HX-Request": "true"}, follow_redirects=False)
+    assert (r.status_code, r.headers["hx-redirect"]) == (200, "/hires")
+
+
+def test_offer_form_error_statuses(unlocked, client, admin_conn, monkeypatch):
+    """The contract's error answers are fragments with the right status: 422 bad date, 409 queued, 404 unknown, 503 down."""
+    login(client, "cb_recruiter")
+    a, b = [str(r[0]) for r in admin_conn.execute(
+        "select id from candidates c where tenant_id = 'carbon_bank' and confidentiality_tier = 'standard' "
+        "and not exists (select 1 from hires h where h.candidate_id = c.id) order by full_name limit 2")]
+    bad = client.post(f"/candidates/{a}/hires", data={"national_id": new_cccd(), "branch_code": "CB-HN-01", "start_date": "soon"})
+    assert bad.status_code == 422 and "Start date must be a date" in bad.text
+    assert admin_conn.execute("select count(*) from hires where candidate_id = %s", (a,)).fetchone()[0] == 0
+    assert offer(client, a, new_cccd()).status_code == 303
+    second = offer(client, a, new_cccd())
+    assert second.status_code == 409 and "already has a hire that is queued or held" in second.text
+    assert offer(client, "00000000-0000-4000-8000-000000000000", new_cccd()).status_code == 404
+    monkeypatch.setenv("PEOPLECORE_URL", CLOSED_URL)
+    down = offer(client, b, new_cccd())
+    assert down.status_code == 503 and "right now" in down.text
+    assert admin_conn.execute("select count(*) from hires where candidate_id = %s", (b,)).fetchone()[0] == 0, "nothing created"
+
+
+def test_hires_confirm_error_statuses(unlocked, client, admin_conn, monkeypatch):
+    """Confirm: 422 bad date (nothing saved), 409 second confirm, 404 unknown, 503 when PeopleCore can't be asked (hire untouched)."""
+    login(client, "cb_recruiter")
+    hid = seeded_hire_id(admin_conn, "valid")
+    before = hire(admin_conn, hid)
+    assert confirm(client, hid, **hire_fields(admin_conn, hid, start_date="31/12/2026")).status_code == 422
+    assert hire(admin_conn, hid) == before
+    monkeypatch.setenv("PEOPLECORE_URL", CLOSED_URL)
+    down = confirm(client, hid, **hire_fields(admin_conn, hid, national_id=new_cccd()))
+    assert down.status_code == 503 and "right now" in down.text
+    assert hire(admin_conn, hid) == before, "the typed ID was not saved"
+    monkeypatch.undo()
+    assert confirm(client, hid, **hire_fields(admin_conn, hid)).status_code == 200
+    again = confirm(client, hid, **hire_fields(admin_conn, hid))
+    assert again.status_code == 409 and "already been confirmed" in again.text
+    assert confirm(client, "00000000-0000-4000-8000-000000000000", national_id="1", branch_code="x", start_date="2027-01-04").status_code == 404
+
+
 # AC-02-11: access --------------------------------------------------------------------------------------
 
 
@@ -231,7 +292,7 @@ def test_hires_access_l9_hire_hidden_from_recruiter(unlocked, client, admin_conn
     assert hid not in client.get("/hires").text
     assert client.get(f"/hires/{hid}/status").status_code == 404
     assert client.get(f"/v1/hires/{hid}").status_code == 404
-    console = client.get("/events/recent").text
+    console = text_of(client.get("/events/recent"))  # the JSON sits in a <pre>, HTML-escaped: read it as text
     assert hid not in console and '"hire_id": "hidden"' in console
     with psycopg.connect(app_dsn()) as conn, conn.transaction():
         set_persona(conn, "carbon_bank", "cb-ta", "recruiter")
