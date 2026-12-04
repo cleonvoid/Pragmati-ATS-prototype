@@ -1,6 +1,6 @@
 # ROADMAP-01: Clinic-ready prototype (three flows + event console)
 
-**Status:** Active  <!-- Draft → Active → Done -->
+**Status:** Done  <!-- Draft → Active → Done -->
 **Window:** Thu Dec 3, 21:30 → Fri Dec 4, 23:00 ICT (clinic Sat Dec 5; final code Sun Dec 6, 23:59 ICT) ·
 **Sources:** `CLAUDE.md` (rows table, Architecture, Rules win), `docs/build-plan.md` (schedule, "Done when"), `docs/handout.html` (flow ids)
 **Mode:** fast lane is on (INTENT + SPEC in one STOP; PLAN and PROOF keep their own).
