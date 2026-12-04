@@ -1,6 +1,6 @@
 """Hires core (SPEC-02). Client-neutral: no tenant names here; the ports arrive as arguments.
 
-C-02-006a: `confirm` and `record_offer`. C-02-006b adds `retry` and `cancel`, C-02-007 the hand-off itself.
+C-02-006a: `confirm` and `record_offer`. C-02-006b: `retry` and `cancel`. C-02-007 adds the hand-off itself.
 
 Every function runs in the caller's transaction, on a connection whose tenant context is already set (the web layer's
 `tenant_tx`), so row-level security decides what a hire or candidate is visible. Nothing here commits. If a function
@@ -23,7 +23,9 @@ from app.core.events import emit
 # `sent` and `cancelled` are not here: a candidate can be placed again after either.
 HIRE_IN_PROGRESS = ("accepted", "rejected", "queued", "held", "failed")
 
-CONFIRMABLE = ("accepted", "rejected")  # Confirm works from these; a `failed` hire uses Retry or Cancel (006b)
+CONFIRMABLE = ("accepted", "rejected")  # Confirm works from these; a `failed` hire uses Retry or Cancel
+RETRYABLE = ("failed",)
+CANCELLABLE = ("accepted", "rejected", "failed")  # a queued or held hire is already with payroll; sent and cancelled are closed
 WAITING_ID_INDEX = "hires_national_id_waiting"  # two hires waiting for payroll can't share a national ID
 ONE_OPEN_INDEX = "hires_one_open_per_candidate"
 
@@ -48,6 +50,9 @@ MESSAGES = {
     "hire_failed": "This candidate's hire failed to send: retry or cancel it on the Hires page",
     "hire_in_progress": "This candidate already has a hire in progress",
     "not_approved": "This offer isn't approved yet",
+    "hire_not_failed": "Only a failed hire can be retried",
+    "hire_with_payroll": "Sent to payroll, contact HR to reverse",
+    "hire_closed": "This hire is already closed",
 }
 
 
@@ -63,7 +68,7 @@ class HireFields:
 @dataclass(frozen=True)
 class Result:
     hire_id: str
-    status: str  # "queued" or "rejected"
+    status: str  # "queued", "rejected" or "cancelled"
     reason: str | None  # the reason code when rejected
 
 
@@ -167,3 +172,59 @@ def record_offer(conn, candidate_id, fields: HireFields, directory, approval, ui
             raise
         raise HireConflict("hire_in_progress") from None  # a second offer at the same moment lost on the index
     return confirm(conn, hire_id, fields, directory, approval, ui_trigger)
+
+
+def _refuse(conn, hire_id, action: str):
+    """The conditional update changed nothing. Unknown or invisible → HireNotFound; otherwise the hire is in a state
+    this action doesn't allow (read after the update, so it is the state some other transaction just committed)."""
+    row = conn.execute("select status from hires where id = %s", (hire_id,)).fetchone()
+    if row is None:
+        raise HireNotFound()
+    if action == "retry":
+        raise HireConflict("hire_not_failed")
+    raise HireConflict("hire_with_payroll" if row[0] in ("queued", "held") else "hire_closed")
+
+
+def retry(conn, hire_id, ui_trigger: str = "hires_retry") -> Result:
+    """A failed hire goes back to `queued`, and its dead outbox row back to `pending` (same row, same key, tries reset).
+
+    ONE conditional statement, `update … where status = any(RETRYABLE)`: if a Confirm, a Cancel or the worker moved the
+    hire first, this waits for their row lock, finds the new status, changes nothing and is a HireConflict."""
+    try:
+        with conn.transaction():  # a savepoint, for the waiting-ID clash below
+            row = conn.execute(
+                "update hires set status = 'queued', reason = null, updated_at = now() "
+                "where id = %s and status = any(%s) returning id::text, round",
+                (str(hire_id), list(RETRYABLE)),
+            ).fetchone()
+    except errors.UniqueViolation as exc:
+        # Another hire queued this national ID while this one was failed (a failed hire doesn't hold the ID).
+        if exc.diag.constraint_name != WAITING_ID_INDEX:
+            raise
+        raise HireConflict("national_id_duplicate_pending") from None
+    if row is None:
+        _refuse(conn, str(hire_id), "retry")
+    hire_id, round_ = row
+
+    dead = conn.execute(
+        "select id::text from outbox where idempotency_key = %s and status = 'dead'", (f"handoff:{hire_id}:{round_}",)
+    ).fetchone()
+    if dead is None or not outbox.reset(conn, dead[0]):
+        raise HireConflict("hire_not_failed")  # a failed hire always has its dead row; if not, change nothing (caller rolls back)
+    emit(conn, "hire_retried", ui_trigger, {"hire_id": hire_id, "outbox_id": dead[0]})
+    return Result(hire_id, "queued", None)
+
+
+def cancel(conn, hire_id, ui_trigger: str = "hires_cancel") -> Result:
+    """Cancel a hire that is `accepted`, `rejected` or `failed`; the candidate is then free for a new hire.
+    A queued or held hire is already with payroll (HireConflict "Sent to payroll, contact HR to reverse").
+
+    ONE conditional statement, like retry: it can't race a Confirm or the worker."""
+    row = conn.execute(
+        "update hires set status = 'cancelled', updated_at = now() where id = %s and status = any(%s) returning id::text",
+        (str(hire_id), list(CANCELLABLE)),
+    ).fetchone()
+    if row is None:
+        _refuse(conn, str(hire_id), "cancel")
+    emit(conn, "hire_cancelled", ui_trigger, {"hire_id": row[0]})
+    return Result(row[0], "cancelled", None)

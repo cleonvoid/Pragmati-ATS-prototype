@@ -149,3 +149,17 @@ def record_failure(conn: psycopg.Connection, outbox_id: str, error_code: str, gi
         """,
         (error_code, give_up, MAX_ATTEMPTS, outbox_id),
     ).fetchone()[0]
+
+
+def reset(conn: psycopg.Connection, outbox_id: str) -> bool:
+    """Retry (C-02-006b): a dead row goes back to pending with a fresh set of tries, under the same key.
+    False if the row isn't dead (nothing changes)."""
+    return conn.execute(
+        """
+        update outbox
+           set status = 'pending', attempts = 0, last_error = null, next_try_at = now(), updated_at = now()
+         where id = %s and status = 'dead'
+        returning id
+        """,
+        (outbox_id,),
+    ).fetchone() is not None

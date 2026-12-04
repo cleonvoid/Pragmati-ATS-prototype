@@ -1,6 +1,6 @@
 """Acceptance tests for SPEC-02, the hand-off itself: confirm, validation, the worker, the lock, failures (row 02).
 
-AC-02-01, 02, 03, 04, 05, 07, 08, 09, 10, 19, 21, 22, 23, 24, 25, 26. Pages and access are in test_handoff_web.py,
+AC-02-01, 02, 03, 04, 05, 07, 08, 09, 10, 19, 21, 22, 23, 24, 25, 26, 30, 31. Pages and access are in test_handoff_web.py,
 the simulator's own contract in test_peoplecore_sim.py.
 
 The adapters reach the simulator over real HTTP (conftest `sims_server`); "PeopleCore is down" is a closed port.
@@ -13,7 +13,10 @@ handoff, held, retry, cancel.
 import re
 import threading
 import time
+import uuid
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
@@ -394,9 +397,9 @@ def test_handoff_two_workers_send_each_hire_once(unlocked, client, admin_conn):
 
 
 def test_handoff_hire_ref_conflict_fails_with_its_own_message(unlocked, client, admin_conn):
-    """AC-02-30 (Hoang, Dec 4): PeopleCore already holds this hire_ref with different details → every send gets 409
-    `hire_ref_conflict` → after the 3 tries the hire is `failed` with that reason, and the Hires page says
-    "Already in PeopleCore with different details, contact HR" (no ID in it)."""
+    """AC-02-30 (Hoang, Dec 4): PeopleCore already holds this hire_ref with different details → the send gets 409
+    `hire_ref_conflict`, a permanent failure (AC-02-31): no retry, the row is dead after ONE attempt, the hire is `failed`
+    with that reason, and the Hires page says "Already in PeopleCore with different details, contact HR" (no ID in it)."""
     from app.core.events import REASON_CODES
     from app.core.hires import MESSAGES
 
@@ -414,7 +417,8 @@ def test_handoff_hire_ref_conflict_fails_with_its_own_message(unlocked, client, 
     after = hire(admin_conn, hid)
     (row,) = handoff_rows(admin_conn, hid)
     assert (after["status"], after["reason"]) == ("failed", "hire_ref_conflict")
-    assert row["status"] == "dead" and row["attempts"] == 3
+    assert row["status"] == "dead" and row["attempts"] == 1, "a permanent failure uses one attempt"
+    assert row["last_error"] == "hire_ref_conflict"
     assert "hire_ref_conflict" in REASON_CODES
     assert MESSAGES["hire_ref_conflict"] == "Already in PeopleCore with different details, contact HR"
     page = client.get("/hires")
@@ -424,6 +428,144 @@ def test_handoff_hire_ref_conflict_fails_with_its_own_message(unlocked, client, 
         "select properties->>'reason' from events where event_name = 'handoff_failed' and properties->>'hire_id' = %s", (hid,)
     ).fetchall()
     assert failed == [("hire_ref_conflict",)]
+
+
+# AC-02-31: retryable and permanent failures (Hoang, Dec 4) ------------------------------------------------------
+
+
+@contextmanager
+def peoplecore_stand_in(monkeypatch, handoff_status: int, body: bytes = b"{}", delay: float = 0.0):
+    """A small real HTTP server in place of PeopleCore: directory checks are answered 200 (valid), the hand-off write gets
+    `handoff_status` (after `delay` seconds). Real HTTP, no fake transport. Yields the list of hand-off requests received."""
+    received = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            self.rfile.read(int(self.headers.get("Content-Length", 0)))
+            if self.path.endswith("/api/directory/check"):
+                status, payload = 200, b'{"branch_known": true, "national_id_taken": false}'
+            else:
+                received.append(self.path)
+                time.sleep(delay)
+                status, payload = handoff_status, body
+            try:
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+            except OSError:  # the adapter gave up (a timeout test) and closed the socket
+                pass
+
+        def log_message(self, *args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    monkeypatch.setenv("PEOPLECORE_URL", f"http://127.0.0.1:{server.server_address[1]}/sim/peoplecore")
+    try:
+        yield received
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+RETRYABLE_ANSWERS = [500, 502, 503, 504, 429]
+PERMANENT_ANSWERS = [400, 401, 403, 404, 409, 422]
+
+
+def a_delivery(monkeypatch=None):
+    from app.adapters.carbon_bank import PeopleCoreHandoff
+
+    payload = {"hire_id": str(uuid.uuid4()), "candidate_id": str(uuid.uuid4()), "full_name": "Flag Test Person",
+               "national_id": new_cccd(), "branch_code": "CB-HN-01", "start_date": "2027-01-04"}
+    return PeopleCoreHandoff().send("hire.handoff", payload, "handoff:flag:1")
+
+
+@pytest.mark.parametrize("status", RETRYABLE_ANSWERS)
+def test_adapter_marks_5xx_and_429_retryable(monkeypatch, status):
+    """AC-02-31: PeopleCoreHandoff sets retryable = True for a 5xx and a 429."""
+    with peoplecore_stand_in(monkeypatch, status):
+        d = a_delivery()
+    assert (d.status, d.retryable, d.detail) == ("failed", True, f"http_{status}")
+
+
+@pytest.mark.parametrize("status", PERMANENT_ANSWERS)
+def test_adapter_marks_other_4xx_permanent(monkeypatch, status):
+    """AC-02-31: any other 4xx is permanent (retryable = False), with a code and no value."""
+    with peoplecore_stand_in(monkeypatch, status, body=b'{"error": "hire_ref_conflict"}' if status == 409 else b"{}"):
+        d = a_delivery()
+    assert (d.status, d.retryable) == ("failed", False)
+    assert d.detail == ("hire_ref_conflict" if status == 409 else f"http_{status}")
+
+
+def test_adapter_marks_a_timeout_retryable(monkeypatch):
+    """AC-02-31: no answer within the timeout → retryable."""
+    from app.adapters.carbon_bank import peoplecore
+
+    monkeypatch.setattr(peoplecore, "TIMEOUT_SECONDS", 0.3)
+    with peoplecore_stand_in(monkeypatch, 201, delay=1.0):
+        d = a_delivery()
+    assert (d.status, d.retryable, d.detail) == ("failed", True, "timeout")
+
+
+def test_adapter_marks_an_unreachable_host_retryable(monkeypatch):
+    """AC-02-31: connection refused (a closed port, real HTTP) → retryable."""
+    monkeypatch.setenv("PEOPLECORE_URL", CLOSED_URL)
+    d = a_delivery()
+    assert (d.status, d.retryable, d.detail) == ("failed", True, "unreachable")
+
+
+def test_adapter_423_is_a_hold_and_2xx_is_delivered(monkeypatch):
+    """AC-02-31: only a failed delivery is judged retryable or not; a 423 is held and a 200 / 201 delivered."""
+    with peoplecore_stand_in(monkeypatch, 423):
+        assert a_delivery().status == "held"
+    for ok in (200, 201):
+        with peoplecore_stand_in(monkeypatch, ok):
+            assert a_delivery().status == "delivered"
+
+
+def confirmed_hire_against(client, admin_conn):
+    login(client, "cb_recruiter")
+    hid = seeded_hire_id(admin_conn, "valid")
+    assert confirm(client, hid, **hire_fields(admin_conn, hid)).status_code == 200
+    return hid
+
+
+@pytest.mark.parametrize("status", [503, 429])
+def test_handoff_retryable_failure_is_tried_three_times(unlocked, client, admin_conn, monkeypatch, status):
+    """AC-02-31: a 503 or 429 is retried: 3 tries, then the row is dead, the hire failed, `retries_exhausted`."""
+    hid = confirmed_hire_against(client, admin_conn)
+    with peoplecore_stand_in(monkeypatch, status) as received:
+        run_worker(skip_backoff=True)
+    assert len(received) == 3
+    (row,) = handoff_rows(admin_conn, hid)
+    assert (row["status"], row["attempts"]) == ("dead", 3)
+    h = hire(admin_conn, hid)
+    assert (h["status"], h["reason"]) == ("failed", "retries_exhausted")
+    failed = admin_conn.execute(
+        "select properties->>'reason' from events where event_name = 'handoff_failed' and properties->>'hire_id' = %s", (hid,)
+    ).fetchall()
+    assert failed == [("retries_exhausted",)]
+
+
+@pytest.mark.parametrize("status", [401, 422])
+def test_handoff_permanent_failure_goes_straight_to_failed_in_one_attempt(unlocked, client, admin_conn, monkeypatch, status):
+    """AC-02-31: a 401 or 422 is permanent: one request, no backoff, the row dead with attempts = 1, the hire failed
+    with `http_error`, handoff_failed emitted. No value in the reason."""
+    hid = confirmed_hire_against(client, admin_conn)
+    with peoplecore_stand_in(monkeypatch, status) as received:
+        run_worker()  # no skip_backoff: a permanent failure must not wait for any
+    assert len(received) == 1
+    (row,) = handoff_rows(admin_conn, hid)
+    assert (row["status"], row["attempts"], row["last_error"]) == ("dead", 1, f"http_{status}")
+    h = hire(admin_conn, hid)
+    assert (h["status"], h["reason"]) == ("failed", "http_error")
+    failed = admin_conn.execute(
+        "select properties->>'reason' from events where event_name = 'handoff_failed' and properties->>'hire_id' = %s", (hid,)
+    ).fetchall()
+    assert failed == [("http_error",)]
 
 
 def fail_a_hire(client, admin_conn, monkeypatch) -> str:
