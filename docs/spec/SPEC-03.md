@@ -183,6 +183,12 @@ fragment is returned on purpose.
 
 **Every card (item 4):** its done-check, plus `scripts/proof_02.sh` and the full suite, both reported at the card's STOP.
 
+## Known limits (accepted Dec 4, 2026, at the C-03-006 STOP)
+- **KL-03-01** The worker holds the candidate and hire locks during the placement send (up to the 2 s timeout). After the clinic: hold only the outbox row during HTTP, and lock candidate and hire just for the final status update.
+- **KL-03-02** The lock-order scan checks FOR UPDATE only. Rule: an UPDATE on candidates or hires happens only after lock_for_update in the same transaction.
+
+Both are stated in the PROOF log.
+
 ## Research (2026-12-04)
 - No new library. `hmac` + `hashlib` (stdlib), `hmac.compare_digest`; httpx (pinned) both ways. FastAPI `await request.body()`
   gives the raw bytes for verification before JSON parsing (the route must not declare a Pydantic body, which would

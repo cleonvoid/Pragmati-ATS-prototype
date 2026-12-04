@@ -9,6 +9,7 @@ Client-neutral: `source` is whichever board the tenant's availability comes from
 """
 
 from app.core import outbox
+from app.core.locks import lock_for_update
 from app.core.events import LATENCY_MS, emit
 
 OUTBOX_KIND = "availability.released"
@@ -56,6 +57,7 @@ def run_release(conn, payload: dict, outbox_id: str) -> None:
         emit(conn, "bench_rolloff_received", UI_TRIGGER, {"outbox_id": outbox_id, "reason": "engineer_unknown"})
         return None
     candidate_id = str(found[0])
+    lock_for_update(conn, candidate_id)  # after the worker's outbox row; the only way candidates are locked (CLAUDE.md)
     conn.execute(
         "update candidates set availability = 'available', available_from = %s, updated_at = now() where id = %s",
         (payload["release_date"], candidate_id),

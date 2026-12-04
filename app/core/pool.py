@@ -30,6 +30,7 @@ import psycopg
 from psycopg.types.json import Jsonb
 
 from app.core import placements
+from app.core.locks import lock_for_update
 from app.core.identity import normalize_email, normalize_phone_vn
 
 IMPORTED = "imported"
@@ -118,7 +119,10 @@ def _create(conn, row, name, email_norm, phone_norm) -> str:
 
 
 def _merge(conn, candidate_id, row, name, email_norm, phone_norm) -> None:
-    """Overwrite with what the row has. Contacts only when they are new to this person. Consent is not in the update."""
+    """Overwrite with what the row has. Contacts only when they are new to this person. Consent is not in the update.
+    The candidate's row is locked first through locks.lock_for_update (CLAUDE.md: an UPDATE on candidates or hires only
+    after it), so a merge and a placement or Log contact on the same person queue up instead of interleaving."""
+    lock_for_update(conn, candidate_id)
     known_emails, known_phones = _known_contacts(conn, candidate_id)
     new_email = email_norm is not None and email_norm not in known_emails
     new_phone = phone_norm is not None and phone_norm not in known_phones
@@ -344,14 +348,14 @@ def log_contact(conn: psycopg.Connection, candidate_id: str) -> str:
     one if there isn't one (SPEC FR-01-08). Returns CONTACT_LOGGED, or CONTACT_MISSING when the viewer can't see the
     candidate (RLS: a hidden one is the same as a missing one).
 
-    Row 03 (FR-03-07): the candidate's row is locked first (the one lock order, placements.py), and a `placed` candidate
+    Row 03 (FR-03-07): the candidate's row is locked first (locks.lock_for_update, the one lock order), and a `placed` candidate
     is refused: CONTACT_BLOCKED, no submittal, a `submittal_collision_blocked` event. Because a placement holds the same
     lock, a submit and a placement at the same moment can't leave an active submittal beside a placed one. Data-driven:
     a tenant whose candidates are never `placed` is never blocked."""
-    candidate = placements.lock_candidate(conn, candidate_id)
+    candidate = lock_for_update(conn, candidate_id)
     if candidate is None:
         return CONTACT_MISSING
-    if placements.is_placed(candidate[0]):
+    if placements.is_placed(candidate.availability):
         placements.block(conn, candidate_id, "log_contact_button")
         return CONTACT_BLOCKED
     row = conn.execute(

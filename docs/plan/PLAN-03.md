@@ -63,7 +63,18 @@ candidate, so it is never blocked; `proof_02.sh` still passes). (3) Mutation che
 also held by the unique index). (4) AC-03-09 said Log contact "answers `200`"; it answers `303` to the profile, as in row 01,
 and the test checks `303`: SPEC-03 wording fixed in this card. (5) One lock order, everywhere: outbox row → candidate row →
 hire row → submittals (CLAUDE.md Rules). Retry took the hire before its dead outbox row (the worker's order is the
-reverse); it now locks the outbox row first. (6) The Cancel-vs-worker test was replaced (Hoang, after a side-agent note): the two act on different statuses, so they never wait on each other. The race tests are now pairs that really collide, each proving the second waited on the first's lock (`pg_blocking_pids`, `wait_event_type = 'Lock'`) under `lock_timeout = 3s`: Retry/Cancel on a failed placement, Confirm/Cancel on an accepted one, placement/Log contact, each both ways, plus two pods placing at once. Mutation check: without `for update` in `lock_candidate`, Pod B's Log contact still waits (on the shared submittal) but then succeeds beside the placement (303), and the test fails.
+reverse); it now locks the outbox row first. (6) The Cancel-vs-worker test was replaced (Hoang, after a side-agent note): the two act on different statuses, so they never wait on each other. The race tests are now pairs that really collide, each proving the second waited on the first's lock (`pg_blocking_pids`, `wait_event_type = 'Lock'`) under `lock_timeout = 3s`: Retry/Cancel on a failed placement, Confirm/Cancel on an accepted one, placement/Log contact, each both ways, plus two pods placing at once. Mutation check: without `for update` in `lock_candidate`, Pod B's Log contact still waits (on the shared submittal) but then succeeds beside the placement (303), and the test fails. (7) The lock order made structural (Hoang, after a second side-agent note: holding one side to
+the end can't show a deadlock): `app/core/locks.py` `lock_for_update` is the only place candidate and hire rows are locked
+(candidate first); confirm, record_offer, cancel, retry, log_contact, `run_handoff` and `on_dead` use it, and
+`placements.lock_candidate` is gone. `tests/test_lock_order.py`: a source scan (planted-violation check), and Retry vs the
+worker truly interleaved through the test-only `locks.before_locking` hook (`lock_timeout = 3s`, no deadlock; with Retry's
+old order restored in a copy: `DeadlockDetected`, test fails). Retry now locks its outbox row whatever its status, so it
+waits for a worker still recording that row's failure, then succeeds; with the old status-filtered read it could not
+have waited (or deadlocked) at all. Trade-off: the worker now holds the candidate row during the hand-off call (≤ 2 s),
+so Log contact or a placement on that candidate waits for the send. (8) Known limits KL-03-01 and KL-03-02 accepted (Hoang) and recorded in
+SPEC-03, CLAUDE.md and the PROOF log. To make KL-03-02's rule true today, the two candidate UPDATEs that didn't follow the
+helper now do: the roll-off (`availability.run_release`) and the import merge (`pool._merge`) call `lock_for_update` first
+(both after the worker's outbox row, so the order was already right).
 
 ## Files that change
 - `db/migrations/008_bench_erp.sql` (new): `candidates.availability` check adds `placed`; `hires.pod_id` (default, backfill, not null, FK to `pods`) and the hires policy recreated with the pod clause (worker-system excepted); `submittals` status adds `ended`, plus `hire_id`, `availability_before`, `available_from_before`, `updated_at`, and the index `submittals_one_placed_per_candidate`; `sim_bench_engineers` gains `rolloff_event_id` and `rolled_off_at`; new `sim_webhook_log`; `sim_settings.bench_fail_next = 0`; grants (`sim_role` only on the sim tables).
@@ -138,6 +149,10 @@ Then **PROOF**: Status `Proof`, all checks, every AC in the PROOF log, break-it 
 
 ## PROOF log
 (Results of the Human checks are copied in here with their dates.)
+
+**Known limits (accepted Dec 4 at the C-03-006 STOP; SPEC-03 "Known limits", CLAUDE.md Rules). State both in the PROOF STOP:**
+- **KL-03-01** The worker holds the candidate and hire locks during the placement send (up to the 2 s timeout). After the clinic: hold only the outbox row during HTTP, and lock candidate and hire just for the final status update.
+- **KL-03-02** The lock-order scan checks FOR UPDATE only. Rule: an UPDATE on candidates or hires happens only after lock_for_update in the same transaction.
 
 | AC | Pass / fail | Evidence |
 | --- | --- | --- |

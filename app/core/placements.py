@@ -9,11 +9,10 @@ confirming a hire also, in the same transaction:
 While a candidate is `placed`, no pod can submit (Log contact) or place them. A roll-off (availability.run_release) or a
 Cancel of the placement lifts it.
 
-Lock order, everywhere (CLAUDE.md Rules): outbox row → candidate row → hire row → submittals. Each path takes only the
-ones it needs, in that order: Confirm, Record placement, Cancel and Log contact take the candidate with `lock_candidate`
-before the hire or any submittal; the worker takes its outbox row first, then the hire (hand-off) or the candidate
-(roll-off); Retry takes the dead outbox row before the hire. Inserting a NEW outbox row (Confirm queuing a hand-off) locks
-no existing row. One order means no two transactions can wait on each other in a circle: no deadlock.
+Lock order, everywhere (CLAUDE.md Rules): outbox row → candidate row → hire row → submittals. The candidate and hire
+locks are taken only by `app.core.locks.lock_for_update` (candidate first, always); every function here runs after the
+caller has called it, so the submittals come last. Inserting a NEW outbox row (Confirm queuing a hand-off) locks no
+existing row.
 
 "This pod" is the connection's own `app.pod_id`, set by the inbound adapter, so a caller can't act for another pod.
 """
@@ -22,15 +21,6 @@ from app.core.events import emit
 
 PLACED = "placed"
 MY_POD = "nullif(current_setting('app.pod_id', true), '')"
-
-
-def lock_candidate(conn, candidate_id: str) -> tuple[str | None, object] | None:
-    """Lock the candidate's row for the rest of the transaction and return (availability, available_from), or None if
-    the viewer can't see the candidate. A second caller waits here until the first one commits, then reads the new
-    values."""
-    return conn.execute(
-        "select availability, available_from from candidates where id = %s for update", (candidate_id,)
-    ).fetchone()
 
 
 def is_placed(availability: str | None) -> bool:
@@ -46,7 +36,8 @@ def block(conn, candidate_id: str, ui_trigger: str) -> None:
 
 def place(conn, candidate_id: str, hire_id: str, availability_before: str | None, available_from_before,
           ui_trigger: str) -> None:
-    """Steps (3) to (5) of FR-03-06. The caller holds the candidate's row lock and has checked it isn't placed."""
+    """Steps (3) to (5) of FR-03-06. The caller holds the candidate's row lock (lock_for_update) and has checked it
+    isn't placed."""
     withdrawn = conn.execute(
         f"""
         update submittals set status = 'withdrawn', updated_at = now()

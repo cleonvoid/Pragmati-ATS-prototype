@@ -16,6 +16,7 @@ from datetime import date
 from psycopg import errors
 
 from app.core import outbox, placements
+from app.core.locks import candidate_of, lock_for_update
 from app.core.events import REASON_CODES, emit
 
 # A candidate may have at most one hire in these states (the partial unique index `hires_one_open_per_candidate` in
@@ -127,25 +128,21 @@ def confirm(conn, hire_id, fields: HireFields, directory, approval, ui_trigger: 
     or reject. Allowed from `accepted` and `rejected` only (a second Confirm is a HireConflict).
 
     The fields are saved before the check, so a rejected hire keeps what was typed and the form can be shown again for
-    fixing. The whole thing is one transaction: the hire's row is locked first, so two Confirms can't both queue it.
+    fixing. The whole thing is one transaction: the candidate's row and then the hire's are locked first
+    (locks.lock_for_update, the one lock order), so two Confirms can't both queue it.
 
-    locks_candidate=True (the web layer passes the tenant's `placement_locks_candidate`): the candidate's row is locked
-    BEFORE the hire's (the one lock order, see placements.py). A placed candidate → Result "blocked"
-    `placed_by_another_pod` and nothing changes; otherwise queuing the hire also places the candidate. With False, none
-    of this runs: the flow is exactly row 02's."""
-    before = None
-    if locks_candidate:
-        found = conn.execute("select candidate_id::text from hires where id = %s", (str(hire_id),)).fetchone()
-        if found is None:
-            raise HireNotFound()
-        before = placements.lock_candidate(conn, found[0])
+    locks_candidate=True (the web layer passes the tenant's `placement_locks_candidate`): a placed candidate → Result
+    "blocked" `placed_by_another_pod` and nothing changes; otherwise queuing the hire also places the candidate. With
+    False, none of this runs: the flow is row 02's."""
+    found = candidate_of(conn, hire_id)
+    before = lock_for_update(conn, found, hire_id) if found is not None else None
     row = conn.execute(
-        "select id::text, tenant_id, status, round, candidate_id::text from hires where id = %s for update", (str(hire_id),)
+        "select id::text, tenant_id, status, round, candidate_id::text from hires where id = %s", (str(hire_id),)
     ).fetchone()
-    if row is None:
+    if row is None or before is None:
         raise HireNotFound()
     hire_id, tenant_id, status, round_, candidate_id = row
-    if before is not None and placements.is_placed(before[0]):
+    if locks_candidate and placements.is_placed(before.availability):
         return _blocked(conn, candidate_id, "placed_by_another_pod", ui_trigger)
     if status not in CONFIRMABLE:
         raise HireConflict("hire_not_confirmable")
@@ -177,8 +174,8 @@ def confirm(conn, hire_id, fields: HireFields, directory, approval, ui_trigger: 
         if exc.diag.constraint_name != WAITING_ID_INDEX:
             raise
         return _reject(conn, hire_id, "national_id_duplicate_pending", ui_trigger)
-    if before is not None:
-        placements.place(conn, candidate_id, hire_id, before[0], before[1], ui_trigger)
+    if locks_candidate:
+        placements.place(conn, candidate_id, hire_id, before.availability, before.available_from, ui_trigger)
     emit(conn, "hire_validated", ui_trigger, {"hire_id": hire_id})
     return Result(hire_id, "queued", None)
 
@@ -194,19 +191,18 @@ def record_offer(conn, candidate_id, fields: HireFields, directory, approval, ui
 
     Row 03: hires are pod-private, so another pod's hire in progress is invisible here. The insert then fails on the
     index and a re-read still finds nothing: Result "blocked" `hire_in_progress_elsewhere` (no id, no pod). This is
-    checked BEFORE the placed check, so it wins when both apply. With locks_candidate=True the candidate's row is locked
-    first, and a placed candidate → Result "blocked" `placed_by_another_pod`: the new hire's savepoint is rolled back,
-    so only the event is kept."""
-    lock = " for update" if locks_candidate else ""  # the candidate first: the one lock order (placements.py)
-    candidate = conn.execute(
-        f"select id::text, tenant_id, availability from candidates where id = %s{lock}", (str(candidate_id),)
-    ).fetchone()
+    checked BEFORE the placed check, so it wins when both apply. With locks_candidate=True a placed candidate → Result
+    "blocked" `placed_by_another_pod`: the new hire's savepoint is rolled back, so only the event is kept.
+
+    The candidate's row is locked first (locks.lock_for_update). Every path that changes a hire locks its candidate
+    first, so while this holds the candidate, its hires can't change under it: the in-progress hire is read plainly."""
+    candidate = lock_for_update(conn, candidate_id)
     if candidate is None:
         raise HireNotFound()
-    candidate_id, tenant_id, availability = candidate
+    candidate_id, tenant_id, availability = candidate.id, candidate.tenant_id, candidate.availability
 
     open_hire = conn.execute(
-        "select id::text, status from hires where candidate_id = %s and status = any(%s) for update",
+        "select id::text, status from hires where candidate_id = %s and status = any(%s)",
         (candidate_id, list(HIRE_IN_PROGRESS)),
     ).fetchone()
     if open_hire is not None:
@@ -257,17 +253,20 @@ def retry(conn, hire_id, ui_trigger: str = "hires_retry") -> Result:
     ONE conditional statement, `update … where status = any(RETRYABLE)`: if a Confirm, a Cancel or the worker moved the
     hire first, this waits for their row lock, finds the new status, changes nothing and is a HireConflict.
 
-    Lock order (CLAUDE.md: outbox row → candidate row → hire row → submittals): the dead outbox row is locked BEFORE the
-    hire, the order the worker takes them in. The round is read without a lock to find that row's key; it changes only
-    on Confirm, which a failed hire can't have, and it is checked again after the update."""
+    Lock order (CLAUDE.md: outbox row → candidate row → hire row → submittals): the hire's outbox row is locked first,
+    the order the worker takes them in, then the candidate and the hire (locks.lock_for_update). The outbox row is
+    locked whatever its status: if the worker is still recording that row's last failure, Retry waits for it and then
+    finds the row dead, instead of reading it a moment too early. The round is read without a lock to find the row's
+    key; it changes only on Confirm, which a failed hire can't have, and it is checked again after the update."""
     hid = str(hire_id)
-    found = conn.execute("select round from hires where id = %s", (hid,)).fetchone()
+    found = conn.execute("select round, candidate_id::text from hires where id = %s", (hid,)).fetchone()
     dead = None
     if found is not None:
-        dead = conn.execute(
-            "select id::text from outbox where idempotency_key = %s and status = 'dead' for update",
-            (f"handoff:{hid}:{found[0]}",),
+        outbox_row = conn.execute(
+            "select id::text, status from outbox where idempotency_key = %s for update", (f"handoff:{hid}:{found[0]}",)
         ).fetchone()
+        dead = outbox_row if outbox_row is not None and outbox_row[1] == "dead" else None
+        lock_for_update(conn, found[1], hid)
     try:
         with conn.transaction():  # a savepoint, for the waiting-ID clash below
             row = conn.execute(
@@ -298,9 +297,9 @@ def cancel(conn, hire_id, ui_trigger: str = "hires_cancel") -> Result:
 
     Row 03 (FR-03-14): a hire that placed its candidate also gives the placement back (placements.release): the
     candidate's row is locked first, as everywhere. A hire with no placed submittal (a tenant whose hires never place) changes nothing more."""
-    found = conn.execute("select candidate_id::text from hires where id = %s", (str(hire_id),)).fetchone()
+    found = candidate_of(conn, hire_id)
     if found is not None:
-        placements.lock_candidate(conn, found[0])
+        lock_for_update(conn, found, hire_id)
     row = conn.execute(
         "update hires set status = 'cancelled', updated_at = now() where id = %s and status = any(%s) returning id::text",
         (str(hire_id), list(CANCELLABLE)),
@@ -358,10 +357,14 @@ def run_handoff(conn, payload: dict, directory, events, *, event_names: dict, ui
     hire update is conditional on the hire still being queued or held, so a hire that moved on is left alone and
     nothing is sent."""
     hire_id = str(payload["hire_id"])
+    found = candidate_of(conn, hire_id)
+    if found is None:
+        return None  # gone: nothing to send
+    lock_for_update(conn, found, hire_id)  # the worker holds its outbox row; then the candidate, then the hire
     row = conn.execute(
         "select h.id::text, h.candidate_id::text, h.national_id, h.branch_code, h.start_date, h.status, h.round, "
         "c.full_name, h.pod_id "
-        "from hires h join candidates c on c.id = h.candidate_id where h.id = %s for update of h",
+        "from hires h join candidates c on c.id = h.candidate_id where h.id = %s",
         (hire_id,),
     ).fetchone()
     if row is None or row[5] not in WAITING:
@@ -412,7 +415,11 @@ def on_dead(conn, payload: dict, *, event_names: dict, ui_trigger: str = "handof
     chooses Retry or Cancel. (A permanent failure was already recorded by run_handoff: the hire is no longer waiting,
     so nothing happens here.)"""
     hire_id = str(payload["hire_id"])
-    row = conn.execute("select round, status from hires where id = %s for update", (hire_id,)).fetchone()
+    found = candidate_of(conn, hire_id)
+    if found is None:
+        return
+    lock_for_update(conn, found, hire_id)  # after the outbox row (the worker's): candidate, then hire
+    row = conn.execute("select round, status from hires where id = %s", (hire_id,)).fetchone()
     if row is None or row[1] not in WAITING:
         return
     outbox_id, attempts = _outbox_row(conn, hire_id, row[0])
