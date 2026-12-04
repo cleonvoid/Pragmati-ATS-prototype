@@ -20,7 +20,10 @@ docker compose ps --format '{{.Service}} {{.State}}' | grep -q '^worker running'
 
 echo "3. worker logs heartbeats"
 sleep 6
-docker compose logs worker | grep -q 'heartbeat' || fail "no worker heartbeat"
+# Read the logs into a variable first: `logs | grep -q` makes grep quit early, the logs command gets SIGPIPE,
+# and `pipefail` then reports a failure once the log is long.
+worker_logs=$(docker compose logs worker)
+grep -q 'heartbeat' <<<"$worker_logs" || fail "no worker heartbeat"
 
 echo "4. seed is loaded"
 n=$(docker compose exec -T db psql -U postgres -d pragmati -tAc "select count(*) from candidates")

@@ -4,6 +4,7 @@
 
 Writes:
   fixtures/itviec_export.json      ITviec board export (JSON, Vietnamese field names)
+  fixtures/itviec_export.zip       the same JSON inside a ZIP, as ITviec hands it out (byte-for-byte repeatable)
   fixtures/topdev_export.csv       TopDev board export (CSV)
   fixtures/linkedin_export.csv     LinkedIn board export (CSV)
   fixtures/seed/carbon_bank.json   Carbon Bank: branches, people already in the pool, hires, PeopleCore workers
@@ -18,6 +19,7 @@ import csv
 import json
 import random
 import unicodedata
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -163,7 +165,7 @@ def make_person(role=None, email_domain="example.vn") -> dict:
 # --- board exports ---------------------------------------------------------------------------
 
 def build_board_exports():
-    """46 real people + 2 malformed rows over 3 boards = 62 rows; 10 people on 2-3 boards."""
+    """46 real people + the email changer + 2 malformed rows = 65 rows; 11 people on 2-3 boards."""
     people = [make_person() for _ in range(46)]
     boards = {"itviec": [], "topdev": [], "linkedin": []}
     order = ["itviec", "topdev", "linkedin"]
@@ -188,6 +190,13 @@ def build_board_exports():
     for p in singles:
         board = min(targets, key=lambda b: len(boards[b]) - targets[b])
         boards[board].append(dict(p))
+    # The email changer (SPEC-01, AC-01-19): matched by phone, the newer TopDev export brings a NEW email;
+    # the later LinkedIn export has only the OLD email and no phone. Dedupe must still find one person,
+    # because it matches against every email and phone ever seen (candidate_sources), not just the newest.
+    changer = make_person()
+    boards["itviec"].append(dict(changer))
+    boards["topdev"].append(dict(changer, email=changer["email"].replace("@", ".new@")))
+    boards["linkedin"].append(dict(changer, phone=""))
     for board in ("topdev", "linkedin"):
         cv = cv_text("(không rõ / unknown)", "Không rõ", "Unknown", ["N/A"], 0)
         boards[board].append({"name": "", "email": "", "phone": "", "skills": [], "years": 0,
@@ -195,6 +204,16 @@ def build_board_exports():
     for rows in boards.values():
         rng.shuffle(rows)
     return people, boards
+
+
+def write_itviec_zip(json_bytes: bytes):
+    """The ITviec JSON inside a ZIP. The timestamp, the OS flag and the file mode are fixed, so a rerun writes the same bytes."""
+    info = zipfile.ZipInfo("itviec_export.json", date_time=(2026, 12, 3, 8, 0, 0))
+    info.create_system = 3  # Unix, whatever machine this runs on
+    info.external_attr = 0o644 << 16
+    info.compress_type = zipfile.ZIP_DEFLATED
+    with zipfile.ZipFile(FIXTURES / "itviec_export.zip", "w") as archive:
+        archive.writestr(info, json_bytes, compresslevel=9)
 
 
 def write_board_exports(boards):
@@ -217,6 +236,7 @@ def write_board_exports(boards):
         ],
     }
     (FIXTURES / "itviec_export.json").write_text(json.dumps(itviec, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    write_itviec_zip((FIXTURES / "itviec_export.json").read_bytes())
 
     with open(FIXTURES / "topdev_export.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)

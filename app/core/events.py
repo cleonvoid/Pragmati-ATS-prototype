@@ -28,6 +28,9 @@ REASON_CODES = {
     "http_error",
     "timeout",
     "retries_exhausted",
+    "file_unreadable",
+    "wrong_board_format",
+    "multiple_files",
 }
 BOARDS = {"itviec", "topdev", "linkedin"}
 POD_IDS = {pod for cfg in TENANTS.values() for pod in cfg["pods"]}
@@ -67,7 +70,14 @@ POD = _code(POD_IDS)
 # event_name -> {key: type check}. Keys may be omitted; nothing else may be added.
 ALLOWED = {
     "import_started": {"job_id": ID, "board": BOARD, "rows": COUNT},
-    "import_completed": {"job_id": ID, "rows": COUNT, "merged": COUNT, "needs_review": COUNT, "duration_sec": DURATION_SEC},
+    "import_completed": {
+        "job_id": ID, "rows": COUNT, "created": COUNT, "merged": COUNT, "needs_review": COUNT, "held_for_hr": COUNT,
+        "duration_sec": DURATION_SEC,
+    },
+    "import_failed": {"job_id": ID, "reason": REASON},
+    "import_row_discarded": {"job_id": ID, "row_id": ID},
+    "pod_note_added": {"candidate_id": ID},
+    "contact_logged": {"candidate_id": ID, "pod_id": POD},
     "pool_search": {"latency_ms": LATENCY_MS, "pods_covered": COUNT, "results": COUNT},
     "hire_validated": {"hire_id": ID},
     "hire_rejected": {"hire_id": ID, "reason": REASON},
@@ -99,20 +109,50 @@ def check_event(event_name: str, ui_trigger: str, properties: dict) -> None:
             raise ValueError(f"{event_name}: property {key!r} has a value of the wrong type or range")
 
 
+OTHER_POD = "another-pod"
+HIDDEN = "hidden"
+
+
+def redact_for_viewer(
+    context: dict, properties: dict, viewer_pod: str, visible_candidate_ids: set[str]
+) -> tuple[dict, dict]:
+    """What the event console may show a recruiter, worked out when the page is read (the stored event is untouched).
+
+    - any `pod_id` that is not the viewer's pod becomes "another-pod": a pod name is a client account;
+    - any `candidate_id` the viewer can't see becomes "hidden". A candidate that doesn't exist is hidden too,
+      so the console can't be used to confirm that a hidden candidate (exec_band_L9) exists.
+    `visible_candidate_ids` are lower-case ids the viewer's own RLS lets them read.
+    """
+
+    def clean(fields: dict) -> dict:
+        if not isinstance(fields, dict):  # emit() always writes objects; anything else is shown as stored
+            return fields
+        shown = dict(fields)
+        pod = shown.get("pod_id")
+        if pod and pod != viewer_pod:
+            shown["pod_id"] = OTHER_POD
+        if "candidate_id" in shown and str(shown["candidate_id"]).lower() not in visible_candidate_ids:
+            shown["candidate_id"] = HIDDEN
+        return shown
+
+    return clean(context), clean(properties)
+
+
 def emit(conn: psycopg.Connection, event_name: str, ui_trigger: str, properties: dict | None = None) -> int:
     """Write one event in the caller's transaction. The tenant context comes from the
     session settings (app.tenant_id / app.pod_id / app.role), so callers can't fake it.
-    With no tenant set, tenant_id is NULL and the insert fails: no context, no event."""
+    An empty setting counts as no tenant (nullif), so with no tenant tenant_id is NULL and the insert is refused:
+    no context, no event. The foreign key to `tenants` is the last line of defence."""
     props = properties or {}
     check_event(event_name, ui_trigger, props)
     row = conn.execute(
         """
         insert into events (tenant_id, event_name, ui_trigger, tenant_context, properties)
         values (
-            current_setting('app.tenant_id', true),
+            nullif(current_setting('app.tenant_id', true), ''),
             %s, %s,
             jsonb_build_object(
-                'tenant_id', current_setting('app.tenant_id', true),
+                'tenant_id', nullif(current_setting('app.tenant_id', true), ''),
                 'pod_id',    current_setting('app.pod_id', true),
                 'role',      current_setting('app.role', true)
             ),

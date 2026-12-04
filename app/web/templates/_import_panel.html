@@ -1,0 +1,18 @@
+{# The upload panel. A reply to the form replaces all of it, so the Idempotency-Key below is new after every upload.
+   htmx 4: hx-encoding is what makes the file travel; hx-headers/hx-target/hx-swap sit on the form itself (no inheritance). #}
+<section id="upload-panel">
+  <form hx-post="/v1/candidates/import" hx-encoding="multipart/form-data" enctype="multipart/form-data"
+        hx-headers='{"Idempotency-Key": "{{ key }}"}' hx-target="#upload-panel" hx-swap="outerHTML">
+    <label>Board
+      <select name="board">
+        {% for b in boards %}<option value="{{ b }}">{{ b }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Export file (JSON, ZIP or CSV, up to 10 MB)
+      <input type="file" name="file" accept=".json,.zip,.csv" required>
+    </label>
+    <button type="submit">Upload</button>
+  </form>
+  {% if error %}<p class="error">{{ error }}</p>{% endif %}
+  {% if job %}{% include "_job_row.html" %}{% endif %}
+</section>

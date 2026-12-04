@@ -1,0 +1,13 @@
+{# A row that needs a human. Discard keeps it for audit; the button replaces this row with the answer. #}
+<div class="review-row">
+  <strong>Row {{ row.row_no }}</strong> · <code>{{ row.reason }}</code> · {{ row.status }}
+  <dl class="fields">
+    {% for name, value in row.fields %}<dt>{{ name }}</dt><dd>{{ value }}</dd>{% endfor %}
+  </dl>
+  {% if note %}<p class="error">{{ note }}</p>{% endif %}
+  {% if row.status == "needs_review" %}
+    <button hx-post="/imports/{{ job_id or job.id }}/rows/{{ row.id }}/discard" hx-target="closest .review-row" hx-swap="outerHTML">Discard</button>
+  {% elif row.status == "discarded" %}
+    <p class="muted">Discarded. The row is kept for audit.</p>
+  {% endif %}
+</div>

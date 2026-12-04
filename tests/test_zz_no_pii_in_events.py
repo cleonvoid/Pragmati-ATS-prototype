@@ -3,106 +3,35 @@
 Named test_zz_* so it runs last, after every other test (later rows' tests run the demo
 flows: imports, hand-offs, webhooks), and scans what they produced.
 
-It looks for the *real* seeded values, not a pattern: every name, email, phone (as entered,
-normalized, digits only) and national ID. A digit-run regex would trip on unix timestamps
-and IDs, so we don't use one.
+The scan itself lives in tests/pii_scan.py, because `fresh_db` (conftest) runs it too: before
+every database reset and again after its test. This file keeps the final end-to-end scan and
+proves the scanner and the guard really catch a leak.
 """
 
-import re
+import uuid
 
 import psycopg
 import pytest
-from psycopg import sql
 
+import conftest
+import pii_scan
 from conftest import admin_dsn
-
-# (table, column) holding text that leaves the DB or describes what did. Tables that don't
-# exist yet are skipped: outbox arrives in row 01, sim_webhook_log (the Bench ERP webhook,
-# IDs only) in row 03.
-#
-# Not scanned, on purpose: the PeopleCore hand-off request. It legitimately carries the hire's
-# name and national ID (PeopleCore needs them to create the worker). The outbox row stores only
-# hire_id; the adapter reads `hires` at send time. SPEC-02 tests that those values appear only
-# in the request to the PeopleCore simulator, never in events, logs or the outbox.
-SCANNED = [
-    ("events", "event_name"),
-    ("events", "ui_trigger"),
-    ("events", "tenant_context"),
-    ("events", "properties"),
-    ("outbox", "payload"),
-    ("sim_webhook_log", "payload"),
-]
-
-
-def phone_forms(phone_norm: str) -> set[str]:
-    """The ways a VN phone shows up: E.164, digits only, and each board's format."""
-    rest = phone_norm[3:]  # +84 900000104 -> 900000104
-    return {
-        phone_norm,                                         # +84900000104 (also TopDev)
-        "0" + rest,                                         # 0900000104 (digits only, local)
-        "84" + rest,                                        # 84900000104 (digits only, international)
-        f"0{rest[:3]} {rest[3:6]} {rest[6:]}",              # 0900 000 104 (ITviec)
-        f"84-{rest[:3]}-{rest[3:6]}-{rest[6:]}",            # 84-900-000-104 (LinkedIn)
-        f"+84 {rest[:3]} {rest[3:6]} {rest[6:]}",           # +84 900 000 104
-    }
-
-
-def seeded_pii(conn) -> set[str]:
-    """Every name, email, phone (as entered + every format) and national ID in the seed."""
-    values: set[str] = set()
-    for name, email, phone, email_norm, phone_norm in conn.execute(
-        "select full_name, email, phone, email_norm, phone_norm from candidates"
-    ):
-        values |= {name, email, phone, email_norm}
-        if phone:
-            values.add(re.sub(r"\D", "", phone))               # as entered, digits only
-        if phone_norm:
-            values |= phone_forms(phone_norm)
-    for name, nid in conn.execute("select full_name, national_id from sim_peoplecore_workers"):
-        values |= {name, nid}
-    for (nid,) in conn.execute("select national_id from hires"):
-        values.add(nid)
-    for (name,) in conn.execute("select full_name from sim_bench_engineers"):
-        values.add(name)
-    return {v for v in values if v}
-
-
-def scanned_texts(conn) -> list[tuple[str, str]]:
-    """(where, text) for every scanned column that exists."""
-    existing = {
-        (t, c)
-        for t, c in conn.execute(
-            "select table_name, column_name from information_schema.columns where table_schema = 'public'"
-        )
-    }
-    texts = []
-    for table, column in SCANNED:
-        if (table, column) not in existing:
-            continue
-        query = sql.SQL("select {}::text from {}").format(sql.Identifier(column), sql.Identifier(table))
-        texts += [(f"{table}.{column}", text) for (text,) in conn.execute(query) if text]
-    return texts
-
-
-def find_pii(conn) -> list[tuple[str, str]]:
-    pii = seeded_pii(conn)
-    return [(where, value) for where, text in scanned_texts(conn) for value in pii if value in text]
 
 
 def test_no_pii_seed_values_collected(seeded_db):
     with psycopg.connect(admin_dsn(), autocommit=True) as conn:
-        pii = seeded_pii(conn)
+        pii = pii_scan.current_pii(conn)
         name, email, phone_norm = conn.execute(
             "select full_name, email, phone_norm from candidates order by full_name limit 1"
         ).fetchone()
         nid = conn.execute("select national_id from sim_peoplecore_workers limit 1").fetchone()[0]
     assert {name, email, nid} <= pii
-    assert phone_forms(phone_norm) <= pii
+    assert pii_scan.phone_forms(phone_norm) <= pii
 
 
 def test_no_pii_in_events_or_payloads(seeded_db):
     with psycopg.connect(admin_dsn(), autocommit=True) as conn:
-        hits = find_pii(conn)
+        hits = pii_scan.find_pii(conn)
     assert hits == [], f"PII found outside the candidate record: {hits[:5]}"
 
 
@@ -131,5 +60,76 @@ def test_no_pii_scanner_catches_planted_value(seeded_db, form):
             "values ('silico', 'planted', 'pytest', '{}', jsonb_build_object('ref', %s::text))",
             (planted,),
         )
-        assert find_pii(conn) != [], f"scanner missed a planted {form} value"
+        assert pii_scan.find_pii(conn) != [], f"scanner missed a planted {form} value"
         conn.rollback()
+
+
+# Row 01: contacts kept per board row (candidate_sources) ---------------------------------
+
+
+@pytest.mark.parametrize("where", ["events", "outbox_last_error"])
+def test_no_pii_scanner_catches_an_old_email_only_on_candidate_sources(seeded_db, where):
+    """An email that is no longer on `candidates`, only on one of its sources, is still personal data."""
+    old_email = f"old.{uuid.uuid4().hex[:8]}@example.vn"
+    with psycopg.connect(admin_dsn()) as conn:  # rolled back at the end
+        cid, tenant = conn.execute("select id, tenant_id from candidates limit 1").fetchone()
+        conn.execute(
+            "insert into candidate_sources (tenant_id, candidate_id, board, email, email_norm) "
+            "values (%s, %s, 'linkedin', %s, %s)",
+            (tenant, cid, old_email, old_email),
+        )
+        assert old_email in pii_scan.current_pii(conn), "current_pii must read candidate_sources contacts"
+        if where == "events":
+            conn.execute(
+                "insert into events (tenant_id, event_name, ui_trigger, tenant_context, properties) "
+                "values (%s, 'planted', 'pytest', '{}', jsonb_build_object('ref', %s::text))",
+                (tenant, old_email),
+            )
+        else:  # a psycopg error message such as "Key (email_norm)=(...)" stored by a worker
+            conn.execute(
+                "insert into outbox (tenant_id, kind, idempotency_key, payload, last_error) "
+                "values (%s, 'import.parse', %s, '{}', %s)",
+                (tenant, f"planted:{uuid.uuid4()}", f"Key (email_norm)=({old_email}) already exists"),
+            )
+        assert pii_scan.find_pii(conn) != [], f"scanner missed an old email planted in {where}"
+        conn.rollback()
+
+
+# The guard behind `fresh_db` -----------------------------------------------------------------
+
+
+def test_reset_is_refused_when_a_seeded_phone_was_planted_in_events(seeded_db, request, monkeypatch):
+    """`fresh_db` calls reset_database(), which scans first. A leak must stop the reset and
+    name the tests that ran since the last scan. seed.run is replaced, so nothing is wiped."""
+    from app import seed
+
+    wiped = []
+    monkeypatch.setattr(seed, "run", lambda reset=False: wiped.append(reset))
+    with psycopg.connect(admin_dsn(), autocommit=True) as conn:
+        phone = conn.execute("select phone_norm from candidates where phone_norm is not null limit 1").fetchone()[0]
+        conn.execute(
+            "insert into events (tenant_id, event_name, ui_trigger, tenant_context, properties) "
+            "values ('silico', 'planted', 'pytest', '{}', jsonb_build_object('ref', %s::text))",
+            (phone,),
+        )
+    conftest.RAN_SINCE_SCAN[:] = ["tests/test_a.py::test_one", "tests/test_b.py::test_two"]
+    try:
+        with pytest.raises(pytest.fail.Exception) as refused:
+            conftest.reset_database(current_test=request.node.nodeid)
+        message = str(refused.value)
+        assert "tests/test_a.py::test_one" in message and "tests/test_b.py::test_two" in message
+        assert phone in message  # the hit is named too
+        assert wiped == [], "the reset must not run when the scan found a leak"
+    finally:
+        with psycopg.connect(admin_dsn(), autocommit=True) as conn:
+            conn.execute("delete from events where event_name = 'planted'")
+        conftest.RAN_SINCE_SCAN.clear()
+
+
+def test_reset_runs_when_the_scan_is_clean(seeded_db, request, monkeypatch):
+    from app import seed
+
+    wiped = []
+    monkeypatch.setattr(seed, "run", lambda reset=False: wiped.append(reset))
+    conftest.reset_database(current_test=request.node.nodeid)
+    assert wiped == [True]

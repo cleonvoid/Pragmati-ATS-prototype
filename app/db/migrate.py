@@ -43,11 +43,12 @@ def ensure_database() -> None:
 
 
 def ensure_roles(conn: psycopg.Connection) -> None:
-    """Create the three roles if missing, and (re)state their attributes every time."""
+    """Create the four roles if missing, and (re)state their attributes every time."""
     roles = [
         ("pragmati_owner", None),  # NOLOGIN: owns the tables, never connects
         ("pragmati_app", settings.app_db_password()),
         ("sim_role", settings.sim_db_password()),
+        ("pragmati_worker", settings.worker_db_password()),  # the background worker (row 01)
     ]
     for name, password in roles:
         exists = conn.execute("select 1 from pg_roles where rolname = %s", (name,)).fetchone()
@@ -74,7 +75,7 @@ def reset_schema(conn: psycopg.Connection) -> None:
 def prepare_schema(conn: psycopg.Connection) -> None:
     conn.execute("alter schema public owner to pragmati_owner")
     conn.execute("revoke all on schema public from public")
-    conn.execute("grant usage on schema public to pragmati_app, sim_role")
+    conn.execute("grant usage on schema public to pragmati_app, sim_role, pragmati_worker")
 
 
 def apply_migrations(conn: psycopg.Connection) -> list[str]:

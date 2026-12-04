@@ -5,6 +5,8 @@ x-app-env: &app-env
   POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres_dev_only}
   APP_DB_PASSWORD: ${APP_DB_PASSWORD:-app_dev_only}
   SIM_DB_PASSWORD: ${SIM_DB_PASSWORD:-sim_dev_only}
+  # Only app/worker.py connects with it; the real gate is the policy test current_user = 'pragmati_worker'.
+  WORKER_DB_PASSWORD: ${WORKER_DB_PASSWORD:-worker_dev_only}
   DEV_JWT_SECRET: ${DEV_JWT_SECRET:-dev-only-jwt-secret-not-for-production}
 
 x-app: &app-service
@@ -38,7 +40,7 @@ services:
 
   app:
     <<: *app-service
-    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload --no-access-log
     ports:
       - "8000:8000"
     depends_on:

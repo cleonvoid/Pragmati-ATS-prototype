@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block content %}
+  <p><a href="/imports">← Imports</a></p>
+  <h1>Import job</h1>
+  {% include "_job_row.html" %}
+  {% if job.status == "done" %}
+    <p>{{ job.rows }} row{{ "" if job.rows == 1 else "s" }} read: <strong>{{ job.created }}</strong> new candidates, <strong>{{ job.merged }}</strong> merged into someone already in the pool,
+       <strong>{{ job.needs_review }}</strong> need a look.</p>
+  {% endif %}
+  {% if job.held_for_hr %}
+    <p class="note">{{ job.held_for_hr }} row{{ "" if job.held_for_hr == 1 else "s" }} held for HR review</p>
+  {% endif %}
+  {% if job.status == "failed" %}
+    <p class="error">Nothing was imported ({{ job.error_code }}). Check the board and the file, then upload again.</p>
+  {% endif %}
+  <h2>Rows to review</h2>
+  {% for row in rows %}
+    {% include "_review_row.html" %}
+  {% else %}
+    <p class="muted">Nothing to review.</p>
+  {% endfor %}
+{% endblock %}

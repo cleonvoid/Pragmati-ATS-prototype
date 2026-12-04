@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block content %}
+  <h1>Pool search</h1>
+  <p class="muted">One search covers every pod in your organisation. Leave a box empty to ignore it.</p>
+  {# htmx 4: the form fires the request, so hx-get / hx-target sit on the form itself (no inheritance). #}
+  <form id="pool-search" hx-get="/pool/results" hx-target="#pool-results" hx-trigger="submit">
+    <label>Skill <input name="skill" placeholder="Go"></label>
+    <label>Seniority
+      <select name="seniority">
+        <option value="">any</option>
+        {% for level in ("junior", "mid", "senior") %}<option value="{{ level }}">{{ level }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Availability
+      <select name="availability">
+        <option value="">any</option>
+        <option value="available">available</option>
+        <option value="assigned">assigned</option>
+      </select>
+    </label>
+    <label>Name contains <input name="q"></label>
+    <button type="submit">Search</button>
+  </form>
+  <div id="pool-results" aria-live="polite"><p class="muted">Search to see candidates.</p></div>
+{% endblock %}

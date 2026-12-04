@@ -1,0 +1,136 @@
+"""FIX-01: an empty tenant setting is treated as no tenant; the database refuses rows without a valid tenant.
+
+After a transaction that set app.tenant_id with set_config(..., true), the setting reads back as '' (not NULL) on
+that connection. The worker reuses its connection, so a later transaction that forgets to set the tenant must not be
+able to write a row, whatever the code does.
+"""
+
+import psycopg
+import pytest
+from psycopg import errors
+
+from conftest import Undo, attempt, set_persona
+
+REFUSED = (errors.ForeignKeyViolation, errors.NotNullViolation, errors.CheckViolation, errors.InsufficientPrivilege)
+
+# One valid-looking INSERT per tenant table. %s is the tenant. Rows that need a parent select it from a row that exists.
+INSERTS = {
+    "branches": "insert into branches (tenant_id, code, name) values (%s, 'X-1', 'x')",
+    "candidates": "insert into candidates (tenant_id, full_name) values (%s, 'Fix One')",
+    "candidate_sources": "insert into candidate_sources (tenant_id, candidate_id, board) select %s, id, 'seed' from candidates limit 1",
+    "pod_notes": "insert into pod_notes (tenant_id, pod_id, body) values (%s, 'pod-a', 'b')",
+    "submittals": "insert into submittals (tenant_id, candidate_id, pod_id) select %s, id, 'pod-a' from candidates limit 1",
+    "hires": "insert into hires (tenant_id, candidate_id, national_id, branch_code, start_date) select %s, id, '1', 'b', current_date from candidates limit 1",
+    "events": "insert into events (tenant_id, event_name, ui_trigger, tenant_context) values (%s, 'x', 'x', '{}')",
+    "import_jobs": "insert into import_jobs (tenant_id, uploaded_by_pod, uploaded_by_role, idempotency_key, board, file_name, file_sha256) values (%s, 'pod-a', 'r', 'k', 'topdev', 'f', 's')",
+    "import_rows": "insert into import_rows (tenant_id, job_id, row_no, raw, status) select %s, id, 1, '{}', 'imported' from import_jobs limit 1",
+    "outbox": "insert into outbox (tenant_id, kind, idempotency_key) values (%s, 'k', 'fix-01')",
+}
+
+
+# Reference tables: they name what is valid (tenants, pods) rather than hold a tenant's data. No grants for the app
+# roles, so no RLS and no INSERTS line; their tenant_id still has to be a foreign key to tenants.
+REFERENCE_TABLES = {"pods"}
+
+
+def tables_with_tenant_id(conn):
+    """Tenant-owned data tables: the ones with RLS policies."""
+    return {
+        t for (t,) in conn.execute(
+            "select table_name from information_schema.columns "
+            "where table_schema = 'public' and column_name = 'tenant_id'"
+        )
+    } - REFERENCE_TABLES
+
+
+def test_the_insert_list_covers_every_tenant_table(admin_conn):
+    assert set(INSERTS) == tables_with_tenant_id(admin_conn), "a new tenant table needs a line in INSERTS"
+
+
+def test_every_tenant_id_column_has_a_foreign_key_to_tenants(admin_conn):
+    with_fk = {
+        t for (t,) in admin_conn.execute(
+            "select conrelid::regclass::text from pg_constraint where contype = 'f' and confrelid = to_regclass('public.tenants')"
+        )
+    }
+    assert with_fk == tables_with_tenant_id(admin_conn) | REFERENCE_TABLES
+
+
+def test_tenants_table_matches_the_config(admin_conn):
+    from app.config.tenants import TENANTS
+
+    assert {t for (t,) in admin_conn.execute("select id from tenants")} == set(TENANTS), (
+        "a new client needs a migration row in tenants as well as its entry in app/config/tenants.py"
+    )
+
+
+def test_every_tenant_policy_treats_an_empty_setting_as_unset(admin_conn):
+    tenant_tables = tables_with_tenant_id(admin_conn)
+    policies = admin_conn.execute("select tablename, policyname, qual, with_check from pg_policies where schemaname = 'public'").fetchall()
+    assert {t for t, *_ in policies} == tenant_tables
+    for table, name, qual, with_check in policies:
+        for expression in (qual, with_check):
+            if expression is None:
+                continue
+            assert "nullif(current_setting('app.tenant_id'" in expression.lower(), f"{table}.{name}: {expression}"
+            assert "tenant_id = current_setting" not in expression, f"{table}.{name} compares the raw setting"
+
+
+@pytest.mark.parametrize("tenant", ["", "nobody", None], ids=["empty", "unknown", "null"])
+@pytest.mark.parametrize("table", sorted(INSERTS))
+def test_the_database_refuses_a_row_without_a_valid_tenant_even_for_the_superuser(admin_conn, table, tenant):
+    """The superuser skips RLS, so only the schema (foreign key, NOT NULL) can stop this."""
+    try:
+        with admin_conn.transaction():
+            if table == "import_rows":  # its parent job, with a valid tenant, so the tenant is the only thing wrong
+                admin_conn.execute(INSERTS["import_jobs"], ("silico",))
+            with pytest.raises(REFUSED):
+                with admin_conn.transaction():  # a savepoint, so the failed statement doesn't end the outer one
+                    admin_conn.execute(INSERTS[table], (tenant,))
+            raise Undo
+    except Undo:
+        pass
+
+
+def conn_with_an_earlier_tenant(app_conn):
+    """An app connection whose last transaction set the tenant: the state a reused connection is in."""
+    with app_conn.transaction():
+        set_persona(app_conn, "silico", "pod-a", "recruiter")
+        app_conn.execute("select count(*) from candidates")
+    assert app_conn.execute("select current_setting('app.tenant_id', true)").fetchone()[0] == "", (
+        "the premise: after the transaction the setting reads '' on this connection"
+    )
+    return app_conn
+
+
+def test_a_new_transaction_without_set_local_cannot_insert_into_events_outbox_or_candidates(app_conn, admin_conn):
+    from app.core import outbox
+    from app.core.events import emit
+
+    conn = conn_with_an_earlier_tenant(app_conn)
+    raw = "current_setting('app.tenant_id', true)"  # exactly what buggy code and policies used
+    tries = {
+        "emit()": lambda: emit(conn, "pool_search", "pytest", {"results": 1}),
+        "enqueue()": lambda: outbox.enqueue(conn, "import.parse", "import:fix-01", {"job_id": "x"}),
+        "events (SQL)": lambda: conn.execute(f"insert into events (tenant_id, event_name, ui_trigger, tenant_context) values ({raw}, 'x', 'x', '{{}}')"),
+        "outbox (SQL)": lambda: conn.execute(f"insert into outbox (tenant_id, kind, idempotency_key) values ({raw}, 'k', 'fix-01-sql')"),
+        "candidates (SQL)": lambda: conn.execute(f"insert into candidates (tenant_id, full_name) values ({raw}, 'Fix One')"),
+    }
+    outcomes = {name: attempt(conn, run) for name, run in tries.items()}
+    assert outcomes == {name: "refused" for name in tries}
+    for table in ("events", "outbox", "candidates"):  # and nothing was written behind our back
+        assert admin_conn.execute(f"select count(*) from {table} where tenant_id = ''").fetchone()[0] == 0
+
+
+def test_an_unknown_tenant_in_the_session_cannot_insert_either(app_conn):
+    from app.core import outbox
+    from app.core.events import emit
+
+    def as_nobody(run):
+        def go():
+            set_persona(app_conn, "nobody", "pod-a", "recruiter")
+            run()
+        return go
+
+    assert attempt(app_conn, as_nobody(lambda: emit(app_conn, "pool_search", "pytest", {"results": 1}))) == "refused"
+    assert attempt(app_conn, as_nobody(lambda: outbox.enqueue(app_conn, "import.parse", "import:fix-01-b", {}))) == "refused"

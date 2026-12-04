@@ -1,0 +1,16 @@
+{# One import job. While it is queued or running it asks for itself again every second and swaps itself out (outerHTML);
+   a finished row has no hx-trigger, so the polling stops. #}
+<div class="job"{% if job.status in ("queued", "running") %} hx-get="/imports/{{ job.id }}/status" hx-trigger="every 1s" hx-swap="outerHTML"{% endif %}>
+  <a href="/imports/{{ job.id }}">{{ job.board }}</a>
+  · {% if job.mine %}{{ job.file_name }}{% else %}another pod's upload{% endif %}
+  · <span class="muted">{{ job.created_at }}</span>
+  · <strong>{{ job.status }}</strong>
+  {% if job.status == "done" %}
+    · {{ job.rows }} row{{ "" if job.rows == 1 else "s" }}: {{ job.created }} new, {{ job.merged }} merged, {{ job.needs_review }} to review
+    {%- if job.held_for_hr %}, {{ job.held_for_hr }} row{{ "" if job.held_for_hr == 1 else "s" }} held for HR review{% endif %}
+  {% elif job.status == "failed" %}
+    · <span class="error">{{ job.error_code }}</span>
+  {% else %}
+    · <span class="muted">working…</span>
+  {% endif %}
+</div>

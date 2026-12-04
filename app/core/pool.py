@@ -1,0 +1,347 @@
+"""The shared candidate pool: import one parsed row, de-duplicated. C-01-007a, SPEC-01 FR-01-04.
+
+import_row runs inside the import job's transaction, on the worker's connection: its role is `system`, so it sees
+every candidate and source in the tenant (including exec_band_L9), and never another tenant. Nothing here knows
+which client the tenant is; the worker (007b) calls it row by row and counts the results.
+
+The rules, in this order (CLAUDE.md Rules: Dedupe):
+  1. no name and no usable email or phone          -> needs_review  missing_name_and_contact
+  2. find every candidate whose normalized email OR phone matches the row's, on the candidate itself or on ANY
+     source it ever had (so an old email still finds the person after the email changed). Never match on a name.
+  3. a match the uploader couldn't see (exec_band_L9)  -> needs_review  restricted_match. Nothing else is written.
+     This comes before step 4, so the reason never hints that two records exist.
+  4. two or more candidates                        -> needs_review  matches_two_candidates (never auto-merged)
+  5. no match: no name -> needs_review missing_name; otherwise create the candidate
+  6. one match: merge into it
+A row that is imported or merged also adds a candidate_sources row (contacts exactly as the board gave them, plus the
+normalized copies). Every row, whatever happens to it, adds an import_rows row with the raw fields.
+
+Merging (SPEC FR-01-04): name, skills and CV text are overwritten by the row when it has them. The email and phone
+shown on the candidate are replaced only by a contact that is NEW to this person: one already seen on any of their sources never
+moves the display copy back (AC-01-19: LinkedIn's old email A must not undo TopDev's new email B). Consent is never
+touched, and imported candidates have none: consent_at stays NULL ("Consent not verified").
+
+PII: nothing here logs, raises with, or returns a name, email or phone. The result holds a status, a reason code and an id.
+"""
+
+from dataclasses import dataclass
+
+import psycopg
+from psycopg.types.json import Jsonb
+
+from app.core.identity import normalize_email, normalize_phone_vn
+
+IMPORTED = "imported"
+MERGED = "merged"
+NEEDS_REVIEW = "needs_review"
+
+
+@dataclass(frozen=True)
+class ImportJob:
+    """What import_row needs to know about the job. `uploaded_by_role` decides what counts as a restricted match."""
+
+    id: str
+    board: str
+    uploaded_by_role: str
+
+
+@dataclass(frozen=True)
+class RowResult:
+    status: str  # imported (a new candidate) | merged | needs_review
+    reason: str | None  # a code, only for needs_review
+    candidate_id: str | None
+
+
+def import_row(conn: psycopg.Connection, job: ImportJob, row: dict) -> RowResult:
+    """Import one parsed row (SPEC FR-01-03 shape). The caller owns the transaction."""
+    name = (row["name"] or "").strip()
+    email_norm = normalize_email(row["email"])
+    phone_norm = normalize_phone_vn(row["phone"])
+
+    if not name and email_norm is None and phone_norm is None:
+        return _review(conn, job, row, "missing_name_and_contact")
+
+    matches = _find_matches(conn, email_norm, phone_norm)
+
+    # The uploader may only be told about people they could see. This mirrors the candidates policy.
+    if job.uploaded_by_role != "hr_exec" and any(tier != "standard" for _, tier in matches):
+        return _review(conn, job, row, "restricted_match")
+    if len(matches) >= 2:
+        return _review(conn, job, row, "matches_two_candidates")
+
+    if not matches:
+        if not name:
+            return _review(conn, job, row, "missing_name")
+        candidate_id = _create(conn, row, name, email_norm, phone_norm)
+        status = IMPORTED
+    else:
+        candidate_id = matches[0][0]
+        _merge(conn, candidate_id, row, name, email_norm, phone_norm)
+        status = MERGED
+
+    _add_source(conn, job, candidate_id, row, email_norm, phone_norm)
+    _add_import_row(conn, job, row, status, None, candidate_id)
+    return RowResult(status, None, candidate_id)
+
+
+def _find_matches(conn, email_norm, phone_norm) -> list[tuple[str, str]]:
+    """(id, confidentiality_tier) of each distinct candidate the row's contacts point to. RLS keeps it to the tenant."""
+    rows = conn.execute(
+        """
+        select c.id, c.confidentiality_tier from candidates c
+         where c.email_norm = %(email)s or c.phone_norm = %(phone)s
+        union
+        select c.id, c.confidentiality_tier
+          from candidate_sources s join candidates c on c.id = s.candidate_id
+         where s.email_norm = %(email)s or s.phone_norm = %(phone)s
+        """,
+        {"email": email_norm, "phone": phone_norm},
+    ).fetchall()
+    return [(str(candidate_id), tier) for candidate_id, tier in rows]
+
+
+def _create(conn, row, name, email_norm, phone_norm) -> str:
+    """A new candidate. The tenant comes from the session settings, like outbox.enqueue. Seniority stays NULL: the
+    case gives no mapping from years of experience (PLAN-01)."""
+    created = conn.execute(
+        """
+        insert into candidates (tenant_id, full_name, email, phone, email_norm, phone_norm, skills, cv_text,
+                                consent_at, consent_source)
+        values (nullif(current_setting('app.tenant_id', true), ''), %s, %s, %s, %s, %s, %s, %s,
+                null, 'board_export_unverified')
+        returning id
+        """,
+        (name, row["email"] or None, row["phone"] or None, email_norm, phone_norm, row["skills"], row["cv_text"] or ""),
+    ).fetchone()
+    return str(created[0])
+
+
+def _merge(conn, candidate_id, row, name, email_norm, phone_norm) -> None:
+    """Overwrite with what the row has. Contacts only when they are new to this person. Consent is not in the update."""
+    known_emails, known_phones = _known_contacts(conn, candidate_id)
+    new_email = email_norm is not None and email_norm not in known_emails
+    new_phone = phone_norm is not None and phone_norm not in known_phones
+    conn.execute(
+        """
+        update candidates
+           set full_name  = coalesce(%(name)s, full_name),
+               skills     = case when %(has_skills)s then %(skills)s else skills end,
+               cv_text    = coalesce(%(cv_text)s, cv_text),
+               email      = case when %(new_email)s then %(email)s else email end,
+               email_norm = case when %(new_email)s then %(email_norm)s else email_norm end,
+               phone      = case when %(new_phone)s then %(phone)s else phone end,
+               phone_norm = case when %(new_phone)s then %(phone_norm)s else phone_norm end,
+               updated_at = now()
+         where id = %(id)s
+        """,
+        {
+            "id": candidate_id,
+            "name": name or None,
+            "has_skills": bool(row["skills"]),
+            "skills": row["skills"],
+            "cv_text": row["cv_text"] or None,
+            "new_email": new_email, "email": row["email"], "email_norm": email_norm,
+            "new_phone": new_phone, "phone": row["phone"], "phone_norm": phone_norm,
+        },
+    )
+
+
+def _known_contacts(conn, candidate_id) -> tuple[set[str], set[str]]:
+    """Every normalized email and phone this candidate has now or ever had on a source."""
+    rows = conn.execute(
+        """
+        select email_norm, phone_norm from candidates where id = %(id)s
+        union all
+        select email_norm, phone_norm from candidate_sources where candidate_id = %(id)s
+        """,
+        {"id": candidate_id},
+    ).fetchall()
+    return {e for e, _ in rows if e}, {p for _, p in rows if p}
+
+
+def _add_source(conn, job, candidate_id, row, email_norm, phone_norm) -> None:
+    conn.execute(
+        """
+        insert into candidate_sources (tenant_id, candidate_id, board, external_ref, email, phone, email_norm, phone_norm)
+        values (nullif(current_setting('app.tenant_id', true), ''), %s, %s, %s, %s, %s, %s, %s)
+        """,
+        (candidate_id, job.board, row["external_ref"], row["email"] or None, row["phone"] or None, email_norm, phone_norm),
+    )
+
+
+def _add_import_row(conn, job, row, status, reason, candidate_id) -> None:
+    conn.execute(
+        """
+        insert into import_rows (tenant_id, job_id, row_no, raw, status, reason, candidate_id)
+        values (nullif(current_setting('app.tenant_id', true), ''), %s, %s, %s, %s, %s, %s)
+        """,
+        (job.id, row["row_no"], Jsonb(row["raw"]), status, reason, candidate_id),
+    )
+
+
+def _review(conn, job, row, reason) -> RowResult:
+    """File the row for a human. Nothing else is written: no candidate, no source."""
+    _add_import_row(conn, job, row, NEEDS_REVIEW, reason, None)
+    return RowResult(NEEDS_REVIEW, reason, None)
+
+
+# ---------------------------------------------------------------------------------------------
+# Search (C-01-009, SPEC-01 FR-01-07)
+# ---------------------------------------------------------------------------------------------
+
+SEARCH_LIMIT = 100  # a prototype pool is under 100 per tenant; the cap only stops an empty search from growing forever
+
+
+@dataclass(frozen=True)
+class PoolHit:
+    """One search result. The pod counts are numbers only: a pod's name is a client account and never leaves here."""
+
+    id: str
+    full_name: str
+    skills: list[str]
+    seniority: str | None
+    availability: str | None
+    available_from: object  # a date or None
+    active_in_my_pod: bool
+    active_in_other_pods: int
+    contacted_by_my_pod: bool  # a submittal of this pod with contacted_at in the last 7 days (any status)
+    contacted_by_other_pod: bool  # the same for any other pod: one flag however many pods
+
+
+def search(conn: psycopg.Connection, my_pod_id: str, skill: str = "", seniority: str = "",
+           availability: str = "", q: str = "") -> list[PoolHit]:
+    """Candidates matching every filter that is not empty, across the WHOLE tenant: there is no pod filter on
+    purpose. Row-level security supplies the tenant and hides exec_band_L9 from a recruiter. `skill` must equal one
+    skill (so "Go" does not find "Django"), in any case; `q` is a part of the name, in any case.
+
+    `my_pod_id` is used only to tell "yours" from "others": whether this pod has an active submittal, in how many OTHER
+    pods there is one, and whether this pod or another one contacted the person in the last 7 days."""
+    rows = conn.execute(
+        """
+        select c.id, c.full_name, c.skills, c.seniority, c.availability, c.available_from,
+               coalesce(bool_or(s.status = 'active' and s.pod_id = %(pod)s), false) as active_in_my_pod,
+               count(distinct s.pod_id) filter (where s.status = 'active' and s.pod_id <> %(pod)s) as active_in_other_pods,
+               coalesce(bool_or(s.pod_id = %(pod)s and s.contacted_at > now() - interval '7 days'), false) as contacted_by_my_pod,
+               coalesce(bool_or(s.pod_id <> %(pod)s and s.contacted_at > now() - interval '7 days'), false) as contacted_by_other_pod
+          from candidates c
+          left join submittals s on s.candidate_id = c.id
+         where (%(skill)s = '' or exists (select 1 from unnest(c.skills) k where lower(k) = lower(%(skill)s)))
+           and (%(seniority)s = '' or c.seniority = %(seniority)s)
+           and (%(availability)s = '' or c.availability = %(availability)s)
+           and (%(q)s = '' or position(lower(%(q)s) in lower(c.full_name)) > 0)
+         group by c.id
+         order by c.full_name
+         limit %(limit)s
+        """,
+        {"pod": my_pod_id, "skill": skill.strip(), "seniority": seniority.strip(), "availability": availability.strip(),
+         "q": q.strip(), "limit": SEARCH_LIMIT},
+    ).fetchall()
+    return [PoolHit(str(r[0]), *r[1:]) for r in rows]
+
+
+# ---------------------------------------------------------------------------------------------
+# Profile and pod notes (C-01-010, SPEC-01 FR-01-08)
+# ---------------------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Profile:
+    """One candidate as the viewer may see it. Pods appear only as "yours" or a count of "other" ones."""
+
+    id: str
+    full_name: str
+    email: str | None
+    phone: str | None
+    skills: list[str]
+    seniority: str | None
+    availability: str | None
+    available_from: str | None  # ISO date
+    cv_text: str
+    consent_at: str | None  # ISO date, Vietnam time; None = never verified
+    consent_source: str | None
+    active_in_my_pod: bool
+    active_in_other_pods: int
+    contacted_by_my_pod: bool  # contacted_at in the last 7 days, any status
+    contacted_by_other_pod: bool
+    sources: list[dict]  # board, seen_at, email, phone: as each board gave them, oldest first
+    notes: list[dict]  # this pod's notes only (RLS), newest first: body, created_at
+
+
+def get_profile(conn: psycopg.Connection, candidate_id: str, my_pod_id: str) -> Profile | None:
+    """The profile, or None when the viewer can't see this candidate (missing, another tenant's, or exec_band_L9 for a
+    recruiter: RLS answers all three the same way). Notes come back through the pod policy, so another pod's are not here."""
+    row = conn.execute(
+        """
+        select c.id, c.full_name, c.email, c.phone, c.skills, c.seniority, c.availability,
+               to_char(c.available_from, 'YYYY-MM-DD'),
+               c.cv_text,
+               to_char(c.consent_at at time zone 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD'), c.consent_source,
+               exists (select 1 from submittals s where s.candidate_id = c.id and s.status = 'active' and s.pod_id = %(pod)s),
+               (select count(distinct s.pod_id) from submittals s
+                 where s.candidate_id = c.id and s.status = 'active' and s.pod_id <> %(pod)s),
+               exists (select 1 from submittals s where s.candidate_id = c.id and s.pod_id = %(pod)s
+                          and s.contacted_at > now() - interval '7 days'),
+               exists (select 1 from submittals s where s.candidate_id = c.id and s.pod_id <> %(pod)s
+                          and s.contacted_at > now() - interval '7 days')
+          from candidates c
+         where c.id = %(id)s
+        """,
+        {"id": candidate_id, "pod": my_pod_id},
+    ).fetchone()
+    if row is None:
+        return None
+    sources = [
+        {"board": board, "seen_at": seen_at, "email": email, "phone": phone}
+        for board, seen_at, email, phone in conn.execute(
+            "select board, to_char(seen_at at time zone 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD'), email, phone"
+            "  from candidate_sources where candidate_id = %s order by candidate_sources.seen_at, id",
+            (candidate_id,),
+        )
+    ]
+    notes = [
+        {"body": body, "created_at": created_at}
+        for body, created_at in conn.execute(
+            "select body, to_char(created_at at time zone 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD HH24:MI')"
+            "  from pod_notes where candidate_id = %s order by pod_notes.created_at desc, id",
+            (candidate_id,),
+        )
+    ]
+    return Profile(str(row[0]), *row[1:], sources, notes)
+
+
+def add_note(conn: psycopg.Connection, candidate_id: str, body: str) -> bool:
+    """Add a note for the viewer's pod. False when the viewer can't see the candidate: the insert reads the candidate
+    through RLS, so a hidden one inserts nothing (the same answer as a missing one)."""
+    row = conn.execute(
+        """
+        insert into pod_notes (tenant_id, pod_id, candidate_id, body)
+        select nullif(current_setting('app.tenant_id', true), ''), nullif(current_setting('app.pod_id', true), ''), c.id, %s
+          from candidates c where c.id = %s
+        returning id
+        """,
+        (body, candidate_id),
+    ).fetchone()
+    return row is not None
+
+
+def can_see(conn: psycopg.Connection, candidate_id: str) -> bool:
+    """Whether RLS lets the viewer read this candidate."""
+    return conn.execute("select 1 from candidates where id = %s", (candidate_id,)).fetchone() is not None
+
+
+def log_contact(conn: psycopg.Connection, candidate_id: str) -> bool:
+    """Record that the viewer's pod contacted this person: set contacted_at = now() on the pod's active submittal, creating
+    one if there isn't one (SPEC FR-01-08). False when the viewer can't see the candidate (the insert reads the candidate
+    through RLS, so a hidden one inserts nothing)."""
+    row = conn.execute(
+        """
+        insert into submittals (tenant_id, candidate_id, pod_id, status, contacted_at)
+        select nullif(current_setting('app.tenant_id', true), ''), c.id, nullif(current_setting('app.pod_id', true), ''),
+               'active', now()
+          from candidates c where c.id = %s
+        on conflict (candidate_id, pod_id) where status = 'active' do update set contacted_at = now()
+        returning id
+        """,
+        (candidate_id,),
+    ).fetchone()
+    return row is not None
