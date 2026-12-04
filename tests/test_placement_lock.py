@@ -235,32 +235,40 @@ def test_elsewhere_placements_nav_and_form_for_silico(bench, client, admin_conn)
 
 
 # AC-03-11: races ------------------------------------------------------------------------------------------------
+#
+# Each race below is a pair that REALLY collides: the second transaction needs a row the first one holds. The test
+# proves it waited (Postgres reports it blocked by the first, on a lock, while the first is still open), then lets the
+# first commit and checks both finished: one end state, one 409, no error. Both sides run with a short lock_timeout,
+# so a lock cycle would come back as an error (DeadlockDetected after 1 s, or LockNotAvailable) and fail the test,
+# never hang it. The lock order they all follow is in CLAUDE.md: outbox row → candidate row → hire row → submittals.
+
+LOCK_TIMEOUT = "3s"
 
 
-class Open:
-    """Pod A's placement of a candidate, in a transaction held open until `commit()`."""
+class Holding:
+    """`action(conn)` run as `persona` in a transaction that stays open (its locks held) until `commit()`."""
 
-    def __init__(self, cid):
+    def __init__(self, persona: tuple[str, str], action):
         import psycopg
-
-        from app.adapters.auto_approve import AutoApprove
-        from app.adapters.silico import NoHcmDirectory
-        from app.core import hires
 
         self.conn = psycopg.connect(app_dsn())
         self.tx = self.conn.transaction()
         self.tx.__enter__()
-        set_persona(self.conn, "silico", "pod-a", "recruiter")
-        self.result = hires.record_offer(self.conn, cid, hires.HireFields(None, None, date(2027, 1, 4)), NoHcmDirectory(),
-                                         AutoApprove(), locks_candidate=True)
+        self.conn.execute("select set_config('lock_timeout', %s, true)", (LOCK_TIMEOUT,))
+        set_persona(self.conn, "silico", persona[1], "recruiter")
+        self.pid = self.conn.info.backend_pid
+        self.result = action(self.conn)
 
     def commit(self):
         self.tx.__exit__(None, None, None)
         self.conn.close()
 
 
-def in_thread(persona, action, cid):
-    """Run a web request as `persona` in a thread with its own client. Returns (thread, result dict)."""
+def web_in_thread(monkeypatch, persona: str, request):
+    """`request(client)` as `persona`, in a thread with its own client, so it can wait on a lock. Its DB connection gets
+    the short lock_timeout too (PGOPTIONS: one connection per request). Returns (thread, out): out["response"] or
+    out["error"] (the exception's class name, e.g. a deadlock or a lock timeout)."""
+    monkeypatch.setenv("PGOPTIONS", f"-c lock_timeout={LOCK_TIMEOUT}")
     out = {}
 
     def run():
@@ -268,27 +276,180 @@ def in_thread(persona, action, cid):
 
         from app.main import app
 
-        with TestClient(app) as c:
-            login(c, persona)
-            out["response"] = action(c, cid)
+        try:
+            with TestClient(app) as c:
+                login(c, persona)
+                out["response"] = request(c)
+        except Exception as exc:
+            out["error"] = type(exc).__name__
 
     t = threading.Thread(target=run)
     t.start()
     return t, out
 
 
-def test_race_contact_waits_for_an_open_placement_then_is_blocked(bench, admin_conn):
+def assert_waits_on(admin_conn, holder: Holding, within: float = 2.0) -> None:
+    """Some backend is blocked by the holder, waiting on a lock, while the holder is still open."""
+    deadline = time.monotonic() + within
+    while time.monotonic() < deadline:
+        waiting = admin_conn.execute(
+            """
+            select a.pid from pg_stat_activity a
+             where a.wait_event_type = 'Lock' and %s = any(pg_blocking_pids(a.pid))
+               and exists (select 1 from pg_locks l where l.pid = a.pid and not l.granted)
+            """,
+            (holder.pid,),
+        ).fetchall()
+        if waiting:
+            assert len(waiting) == 1, waiting
+            return
+        time.sleep(0.02)
+    raise AssertionError("the second transaction never waited on the first: this pair doesn't collide")
+
+
+def finish(holder: Holding, thread: threading.Thread, out: dict) -> None:
+    holder.commit()
+    thread.join(timeout=10)
+    assert not thread.is_alive(), "the second transaction is still waiting after the first committed"
+    assert "error" not in out, out.get("error")
+
+
+def failed_placement(client, admin_conn) -> tuple[str, str]:
+    """Pod A's placement of ERP-ENG-136 that failed to send (the ERP's Fail toggle): hire `failed`, outbox row `dead`."""
+    set_fail_next("on")
+    cid, hid = place_136(client, admin_conn)
+    run_worker(skip_backoff=True)
+    assert hire(admin_conn, hid)["status"] == "failed"
+    return cid, hid
+
+
+def accepted_placement(admin_conn) -> tuple[str, str]:
+    """An `accepted` Pod A placement of ERP-ENG-136, not confirmed yet (as the DB admin: the page confirms at once)."""
     cid = engineer_id(admin_conn, "ERP-ENG-136")
-    a = Open(cid)
-    assert a.result.status == "queued"
-    t, out = in_thread("silico_pod_b", log_contact, cid)
-    time.sleep(0.5)
-    assert t.is_alive(), "Pod B's Log contact must wait for the candidate row lock"
-    a.commit()
-    t.join(timeout=10)
+    hid = admin_conn.execute(
+        "insert into hires (tenant_id, pod_id, candidate_id, start_date, status) "
+        "values ('silico', 'pod-a', %s, '2027-01-04', 'accepted') returning id::text", (cid,)).fetchone()[0]
+    return cid, hid
+
+
+def handoff_row(admin_conn, hid: str):
+    return admin_conn.execute(
+        "select status, attempts from outbox where kind = 'hire.handoff' and payload->>'hire_id' = %s", (hid,)).fetchone()
+
+
+POD_A, POD_B = ("silico", "pod-a"), ("silico", "pod-b")
+
+
+def test_race_retry_first_then_cancel_waits_and_gets_409(bench, client, admin_conn, monkeypatch):
+    """Retry and Cancel on the same failed placement; Retry holds the hire. Cancel waits for it, then finds the hire
+    handed off again: 409, and the placement stays."""
+    from app.core import hires
+
+    cid, hid = failed_placement(client, admin_conn)
+    holder = Holding(POD_A, lambda conn: hires.retry(conn, hid))
+    t, out = web_in_thread(monkeypatch, "silico_pod_a", lambda c: c.post(f"/hires/{hid}/cancel"))
+    assert_waits_on(admin_conn, holder)
+    finish(holder, t, out)
     assert out["response"].status_code == 409
-    statuses = submittals_of(admin_conn, cid)
-    assert statuses == {"pod-a": "placed", "pod-b": "withdrawn"}
+    assert "Sent to Bench ERP, contact HR to reverse" in html.unescape(out["response"].text)
+    assert hire(admin_conn, hid)["status"] == "queued" and handoff_row(admin_conn, hid) == ("pending", 0)
+    assert candidate_row(admin_conn, cid)["availability"] == "placed"
+    assert len(events_named(admin_conn, "hire_retried", hire_id=hid)) == 1
+    assert events_named(admin_conn, "hire_cancelled", hire_id=hid) == []
+
+
+def test_race_cancel_first_then_retry_waits_and_gets_409(bench, client, admin_conn, monkeypatch):
+    """The other way round: Cancel holds the hire (and the candidate). Retry has locked the dead outbox row, waits for
+    the hire, then finds it cancelled: 409, and the placement is given back."""
+    from app.core import hires
+
+    cid, hid = failed_placement(client, admin_conn)
+    holder = Holding(POD_A, lambda conn: hires.cancel(conn, hid))
+    t, out = web_in_thread(monkeypatch, "silico_pod_a", lambda c: c.post(f"/hires/{hid}/retry"))
+    assert_waits_on(admin_conn, holder)
+    finish(holder, t, out)
+    assert out["response"].status_code == 409
+    assert "Only a failed hire can be retried" in html.unescape(out["response"].text)
+    assert hire(admin_conn, hid)["status"] == "cancelled" and handoff_row(admin_conn, hid)[0] == "dead"
+    assert candidate_row(admin_conn, cid)["availability"] == "assigned"  # what it was before the placement
+    assert submittals_of(admin_conn, cid)["pod-a"] == "withdrawn"
+    assert events_named(admin_conn, "hire_retried", hire_id=hid) == []
+
+
+def test_race_confirm_first_then_cancel_waits_and_gets_409(bench, admin_conn, monkeypatch):
+    """Confirm and Cancel on the same accepted placement; Confirm holds the candidate row. Cancel waits for it, then
+    finds the hire handed off: 409, and the placement stands."""
+    from app.adapters.auto_approve import AutoApprove
+    from app.adapters.silico import NoHcmDirectory
+    from app.core import hires
+
+    cid, hid = accepted_placement(admin_conn)
+    holder = Holding(POD_A, lambda conn: hires.confirm(conn, hid, hires.HireFields(None, None, date(2027, 1, 4)),
+                                                       NoHcmDirectory(), AutoApprove(), locks_candidate=True))
+    assert holder.result.status == "queued"
+    t, out = web_in_thread(monkeypatch, "silico_pod_a", lambda c: c.post(f"/hires/{hid}/cancel"))
+    assert_waits_on(admin_conn, holder)
+    finish(holder, t, out)
+    assert out["response"].status_code == 409
+    assert "Sent to Bench ERP, contact HR to reverse" in html.unescape(out["response"].text)
+    assert hire(admin_conn, hid)["status"] == "queued" and handoff_row(admin_conn, hid) == ("pending", 0)
+    assert candidate_row(admin_conn, cid)["availability"] == "placed"
+    assert submittals_of(admin_conn, cid) == {"pod-a": "placed", "pod-b": "withdrawn"}
+
+
+def test_race_cancel_first_then_confirm_waits_and_gets_409(bench, admin_conn, monkeypatch):
+    """The other way round: Cancel holds the candidate and the hire. Confirm waits for the candidate row, then finds
+    the hire cancelled: 409, no hand-off, nothing placed."""
+    from app.core import hires
+
+    cid, hid = accepted_placement(admin_conn)
+    holder = Holding(POD_A, lambda conn: hires.cancel(conn, hid))
+    t, out = web_in_thread(monkeypatch, "silico_pod_a",
+                           lambda c: c.post(f"/hires/{hid}/confirm", data={"start_date": "2027-01-04"}))
+    assert_waits_on(admin_conn, holder)
+    finish(holder, t, out)
+    assert out["response"].status_code == 409
+    assert "This hire has already been confirmed or closed" in html.unescape(out["response"].text)
+    assert hire(admin_conn, hid)["status"] == "cancelled" and handoff_row(admin_conn, hid) is None
+    assert candidate_row(admin_conn, cid)["availability"] == "assigned"
+    assert submittals_of(admin_conn, cid) == {"pod-a": "active", "pod-b": "active"}
+
+
+def test_race_placement_first_then_contact_waits_and_is_placed_by_another_pod(bench, admin_conn, monkeypatch):
+    """The real collision (FR-03-07): Pod A's placement holds the engineer's candidate row while Pod B logs a contact.
+    Pod B waits for it, then is told "Placed by another pod": no active submittal beside the placed one."""
+    from app.adapters.auto_approve import AutoApprove
+    from app.adapters.silico import NoHcmDirectory
+    from app.core import hires
+
+    cid = engineer_id(admin_conn, "ERP-ENG-136")
+    holder = Holding(POD_A, lambda conn: hires.record_offer(conn, cid, hires.HireFields(None, None, date(2027, 1, 4)),
+                                                            NoHcmDirectory(), AutoApprove(), locks_candidate=True))
+    assert holder.result.status == "queued"
+    t, out = web_in_thread(monkeypatch, "silico_pod_b", lambda c: log_contact(c, cid))
+    assert_waits_on(admin_conn, holder)
+    finish(holder, t, out)
+    assert out["response"].status_code == 409
+    assert CANT_SUBMIT in html.unescape(out["response"].text)
+    assert submittals_of(admin_conn, cid) == {"pod-a": "placed", "pod-b": "withdrawn"}
+    assert admin_conn.execute(
+        "select count(*) from submittals where candidate_id = %s and status = 'active'", (cid,)).fetchone()[0] == 0
+    assert [e["pod_id"] for e in events_named(admin_conn, "submittal_collision_blocked", candidate_id=cid)] == ["pod-b"]
+
+
+def test_race_contact_first_then_placement_waits_and_withdraws_it(bench, admin_conn, monkeypatch):
+    """The other way round: Pod B's Log contact holds the candidate row; Pod A's placement waits for it, then withdraws
+    the contact Pod B just logged."""
+    from app.core import pool
+
+    cid = engineer_id(admin_conn, "ERP-ENG-136")
+    holder = Holding(POD_B, lambda conn: pool.log_contact(conn, cid))
+    assert holder.result == pool.CONTACT_LOGGED
+    t, out = web_in_thread(monkeypatch, "silico_pod_a", lambda c: place(c, cid))
+    assert_waits_on(admin_conn, holder)
+    finish(holder, t, out)
+    assert out["response"].status_code == 303
+    assert submittals_of(admin_conn, cid) == {"pod-a": "placed", "pod-b": "withdrawn"}
 
 
 def test_race_contact_committed_first_is_withdrawn_by_the_placement(bench, client, admin_conn):
@@ -299,68 +460,22 @@ def test_race_contact_committed_first_is_withdrawn_by_the_placement(bench, clien
     assert submittals_of(admin_conn, cid) == {"pod-a": "placed", "pod-b": "withdrawn", "pod-c": "withdrawn"}
 
 
-def test_race_two_pods_place_at_once_one_wins(bench, admin_conn):
+def test_race_two_pods_place_at_once_one_wins(bench, admin_conn, monkeypatch):
+    """Pod A's placement holds the candidate row; Pod B's waits for it, then is refused: one queued, one 409."""
+    from app.adapters.auto_approve import AutoApprove
+    from app.adapters.silico import NoHcmDirectory
+    from app.core import hires
+
     cid = engineer_id(admin_conn, "ERP-ENG-136")
-    a = Open(cid)
-    t, out = in_thread("silico_pod_b", place, cid)
-    time.sleep(0.5)
-    a.commit()
-    t.join(timeout=10)
+    holder = Holding(POD_A, lambda conn: hires.record_offer(conn, cid, hires.HireFields(None, None, date(2027, 1, 4)),
+                                                            NoHcmDirectory(), AutoApprove(), locks_candidate=True))
+    t, out = web_in_thread(monkeypatch, "silico_pod_b", lambda c: place(c, cid))
+    assert_waits_on(admin_conn, holder)
+    finish(holder, t, out)
     assert out["response"].status_code == 409
     assert admin_conn.execute("select status from hires where candidate_id = %s", (cid,)).fetchall() == [("queued",)]
     assert admin_conn.execute(
         "select count(*) from submittals where candidate_id = %s and status = 'placed'", (cid,)).fetchone()[0] == 1
-
-
-def test_race_cancel_while_the_worker_sends_the_same_placement(bench, client, admin_conn, monkeypatch):
-    """Lock order (CLAUDE.md: outbox row → candidate row → hire row → submittals). Pod A's Cancel of a placement arrives
-    while the worker is in the middle of sending that same placement (holding its outbox row and the hire). Both finish,
-    with no deadlock and no error, and the end state is one consistent story: the placement was handed off, so it is
-    `sent` and still placed, and the Cancel is refused ("Sent to Bench ERP, contact HR to reverse")."""
-    from app.adapters.silico import bench_erp
-
-    cid, hid = place_136(client, admin_conn)
-    sending, go_on = threading.Event(), threading.Event()
-    real_send = bench_erp.BenchErpEvents.send
-
-    def paused_send(self, *args):
-        sending.set()  # the worker's transaction now holds the outbox row and the hire
-        go_on.wait(10)
-        return real_send(self, *args)
-
-    monkeypatch.setattr(bench_erp.BenchErpEvents, "send", paused_send)
-    worker_errors = []
-
-    def work():
-        try:
-            run_worker()
-        except Exception as exc:  # a deadlock would surface here or as a failed try below
-            worker_errors.append(type(exc).__name__)
-
-    worker = threading.Thread(target=work)
-    worker.start()
-    assert sending.wait(10), "the worker never reached the send"
-    canceller, out = in_thread("silico_pod_a", lambda c, _: c.post(f"/hires/{hid}/cancel"), cid)
-    time.sleep(0.5)  # Cancel runs while the send is still paused
-    go_on.set()
-    worker.join(timeout=15)
-    canceller.join(timeout=15)
-    assert not worker.is_alive() and not canceller.is_alive(), "something is still waiting: a lock cycle"
-    assert worker_errors == []
-
-    assert out["response"].status_code == 409
-    assert "Sent to Bench ERP, contact HR to reverse" in html.unescape(out["response"].text)
-    assert hire(admin_conn, hid)["status"] == "sent"
-    row = admin_conn.execute(
-        "select status, attempts, last_error from outbox where kind = 'hire.handoff' and payload->>'hire_id' = %s",
-        (hid,)).fetchone()
-    assert row == ("done", 1, None), row  # one try, no DeadlockDetected recorded as a failure
-    assert candidate_row(admin_conn, cid)["availability"] == "placed"
-    assert submittals_of(admin_conn, cid) == {"pod-a": "placed", "pod-b": "withdrawn"}
-    assert admin_conn.execute(
-        "select count(*) from sim_webhook_log where hire_ref::text = %s and status_code = 201", (hid,)).fetchone()[0] == 1
-    assert len(events_named(admin_conn, "webhook_delivered", hire_id=hid)) == 1
-    assert events_named(admin_conn, "hire_cancelled", hire_id=hid) == []
 
 
 def test_race_never_two_placed_submittals(bench, admin_conn):
