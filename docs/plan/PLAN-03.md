@@ -1,0 +1,112 @@
+# PLAN-03: Bench ERP both ways (SI-F2 + SI-F9 + SI-F6)
+
+**Status:** Approved  <!-- Draft → Approved → Building (C-03-00X) — next: <one line> → Proof → Done -->
+**Spec:** SPEC-03 (approved Dec 4, `c8ee499`, 19 ACs) · **Branch:** `feat/03-bench-erp` · **Roadmap row:** 03 (slot Fri 16:30–19:00; planning at ~14:45, so ahead)
+
+## Context
+Row 03 closes Silico's two availability gaps and its re-keying. A Bench ERP roll-off reaches every pod's search within seconds (SI-F2, clinic task 3). Recording the client's confirmation sends an HMAC-signed placement webhook (SI-F9). The same confirmation withdraws the engineer from the other pods and blocks them while the engineer is `placed` (SI-F6).
+
+It reuses row 01's outbox and worker loop, and row 02's hires core, `HiringEventsPort`, Retry/Cancel, sims service and test harness. Carbon Bank's flow must behave exactly as in PROOF-02: the placement side effects run only behind `placement_locks_candidate`.
+
+PLAN approved Dec 4 by Hoang (plan mode).
+
+## Decided while planning (small, no SPEC change)
+- **The core never reads tenant config.** The web layer passes `locks_candidate=…` to `hires.record_offer` / `confirm` (from `placement_locks_candidate`), and `event_names={"sent","failed"}` to `run_handoff` / `on_dead` (the worker's `HireHandoff` reads them with a new `tenants.handoff_events(tenant_id)`). This matches how `message_names` already works.
+- **Lock order:** with `locks_candidate=True`, `confirm` locks the **candidate row first, then the hire** (`select … from candidates … for update`, then the hire's `for update`). `record_offer` and `log_contact` also lock the candidate first. One order everywhere means no deadlock. With `False`, `confirm` runs exactly as today.
+- **Blocked results commit their event:** a block is returned as `Result(status="blocked", reason=code)`, not raised. `record_offer` inserts the new hire inside a savepoint and rolls back only that savepoint, so `submittal_collision_blocked` commits while nothing else changes. The web layer maps `blocked` to `409` with the fixed text.
+- **"In progress in another pod":** `record_offer` catches the `hires_one_open_per_candidate` violation, rolls back the savepoint and re-reads the in-progress hire under RLS. Found → `hire_in_progress` (row 02, unchanged). Not found → `hire_in_progress_elsewhere`. This check comes before the `placed` check.
+- **Inbound tenant context:** a new `integration_tx(tenant_id)` in `app/db/session.py` (as `pragmati_app`, `app.pod_id = ''`, `app.role = 'integration'`) enqueues the roll-off. The route is `async def`: it does `await request.body()`, verifies, then runs the enqueue with `run_in_threadpool`.
+- **Per-attempt latency in the worker log:** `outbox.Retry(code, latency_ms=None)` and `outbox.Permanent(code, latency_ms=None)` gain the field, and a new `outbox.Done(latency_ms)` return value is treated like `None` (finish). The worker logs `latency_ms` on every attempt line. Import handlers still return `None`.
+- **`hires.pod_id`:** column default `nullif(current_setting('app.pod_id', true), '')` (SPEC), plus `seed.insert_seed_hires` passes `'cb-ta'` explicitly, because the seed runs as superuser with no pod set. Migration 008 backfills existing rows.
+- **The one signature helper** for the ATS is `app/adapters/signing.py` (`sign(secret, ts, key, body) -> str`, `verify(...) -> code | None`). It's shared by the outbound `BenchErpEvents` and the inbound `erp_events`, with no DB. The simulator has its own copy (SPEC decision).
+- `handoff_failed` gains `attempts` for every tenant (FR-03-13). Row-02 tests read only `reason` and `outbox_id`, so they don't change.
+
+## Files that change
+- `db/migrations/008_bench_erp.sql` (new): `candidates.availability` check adds `placed`; `hires.pod_id` (default, backfill, not null, FK to `pods`) and the hires policy recreated with the pod clause (worker-system excepted); `submittals` status adds `ended`, plus `hire_id`, `availability_before`, `available_from_before`, `updated_at`, and the index `submittals_one_placed_per_candidate`; `sim_bench_engineers` gains `rolloff_event_id` and `rolled_off_at`; new `sim_webhook_log`; `sim_settings.bench_fail_next = 0`; grants (`sim_role` only on the sim tables).
+- `app/config/tenants.py`: Silico `hire_handoff: True`, `placement_locks_candidate`, `availability_source`, `erp_events_secret_env`; both tenants get `hire_ui` and `handoff_events`; helpers `handoff_events()`, `hire_ui()`, `locks_candidate()`, `erp_event_tenants()`.
+- `app/settings.py`, `docker-compose.yml`, `.env.example`: `BENCH_ERP_URL`, `ATS_URL`, `BENCH_ERP_WEBHOOK_SECRET`, `BENCH_ERP_EVENTS_SECRET`.
+- `app/core/placements.py` (new, client-neutral): `lock_candidate`, `is_placed`, `place` (withdraw, placed submittal, availability), `release` (restore on Cancel), `block` (emit `submittal_collision_blocked`, return blocked).
+- `app/core/availability.py` (new): `run_release(conn, payload)` / `on_dead`, the roll-off handler.
+- `app/core/hires.py`: `locks_candidate` and `event_names` arguments; payload gains `pod_id` and `external_refs`; the blocked and elsewhere results; Cancel calls `placements.release`; new message codes.
+- `app/core/outbox.py`: `Done`, and `latency_ms` on `Retry` / `Permanent`.
+- `app/core/pool.py`: `log_contact` locks the candidate and refuses `placed`; `get_profile` adds `placed_by_my_pod` and `my_submittal_withdrawn`.
+- `app/core/events.py`: the allowlist changes in FR-03-13.
+- `app/worker.py`: registers `availability.released`; `HireHandoff` passes `event_names`; latency in the log lines.
+- `app/adapters/signing.py`, `app/adapters/silico/__init__.py`, `app/adapters/silico/bench_erp.py` (`NoHcmDirectory`, `BenchErpEvents`): new.
+- `app/adapters/inbound/erp_events.py` (new) + `app/main.py` include; `app/db/session.py` gets `integration_tx`.
+- `app/sims/bench_erp.py` + `app/sims/templates/sim_bench_erp.html` (new); `app/sims/main.py` includes the router.
+- `app/web/hires.py`, `app/web/pool.py`, `app/web/routes.py` (nav label global), `templates/_offer_form.html`, `candidate.html`, `base.html`: flag passing, `hire_ui` fields and titles, profile labels, buttons hidden while `placed`, `409` fragments.
+- `app/seed.py`: pass `pod_id` for seeded hires (and in `reset_hires`).
+- `tests/conftest.py`: an `ats_server` fixture (real `uvicorn app.main:app` on `127.0.0.1:8100`, `pragmati_test`); the sims process starts with `ATS_URL` pointed at it; env defaults for the secrets; `bench_requests` recorder; `sign()` and `bench_api()` helpers.
+- New tests: `tests/test_bench_erp_sim.py`, `test_erp_events_inbound.py`, `test_bench_erp_placement.py`, `test_placement_lock.py`, `test_carbon_bank_unchanged.py`. Extended: `test_adapters_no_db.py` (expects `bench_erp.py`), `tests/scan_logs.py` (Silico seed values).
+- `scripts/proof_03.sh` (new), `README.md`; CLAUDE.md `## Commands` gets nothing new (reset unchanged).
+
+## Order and risks
+1. Tests first (C-03-001). **Risk:** an extra real ATS process on 8100 next to sims on 8101, with startup ordering. The sims process needs `ATS_URL` at start, so `ats_server` starts first.
+2. Schema and config (002). **Risk:** pod RLS on hires could hide Carbon Bank hires, or break the worker and the console. Covered by AC-03-13's visibility test plus the full row-02 suite and `proof_02.sh` in this card. Migration 008 must also run on the demo DB (`docker compose up -d` reruns `init`), or `proof_02.sh` fails.
+3. Simulator (003), then inbound (004), then outbound (005), then the lock (006). **Risk:** signing bytes. The adapter must sign exactly the bytes it sends (`content=`, never `json=`), and the route must verify the raw body before parsing.
+4. The lock (006) is the riskiest change to row-02 code: the lock order, savepoint blocks, Cancel restore. Every branch runs only with `locks_candidate=True`, or depends on data Carbon Bank never has (`placed`).
+5. **Process (SPEC item 6):** every card's done-check also runs `docker compose exec app pytest` (full suite) and `scripts/proof_02.sh` against the running stack, and reports both counts at the card's STOP.
+6. Time: 8 cards in roughly a 2.5 h slot plus the 2 h head start. If a card runs more than 1 h over, I'll say so at its STOP and propose C-03-007 (the fail toggle, cut list item 3) as the cut.
+
+## Cards
+| Card | Job | ACs | Done-check | Status |
+| --- | --- | --- | --- | --- |
+| C-03-001 | Acceptance tests from SPEC-03, fail first: the conftest pieces (`ats_server`, recorders, `sign`), the five new test files, `scan_logs` extended | all except 17, 18 (human), 19 (PROOF run) | new tests collected and failing for the right reason (404 / missing module / missing column); the old suite still green | todo |
+| C-03-002 | Migration 008, seed `pod_id`, `tenants.py` keys and helpers, settings/env, OpenAPI stubs (`/v1/erp/events`, sim routes → 501) | 13 (visibility), 15 (config part), 16 (grants) | migration applies on the test DB and on `docker compose up`; AC-03-13 visibility and grants tests pass; full suite + `proof_02.sh` green | todo |
+| C-03-003 | Bench ERP simulator: page, Roll off / Resend (signs, calls `ATS_URL`), placements API (own HMAC, skew, idempotency, `201` marks the engineer assigned), log | 05, 01 (sim side), 16 | `test_bench_erp_sim.py` passes over real HTTP (including the changed-key replay → `401 bad_signature`); full suite + `proof_02.sh` | todo |
+| C-03-004 | Roll-off in: `signing.py`, `erp_events.py` (`202` < 500 ms, reply before the work), `integration_tx`, `availability.run_release` (available, `ended`, event), worker registration | 01, 02, 09 (roll-off part), 14 | `test_erp_events_inbound.py` passes: 10 timed calls < 500 ms, `pending` at reply time; the clinic task 3 search returns `ERP-ENG-111`; full suite + `proof_02.sh` | todo |
+| C-03-005 | Placement out: `NoHcmDirectory`, `BenchErpEvents` (signed key, retryable map), payload `pod_id`/`external_refs`, events from config, `Done`/latency in worker logs, Silico `hire_handoff` on | 03 (delivery), 04, 07, 15, 19 (log lines) | `test_bench_erp_placement.py` delivery, signature, replay and retryable tests pass; no `handoff_sent` for Silico; full suite + `proof_02.sh` | todo |
+| C-03-006 | The lock: `placements.py`, `confirm`/`record_offer`/`log_contact`/`cancel` changes, profile labels, hidden buttons, `409` fragments, Silico form (start date only), nav "Placements" | 03 (same transaction), 08, 09, 10, 11, 12, 13 | `test_placement_lock.py` and `test_carbon_bank_unchanged.py` pass, including the races; full suite + `proof_02.sh` | todo |
+| C-03-007 | "Fail the next 3 calls" toggle (sim form + counter; `503` before the signature check). **Cuttable** (cut list item 3) | 06, 05 (toggle part), 10 (failed variant) | failure-path tests pass: tries ≈0/1/3 s, `dead`, `webhook_alert`, 3 latency log lines, Retry → delivered; full suite + `proof_02.sh` | todo |
+| C-03-008 | README (simulator, signature with a worked `openssl` example, `/v1/erp/events`, env, flag); `scripts/proof_03.sh` (real stack: flows 1–7, 20 placements → count/median/**p95** of attempt `latency_ms`, `scan_logs` on `docker compose logs`; `--reset` before and after, as Silico reset is parked); clean-volume run | 14, 17, 19 | clean `docker compose down -v && up --build`; full suite; `proof_02.sh`; `proof_03.sh` all PASS with p95 printed | todo |
+
+Then **PROOF**: Status `Proof`, all checks, every AC in the PROOF log, break-it attempts (unsigned, changed key, Pod B on Pod A's hire ids, Carbon Bank persona on Silico routes), human checks.
+
+## Human checks
+<!-- Hoang runs a check and reports it; the result is recorded on its line with the date. At PROOF every result is copied into the PROOF log. -->
+- **H-03-006-1** As Pod A, open `ERP-ENG-136` → "Record placement (client confirmed)" asks for the start date only; the nav says Placements; submitting lands on /hires, and the row goes to `sent`. ACs: AC-03-03.
+  Result:
+- **H-03-006-2** As Pod B, then Pod C, open 136 → "Placed by another pod" (Pod B also "Your pod's submittal was withdrawn"), no Log contact, no Record placement, and no "Pod A" anywhere. Pod A sees "Placed by your pod". ACs: AC-03-08.
+  Result:
+- **H-03-004-1** Clinic task 3 in the browser: Pod B searches Go / senior / available → nothing; `/sim/bench-erp` → Roll off `ERP-ENG-111` → "ATS answered 202 in N ms"; the search shows the engineer within 5 s; the console shows `bench_rolloff_received`. ACs: AC-03-01.
+  Result:
+- **H-03-006-3** Full cycle in the browser: place 136 → Pod B blocked → roll off 136 → Pod B sees Log contact again and it works. ACs: AC-03-09.
+  Result:
+- **H-03-008-1** (SPEC item 5, end of row) From a clean start (`--reset`, then task 1's three imports), clinic task 2 with sheet row 1: typo → rejected; lock on; fix → held; lock off → sent; 1 PeopleCore record. ACs: AC-03-18, AC-03-13.
+  Result:
+
+## Trace check
+- [x] Every AC has at least one card (01: 001/003/004 · 02: 004 · 03: 005/006 · 04: 005 · 05: 003/007 · 06: 007 · 07: 005 · 08–12: 006 · 13: 002/006 · 14: 004/008 · 15: 002/005 · 16: 002/003 · 17: 008 · 18: human H-03-008-1 · 19: 005/008).
+- [x] Every card names its ACs. C-03-001 is the acceptance tests; C-03-002 updates the OpenAPI before any handler.
+- [x] Follows CLAUDE.md: no new dependency; Postgres outbox; adapters get no DB; the core gets flags and names as arguments and never reads config; no tenant or system names in `app/core/`; pod names never shown; PII scan covers the webhook.
+- [x] `tests/test_no_core_branching.py` stays green (it's in every card's full-suite run).
+
+## Verification (end to end)
+- After every card: the card's tests, `docker compose exec app pytest`, `scripts/proof_02.sh`, all reported.
+- C-03-008 / PROOF: `docker compose down -v && docker compose up --build -d`, then `scripts/proof_03.sh` (prints PASS/FAIL per check, the 202 latencies, and the webhook p95), `tests/scan_logs.py` over `docker compose logs app sims worker`, and the human checks above (Hoang reports, I record).
+
+## PROOF log
+(Results of the Human checks are copied in here with their dates.)
+
+| AC | Pass / fail | Evidence |
+| --- | --- | --- |
+| AC-03-01 | | |
+| AC-03-02 | | |
+| AC-03-03 | | |
+| AC-03-04 | | |
+| AC-03-05 | | |
+| AC-03-06 | | |
+| AC-03-07 | | |
+| AC-03-08 | | |
+| AC-03-09 | | |
+| AC-03-10 | | |
+| AC-03-11 | | |
+| AC-03-12 | | |
+| AC-03-13 | | |
+| AC-03-14 | | |
+| AC-03-15 | | |
+| AC-03-16 | | |
+| AC-03-17 | | |
+| AC-03-18 | | |
+| AC-03-19 | | |
