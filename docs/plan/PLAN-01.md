@@ -1,6 +1,6 @@
 # PLAN-01: Shared pool (import, dedupe, cross-pod search, pod-private notes)
 
-**Status:** Building (C-01-012) — next: Hoang runs the browser checks H-01-008 to H-01-011 on the fresh stack and sends the results; record them in Human checks, then PROOF  <!-- Draft → Approved → Building (C-01-00X) — next: <one line> → Proof → Done -->
+**Status:** Proof — human checks H-01-008…011 are open (Hoang runs them later); everything else is in the PROOF log below  <!-- Draft → Approved → Building (C-01-00X) — next: <one line> → Proof → Done -->
 **Spec:** SPEC-01 · **Branch:** feat/01-shared-pool · **Roadmap row:** 01 (build-plan Fri 08:00–13:00)
 
 ## Context
@@ -226,8 +226,62 @@ At PROOF every result here is copied into the PROOF log, against the check's AC 
   gone); events appear in the console within 2 s for each step.
 
 ## PROOF log
-(Results of the Human checks are copied in here with their dates: evidence "human checked: H-01-0NN-N, <date>: <what was seen>".)
+Run Dec 4 on the stack from the clean-volume run (`docker compose down -v && up --build -d`), branch `feat/01-shared-pool`.
+
+**Commands and real output**
+- `scripts/smoke_00.sh` → `PASS: AC-00-01` (56 candidates seeded).
+- `docker compose exec app pytest` → **332 passed in 18.07 s**, 0 failed (rerun at the start of PROOF).
+- `scripts/proof_01.sh` (new, rerunnable; resets the demo DB before and after, per the Dec 4 pattern) → **ALL PASS**: 0 failed.
+  Full output: `docs/plan/PROOF-01-live-run.txt`. It calls the live app and the real `worker` service with curl and Python:
+  imports (ITviec ZIP, TopDev, LinkedIn, a 150-row file), idempotency and bad requests, search / profile / notes / Log contact as Pod A, B and C,
+  the break-it calls, the DB roles, and the personal-data scans. (Its first two runs failed on two bugs in the script itself: curl was never given
+  the URL, and macOS bash 3.2 has no associative arrays. No app change was needed.)
+- `docker compose logs --no-color app worker | docker compose exec -T app python tests/scan_logs.py` (inside `proof_01.sh`, after the imports and searches):
+  741 log lines, 2,060 personal values checked, **0 found**. The app log has no uvicorn access lines and no query string.
+- After PROOF the demo DB is reset: 56 candidates, 0 events, 0 jobs, so it is ready for the browser checks.
+
+**Break-it (live, in `PROOF-01-live-run.txt` section 5 and 6)**
+- No cookie → `401` on `/pool`, `/pool/results`, `/candidates/{id}`, `/imports` and the import API.
+- CB recruiter: the L9 profile → `404`, same as an unknown id; a note on L9 → `404`; searching the L9 name finds 0. HR exec: L9 profile `200`.
+- Silico Pod A: a Carbon Bank candidate → `404`; a Carbon Bank job through the JSON API and through the page → `404`.
+- A correctly signed JWT carrying `role = system` (valid persona key, valid expiry) → `401`.
+- `pragmati_app` with `app.role = 'system'` → 0 L9 rows. `pragmati_worker` with tenant `carbon_bank` + `system` → the L9 row, and 0 Silico rows in 9 tables. With no tenant → 0 candidates. Not superuser, no BYPASSRLS, owns no table.
+- Pod B never sees Pod A's note; a name search leaves no name in the log.
+
+**Open: the browser (human) checks.** None has a result yet, so none counts as a pass. Hoang runs them later on the fresh stack: H-01-008-1…6,
+H-01-009-1…4, H-01-010-1…4, H-01-011-1…3 (17 checks; steps in the four cards). Every AC below that has one is marked "browser check open".
+What they cover that the tests cannot: htmx swaps and 1 s polling in a real browser, the upload form's file picker and required fields, how the
+pages look, and the console panel updating.
 
 | AC | Pass / fail | Evidence |
 | --- | --- | --- |
-| AC-01-01 … AC-01-22 | | |
+| AC-01-01 | pass | `test_import_api_returns_202_at_once_and_parses_nothing`. Live: the three files answered in 0.008, 0.029 and 0.023 s, a 150-row file in under 1.2 s, all `202`. |
+| AC-01-02 | pass | `test_import_api_repeat_key_same_file_is_the_same_job`, `…_different_file_is_409_and_stores_nothing`, `…_rejects_a_missing_key_with_400`, `…_rejects_bad_requests_and_stores_nothing`, `…_requires_a_persona`. Live: same job id, 409, 400, 422, 413, 401. |
+| AC-01-03 | pass | `test_import_counts_three_exports_in_order`, `test_ac_01_03_*` (2). Live: 20/3/0, 12/8/1, 10/10/1; the recruiter sees 57. The HR exec's 58 is checked by the test only. |
+| AC-01-04 | pass | `test_import_counts_itviec_archive_matches_the_json`, `test_parser_itviec_zip_rows_equal_the_json_rows`. Live: the ZIP gave 20/3/0. |
+| AC-01-05 | pass | `test_reimport_creates_nobody`, `test_ac_01_05_importing_the_same_rows_again_creates_nobody`. |
+| AC-01-06 | pass | `test_import_two_candidates_match_and_nameless_row_go_to_review`, `test_ac_01_06_*` (2). |
+| AC-01-07 | pass | `test_import_failed_job_for_unreadable_or_wrong_board_file`, `test_parser_refuses_unreadable_or_wrong_board_files`, `test_parser_a_second_real_json_in_a_finder_zip_is_still_multiple_files`. |
+| AC-01-08 | pass | `test_two_workers_process_each_job_once`, `test_import_counts_when_a_pair_of_workers_share_the_queue`. |
+| AC-01-09 | pass | `test_retry_after_backoff_then_done`, `test_outbox_row_is_dead_after_three_failed_attempts`, `test_import_job_is_failed_with_retries_exhausted_after_three_crashes`; FIX-02 guards `test_outbox_lock_timeout_*`. |
+| AC-01-10 | pass; browser check open (H-01-008-3) | `test_import_page_lists_review_rows_and_discard_keeps_them`, `test_import_page_discard_*`. |
+| AC-01-11 | pass | `test_import_counts_events_and_payloads_carry_ids_and_counts_only`, `test_no_pii_in_worker_output`, `test_emit_*`, `tests/test_access_log.py` (3). Live: 16 events and 4 outbox rows scanned, 0 found; `scan_logs.py` 0 found. Browser check open (H-01-009-3, H-01-011-3: the console shows the events). |
+| AC-01-12 | pass; browser check open (H-01-009-1, -2, -4) | `test_pool_search_pod_b_go_senior_available_finds_nobody_but_go_finds_every_go_engineer`, `test_pool_search_filters`, `test_pool_search_hides_the_l9_candidate_from_a_recruiter`. Live: 0 and 8 results, `pods_covered = 3`. |
+| AC-01-13 | pass; browser check open (H-01-011-1, -2) | `test_contacted_flag_says_your_pod_or_another_pod_and_log_contact_from_pod_c_adds_one`, `test_contacted_log_contact_again_updates_the_pods_existing_submittal`, `test_profile_shows_how_many_other_pods_are_active_and_the_contacted_flag`. Live: Pod C Log contact `303`, then both flags. |
+| AC-01-14 | pass; browser check open (H-01-010-2, -3) | `test_profile_notes_are_private_to_each_pod`, `test_profile_note_length_limits` (3). Live: Pod A sees its note, Pod B does not; an empty note is `422`. |
+| AC-01-15 | pass; browser check open (H-01-008-5, H-01-010-4) | `test_profile_of_a_candidate_the_persona_cannot_see_is_404`, `test_import_page_of_another_tenants_job_is_404`, `test_import_api_job_of_another_tenant_or_unknown_is_404`. Live: all `404` as listed above; HR exec `200`. |
+| AC-01-16 | pass | `test_core_branching_none_in_app_core`, `test_core_branching_check_catches_a_planted_name`, `test_*_core_*_module_exists_and_has_no_tenant_names` (3). |
+| AC-01-17 | pass | `test_ac_01_17_*` (3), `test_restricted_match_*`, `test_import_page_held_for_hr_shows_the_recruiter_only_a_count`, `test_import_page_discard_of_a_row_held_for_hr_is_a_404_for_the_recruiter`. |
+| AC-01-18 | pass; browser check open (H-01-010-1) | `test_profile_says_consent_not_verified_for_imports_and_shows_the_date_for_seeded`. |
+| AC-01-19 | pass | `test_ac_01_19_*` (2), `test_email_changer_is_one_candidate_with_three_sources`, `test_profile_lists_both_emails_of_a_changed_email`. |
+| AC-01-20 | pass | `test_sources_rls_recruiter_cannot_read_the_l9_candidates_sources`. |
+| AC-01-21 | pass | `test_ac_01_21_a_row_with_only_an_old_contact_of_the_l9_record_is_held`, `test_restricted_match_on_an_old_contact_of_the_l9_record`. |
+| AC-01-22 | pass | `test_worker_role_*` (6). Live: section 6 of `PROOF-01-live-run.txt` (flags, ownership, L9 with `system` as each role, 0 Silico rows in 9 tables) and the forged `role = system` JWT → `401`. |
+| AC-01-23 | pass; browser check open (H-01-008-6, H-01-009-2, H-01-010-1, H-01-011-2) | `test_ui_never_shows_another_pods_name` (whole-word match on `pod[ -]?[ac]`, over 7 pages), `test_import_page_shows_the_file_name_only_to_the_pod_that_uploaded_it`. Live: 0 matches in Pod B's profile and search. |
+| AC-01-24 | pass | `tests/test_event_console.py` (8 tests, among them `test_console_shows_other_pods_as_another_pod_and_keeps_stored_events`, `test_console_hides_candidate_ids_the_viewer_cannot_see`). |
+| AC-00-18 | pass | `tests/test_zz_no_pii_in_events.py` (6) plus the per-test scan in `fresh_db`. |
+
+**Not proved (honest gaps)**
+- No real browser has run any page yet (the 17 open checks). The htmx 1 s polling and the form swaps are covered by markup tests only.
+- The HR exec's 58 candidates after the imports is covered by the test, not by a live call.
+- Log contact on the collision engineer is the only live write of a submittal. Row 03 must make the multi-pod withdraw cover Log contact (PLAN risk 8).
