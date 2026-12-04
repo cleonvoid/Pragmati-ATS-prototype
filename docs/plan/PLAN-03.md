@@ -21,6 +21,13 @@ PLAN approved Dec 4 by Hoang (plan mode).
 - **The one signature helper** for the ATS is `app/adapters/signing.py` (`sign(secret, ts, key, body) -> str`, `verify(...) -> code | None`). It's shared by the outbound `BenchErpEvents` and the inbound `erp_events`, with no DB. The simulator has its own copy (SPEC decision).
 - `handoff_failed` gains `attempts` for every tenant (FR-03-13). Row-02 tests read only `reason` and `outbox_id`, so they don't change.
 
+**Changed Dec 4, after C-03-003 (Hoang):** the FORCE RLS backfill rule is decided, with three additions: (1) a test that every
+tenant table has `relforcerowsecurity = true` after all migrations (`tests/test_tenant_guard.py`; mutation-checked); (2) every
+future backfill ends with a check that raises if any row is still unfilled; (3) `schema_migrations.checksum`: the runner
+(`app/db/migrate.py`) stores each file's SHA-256 on apply, backfilled 001–008 once from their current files, and refuses to start
+if an applied file's hash no longer matches or the file is gone (`MigrationChanged`; `tests/test_migration_checksums.py`).
+CLAUDE.md's "never edit a migration" rule now says it is enforced. No new AC: this guards the migrations every row uses.
+
 ## Files that change
 - `db/migrations/008_bench_erp.sql` (new): `candidates.availability` check adds `placed`; `hires.pod_id` (default, backfill, not null, FK to `pods`) and the hires policy recreated with the pod clause (worker-system excepted); `submittals` status adds `ended`, plus `hire_id`, `availability_before`, `available_from_before`, `updated_at`, and the index `submittals_one_placed_per_candidate`; `sim_bench_engineers` gains `rolloff_event_id` and `rolled_off_at`; new `sim_webhook_log`; `sim_settings.bench_fail_next = 0`; grants (`sim_role` only on the sim tables).
 - `app/config/tenants.py`: Silico `hire_handoff: True`, `placement_locks_candidate`, `availability_source`, `erp_events_secret_env`; both tenants get `hire_ui` and `handoff_events`; helpers `handoff_events()`, `hire_ui()`, `locks_candidate()`, `erp_event_tenants()`.
