@@ -72,6 +72,9 @@ def missing_page(request: Request, persona: Persona) -> HTMLResponse:
     )
 
 
+PROFILE_TABS = ("notes", "cv", "sources", "hire")  # "hire" only for a tenant with hires (its label: hire_ui "tab")
+
+
 @router.get(
     "/candidates/{candidate_id}",
     response_class=HTMLResponse,
@@ -82,17 +85,25 @@ def missing_page(request: Request, persona: Persona) -> HTMLResponse:
         404: {"description": "Unknown, another tenant's, or exec_band_L9 for a recruiter (all the same 404)"},
     },
 )
-def profile_page(request: Request, candidate_id: str, persona: Annotated[Persona, Depends(current_persona)]):
+def profile_page(request: Request, candidate_id: str, persona: Annotated[Persona, Depends(current_persona)],
+                 tab: str = "notes"):
     cid = as_uuid(candidate_id)
     if cid is None:
         return missing_page(request, persona)
     with tenant_tx(persona) as conn:
         found = pool.get_profile(conn, cid, persona.pod_id)
         offer = hires_web.offer_context(conn, persona, cid) if found is not None else None  # None for a tenant without hires
+        journey = hires_web.journey(conn, persona, cid) if found is not None else None
     if found is None:
         return missing_page(request, persona)
+    # Tabs are plain links (?tab=cv). Every panel is in the page; the others are hidden. An unknown tab shows the notes.
+    tabs = PROFILE_TABS if offer is not None else PROFILE_TABS[:-1]
+    if tab not in tabs:
+        tab = "notes"
     return templates.TemplateResponse(
-        request, "candidate.html", {"persona": persona, "personas": PERSONAS, "p": found, "offer": offer}
+        request, "candidate.html",
+        {"persona": persona, "personas": PERSONAS, "p": found, "offer": offer, "journey": journey, "tab": tab,
+         "multi_pod": len(TENANTS[persona.tenant_id]["pods"]) > 1},
     )
 
 
