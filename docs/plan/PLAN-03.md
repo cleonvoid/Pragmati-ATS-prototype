@@ -1,6 +1,6 @@
 # PLAN-03: Bench ERP both ways (SI-F2 + SI-F9 + SI-F6)
 
-**Status:** Approved  <!-- Draft → Approved → Building (C-03-00X) — next: <one line> → Proof → Done -->
+**Status:** Building (C-03-002) — next: migration 008, config, settings, OpenAPI stubs  <!-- Draft → Approved → Building (C-03-00X) — next: <one line> → Proof → Done -->
 **Spec:** SPEC-03 (approved Dec 4, `c8ee499`, 19 ACs) · **Branch:** `feat/03-bench-erp` · **Roadmap row:** 03 (slot Fri 16:30–19:00; planning at ~14:45, so ahead)
 
 ## Context
@@ -52,10 +52,10 @@ PLAN approved Dec 4 by Hoang (plan mode).
 ## Cards
 | Card | Job | ACs | Done-check | Status |
 | --- | --- | --- | --- | --- |
-| C-03-001 | Acceptance tests from SPEC-03, fail first: the conftest pieces (`ats_server`, recorders, `sign`), the five new test files, `scan_logs` extended | all except 17, 18 (human), 19 (PROOF run) | new tests collected and failing for the right reason (404 / missing module / missing column); the old suite still green | todo |
+| C-03-001 | Acceptance tests from SPEC-03, fail first: the conftest pieces (`ats_server`, recorders, `sign`), the five new test files, `scan_logs` extended | all except 17, 18 (human), 19 (PROOF run) | new tests collected and failing for the right reason (404 / missing module / missing column); the old suite still green | done |
 | C-03-002 | Migration 008, seed `pod_id`, `tenants.py` keys and helpers, settings/env, OpenAPI stubs (`/v1/erp/events`, sim routes → 501) | 13 (visibility), 15 (config part), 16 (grants) | migration applies on the test DB and on `docker compose up`; AC-03-13 visibility and grants tests pass; full suite + `proof_02.sh` green | todo |
 | C-03-003 | Bench ERP simulator: page, Roll off / Resend (signs, calls `ATS_URL`), placements API (own HMAC, skew, idempotency, `201` marks the engineer assigned), log | 05, 01 (sim side), 16 | `test_bench_erp_sim.py` passes over real HTTP (including the changed-key replay → `401 bad_signature`); full suite + `proof_02.sh` | todo |
-| C-03-004 | Roll-off in: `signing.py`, `erp_events.py` (`202` < 500 ms, reply before the work), `integration_tx`, `availability.run_release` (available, `ended`, event), worker registration | 01, 02, 09 (roll-off part), 14 | `test_erp_events_inbound.py` passes: 10 timed calls < 500 ms, `pending` at reply time; the clinic task 3 search returns `ERP-ENG-111`; full suite + `proof_02.sh` | todo |
+| C-03-004 | Roll-off in (and "Available from {date}" in results and profile, AC-03-20): `signing.py`, `erp_events.py` (`202` < 500 ms, reply before the work), `integration_tx`, `availability.run_release` (available, `ended`, event), worker registration | 01, 02, 09 (roll-off part), 14, 20 | `test_erp_events_inbound.py` passes: 10 timed calls < 500 ms, `pending` at reply time; the clinic task 3 search returns `ERP-ENG-111`; full suite + `proof_02.sh` | todo |
 | C-03-005 | Placement out: `NoHcmDirectory`, `BenchErpEvents` (signed key, retryable map), payload `pod_id`/`external_refs`, events from config, `Done`/latency in worker logs, Silico `hire_handoff` on | 03 (delivery), 04, 07, 15, 19 (log lines) | `test_bench_erp_placement.py` delivery, signature, replay and retryable tests pass; no `handoff_sent` for Silico; full suite + `proof_02.sh` | todo |
 | C-03-006 | The lock: `placements.py`, `confirm`/`record_offer`/`log_contact`/`cancel` changes, profile labels, hidden buttons, `409` fragments, Silico form (start date only), nav "Placements" | 03 (same transaction), 08, 09, 10, 11, 12, 13 | `test_placement_lock.py` and `test_carbon_bank_unchanged.py` pass, including the races; full suite + `proof_02.sh` | todo |
 | C-03-007 | "Fail the next 3 calls" toggle (sim form + counter; `503` before the signature check). **Cuttable** (cut list item 3) | 06, 05 (toggle part), 10 (failed variant) | failure-path tests pass: tries ≈0/1/3 s, `dead`, `webhook_alert`, 3 latency log lines, Retry → delivered; full suite + `proof_02.sh` | todo |
@@ -69,7 +69,7 @@ Then **PROOF**: Status `Proof`, all checks, every AC in the PROOF log, break-it 
   Result:
 - **H-03-006-2** As Pod B, then Pod C, open 136 → "Placed by another pod" (Pod B also "Your pod's submittal was withdrawn"), no Log contact, no Record placement, and no "Pod A" anywhere. Pod A sees "Placed by your pod". ACs: AC-03-08.
   Result:
-- **H-03-004-1** Clinic task 3 in the browser: Pod B searches Go / senior / available → nothing; `/sim/bench-erp` → Roll off `ERP-ENG-111` → "ATS answered 202 in N ms"; the search shows the engineer within 5 s; the console shows `bench_rolloff_received`. ACs: AC-03-01.
+- **H-03-004-1** Clinic task 3 in the browser: Pod B searches Go / senior / available → nothing; `/sim/bench-erp` → Roll off `ERP-ENG-111` → "ATS answered 202 in N ms"; the search shows the engineer with "Available from <date>" within 5 s; the console shows `bench_rolloff_received`. ACs: AC-03-01.
   Result:
 - **H-03-006-3** Full cycle in the browser: place 136 → Pod B blocked → roll off 136 → Pod B sees Log contact again and it works. ACs: AC-03-09.
   Result:
@@ -77,7 +77,7 @@ Then **PROOF**: Status `Proof`, all checks, every AC in the PROOF log, break-it 
   Result:
 
 ## Trace check
-- [x] Every AC has at least one card (01: 001/003/004 · 02: 004 · 03: 005/006 · 04: 005 · 05: 003/007 · 06: 007 · 07: 005 · 08–12: 006 · 13: 002/006 · 14: 004/008 · 15: 002/005 · 16: 002/003 · 17: 008 · 18: human H-03-008-1 · 19: 005/008).
+- [x] Every AC has at least one card (01: 001/003/004 · 02: 004 · 03: 005/006 · 04: 005 · 05: 003/007 · 06: 007 · 07: 005 · 08–12: 006 · 13: 002/006 · 14: 004/008 · 15: 002/005 · 16: 002/003 · 17: 008 · 18: human H-03-008-1 · 19: 005/008 · 20: 004).
 - [x] Every card names its ACs. C-03-001 is the acceptance tests; C-03-002 updates the OpenAPI before any handler.
 - [x] Follows CLAUDE.md: no new dependency; Postgres outbox; adapters get no DB; the core gets flags and names as arguments and never reads config; no tenant or system names in `app/core/`; pod names never shown; PII scan covers the webhook.
 - [x] `tests/test_no_core_branching.py` stays green (it's in every card's full-suite run).
@@ -110,3 +110,4 @@ Then **PROOF**: Status `Proof`, all checks, every AC in the PROOF log, break-it 
 | AC-03-17 | | |
 | AC-03-18 | | |
 | AC-03-19 | | |
+| AC-03-20 | | |

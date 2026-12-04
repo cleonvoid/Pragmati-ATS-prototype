@@ -35,6 +35,11 @@ client or its system.
    well as the card's own done-check. At the end of the row, a human check reruns clinic task 2 (sheet row 1) from a clean
    start (AC-03-18).
 7. "Roll-off in" comes **off the cut list** (ROADMAP-01): clinic task 3 depends on it.
+8. **Clinic task 3 is reworded** (Hoang, Dec 4, after C-03-001): "A client needs a senior Go engineer starting next week. Find someone across all pods." The seed keeps `ERP-ENG-111`'s roll-off 3 days
+   ahead: SI-F2 roll-offs come with 14–30 days' notice, and seeing engineers before they reach the bench is the point. The
+   "available" filter matches every `available` engineer whatever their release date, so an engineer rolling off within the
+   next 30 days is found (no code change; a test pins it). Results and the profile say **"Available from {date}"**. New
+   AC-03-20. `docs/build-plan.md` and INTENT-03 carry the new task text.
 
 Also proposed here, and approved with this SPEC: roll-off in goes through the outbox (the inbound adapter verifies, enqueues one
 row keyed by the event id, replies `202`; the worker sets `available`). There are two secrets, one per direction. The
@@ -75,8 +80,8 @@ CLAUDE.md Rules win over anything here.
 | env | `BENCH_ERP_URL` (default `http://sims:8001/sim/bench-erp`), `ATS_URL` (sims → app, default `http://app:8000`), `BENCH_ERP_WEBHOOK_SECRET`, `BENCH_ERP_EVENTS_SECRET`; in `.env.example` (dummy values) and Compose | |
 
 ## Flows
-1. **Clinic task 3 (roll-off in):** Pod B `/pool`: skill Go, seniority senior, available → no results. `/sim/bench-erp` → **Roll
-   off** `ERP-ENG-111` → "ATS answered 202 in N ms" → (worker ≤ 1 s) → the same search → exactly that engineer, "available
+1. **Clinic task 3 (roll-off in; "A client needs a senior Go engineer starting next week. Find someone across all pods."):** Pod B `/pool`: skill Go, seniority senior, available → no results. `/sim/bench-erp` → **Roll
+   off** `ERP-ENG-111` → "ATS answered 202 in N ms" → (worker ≤ 1 s) → the same search → exactly that engineer, "Available
    from <release date>"; the console shows `bench_rolloff_received` with `latency_ms`.
 2. **Placement:** Pod A → profile of `ERP-ENG-136` (active in Pod A and Pod B) → **Record placement**, start date → `303
    /hires` (Placements). In one transaction: hire `queued`, one outbox row, Pod B's submittal `withdrawn`
@@ -167,6 +172,7 @@ fragment is returned on purpose.
 | AC-03-15 | **Architecture:** `tests/test_no_core_branching.py` passes (no `silico`, `bench erp`, `peoplecore`, `payroll` in `app/core/`; the core reads no tenant config); `tests/test_adapters_no_db.py` passes and covers `app/adapters/silico/`; the hand-off's event names come from `handoff_events` and the lock from `placement_locks_candidate` | FR-03-05, 06, 13 |
 | AC-03-16 | **Access:** no cookie → `401` on every new ATS page route and the sim page; `/v1/erp/events` unsigned → `401`; `pragmati_app` / `pragmati_worker` have no grant on `sim_webhook_log`; a Carbon Bank persona sees no Silico data through any new route | FR-03-03, 12 |
 | AC-03-19 | **Webhook latency, per attempt and p95:** every outbound webhook attempt (delivered, retryable or permanent) writes a worker log line with its `latency_ms` (ids and numbers only). The PROOF run sends 20 placements against the Bench ERP simulator, collects every attempt's `latency_ms`, and reports the count, the median and the **p95** in the PROOF log (target: p95 < 500 ms, as the CTO's gate) | FR-03-10, 11 |
+| AC-03-20 | **Task 3, as reworded:** after the roll-off event for `ERP-ENG-111` (seeded 3 days ahead), Pod B's search `Go` + `senior` + `available` shows that engineer with **"Available from {date}"** (the release date) within **5 s** of Roll off being pressed (the worker loop running on its own, real time). An engineer whose roll-off event carries a release date 30 days ahead is also in the `available` results, with its date; the profile shows the same text | FR-03-04 |
 | AC-03-17 | **README** documents the Bench ERP simulator, the signature with a worked example, `POST /v1/erp/events`, the env settings and the flag; a stranger can run flows 1 and 2 from it | FR-03-15 |
 | AC-03-18 | **Human check, end of row 03 (item 5):** from a clean start (`docker compose exec app python -m app.seed --reset`, then task 1's three imports), clinic task 2 runs for `fixtures/clinic_task2_ids.md` row 1: typo → rejected; lock on; fix → `held`; lock off → `sent`, with 1 PeopleCore record. Recorded in PLAN-03's Human checks with the date | FR-03-06, 14 |
 

@@ -7,6 +7,8 @@ missing module fails one test instead of stopping collection.
 
 Row 01 adds: `worker_conn`, `fresh_db`, `run_worker()` and the upload helpers.
 Row 02 adds: `sims_server` (a real sims process on the test DB), `peoplecore_requests`, `unlocked`, and the hire helpers.
+Row 03 adds: `ats_server` (a real ATS process on the test DB, which the sims' Roll off button calls), `sign()`, the
+Bench ERP helpers (`erp_event`, `bench_post`, `bench_requests`, `place`) and the Silico seed helpers.
 """
 
 import csv
@@ -358,6 +360,16 @@ SIMS_URL = f"{SIMS_BASE}/sim/peoplecore"
 CLOSED_URL = "http://127.0.0.1:8199/sim/peoplecore"  # nothing listens here: "PeopleCore is down", over real HTTP
 os.environ.setdefault("PEOPLECORE_API_KEY", "peoplecore_dev_only")
 os.environ.setdefault("HELD_RETRY_SECONDS", "2")
+# Row 03: the test sims process must call the TEST ATS process (not the Compose `app`), and the adapters must call the
+# test sims process. Forced, not setdefault: inside the app container Compose has set them to the demo services.
+ATS_PORT = 8100
+ATS_BASE = f"http://127.0.0.1:{ATS_PORT}"
+BENCH_URL = f"{SIMS_BASE}/sim/bench-erp"
+os.environ["ATS_URL"] = ATS_BASE
+os.environ["BENCH_ERP_URL"] = BENCH_URL
+os.environ.setdefault("BENCH_ERP_WEBHOOK_SECRET", "bench_webhook_dev_only")
+os.environ.setdefault("BENCH_ERP_EVENTS_SECRET", "bench_events_dev_only")
+SILICO_SEED = json.loads((FIXTURES / "seed" / "silico.json").read_text(encoding="utf-8"))
 CB_SEED = json.loads((FIXTURES / "seed" / "carbon_bank.json").read_text(encoding="utf-8"))
 
 
@@ -550,3 +562,181 @@ def clinic_sheet_rows() -> list[dict]:
         elif in_table and cells is None:
             in_table = False
     return rows
+
+
+# The Bench ERP, both ways (row 03) ------------------------------------------------------------
+# The webhook scheme (CLAUDE.md, decided Dec 4 at SPEC-03): the key is signed too.
+#   X-Pragmati-Signature = "sha256=" + hex(HMAC-SHA256(secret, f"{timestamp}.{idempotency_key}.{raw_body}"))
+# `sign` below is the TEST's own HMAC code, so a bug in the app's signing can't pass by agreeing with itself.
+
+import hashlib  # noqa: E402
+import hmac  # noqa: E402
+
+
+def sign(secret: str, ts: int | str, key: str, body: bytes) -> str:
+    message = f"{ts}.{key}.".encode() + body
+    return "sha256=" + hmac.new(secret.encode(), message, hashlib.sha256).hexdigest()
+
+
+def signed_headers(secret: str, key: str, body: bytes, ts: int | None = None) -> dict:
+    ts = int(time.time()) if ts is None else ts
+    return {
+        "X-Pragmati-Timestamp": str(ts),
+        "X-Pragmati-Signature": sign(secret, ts, key, body),
+        "Idempotency-Key": key,
+        "Content-Type": "application/json",
+    }
+
+
+def _start_server(module: str, port: int, name: str):
+    """Start `uvicorn <module>` on 127.0.0.1:<port> against the test DB; wait for /healthz. Returns (process, log path)."""
+    import httpx
+
+    if _port_open(port):
+        pytest.fail(f"port {port} is already in use: a {name} process from an earlier run is still up", pytrace=False)
+    log = tempfile.NamedTemporaryFile(prefix=f"{name}-", suffix=".log", delete=False)
+    env = dict(os.environ, DB_NAME=TEST_DB)
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "uvicorn", module, "--host", "127.0.0.1", "--port", str(port), "--no-access-log"],
+        env=env, stdout=log, stderr=subprocess.STDOUT,
+    )
+    deadline = time.monotonic() + 10
+    while True:
+        if proc.poll() is not None:
+            log.flush()
+            tail = Path(log.name).read_text(errors="replace").strip().splitlines()[-1:] or ["(no output)"]
+            pytest.fail(f"the {name} process exited before answering /healthz: {tail[0]}", pytrace=False)
+        try:
+            if httpx.get(f"http://127.0.0.1:{port}/healthz", timeout=0.5).status_code == 200:
+                return proc, log.name
+        except httpx.HTTPError:
+            pass
+        if time.monotonic() > deadline:
+            proc.kill()
+            pytest.fail(f"the {name} process did not answer /healthz within 10 s", pytrace=False)
+        time.sleep(0.1)
+
+
+@pytest.fixture(scope="session")
+def ats_server(seeded_db):
+    """A real ATS process (`uvicorn app.main:app`) on 127.0.0.1:8100 against pragmati_test. The sims' Roll off button
+    calls it (ATS_URL), and the latency tests time real HTTP round trips to it (AC-03-01, AC-03-02). Yields its log path."""
+    proc, log = _start_server("app.main:app", ATS_PORT, "ats")
+    yield log
+    proc.terminate()
+    proc.wait(timeout=5)
+
+
+@pytest.fixture
+def bench(fresh_db, sims_server, ats_server):
+    """A fresh DB with both processes up: the Bench ERP scenario tests start here."""
+    return fresh_db
+
+
+def erp_event(erp_id: str, release_date: str, key: str | None = None, ts: int | None = None, secret: str | None = None,
+              type_: str = "engineer.rolled_off", body: bytes | None = None, headers: dict | None = None):
+    """POST a roll-off event to the test ATS over real HTTP, signed as the Bench ERP signs it. Returns (response, ms)."""
+    import httpx
+
+    key = key or str(uuid.uuid4())
+    if body is None:
+        body = json.dumps({"type": type_, "erp_id": erp_id, "release_date": release_date}).encode()
+    if headers is None:
+        headers = signed_headers(secret or os.environ["BENCH_ERP_EVENTS_SECRET"], key, body, ts)
+    started = time.perf_counter()
+    r = httpx.post(f"{ATS_BASE}/v1/erp/events", content=body, headers=headers, timeout=5)
+    return r, (time.perf_counter() - started) * 1000
+
+
+def placement_body(**changes) -> bytes:
+    body = {"type": "placement.confirmed", "hire_ref": str(uuid.uuid4()), "candidate_id": str(uuid.uuid4()),
+            "erp_id": "ERP-ENG-136", "pod_id": "pod-a", "start_date": "2027-01-04"}
+    body.update(changes)
+    return json.dumps(body).encode()
+
+
+def bench_post(body: bytes, key: str | None = None, ts: int | None = None, secret: str | None = None, headers: dict | None = None):
+    """POST to the Bench ERP simulator's placements API over real HTTP, signed as the ATS signs it."""
+    import httpx
+
+    key = key or f"handoff:{uuid.uuid4()}:1"
+    if headers is None:
+        headers = signed_headers(secret or os.environ["BENCH_ERP_WEBHOOK_SECRET"], key, body, ts)
+    return httpx.post(f"{BENCH_URL}/api/placements", content=body, headers=headers, timeout=5)
+
+
+def bench_page(persona: str = "silico_pod_a"):
+    import httpx
+
+    return httpx.get(BENCH_URL, cookies=sim_cookie(persona), timeout=5)
+
+
+def roll_off(erp_id: str):
+    """Press Roll off (or Resend) on the Bench ERP simulator's page, as a person would."""
+    import httpx
+
+    return httpx.post(f"{BENCH_URL}/engineers/{erp_id}/roll-off", cookies=sim_cookie("silico_pod_a"), timeout=10)
+
+
+def set_fail_next(mode: str):
+    import httpx
+
+    r = httpx.post(f"{BENCH_URL}/fail-next", data={"mode": mode}, cookies=sim_cookie("silico_pod_a"), timeout=5)
+    assert r.status_code == 303, f"fail-next answered {r.status_code}"
+
+
+@pytest.fixture
+def bench_requests(sims_server, monkeypatch):
+    """Every request BenchErpEvents sends, as dicts (method, path, headers, body bytes). Still real HTTP: only an httpx
+    event hook on the client that `app.adapters.silico.bench_erp.http_client()` builds."""
+    from app.adapters.silico import bench_erp
+
+    sent: list[dict] = []
+    real_client = bench_erp.http_client
+
+    def recording_client():
+        c = real_client()
+        c.event_hooks["request"].append(
+            lambda req: sent.append({"method": req.method, "path": req.url.path, "headers": dict(req.headers), "body": req.read()}))
+        return c
+
+    monkeypatch.setattr(bench_erp, "http_client", recording_client)
+    return sent
+
+
+def place(client, candidate_id: str, start_date: str = "2027-01-04"):
+    """Record placement (Silico): POST /candidates/{id}/hires with the start date only (SPEC-03 FR-03-05)."""
+    return client.post(f"/candidates/{candidate_id}/hires", data={"start_date": start_date}, follow_redirects=False)
+
+
+def log_contact(client, candidate_id: str):
+    return client.post(f"/candidates/{candidate_id}/contact", follow_redirects=False)
+
+
+def search(client, **params) -> list[str]:
+    """Pool search as the page does it; returns the candidate ids in the results."""
+    html = client.get("/pool/results", params=params).text
+    return [part.split('"', 1)[0] for part in html.split('data-candidate-id="')[1:]]
+
+
+def submittals_of(conn, candidate_id: str) -> dict[str, str]:
+    """{pod_id: status} of a candidate's submittals (latest per pod; use admin_conn)."""
+    rows = conn.execute(
+        "select pod_id, status from submittals where candidate_id = %s order by created_at", (candidate_id,)).fetchall()
+    return {pod: status for pod, status in rows}
+
+
+def candidate_row(conn, candidate_id: str) -> dict:
+    cur = conn.execute("select * from candidates where id = %s", (candidate_id,))
+    names = [c.name for c in cur.description]
+    return dict(zip(names, cur.fetchone()))
+
+
+def events_named(conn, name: str, **props) -> list[dict]:
+    """Every event of this name whose properties contain these key/values, oldest first (use admin_conn)."""
+    rows = conn.execute("select properties from events where event_name = %s order by id", (name,)).fetchall()
+    return [r[0] for r in rows if all(r[0].get(k) == v for k, v in props.items())]
+
+
+def seeded_engineer(erp_id: str) -> dict:
+    return next(e for e in SILICO_SEED["engineers"] if e["erp_id"] == erp_id)

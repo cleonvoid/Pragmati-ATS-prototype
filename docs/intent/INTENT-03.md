@@ -16,8 +16,7 @@
   emergency Slack call leaks which client is competing.
 
 ## Who it's for
-- **Silico pod recruiter** (clinic task 3: "a client needs a senior Go engineer today, find someone available across all
-  pods"). The rolled-off engineer should be the answer.
+- **Silico pod recruiter** (clinic task 3, reworded Dec 4: "A client needs a senior Go engineer starting next week. Find someone across all pods."). The rolled-off engineer should be the answer.
 - **Silico pod lead / Bench Ops**, who records the client's confirmation and today re-keys it into the Bench ERP.
 - **The other pods' recruiters**, who must stop pitching an engineer the moment another pod places them.
 
@@ -32,7 +31,8 @@
 
 ## What "better" looks like
 - Clinic task 3: as Pod B, search Go + senior + available → nothing. Roll off `ERP-ENG-111` in the Bench ERP simulator → the
-  same search finds exactly that engineer, "available from <release date>", within ~2 s.
+  same search finds exactly that engineer, "Available from <release date>" (3 days ahead in the seed: roll-offs come with
+  14–30 days' notice, SI-F2), within ~2 s.
 - The collision engineer (`ERP-ENG-136`, active in Pod A and Pod B): Pod A records the placement → Pod B's submittal shows
   "withdrawn: placed by another pod". Pod B's "Log contact" is refused, and the console shows `submittal_collision_blocked`.
 - The Bench ERP simulator's log shows the placement, signature valid, `latency_ms` < 500, one record however many retries.
