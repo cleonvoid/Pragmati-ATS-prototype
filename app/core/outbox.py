@@ -7,7 +7,7 @@ so RLS decides which rows it can see. Nothing here knows which client a row belo
 How one row is handled (app/worker.py drives it):
   1. claim:   attempts + 1 and the next try time are written and COMMITTED before any work. So a worker that
               crashes mid-job has still used an attempt, and a second worker can't take the row for 1 s or more.
-  2. work:    lock the row (SKIP LOCKED), run the handler, mark it done, commit: the handler's writes, its events
+  2. work:    lock the row (waiting out a rival claim's moment lock), run the handler, mark it done, commit: the handler's writes, its events
               and `done` land together or not at all.
   3. failure: roll the work back, then record the failure in a new transaction. After MAX_ATTEMPTS the row is dead.
 
@@ -74,10 +74,14 @@ def claim(conn: psycopg.Connection, kinds: list[str]) -> Claimed | None:
 
 
 def lock(conn: psycopg.Connection, outbox_id: str) -> bool:
-    """Step 2, first line. Lock the claimed row for the length of the work. False: someone else holds it
-    (or it is no longer pending), so do nothing."""
+    """Step 2, first line. Lock the claimed row for the length of the work. False: it is no longer pending (someone
+    finished it), so do nothing.
+    This WAITS for the lock instead of skipping a locked row (FIX-02). Whoever holds the row at this moment is either a
+    rival worker's claim query, which looked at the row, found it no longer due and keeps a lock on it until its own
+    transaction ends (a moment), or a worker that really took it. Skipping would have read the first as the second:
+    the attempt would be used and the job never run. After the wait, `status = 'pending'` is checked again."""
     return conn.execute(
-        "select 1 from outbox where id = %s and status = 'pending' for update skip locked", (outbox_id,)
+        "select 1 from outbox where id = %s and status = 'pending' for update", (outbox_id,)
     ).fetchone() is not None
 
 

@@ -1,6 +1,6 @@
 # FIX-02: a claimed outbox row can be skipped, with an attempt used and the job not run
 
-**Status:** doing  <!-- todo → doing → done -->
+**Status:** done  <!-- todo → doing → done -->
 **Found:** Dec 4, by `test_two_workers_process_each_job_once` (AC-01-08), which failed once in a full run and once in 50 solo runs. **Breaks:** CLAUDE.md Rules, "Idempotency everywhere" and "Outbox retries" (3 attempts in total, each one a real try).
 
 ## Steps to reproduce
@@ -31,9 +31,17 @@ row would mark a row `dead` without its handler ever running.
 ## Tests (`tests/test_shared_pool_import.py`), failing before the fix
 - `test_outbox_row_whose_lock_a_rival_claim_holds_for_a_moment_is_still_handled`: a second connection holds the claimed row's lock
   for 0.3 s when the worker asks for it. The handler must run once and the row end `done` with `attempts = 1`.
+- `test_outbox_row_still_being_worked_after_its_backoff_is_not_claimed_by_another_worker` (a guard, passes before and after): a job
+  that runs 1.5 s is due again after 1 s; a second worker polling at 1.2 s must claim nothing.
 - The existing `test_two_workers_process_each_job_once` stays as it is; it is the real-concurrency check.
 
-## Result
-- Before the fix: (filled in below)
-- After: (filled in below)
-- Not changed: (filled in below)
+## Result (Dec 4)
+- Before the fix:
+  - `test_outbox_row_whose_lock_a_rival_claim_holds...` failed every time: `AssertionError: the claimed row was skipped: the job never ran`, `assert [] == ['c1999dda-...']`.
+  - 50 solo runs of `test_two_workers_process_each_job_once`: 1 failed (run 43): `sum(handled) == 5` passed, 4 handlers ran, 4 "done" log lines, one claimed job never ran.
+  - A 300-iteration stress of that scenario (a script in the scratchpad, not committed): 0 jobs run twice, 13 jobs never run; in all 13 `outbox.lock()` returned False and the row was left `pending`, `attempts = 1`.
+  - Plain Postgres check of the cause: with the rival's transaction open, `select ... for update skip locked` on the row returned nothing; after it ended, the row.
+- After: the new test passes; the same stress shows 0 / 0 / 0 (0 double runs, 0 never run, `lock()` never False); 50 solo runs of the AC-01-08 test: 0 failed.
+  Whole suite (twice): 21 failed, the same 21 not-yet-built web tests (`test_shared_pool_web.py`, cards 009 to 011 and the all-pages pod-name guard); nothing else fails.
+- Not changed: the claim query keeps `skip locked` (it is the queue pop and must not wait). `test_two_workers_process_each_job_once` was not touched.
+  The earlier "one-off flake" I reported after C-01-008 was this bug: not test timing, and not a double claim.

@@ -865,6 +865,29 @@ def test_outbox_row_whose_lock_a_rival_claim_holds_for_a_moment_is_still_handled
     assert outbox_state(admin_conn, job_id)[:2] == ("done", 1)
 
 
+def test_outbox_row_still_being_worked_after_its_backoff_is_not_claimed_by_another_worker(fresh_db, admin_conn):
+    """FIX-02 guard: the lock now waits, but the claim must still pass over a row someone is working. A job that runs
+    longer than the 1 s backoff becomes due again while it runs; a second worker polling then must leave it alone."""
+    job_id = enqueue_job(admin_conn)
+    ran = []
+
+    def slow_job(conn, payload):
+        ran.append(payload["job_id"])
+        time.sleep(1.5)
+
+    handlers = handlers_for(slow_job)
+
+    def late_worker():
+        time.sleep(1.2)  # the row has been due again for 0.2 s by now
+        return run_worker(handlers)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first, second = pool.submit(run_worker, handlers), pool.submit(late_worker)
+        assert (first.result(), second.result()) == (1, 0)
+    assert ran == [job_id]
+    assert outbox_state(admin_conn, job_id)[:2] == ("done", 1)
+
+
 def test_outbox_enqueue_is_idempotent_and_takes_the_tenant_from_the_session(fresh_db, app_conn):
     from app.core import outbox
 
