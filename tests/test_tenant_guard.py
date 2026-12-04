@@ -20,7 +20,7 @@ INSERTS = {
     "candidate_sources": "insert into candidate_sources (tenant_id, candidate_id, board) select %s, id, 'seed' from candidates limit 1",
     "pod_notes": "insert into pod_notes (tenant_id, pod_id, body) values (%s, 'pod-a', 'b')",
     "submittals": "insert into submittals (tenant_id, candidate_id, pod_id) select %s, id, 'pod-a' from candidates limit 1",
-    "hires": "insert into hires (tenant_id, candidate_id, national_id, branch_code, start_date) select %s, id, '1', 'b', current_date from candidates limit 1",
+    "hires": "insert into hires (tenant_id, pod_id, candidate_id, national_id, branch_code, start_date) select %s, 'cb-ta', id, '1', 'b', current_date from candidates limit 1",
     "events": "insert into events (tenant_id, event_name, ui_trigger, tenant_context) values (%s, 'x', 'x', '{}')",
     "import_jobs": "insert into import_jobs (tenant_id, uploaded_by_pod, uploaded_by_role, idempotency_key, board, file_name, file_sha256) values (%s, 'pod-a', 'r', 'k', 'topdev', 'f', 's')",
     "import_rows": "insert into import_rows (tenant_id, job_id, row_no, raw, status) select %s, id, 1, '{}', 'imported' from import_jobs limit 1",

@@ -16,6 +16,10 @@ REFUSED = (errors.ForeignKeyViolation, errors.NotNullViolation, errors.CheckViol
 POD_TABLES = {
     "pod_notes": ("pod_id", "insert into pod_notes (tenant_id, pod_id, body) values (%s, %s, 'b')"),
     "submittals": ("pod_id", "insert into submittals (tenant_id, candidate_id, pod_id) select %s, id, %s from candidates limit 1"),
+    "hires": (
+        "pod_id",  # row 03 (008): hires are pod-private
+        "insert into hires (tenant_id, pod_id, candidate_id, start_date) select %s, %s, id, current_date from candidates limit 1",
+    ),
     "import_jobs": (
         "uploaded_by_pod",
         "insert into import_jobs (tenant_id, uploaded_by_pod, uploaded_by_role, idempotency_key, board, file_name, file_sha256) "
@@ -28,7 +32,10 @@ def test_the_insert_list_covers_every_pod_column(admin_conn):
     columns = {
         (t, c) for t, c in admin_conn.execute(
             "select table_name, column_name from information_schema.columns "
-            "where table_schema = 'public' and table_name <> 'pods' and column_name in ('pod_id', 'uploaded_by_pod')"
+            "where table_schema = 'public' and table_name <> 'pods' and column_name in ('pod_id', 'uploaded_by_pod') "
+            # sim_* tables belong to the simulated outside systems (sim_role only): the Bench ERP's log keeps the pod it
+            # was sent as plain data and can't reference the ATS's pods table (row 03).
+            "and table_name not like 'sim\\_%%'"
         )
     }
     assert columns == {(t, col) for t, (col, _) in POD_TABLES.items()}, "a new pod column needs a line in POD_TABLES"

@@ -68,8 +68,8 @@ def record_offer(candidate_id, national_id, **kw):
 
 def an_accepted_hire(conn, candidate_id, national_id=None, branch_code="CB-HN-01") -> str:
     return str(conn.execute(
-        "insert into hires (tenant_id, candidate_id, national_id, branch_code, start_date, status) "
-        "values ('carbon_bank', %s, %s, %s, current_date + 14, 'accepted') returning id",
+        "insert into hires (tenant_id, pod_id, candidate_id, national_id, branch_code, start_date, status) "
+        "values ('carbon_bank', 'cb-ta', %s, %s, %s, current_date + 14, 'accepted') returning id",
         (candidate_id, national_id, branch_code),
     ).fetchone()[0])
 

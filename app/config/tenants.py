@@ -5,7 +5,16 @@ Adapter paths are strings: each adapter is built in the roadmap row that first u
 (PeopleCore*: row 02, BenchErpEvents: row 03, AutoApprove: row 02).
 
 "hire_handoff" means "this tenant's hand-off adapters exist" (decided Dec 4, SPEC-02), not "a Carbon Bank feature":
-Silico's flag flips to True in row 03, when NoHcmDirectory and BenchErpEvents are built.
+Silico's flag flips to True in row 03 (C-03-005), when NoHcmDirectory and BenchErpEvents are built.
+
+Row 03 (SPEC-03) adds, per tenant:
+- "placement_locks_candidate": confirming a hire also places the candidate (the multi-pod lock: other pods withdrawn,
+  availability 'placed'). The web layer passes it to the core as an argument; Carbon Bank is False, so its hire flow
+  stays exactly as PROOF-02 proved it.
+- "hire_ui": the words and fields of the hires pages (nav label, the form's title, which fields it asks for).
+- "handoff_events": which event names a hand-off emits when it is sent or fails for good.
+- "availability_source" / "erp_events_secret_env": where roll-off events come from (candidate_sources.board) and the
+  env var holding the secret that signs them. Only a tenant with both receives POST /v1/erp/events.
 """
 
 from importlib import import_module
@@ -16,6 +25,13 @@ TENANTS = {
         "pods": ["cb-ta"],
         "pod_names": {"cb-ta": "Talent Acquisition"},
         "hire_handoff": True,
+        "placement_locks_candidate": False,
+        "hire_ui": {
+            "nav": "Hires",
+            "form_title": "Record accepted offer",
+            "fields": ["national_id", "branch_code", "start_date"],
+        },
+        "handoff_events": {"sent": "handoff_sent", "failed": "handoff_failed"},
         "handoff_system_name": "PeopleCore",  # what messages call the client's system; the core never names it
         "held_message": "Waiting for the payroll lock to lift",  # what a held hire says; the core holds no client word
         "adapters": {
@@ -28,7 +44,16 @@ TENANTS = {
         "name": "Silico",
         "pods": ["pod-a", "pod-b", "pod-c"],
         "pod_names": {"pod-a": "Pod A", "pod-b": "Pod B", "pod-c": "Pod C"},
-        "hire_handoff": False,
+        "hire_handoff": False,  # True from C-03-005, when its adapters exist
+        "placement_locks_candidate": True,
+        "hire_ui": {
+            "nav": "Placements",
+            "form_title": "Record placement (client confirmed)",
+            "fields": ["start_date"],
+        },
+        "handoff_events": {"sent": "webhook_delivered", "failed": "webhook_alert"},
+        "availability_source": "bench_erp",
+        "erp_events_secret_env": "BENCH_ERP_EVENTS_SECRET",
         "handoff_system_name": "Bench ERP",
         "held_message": "Waiting for the Bench ERP to accept hand-offs again",
         "adapters": {
@@ -68,6 +93,30 @@ def message_names(tenant_id: str) -> dict:
     `describe(code, **message_names(tenant_id))`, so no client's system is named in app/core/."""
     cfg = TENANTS[tenant_id]
     return {"system": cfg["handoff_system_name"], "held_message": cfg["held_message"]}
+
+
+def handoff_events(tenant_id: str) -> dict:
+    """The event names a hand-off emits: {"sent": ..., "failed": ...}. The worker passes them to the core."""
+    return dict(TENANTS[tenant_id]["handoff_events"])
+
+
+def hire_ui(tenant_id: str) -> dict:
+    """The hires pages' words and fields for this tenant: {"nav", "form_title", "fields"}."""
+    return TENANTS[tenant_id]["hire_ui"]
+
+
+def locks_candidate(tenant_id: str) -> bool:
+    """Whether confirming a hire places the candidate (the multi-pod lock). The web layer passes it to the core."""
+    return bool(TENANTS[tenant_id].get("placement_locks_candidate", False))
+
+
+def erp_event_tenants() -> list[tuple[str, str, str]]:
+    """(tenant_id, availability_source, secret env var name) for every tenant that receives roll-off events."""
+    return [
+        (tenant_id, cfg["availability_source"], cfg["erp_events_secret_env"])
+        for tenant_id, cfg in TENANTS.items()
+        if cfg.get("availability_source") and cfg.get("erp_events_secret_env")
+    ]
 
 
 def adapter(tenant_id: str, port: str):

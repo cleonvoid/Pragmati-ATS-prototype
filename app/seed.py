@@ -94,8 +94,8 @@ def insert_seed_hires(conn, data: dict, pool_ids: list) -> None:
     for h in data["hires"]:
         conn.execute(
             """
-            insert into hires (tenant_id, candidate_id, national_id, branch_code, start_date, status)
-            values ('carbon_bank', %s, %s, %s, current_date + %s::int, 'accepted')
+            insert into hires (tenant_id, pod_id, candidate_id, national_id, branch_code, start_date, status)
+            values ('carbon_bank', 'cb-ta', %s, %s, %s, current_date + %s::int, 'accepted')
             """,
             (pool_ids[h["pool_index"]], h["national_id"], h["branch_code"], h["start_in_days"]),
         )
@@ -190,8 +190,10 @@ def run(reset: bool = False) -> None:
 
 
 def reset_hires() -> None:
-    """Clear only the hand-off data, in one transaction, then restore the three seeded hires (FR-02-12).
+    """Clear only Carbon Bank's hand-off data, in one transaction, then restore the three seeded hires (FR-02-12).
     Candidates, imports, notes, submittals, the seeded PeopleCore workers and stored events are not touched.
+    Silico's placements are never touched (Hoang, Dec 4, during C-03-002): deleting a placement would leave the engineer
+    `placed` and other pods' submittals withdrawn, with no hire left to Cancel. The Silico reset is parked (ROADMAP-01).
     Prints counts only: no name or ID."""
     data = load("carbon_bank.json")
     with psycopg.connect(settings.admin_dsn()) as conn, conn.transaction():
@@ -203,9 +205,11 @@ def reset_hires() -> None:
             if len(found) != 1:
                 raise SystemExit("reset-hires: the seeded pool people are not in the database (run --reset first)")
             pool_ids.append(found[0][0])
-        # A hire's outbox row, then the hires; the simulator's workers that came from a hand-off (hire_ref set).
-        outbox = conn.execute("delete from outbox where kind = 'hire.handoff'").rowcount
-        hires = conn.execute("delete from hires").rowcount
+        # Carbon Bank only: a hire's outbox row, then the hires; the PeopleCore simulator's workers that came from a
+        # hand-off (hire_ref set; only Carbon Bank hands off to PeopleCore).
+        outbox = conn.execute(
+            "delete from outbox where kind = 'hire.handoff' and tenant_id = 'carbon_bank'").rowcount
+        hires = conn.execute("delete from hires where tenant_id = 'carbon_bank'").rowcount
         workers = conn.execute("delete from sim_peoplecore_workers where hire_ref is not null").rowcount
         conn.execute(
             "insert into sim_settings (key, value) values ('payroll_lock_override', %s) "

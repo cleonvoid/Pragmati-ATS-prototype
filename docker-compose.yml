@@ -12,6 +12,11 @@ x-app-env: &app-env
   PEOPLECORE_URL: ${PEOPLECORE_URL:-http://sims:8001/sim/peoplecore}
   PEOPLECORE_API_KEY: ${PEOPLECORE_API_KEY:-peoplecore_dev_only}
   HELD_RETRY_SECONDS: ${HELD_RETRY_SECONDS:-2}
+  # Bench ERP simulator (row 03): where the adapters call it, where it sends roll-offs (the ATS), and one secret per direction.
+  BENCH_ERP_URL: ${BENCH_ERP_URL:-http://sims:8001/sim/bench-erp}
+  ATS_URL: ${ATS_URL:-http://app:8000}
+  BENCH_ERP_WEBHOOK_SECRET: ${BENCH_ERP_WEBHOOK_SECRET:-bench_webhook_dev_only}
+  BENCH_ERP_EVENTS_SECRET: ${BENCH_ERP_EVENTS_SECRET:-bench_events_dev_only}
 
 x-app: &app-service
   build: .

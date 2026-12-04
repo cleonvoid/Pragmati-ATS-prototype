@@ -40,6 +40,10 @@ client or its system.
    "available" filter matches every `available` engineer whatever their release date, so an engineer rolling off within the
    next 30 days is found (no code change; a test pins it). Results and the profile say **"Available from {date}"**. New
    AC-03-20. `docs/build-plan.md` and INTENT-03 carry the new task text.
+9. **`--reset-hires` is Carbon Bank only, now** (Hoang, Dec 4, during C-03-002): it deletes only `carbon_bank` hires, their
+   outbox rows and the PeopleCore simulator's received workers. It never touches Silico hires, availability or submittals
+   (it used to delete every hire, which would leave a placed engineer `placed` with no hire to Cancel). The Silico reset stays
+   parked. New AC-03-21.
 
 Also proposed here, and approved with this SPEC: roll-off in goes through the outbox (the inbound adapter verifies, enqueues one
 row keyed by the event id, replies `202`; the worker sets `available`). There are two secrets, one per direction. The
@@ -173,6 +177,7 @@ fragment is returned on purpose.
 | AC-03-16 | **Access:** no cookie → `401` on every new ATS page route and the sim page; `/v1/erp/events` unsigned → `401`; `pragmati_app` / `pragmati_worker` have no grant on `sim_webhook_log`; a Carbon Bank persona sees no Silico data through any new route | FR-03-03, 12 |
 | AC-03-19 | **Webhook latency, per attempt and p95:** every outbound webhook attempt (delivered, retryable or permanent) writes a worker log line with its `latency_ms` (ids and numbers only). The PROOF run sends 20 placements against the Bench ERP simulator, collects every attempt's `latency_ms`, and reports the count, the median and the **p95** in the PROOF log (target: p95 < 500 ms, as the CTO's gate) | FR-03-10, 11 |
 | AC-03-20 | **Task 3, as reworded:** after the roll-off event for `ERP-ENG-111` (seeded 3 days ahead), Pod B's search `Go` + `senior` + `available` shows that engineer with **"Available from {date}"** (the release date) within **5 s** of Roll off being pressed (the worker loop running on its own, real time). An engineer whose roll-off event carries a release date 30 days ahead is also in the `available` results, with its date; the profile shows the same text | FR-03-04 |
+| AC-03-21 | **`--reset-hires` is Carbon Bank only:** after a Silico placement (hire `sent`, its outbox row, the engineer `placed`, Pod A's submittal `placed`, Pod B's `withdrawn`), `--reset-hires` leaves the Silico hire, its outbox row, the engineer's availability and every Silico submittal exactly as they were, and restores Carbon Bank's 3 seeded hires (`tests/test_reset_hires.py`; mutation check: the old "delete every hire" fails it) | FR-03-14 |
 | AC-03-17 | **README** documents the Bench ERP simulator, the signature with a worked example, `POST /v1/erp/events`, the env settings and the flag; a stranger can run flows 1 and 2 from it | FR-03-15 |
 | AC-03-18 | **Human check, end of row 03 (item 5):** from a clean start (`docker compose exec app python -m app.seed --reset`, then task 1's three imports), clinic task 2 runs for `fixtures/clinic_task2_ids.md` row 1: typo → rejected; lock on; fix → `held`; lock off → `sent`, with 1 PeopleCore record. Recorded in PLAN-03's Human checks with the date | FR-03-06, 14 |
 

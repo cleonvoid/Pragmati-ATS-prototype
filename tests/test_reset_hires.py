@@ -75,3 +75,43 @@ def test_reset_hires_keeps_imports_and_restores_seeded_hires(unlocked, client, a
 
     set_lock("off")
     run_task2(client, admin_conn, rows[0])
+
+
+def test_reset_hires_leaves_silico_placements_exactly_as_they_were(fresh_db, admin_conn):
+    """Hoang, Dec 4 (during C-03-002): `--reset-hires` is Carbon Bank only. After a Silico placement (ERP-ENG-136 placed by
+    Pod A: hire sent, its outbox row done, candidate `placed`, Pod A's submittal `placed`, Pod B's `withdrawn`), the reset
+    leaves the Silico hire, its outbox row, the engineer's availability and every submittal exactly as they were.
+    The state is set up by SQL, as a placement leaves it, so this test checks the reset alone. The Silico reset is parked."""
+    from conftest import engineer_id
+
+    cid = engineer_id(admin_conn, "ERP-ENG-136")
+    (hid,) = admin_conn.execute(
+        "insert into hires (tenant_id, pod_id, candidate_id, start_date, status, round) "
+        "values ('silico', 'pod-a', %s, current_date + 14, 'sent', 1) returning id::text", (cid,)).fetchone()
+    admin_conn.execute(
+        "insert into outbox (tenant_id, kind, idempotency_key, payload, status, attempts) "
+        "values ('silico', 'hire.handoff', %s, jsonb_build_object('hire_id', %s::text), 'done', 1)", (f"handoff:{hid}:1", hid))
+    admin_conn.execute("update candidates set availability = 'placed', available_from = null where id = %s", (cid,))
+    admin_conn.execute(
+        "update submittals set status = case pod_id when 'pod-a' then 'placed' else 'withdrawn' end, "
+        "hire_id = case pod_id when 'pod-a' then %s::uuid end, "
+        "availability_before = case pod_id when 'pod-a' then 'assigned' end where candidate_id = %s", (hid, cid))
+
+    def silico_state():
+        return {
+            "hires": admin_conn.execute("select id::text, status, pod_id from hires where tenant_id = 'silico' order by id").fetchall(),
+            "outbox": admin_conn.execute(
+                "select idempotency_key, status, attempts from outbox where tenant_id = 'silico' order by id").fetchall(),
+            "candidate": admin_conn.execute("select availability, available_from from candidates where id = %s", (cid,)).fetchone(),
+            "submittals": admin_conn.execute(
+                "select pod_id, status, hire_id::text, availability_before, updated_at from submittals "
+                "where tenant_id = 'silico' order by id").fetchall(),
+        }
+
+    before = silico_state()
+    assert before["candidate"][0] == "placed" and ("pod-b", "withdrawn") in [(s[0], s[1]) for s in before["submittals"]]
+    done = subprocess.run([sys.executable, "-m", "app.seed", "--reset-hires"], capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0, done.stderr[-300:]
+    assert silico_state() == before
+    carbon = admin_conn.execute("select status, count(*) from hires where tenant_id = 'carbon_bank' group by 1").fetchall()
+    assert carbon == [("accepted", 3)], "Carbon Bank's three seeded hires are restored as before"
