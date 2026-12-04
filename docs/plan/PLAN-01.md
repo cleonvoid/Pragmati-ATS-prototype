@@ -1,6 +1,6 @@
 # PLAN-01: Shared pool (import, dedupe, cross-pod search, pod-private notes)
 
-**Status:** Building (C-01-011) — next: C-01-012 README + full run on a clean volume (then PROOF)  <!-- Draft → Approved → Building (C-01-00X) — next: <one line> → Proof → Done -->
+**Status:** Building (C-01-012) — next: Hoang runs the browser checks H-01-008 to H-01-011 on the fresh stack and sends the results; record them in Human checks, then PROOF  <!-- Draft → Approved → Building (C-01-00X) — next: <one line> → Proof → Done -->
 **Spec:** SPEC-01 · **Branch:** feat/01-shared-pool · **Roadmap row:** 01 (build-plan Fri 08:00–13:00)
 
 ## Context
@@ -128,7 +128,7 @@ For each tenant in `TENANTS`: connect as `pragmati_worker` and set `app.tenant_i
 | C-01-011 | **"Contacted this week" + Log contact** (cut list item 2): flag in search and profile; `INSERT … ON CONFLICT (candidate_id, pod_id) WHERE status = 'active' DO UPDATE SET contacted_at = now()`; `contact_logged` | 13, 11 (contact_logged) | `pytest -k "contacted"` passes | done |
 | C-01-013 | **Event console redaction** (added Dec 4, after C-01-003): `core/events.redact_for_viewer`, `/events/recent` redacts at read time | 24 | `pytest tests/test_event_console.py` passes: as Pod B other pods show `another-pod`; as the CB recruiter the L9 and unknown ids show `hidden`; stored events unchanged | done |
 | C-01-014 | **Access log without query strings or raw paths** (added Dec 4, after C-01-009): `--no-access-log`, `access_log.py` middleware, `test_access_log.py`, `scan_logs.py`, CLAUDE.md rule | 11 (no PII in what the app prints) | `pytest tests/test_access_log.py` passes and fails when the full URL is logged; `scan_logs.py` on the live logs exits 0 | done |
-| C-01-012 | **README + full run:** README sections, full suite on a clean volume (the SPEC/CLAUDE.md one-liners went in with this PLAN) | 16, 23 + all (regression) | `docker compose down -v && up --build -d`; `smoke_00.sh` passes; `pytest` all green | todo |
+| C-01-012 | **README + full run:** README sections, full suite on a clean volume (the SPEC/CLAUDE.md one-liners went in with this PLAN) | 16, 23 + all (regression) | `docker compose down -v && up --build -d`; `smoke_00.sh` passes; `pytest` all green | done |
 
 ## Trace check
 - [x] Every AC has at least one card: 01→005 · 02→005 · 03→003, 007a, 007b · 04→006, 007b · 05→007a, 007b · 06→007a · 07→006, 007b ·
