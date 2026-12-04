@@ -1,7 +1,169 @@
-"""Hires core (SPEC-02). Client-neutral: no tenant names here; ports arrive as arguments.
-C-02-003 adds only the constant below; C-02-006 and C-02-007 add the rest."""
+"""Hires core (SPEC-02). Client-neutral: no tenant names here; the ports arrive as arguments.
+
+C-02-006a: `confirm` and `record_offer`. C-02-006b adds `retry` and `cancel`, C-02-007 the hand-off itself.
+
+Every function runs in the caller's transaction, on a connection whose tenant context is already set (the web layer's
+`tenant_tx`), so row-level security decides what a hire or candidate is visible. Nothing here commits. If a function
+raises (DirectoryUnavailable, HireConflict, HireNotFound), the caller rolls back and the hire is as it was.
+
+Nothing a person typed is ever put in a message, an event or an exception: the national ID is stored in `hires` and goes
+only to the tenant's HR system. Everything else is a reason code from `MESSAGES`.
+"""
+
+from dataclasses import dataclass
+from datetime import date
+
+from psycopg import errors
+
+from app.core import outbox
+from app.core.events import emit
 
 # A candidate may have at most one hire in these states (the partial unique index `hires_one_open_per_candidate` in
 # db/migrations/006_payroll_handoff.sql repeats this list; tests/test_handoff_core.py compares the two).
 # `sent` and `cancelled` are not here: a candidate can be placed again after either.
 HIRE_IN_PROGRESS = ("accepted", "rejected", "queued", "held", "failed")
+
+CONFIRMABLE = ("accepted", "rejected")  # Confirm works from these; a `failed` hire uses Retry or Cancel (006b)
+WAITING_ID_INDEX = "hires_national_id_waiting"  # two hires waiting for payroll can't share a national ID
+ONE_OPEN_INDEX = "hires_one_open_per_candidate"
+
+# Reason code → the fixed text a person reads. A reason is a hire's `reason` column and an event's `reason`;
+# a conflict code is only ever an HTTP 409's message. None of them holds a value the person typed.
+MESSAGES = {
+    # rejections (validation)
+    "national_id_missing": "National ID is required",
+    "branch_code_missing": "Branch code is required",
+    "national_id_malformed": "National ID must be 12 digits",
+    "branch_code_unknown": "This branch code isn't in PeopleCore's branch list",
+    "national_id_duplicate_hcm": "This ID is already on a PeopleCore worker",
+    "national_id_duplicate_pending": "This ID is already on a hire that is queued or held",
+    "start_date_invalid": "Start date must be a date",
+    # why a hire is held or failed (set by the hand-off, C-02-007)
+    "payroll_locked": "Waiting for the payroll lock to lift",
+    "retries_exhausted": "PeopleCore didn't answer",
+    "hire_ref_conflict": "Already in PeopleCore with different details, contact HR",
+    # conflicts (HTTP 409)
+    "hire_not_confirmable": "This hire has already been confirmed or closed",
+    "hire_queued_or_held": "This candidate already has a hire that is queued or held",
+    "hire_failed": "This candidate's hire failed to send: retry or cancel it on the Hires page",
+    "hire_in_progress": "This candidate already has a hire in progress",
+    "not_approved": "This offer isn't approved yet",
+}
+
+
+@dataclass(frozen=True)
+class HireFields:
+    """What the form sends. The web layer has already turned start_date into a date (a bad one is its 422)."""
+
+    national_id: str | None
+    branch_code: str | None
+    start_date: date
+
+
+@dataclass(frozen=True)
+class Result:
+    hire_id: str
+    status: str  # "queued" or "rejected"
+    reason: str | None  # the reason code when rejected
+
+
+class HireNotFound(Exception):
+    """No such hire or candidate, or not visible to this persona: the same 404 for both."""
+
+
+class HireConflict(Exception):
+    """The hire's state doesn't allow this (HTTP 409). `code` is a key of MESSAGES; the exception holds nothing else."""
+
+    def __init__(self, code: str):
+        super().__init__(code)
+        self.code = code
+
+
+def _reject(conn, hire_id: str, reason: str, ui_trigger: str) -> Result:
+    """The hire goes back to the recruiter with a reason. It never reaches the outbox."""
+    conn.execute(
+        "update hires set status = 'rejected', reason = %s, updated_at = now() where id = %s", (reason, hire_id)
+    )
+    emit(conn, "hire_rejected", ui_trigger, {"hire_id": hire_id, "reason": reason})
+    return Result(hire_id, "rejected", reason)
+
+
+def confirm(conn, hire_id, fields: HireFields, directory, approval, ui_trigger: str = "hires_confirm") -> Result:
+    """Save the fields, ask the approval port, validate through the tenant's HcmDirectoryPort, then queue the hand-off
+    or reject. Allowed from `accepted` and `rejected` only (a second Confirm is a HireConflict).
+
+    The fields are saved before the check, so a rejected hire keeps what was typed and the form can be shown again for
+    fixing. The whole thing is one transaction: the hire's row is locked first, so two Confirms can't both queue it."""
+    row = conn.execute("select id::text, tenant_id, status, round from hires where id = %s for update", (str(hire_id),)).fetchone()
+    if row is None:
+        raise HireNotFound()
+    hire_id, tenant_id, status, round_ = row
+    if status not in CONFIRMABLE:
+        raise HireConflict("hire_not_confirmable")
+    if not approval.is_approved(tenant_id, hire_id):
+        raise HireConflict("not_approved")
+
+    national_id = (fields.national_id or "").strip() or None  # stored trimmed; empty means "none given"
+    branch_code = (fields.branch_code or "").strip() or None
+    conn.execute(
+        "update hires set national_id = %s, branch_code = %s, start_date = %s, updated_at = now() where id = %s",
+        (national_id, branch_code, fields.start_date, hire_id),
+    )
+
+    check = directory.check_hire(national_id, branch_code, hire_id)  # DirectoryUnavailable passes through: caller rolls back
+    if not check.ok:
+        return _reject(conn, hire_id, check.reason, ui_trigger)
+
+    next_round = round_ + 1
+    try:
+        with conn.transaction():  # a savepoint: a clash on the national ID undoes only this
+            conn.execute(
+                "update hires set status = 'queued', reason = null, round = %s, validated_at = now(), updated_at = now() "
+                "where id = %s",
+                (next_round, hire_id),
+            )
+            outbox.enqueue(conn, "hire.handoff", f"handoff:{hire_id}:{next_round}", {"hire_id": hire_id})
+    except errors.UniqueViolation as exc:
+        # Told apart by the constraint's name. Never str(exc): its message quotes "Key (tenant_id, national_id)=(…)".
+        if exc.diag.constraint_name != WAITING_ID_INDEX:
+            raise
+        return _reject(conn, hire_id, "national_id_duplicate_pending", ui_trigger)
+    emit(conn, "hire_validated", ui_trigger, {"hire_id": hire_id})
+    return Result(hire_id, "queued", None)
+
+
+def record_offer(conn, candidate_id, fields: HireFields, directory, approval, ui_trigger: str = "offer_form") -> Result:
+    """Record an accepted offer from the candidate's page: one open hire per candidate.
+
+    - no hire in progress (none at all, or only `sent` / `cancelled` ones) → a new `accepted` hire, then Confirm;
+    - `accepted` / `rejected` → that hire is corrected through Confirm (a second one is never inserted);
+    - `queued` / `held` → HireConflict("hire_queued_or_held"); `failed` → HireConflict("hire_failed"): nothing changes.
+    Two offers at the same moment: the partial unique index lets one in, and the other is a HireConflict."""
+    candidate = conn.execute("select id::text, tenant_id from candidates where id = %s", (str(candidate_id),)).fetchone()
+    if candidate is None:
+        raise HireNotFound()
+    candidate_id, tenant_id = candidate
+
+    open_hire = conn.execute(
+        "select id::text, status from hires where candidate_id = %s and status = any(%s) for update",
+        (candidate_id, list(HIRE_IN_PROGRESS)),
+    ).fetchone()
+    if open_hire is not None:
+        hire_id, status = open_hire
+        if status in CONFIRMABLE:
+            return confirm(conn, hire_id, fields, directory, approval, ui_trigger)
+        raise HireConflict("hire_failed" if status == "failed" else "hire_queued_or_held")
+
+    try:
+        with conn.transaction():
+            (hire_id,) = conn.execute(
+                "insert into hires (tenant_id, candidate_id, national_id, branch_code, start_date, status) "
+                "values (%s, %s, %s, %s, %s, 'accepted') returning id::text",
+                (tenant_id, candidate_id, (fields.national_id or "").strip() or None,
+                 (fields.branch_code or "").strip() or None, fields.start_date),
+            ).fetchone()
+    except errors.UniqueViolation as exc:
+        if exc.diag.constraint_name != ONE_OPEN_INDEX:
+            raise
+        raise HireConflict("hire_in_progress") from None  # a second offer at the same moment lost on the index
+    return confirm(conn, hire_id, fields, directory, approval, ui_trigger)

@@ -18,6 +18,9 @@ from app.config.tenants import TENANTS
 
 # Fixed code lists. A "code" value must be one of these, never free text.
 REASON_CODES = {
+    "national_id_missing",
+    "branch_code_missing",
+    "hire_ref_conflict",
     "national_id_malformed",
     "national_id_duplicate_hcm",
     "national_id_duplicate_pending",
