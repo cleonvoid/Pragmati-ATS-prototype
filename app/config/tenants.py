@@ -17,7 +17,7 @@ TENANTS = {
         "pod_names": {"cb-ta": "Talent Acquisition"},
         "hire_handoff": True,
         "handoff_system_name": "PeopleCore",  # what messages call the client's system; the core never names it
-        "held_reason_label": "the payroll lock",  # what a held hand-off is waiting on, in "Waiting for {…} to lift"
+        "held_message": "Waiting for the payroll lock to lift",  # what a held hire says; the core holds no client word
         "adapters": {
             "hcm_directory": "app.adapters.carbon_bank.PeopleCoreDirectory",
             "hiring_events": "app.adapters.carbon_bank.PeopleCoreHandoff",
@@ -30,7 +30,7 @@ TENANTS = {
         "pod_names": {"pod-a": "Pod A", "pod-b": "Pod B", "pod-c": "Pod C"},
         "hire_handoff": False,
         "handoff_system_name": "Bench ERP",
-        "held_reason_label": "the Bench ERP",
+        "held_message": "Waiting for the Bench ERP to accept hand-offs again",
         "adapters": {
             "hcm_directory": "app.adapters.silico.NoHcmDirectory",
             "hiring_events": "app.adapters.silico.BenchErpEvents",
@@ -63,11 +63,11 @@ def system_name(tenant_id: str) -> str:
 
 
 def message_names(tenant_id: str) -> dict:
-    """The words a tenant's messages are filled with: {system} and {held_reason_label} (what a held hand-off waits on,
-    "the payroll lock"). The core's messages are templates; the web layer fills them with
+    """The words a tenant's messages are filled with: {system} and {held_message} (the whole text a held hire
+    shows: "Waiting for the payroll lock to lift"). The core's messages are templates; the web layer fills them with
     `describe(code, **message_names(tenant_id))`, so no client's system is named in app/core/."""
     cfg = TENANTS[tenant_id]
-    return {"system": cfg["handoff_system_name"], "held_reason_label": cfg["held_reason_label"]}
+    return {"system": cfg["handoff_system_name"], "held_message": cfg["held_message"]}
 
 
 def adapter(tenant_id: str, port: str):

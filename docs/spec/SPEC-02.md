@@ -106,6 +106,11 @@ failure with no code of its own: `http_error` = "{system} refused this hand-off,
 still names no client word. `tenants.message_names(tenant_id)` returns both words, and the web layer renders with
 `describe(code, **message_names(tenant_id))`. "Sent to PeopleCore, contact HR to reverse" stays.
 
+**Change (Dec 4, before C-02-009, Hoang): `held_reason_label` becomes `held_message`.** Each tenant's config holds the whole held
+text, not a word to slot into a template: Carbon Bank "Waiting for the payroll lock to lift", Silico "Waiting for the Bench ERP to
+accept hand-offs again". The core's message is `system_locked` = `"{held_message}"`; `message_names` returns `system` and
+`held_message`. Carbon Bank's text is unchanged. (The `held_reason_label` entry above is the earlier wording.)
+
 CLAUDE.md Rules win over anything here.
 
 ## Requirements

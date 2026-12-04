@@ -71,12 +71,12 @@ def test_core_branching_system_check_catches_planted_words(tmp_path):
 
 
 def test_core_branching_every_tenant_names_its_handoff_system():
-    """The messages' words come from config: each tenant has handoff_system_name and held_reason_label."""
+    """The messages' words come from config: each tenant has handoff_system_name and held_message."""
     from app.config.tenants import TENANTS, message_names
 
     assert {t: message_names(t) for t in TENANTS} == {
-        "carbon_bank": {"system": "PeopleCore", "held_reason_label": "the payroll lock"},
-        "silico": {"system": "Bench ERP", "held_reason_label": "the Bench ERP"},
+        "carbon_bank": {"system": "PeopleCore", "held_message": "Waiting for the payroll lock to lift"},
+        "silico": {"system": "Bench ERP", "held_message": "Waiting for the Bench ERP to accept hand-offs again"},
     }
 
 
@@ -89,4 +89,4 @@ def test_core_branching_messages_are_templates_filled_from_config():
     for tenant, system in (("carbon_bank", "PeopleCore"), ("silico", "Bench ERP")):
         assert describe("http_error", **message_names(tenant)) == f"{system} refused this hand-off, contact HR"
     assert describe("system_locked", **message_names("carbon_bank")) == "Waiting for the payroll lock to lift"
-    assert describe("system_locked", **message_names("silico")) == "Waiting for the Bench ERP to lift"
+    assert describe("system_locked", **message_names("silico")) == "Waiting for the Bench ERP to accept hand-offs again"

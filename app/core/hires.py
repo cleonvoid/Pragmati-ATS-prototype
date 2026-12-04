@@ -32,8 +32,8 @@ WAITING_ID_INDEX = "hires_national_id_waiting"  # two waiting hires can't share 
 ONE_OPEN_INDEX = "hires_one_open_per_candidate"
 
 # Reason code → the fixed text a person reads, as a template. `{system}` is the client's system for the hand-off and
-# `{held_reason_label}` what a held hand-off waits on; `describe` fills both from the tenant's config
-# (`handoff_system_name`, `held_reason_label`): this module never names a client's system.
+# `{held_message}` the whole text of a held hire; `describe` fills both from the tenant's config
+# (`handoff_system_name`, `held_message`): this module never names a client's system.
 # A reason is a hire's `reason` column and an event's `reason`; a conflict code is only ever an HTTP 409's message.
 # None holds a value the person typed.
 MESSAGES = {
@@ -46,7 +46,7 @@ MESSAGES = {
     "national_id_duplicate_pending": "This ID is already on a hire that is queued or held",
     "start_date_invalid": "Start date must be a date",
     # why a hire is held or failed (set by the hand-off)
-    "system_locked": "Waiting for {held_reason_label} to lift",
+    "system_locked": "{held_message}",
     "retries_exhausted": "{system} didn't answer",
     "http_error": "{system} refused this hand-off, contact HR",
     "hire_ref_conflict": "Already in {system} with different details, contact HR",
@@ -63,10 +63,10 @@ MESSAGES = {
 }
 
 
-def describe(code: str, system: str, held_reason_label: str) -> str:
+def describe(code: str, system: str, held_message: str) -> str:
     """The message for a reason or conflict code, with the tenant's words filled in:
     `describe(code, **tenants.message_names(tenant_id))`."""
-    return MESSAGES[code].format(system=system, held_reason_label=held_reason_label)
+    return MESSAGES[code].format(system=system, held_message=held_message)
 
 
 @dataclass(frozen=True)

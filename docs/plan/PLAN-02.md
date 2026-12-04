@@ -32,6 +32,8 @@ the first two outbound adapters, the first simulator, and the clinic task 2 shee
 
 **Changed Dec 4, before C-02-007 (Hoang; SPEC-02, C-02-007 and CLAUDE.md updated):** `Delivery.retryable` has no default (every adapter sets it; a test checks). Messages in `app/core/` are `{system}` templates filled from each tenant's `handoff_system_name`, and `test_no_core_branching` also searches `app/core/` for PeopleCore, VN-PaySync, Bench ERP and payroll. Fixed: the messages, the reason code `payroll_locked` → `system_locked`, `hire_with_payroll` → `hire_handed_off`. For Carbon Bank the Cancel text is now "Sent to PeopleCore, contact HR to reverse". The held text stays "Waiting for the payroll lock to lift", through a second config word, `held_reason_label`.
 
+**Changed Dec 4, before C-02-009 (Hoang; SPEC-02, C-02-007 and CLAUDE.md updated):** `held_reason_label` is replaced by `held_message`, the whole held text per tenant (Carbon Bank "Waiting for the payroll lock to lift", Silico "Waiting for the Bench ERP to accept hand-offs again"). The core's `system_locked` message is `{held_message}`.
+
 **Decided while planning (small; no SPEC change unless noted):**
 - **Handler interface stays** `run_job(conn, payload)` / `on_dead(conn, payload)`, so row 01's import handler and test
   stand-ins don't change. `run_job` may **return `outbox.HELD`**: the worker then calls `outbox.hold()` instead of
