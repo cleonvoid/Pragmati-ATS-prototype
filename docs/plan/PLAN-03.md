@@ -1,6 +1,6 @@
 # PLAN-03: Bench ERP both ways (SI-F2 + SI-F9 + SI-F6)
 
-**Status:** Building (C-03-008) — next: README (simulator, signature with an `openssl` example, `/v1/erp/events`, env, flag) and `scripts/proof_03.sh`; clean-volume run  <!-- Draft → Approved → Building (C-03-00X) — next: <one line> → Proof → Done -->
+**Status:** Building (C-03-008) — cards 001-008 done; next: Hoang runs the browser checks on the fresh stack (H-03-004-1, H-03-006-1 to -3, H-03-007-1, H-03-008-1), then PROOF  <!-- Draft → Approved → Building (C-03-00X) — next: <one line> → Proof → Done -->
 **Spec:** SPEC-03 (approved Dec 4, `c8ee499`, 19 ACs) · **Branch:** `feat/03-bench-erp` · **Roadmap row:** 03 (slot Fri 16:30–19:00; planning at ~14:45, so ahead)
 
 ## Context
@@ -80,6 +80,13 @@ helper now do: the roll-off (`availability.run_release`) and the import merge (`
 waited out the 1 s / 2 s backoff; it gains an opt-in `wait_backoff=True` (real sleeps, pending rows only). The three-tries
 test also checks each try's arrival time in `sim_webhook_log` (mutation-checked with a swapped backoff).
 
+**Noted Dec 4, at C-03-008 (Hoang's requirements for the proof run):** `proof_03.sh` runs `proof_02.sh` inside the same run (one command, one
+verdict) and the scans at its end; it reports measured numbers, not only pass/fail: the roll-off reply time (n, median, p95, **max**; each must be under 500 ms)
+and the webhook `latency_ms` over at least 10 deliveries (p95 gated at 500 ms, max reported), and it covers the full bench cycle on ERP-ENG-111 (roll off →
+search shows "Available from" → Pod A places → Pod B sees "Placed by another pod" → roll off again → available again). The clean-volume run is
+`down -v`, `up --build -d`, the full suite, then `proof_03.sh`, which leaves the stack freshly seeded. The page scans are the simulator page and
+both consoles; the Placements page is only a control (it shows a pod its own hires by name). README: "Bench ERP both ways".
+
 ## Files that change
 - `db/migrations/008_bench_erp.sql` (new): `candidates.availability` check adds `placed`; `hires.pod_id` (default, backfill, not null, FK to `pods`) and the hires policy recreated with the pod clause (worker-system excepted); `submittals` status adds `ended`, plus `hire_id`, `availability_before`, `available_from_before`, `updated_at`, and the index `submittals_one_placed_per_candidate`; `sim_bench_engineers` gains `rolloff_event_id` and `rolled_off_at`; new `sim_webhook_log`; `sim_settings.bench_fail_next = 0`; grants (`sim_role` only on the sim tables).
 - `app/config/tenants.py`: Silico `hire_handoff: True`, `placement_locks_candidate`, `availability_source`, `erp_events_secret_env`; both tenants get `hire_ui` and `handoff_events`; helpers `handoff_events()`, `hire_ui()`, `locks_candidate()`, `erp_event_tenants()`.
@@ -119,7 +126,7 @@ test also checks each try's arrival time in `sim_webhook_log` (mutation-checked 
 | C-03-005 | Placement out: `NoHcmDirectory`, `BenchErpEvents` (signed key, retryable map), payload `pod_id`/`external_refs`, events from config, `Done`/latency in worker logs, Silico `hire_handoff` on | 03 (delivery), 04, 07, 15, 19 (log lines) | `test_bench_erp_placement.py` delivery, signature, replay and retryable tests pass; no `handoff_sent` for Silico; full suite + `proof_02.sh` | done | opus |
 | C-03-006 | The lock: `placements.py`, `confirm`/`record_offer`/`log_contact`/`cancel` changes, profile labels, hidden buttons, `409` fragments, Silico form (start date only), nav "Placements" | 03 (same transaction), 08, 09, 10, 11, 12, 13 | `test_placement_lock.py` and `test_carbon_bank_unchanged.py` pass, including the races; Silico's profile shows its own placement form (start date only, no national ID or branch field; `test_elsewhere_placements_nav_and_form_for_silico`); full suite + `proof_02.sh` | done | opus |
 | C-03-007 | The webhook failure path through the worker (the toggle itself was built in C-03-003). **Cuttable** (cut list item 3) | 06, 05 (toggle part), 10 (failed variant) | failure-path tests pass: tries ≈0/1/3 s, `dead`, `webhook_alert`, 3 latency log lines, Retry → delivered; full suite + `proof_02.sh` | done | opus |
-| C-03-008 | README (simulator, signature with a worked `openssl` example, `/v1/erp/events`, env, flag); `scripts/proof_03.sh` (real stack: flows 1–7, 20 placements → count/median/**p95** of attempt `latency_ms`, `scan_logs` on `docker compose logs`; `--reset` before and after, as Silico reset is parked); clean-volume run | 14, 17, 19 | clean `docker compose down -v && up --build`; full suite; `proof_02.sh`; `proof_03.sh` all PASS with p95 printed | todo | sonnet |
+| C-03-008 | README (simulator, signature with a worked `openssl` example, `/v1/erp/events`, env, flag); `scripts/proof_03.sh` (real stack: flows 1–7, 20 placements → count/median/**p95** of attempt `latency_ms`, `scan_logs` on `docker compose logs`; `--reset` before and after, as Silico reset is parked); clean-volume run | 14, 17, 19 | clean `docker compose down -v && up --build`; full suite; `proof_02.sh`; `proof_03.sh` all PASS with p95 printed | done | sonnet |
 
 **Model (decided Dec 4, Hoang):** opus for a card touching signatures, concurrency, RLS, migrations, the outbox or a
 500 ms path; sonnet for pages, templates, fixtures, README, and cards whose tests are already written. Opus wins when both
