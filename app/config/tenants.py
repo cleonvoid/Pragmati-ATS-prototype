@@ -17,6 +17,7 @@ TENANTS = {
         "pod_names": {"cb-ta": "Talent Acquisition"},
         "hire_handoff": True,
         "handoff_system_name": "PeopleCore",  # what messages call the client's system; the core never names it
+        "held_reason_label": "the payroll lock",  # what a held hand-off is waiting on, in "Waiting for {…} to lift"
         "adapters": {
             "hcm_directory": "app.adapters.carbon_bank.PeopleCoreDirectory",
             "hiring_events": "app.adapters.carbon_bank.PeopleCoreHandoff",
@@ -29,6 +30,7 @@ TENANTS = {
         "pod_names": {"pod-a": "Pod A", "pod-b": "Pod B", "pod-c": "Pod C"},
         "hire_handoff": False,
         "handoff_system_name": "Bench ERP",
+        "held_reason_label": "the Bench ERP",
         "adapters": {
             "hcm_directory": "app.adapters.silico.NoHcmDirectory",
             "hiring_events": "app.adapters.silico.BenchErpEvents",
@@ -56,9 +58,16 @@ def find_persona(tenant_id: str, pod_id: str, role: str) -> str | None:
 
 
 def system_name(tenant_id: str) -> str:
-    """How this tenant's messages name its hand-off system ("PeopleCore", "Bench ERP"). The core's messages are templates
-    with a {system} slot; the web layer and the worker fill it from here, so no client's system is named in app/core/."""
+    """How this tenant's messages name its hand-off system ("PeopleCore", "Bench ERP")."""
     return TENANTS[tenant_id]["handoff_system_name"]
+
+
+def message_names(tenant_id: str) -> dict:
+    """The words a tenant's messages are filled with: {system} and {held_reason_label} (what a held hand-off waits on,
+    "the payroll lock"). The core's messages are templates; the web layer fills them with
+    `describe(code, **message_names(tenant_id))`, so no client's system is named in app/core/."""
+    cfg = TENANTS[tenant_id]
+    return {"system": cfg["handoff_system_name"], "held_reason_label": cfg["held_reason_label"]}
 
 
 def adapter(tenant_id: str, port: str):

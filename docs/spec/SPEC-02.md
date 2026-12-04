@@ -96,9 +96,15 @@ PeopleCore, VN-PaySync, Bench ERP or payroll. Each tenant's config has `handoff_
 `tenants.system_name(tenant_id)`. `tests/test_no_core_branching.py` also searches `app/core/` for those four words. What the
 search found and was fixed: the messages naming PeopleCore, the reason code `payroll_locked` (now **`system_locked`**), the
 conflict code `hire_with_payroll` (now `hire_handed_off`), and comments. Two texts change for that reason, for Carbon Bank:
-"Sent to payroll, contact HR to reverse" → **"Sent to PeopleCore, contact HR to reverse"** and "Waiting for the payroll lock
-to lift" → **"Waiting for PeopleCore to accept hand-offs again"**. The other texts read as before. New message for a permanent
+"Sent to payroll, contact HR to reverse" → **"Sent to PeopleCore, contact HR to reverse"**. The other texts read as before.
+(The held text first became "Waiting for PeopleCore to accept hand-offs again"; see the next change.) New message for a permanent
 failure with no code of its own: `http_error` = "{system} refused this hand-off, contact HR".
+
+**Change (Dec 4, before C-02-008, Hoang): the held text comes back, through config.** Each tenant's config also has
+`held_reason_label` ("the payroll lock" for Carbon Bank, "the Bench ERP" for Silico), and the held message is the template
+**"Waiting for {held_reason_label} to lift"**. Carbon Bank sees "Waiting for the payroll lock to lift" again, and the core
+still names no client word. `tenants.message_names(tenant_id)` returns both words, and the web layer renders with
+`describe(code, **message_names(tenant_id))`. "Sent to PeopleCore, contact HR to reverse" stays.
 
 CLAUDE.md Rules win over anything here.
 
@@ -140,7 +146,7 @@ nullable (decision 4), so row 03 needs no schema change to `hires` for Silico.
 2. **Rejected (failure path):** the 11-digit hire → **Confirm** → `rejected` "National ID must be 12 digits". The form stays
    open with the fields → the recruiter fixes the ID → **Confirm** → flow 1.
 3. **Payroll lock (failure path):** `/sim/peoplecore` → lock **on** → `/hires` → lock-demo hire → **Confirm** → validated
-   (the read works while locked) → `queued` → worker gets `423` → `held` "Waiting for PeopleCore to accept hand-offs again". Every `HELD_RETRY_SECONDS` (2 s) it
+   (the read works while locked) → `queued` → worker gets `423` → `held` "Waiting for the payroll lock to lift". Every `HELD_RETRY_SECONDS` (2 s) it
    rechecks; `attempts` stays 0 → lock **off** (or `auto` outside the 23rd–24th) → re-validate → send → `sent`,
    `handoff_released` + `handoff_sent`.
 4. **Duplicate of a waiting hire:** while flow 3's hire is held → profile of another candidate → **Record accepted offer**

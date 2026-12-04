@@ -175,13 +175,12 @@ def test_validate_works_while_the_payroll_is_locked(unlocked, admin_conn):
 def test_messages_fixed_text_for_every_reason_code():
     """AC-02-15, AC-02-30: each reason has one fixed message. For Carbon Bank (system name PeopleCore) the texts are the
     SPEC's; none can hold a value (no digits besides "12 digits"); the templates themselves name no client system."""
-    from app.config.tenants import system_name
+    from app.config.tenants import message_names
     from app.core.events import REASON_CODES
     from app.core.hires import MESSAGES, describe
 
-    system = system_name("carbon_bank")
-    assert system == "PeopleCore"
-    shown = {code: describe(code, system) for code in MESSAGES}
+    shown = {code: describe(code, **message_names("carbon_bank")) for code in MESSAGES}
+    assert shown["system_locked"] == "Waiting for the payroll lock to lift"
     assert shown["national_id_missing"] == "National ID is required"
     assert shown["branch_code_missing"] == "Branch code is required"
     assert shown["national_id_malformed"] == "National ID must be 12 digits"

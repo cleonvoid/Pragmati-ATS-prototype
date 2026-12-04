@@ -149,6 +149,7 @@ def test_cancel_failed_hire_frees_the_candidate(unlocked, admin_conn):
 def test_cancel_refused_once_the_hire_is_with_payroll_or_closed(unlocked, admin_conn, status, code):
     """AC-02-27: Cancel on a queued or held hire → HireConflict "Sent to PeopleCore, contact HR to reverse"; status unchanged,
     no hire_cancelled. A sent or cancelled one is closed."""
+    from app.config.tenants import message_names
     from app.core.hires import HireConflict, describe
 
     hid, _ = a_hire_in(admin_conn, status)
@@ -157,7 +158,7 @@ def test_cancel_refused_once_the_hire_is_with_payroll_or_closed(unlocked, admin_
     assert caught.value.code == code
     assert hire(admin_conn, hid)["status"] == status
     assert hire_events(admin_conn, hid) == []
-    assert describe("hire_handed_off", "PeopleCore") == "Sent to PeopleCore, contact HR to reverse"
+    assert describe("hire_handed_off", **message_names("carbon_bank")) == "Sent to PeopleCore, contact HR to reverse"
 
 
 def test_cancel_unknown_or_invisible_hire_is_not_found(unlocked, admin_conn):

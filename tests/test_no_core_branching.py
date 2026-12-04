@@ -71,16 +71,22 @@ def test_core_branching_system_check_catches_planted_words(tmp_path):
 
 
 def test_core_branching_every_tenant_names_its_handoff_system():
-    """The messages' {system} comes from config: each tenant has a non-empty handoff_system_name."""
-    from app.config.tenants import TENANTS, system_name
+    """The messages' words come from config: each tenant has handoff_system_name and held_reason_label."""
+    from app.config.tenants import TENANTS, message_names
 
-    assert {t: system_name(t) for t in TENANTS} == {"carbon_bank": "PeopleCore", "silico": "Bench ERP"}
+    assert {t: message_names(t) for t in TENANTS} == {
+        "carbon_bank": {"system": "PeopleCore", "held_reason_label": "the payroll lock"},
+        "silico": {"system": "Bench ERP", "held_reason_label": "the Bench ERP"},
+    }
 
 
 def test_core_branching_messages_are_templates_filled_from_config():
     """The core's messages carry {system}, never a system's name; describe() fills it for the tenant at hand."""
+    from app.config.tenants import message_names
     from app.core.hires import MESSAGES, describe
 
     assert any("{system}" in m for m in MESSAGES.values())
-    assert describe("http_error", "PeopleCore") == "PeopleCore refused this hand-off, contact HR"
-    assert describe("http_error", "Bench ERP") == "Bench ERP refused this hand-off, contact HR"
+    for tenant, system in (("carbon_bank", "PeopleCore"), ("silico", "Bench ERP")):
+        assert describe("http_error", **message_names(tenant)) == f"{system} refused this hand-off, contact HR"
+    assert describe("system_locked", **message_names("carbon_bank")) == "Waiting for the payroll lock to lift"
+    assert describe("system_locked", **message_names("silico")) == "Waiting for the Bench ERP to lift"

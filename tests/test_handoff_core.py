@@ -401,6 +401,7 @@ def test_handoff_hire_ref_conflict_fails_with_its_own_message(unlocked, client, 
     `hire_ref_conflict`, a permanent failure (AC-02-31): no retry, the row is dead after ONE attempt, the hire is `failed`
     with that reason, and the Hires page says "Already in PeopleCore with different details, contact HR" (no ID in it)."""
     from app.core.events import REASON_CODES
+    from app.config.tenants import message_names
     from app.core.hires import describe
 
     login(client, "cb_recruiter")
@@ -420,7 +421,7 @@ def test_handoff_hire_ref_conflict_fails_with_its_own_message(unlocked, client, 
     assert row["status"] == "dead" and row["attempts"] == 1, "a permanent failure uses one attempt"
     assert row["last_error"] == "hire_ref_conflict"
     assert "hire_ref_conflict" in REASON_CODES
-    shown = describe("hire_ref_conflict", "PeopleCore")
+    shown = describe("hire_ref_conflict", **message_names("carbon_bank"))
     assert shown == "Already in PeopleCore with different details, contact HR"
     page = client.get("/hires")
     assert shown in page.text
