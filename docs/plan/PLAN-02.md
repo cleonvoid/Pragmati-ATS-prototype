@@ -1,6 +1,6 @@
 # PLAN-02: Payroll-safe hand-off (CB-F9)
 
-**Status:** Building done (all cards) — next: Hoang's human checks (H-02-004-1 part, 008-1, 009-1, 009-2), then PROOF log  <!-- Draft → Approved → Building (C-02-00X) — next: <one line> → Proof → Done -->
+**Status:** Building done (all cards) — next: Hoang's remaining human checks (H-02-008-2 to 008-5), then PROOF log  <!-- Draft → Approved → Building (C-02-00X) — next: <one line> → Proof → Done -->
 **Spec:** SPEC-02 (approved Dec 4, `375010c`; changed `66a774b`) · **Branch:** feat/02-payroll-handoff · **Roadmap row:** 02 (build-plan Fri 14:00–16:30; starting ~09:30, so ahead)
 
 SPEC-02's "one open hire per candidate" change (Hoang, Dec 4, before this PLAN) was committed on its own as `66a774b`:
@@ -163,13 +163,13 @@ A fail opens a FIX or reopens the card. At PROOF every result is copied into the
 ### C-02-004 PeopleCore simulator (steps: `docs/plan/cards/C-02-004.md`, "Human checks")
 - **H-02-004-1** `http://localhost:8001/sim/peoplecore` shows the next lock window (23rd 00:00 → 25th 00:00 ICT) and the current state; the
   toggle switches `auto` / `on` / `off`; received hires show masked IDs and no names. ACs: AC-02-06, AC-02-12.
-  Result: pass (window, state and toggle; Hoang, 2026-12-04). Masked IDs in received hires not yet seen: re-check at H-02-008-1, once a hire is sent.
+  Result: pass (window, state and toggle; Hoang, 2026-12-04). Masked IDs in received hires: pass (Hoang, 2026-12-04, checked with H-02-008-1).
 
 ### C-02-008 Hires pages + offer form (steps: `docs/plan/cards/C-02-008.md`, "Human checks")
 - **H-02-008-1** Confirm the seeded valid hire: the row polls to `sent`; the console shows `hire_validated` then
   `handoff_sent`. Then reload `http://localhost:8001/sim/peoplecore`: the received hire shows a masked ID (`•••••••••925`) and no
   name (carried over from H-02-004-1). ACs: AC-02-01, AC-02-12.
-  Result:
+  Result: pass (Hoang, 2026-12-04)
 - **H-02-008-2** Confirm the 11-digit hire: "National ID must be 12 digits", the form still filled in, no ID in the
   address bar. ACs: AC-02-02, AC-02-15.
   Result:
@@ -186,10 +186,10 @@ A fail opens a FIX or reopens the card. At PROOF every result is copied into the
 - **H-02-009-1** Sheet row 1 end to end (typo → lock on → fix → held → lock off → sent): the Hires list shows **one** row
   for that candidate, ending `sent`; the console shows the five events for one `hire_id`. Then `--reset-hires`; row 1
   works again and task 1's imports are still there. ACs: AC-02-17, AC-02-18, AC-02-20.
-  Result:
+  Result: pass (Hoang, 2026-12-04)
 - **H-02-009-2** After `--reset-hires`: the console's first line is `demo_reset`, nothing older shows, and a "show all" box appears; ticking it
   shows the older events and the box stays ticked through the 2 s polls; unticking goes back. ACs: AC-02-32.
-  Result:
+  Result: pass (Hoang, 2026-12-04; the htmx 4 checkbox with `hx-include` works in a real browser)
 
 ## Verification (PROOF)
 - `docker compose exec app pytest` (all green, count shown). `scripts/smoke_00.sh`.
