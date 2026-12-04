@@ -23,3 +23,15 @@ def tenant_tx(persona: Persona) -> Iterator[psycopg.Connection]:
             conn.execute("select set_config('app.pod_id', %s, true)", (persona.pod_id,))
             conn.execute("select set_config('app.role', %s, true)", (persona.role,))
             yield conn
+
+
+@contextmanager
+def integration_tx(tenant_id: str) -> Iterator[psycopg.Connection]:
+    """For an inbound adapter with no person behind it (a signed event from a client's ERP). The tenant is the one whose
+    secret verified the signature; there is no pod, and the role is 'integration', which no policy gives any extra right."""
+    with psycopg.connect(settings.app_dsn()) as conn:
+        with conn.transaction():
+            conn.execute("select set_config('app.tenant_id', %s, true)", (tenant_id,))
+            conn.execute("select set_config('app.pod_id', '', true)")
+            conn.execute("select set_config('app.role', 'integration', true)")
+            yield conn

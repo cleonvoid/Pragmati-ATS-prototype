@@ -9,7 +9,7 @@
     <dt>Skills</dt><dd>{{ p.skills | join(", ") or "–" }}</dd>
     <dt>Seniority</dt><dd>{{ p.seniority or "–" }}</dd>
     <dt>Availability</dt>
-    <dd>{{ p.availability or "–" }}{% if p.availability == "available" and p.available_from %} from {{ p.available_from }}{% endif %}</dd>
+    <dd>{% if p.availability == "available" and p.available_from %}Available from {{ p.available_from }}{% else %}{{ p.availability or "–" }}{% endif %}</dd>
     <dt>Consent</dt>
     <dd>{% if p.consent_at %}Consent given {{ p.consent_at }}{% else %}Consent not verified{% endif %}
         {% if p.consent_source %}<span class="muted">({{ p.consent_source }})</span>{% endif %}</dd>

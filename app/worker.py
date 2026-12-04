@@ -6,6 +6,8 @@ at a time. The worker is the composition root: it knows which handler serves whi
 imports an adapter.
 
 A handler is an object with  run_job(conn, payload)  and  on_dead(conn, payload), and optionally  start(conn, payload):
+(run_job and on_dead may also take an `outbox_id` keyword: the worker then passes the row's id. Rows 01 and 02's handlers
+don't, and are called exactly as before.)
 start runs in its own short transaction, committed before run_job begins, so what it writes (a job's `running`)
 survives a crash or rollback of the work. The order for one row is in app/core/outbox.py: lease, count the try,
 start, work. A try is counted only when the handler runs.
@@ -13,6 +15,7 @@ Log lines carry ids, kinds and counts only. Never str(exc) or a traceback: a dat
 personal data ("Key (email_norm)=(...)").
 """
 
+import inspect
 import signal
 import time
 
@@ -22,7 +25,7 @@ from app import settings
 from app.adapters.inbound import unified_import
 from app.config import tenants as tenant_config
 from app.config.tenants import TENANTS
-from app.core import hires, outbox
+from app.core import availability, hires, outbox
 
 HEARTBEAT_SECONDS = 5
 IDLE_SECONDS = 0.3
@@ -44,10 +47,30 @@ class HireHandoff:
         hires.on_dead(conn, payload)
 
 
+class AvailabilityRelease:
+    """Serves the outbox kind "availability.released" (SPEC-03): a client's ERP said an engineer rolled off.
+    It asks for the row's id, so its events name the row they came from."""
+
+    def run_job(self, conn: psycopg.Connection, payload: dict, outbox_id: str | None = None):
+        return availability.run_release(conn, payload, outbox_id)
+
+    def on_dead(self, conn: psycopg.Connection, payload: dict, outbox_id: str | None = None) -> None:
+        availability.on_dead(conn, payload, outbox_id)
+
+
 # outbox kind -> handler. Each roadmap row adds its own:
 #   row 01: "import.parse" → app.adapters.inbound.unified_import (C-01-007b)
 #   row 02: "hire.handoff"  → HireHandoff (C-02-007)
-HANDLERS: dict = {"import.parse": unified_import, "hire.handoff": HireHandoff()}
+#   row 03: "availability.released" → AvailabilityRelease (C-03-004)
+HANDLERS: dict = {"import.parse": unified_import, "hire.handoff": HireHandoff(), "availability.released": AvailabilityRelease()}
+
+
+def call(method, conn: psycopg.Connection, row: outbox.Claimed):
+    """Call a handler's run_job or on_dead with (conn, payload), adding outbox_id=<the row's id> only if the method has
+    an `outbox_id` parameter."""
+    if "outbox_id" in inspect.signature(method).parameters:
+        return method(conn, row.payload, outbox_id=row.id)
+    return method(conn, row.payload)
 
 
 def stop(signum, frame):
@@ -104,7 +127,7 @@ def process_one(conn: psycopg.Connection, tenant_id: str, handlers: dict) -> int
             set_system_context(conn, tenant_id)
             if outbox.lock(conn, row.id):
                 start_ran = True
-                outcome = handler.run_job(conn, row.payload)
+                outcome = call(handler.run_job, conn, row)
                 if outcome == outbox.HELD:
                     outbox.hold(conn, row.id, settings.held_retry_seconds())
                 elif isinstance(outcome, outbox.Permanent):
@@ -146,7 +169,7 @@ def fail(conn: psycopg.Connection, tenant_id: str, row: outbox.Claimed, handler,
         if status == "dead":
             try:
                 with conn.transaction():  # a savepoint: a broken on_dead must not undo the dead mark
-                    handler.on_dead(conn, row.payload)
+                    call(handler.on_dead, conn, row)
             except Exception as exc:
                 log(f"{row.kind} {row.id} on_dead failed ({type(exc).__name__})")
     log(f"{row.kind} {row.id} {'dead' if status == 'dead' else 'failed, will retry'} "

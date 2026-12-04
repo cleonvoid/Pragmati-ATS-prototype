@@ -1,6 +1,6 @@
 # PLAN-03: Bench ERP both ways (SI-F2 + SI-F9 + SI-F6)
 
-**Status:** Building (C-03-004) — next: roll-off in (`signing.py`, `POST /v1/erp/events`, the release handler, "Available from")  <!-- Draft → Approved → Building (C-03-00X) — next: <one line> → Proof → Done -->
+**Status:** Building (C-03-005) — next: placement out (`NoHcmDirectory`, `BenchErpEvents`, signed key, retryable map, Silico `hire_handoff` on)  <!-- Draft → Approved → Building (C-03-00X) — next: <one line> → Proof → Done -->
 **Spec:** SPEC-03 (approved Dec 4, `c8ee499`, 19 ACs) · **Branch:** `feat/03-bench-erp` · **Roadmap row:** 03 (slot Fri 16:30–19:00; planning at ~14:45, so ahead)
 
 ## Context
@@ -27,6 +27,16 @@ future backfill ends with a check that raises if any row is still unfilled; (3) 
 (`app/db/migrate.py`) stores each file's SHA-256 on apply, backfilled 001–008 once from their current files, and refuses to start
 if an applied file's hash no longer matches or the file is gone (`MigrationChanged`; `tests/test_migration_checksums.py`).
 CLAUDE.md's "never edit a migration" rule now says it is enforced. No new AC: this guards the migrations every row uses.
+
+**Changed Dec 4, at the C-03-004 STOP (Hoang):** (1) the worker passes the outbox row's id to a handler that asks for it
+(`outbox_id=`; rows 01–02 unchanged), and `run_release` finds its row by id, not by payload (test: two identical payloads,
+each names its own row; mutation-checked against the payload lookup); (2) `availability.on_dead` emits `rolloff_failed`
+{`erp_id`, `outbox_id`, `reason`}, shown in the console; `erp_id` is a new allowlist type (`EXTERNAL_REF_PATTERN`), and the
+inbound route now refuses an `erp_id` that doesn't match it (`422`); (3) a test that `integration_tx` reads no exec_band_L9
+candidate, no pod note and no hire, and can't insert a pod note; (4) Resend recovers a dead roll-off: `availability.receive`
+answers `accepted` / `duplicate` / `requeued` (a dead row with the same body: `outbox.reset` on that row, `rolloff_requeued`)
+/ `409 event_mismatch` (dead, another body). `latency_ms` counts from the latest receipt and is left out past the
+allowlist's 1 h bound instead of failing the work.
 
 ## Files that change
 - `db/migrations/008_bench_erp.sql` (new): `candidates.availability` check adds `placed`; `hires.pod_id` (default, backfill, not null, FK to `pods`) and the hires policy recreated with the pod clause (worker-system excepted); `submittals` status adds `ended`, plus `hire_id`, `availability_before`, `available_from_before`, `updated_at`, and the index `submittals_one_placed_per_candidate`; `sim_bench_engineers` gains `rolloff_event_id` and `rolled_off_at`; new `sim_webhook_log`; `sim_settings.bench_fail_next = 0`; grants (`sim_role` only on the sim tables).
@@ -57,16 +67,21 @@ CLAUDE.md's "never edit a migration" rule now says it is enforced. No new AC: th
 6. Time: 8 cards in roughly a 2.5 h slot plus the 2 h head start. If a card runs more than 1 h over, I'll say so at its STOP and propose C-03-007 (the fail toggle, cut list item 3) as the cut.
 
 ## Cards
-| Card | Job | ACs | Done-check | Status |
-| --- | --- | --- | --- | --- |
-| C-03-001 | Acceptance tests from SPEC-03, fail first: the conftest pieces (`ats_server`, recorders, `sign`), the five new test files, `scan_logs` extended | all except 17, 18 (human), 19 (PROOF run) | new tests collected and failing for the right reason (404 / missing module / missing column); the old suite still green | done |
-| C-03-002 | Migration 008, seed `pod_id`, `--reset-hires` limited to Carbon Bank (AC-03-21), `tenants.py` keys and helpers, settings/env, OpenAPI stubs (`/v1/erp/events`, sim routes → 501) | 13 (visibility), 15 (config part), 16 (grants), 21 | migration applies on the test DB and on `docker compose up`; AC-03-13 visibility and grants tests pass; full suite + `proof_02.sh` green | done |
-| C-03-003 | Bench ERP simulator: page, Roll off / Resend (signs, calls `ATS_URL`), placements API (own HMAC, skew, idempotency, `201` marks the engineer assigned), log | 05, 01 (sim side), 16 | `test_bench_erp_sim.py` passes over real HTTP (including the changed-key replay → `401 bad_signature`); full suite + `proof_02.sh` | done |
-| C-03-004 | Roll-off in (and "Available from {date}" in results and profile, AC-03-20): `signing.py`, `erp_events.py` (`202` < 500 ms, reply before the work), `integration_tx`, `availability.run_release` (available, `ended`, event), worker registration | 01, 02, 09 (roll-off part), 14, 20 | `test_erp_events_inbound.py` passes: 10 timed calls < 500 ms, `pending` at reply time; the clinic task 3 search returns `ERP-ENG-111`; full suite + `proof_02.sh` | todo |
-| C-03-005 | Placement out: `NoHcmDirectory`, `BenchErpEvents` (signed key, retryable map), payload `pod_id`/`external_refs`, events from config, `Done`/latency in worker logs, Silico `hire_handoff` on | 03 (delivery), 04, 07, 15, 19 (log lines) | `test_bench_erp_placement.py` delivery, signature, replay and retryable tests pass; no `handoff_sent` for Silico; full suite + `proof_02.sh` | todo |
-| C-03-006 | The lock: `placements.py`, `confirm`/`record_offer`/`log_contact`/`cancel` changes, profile labels, hidden buttons, `409` fragments, Silico form (start date only), nav "Placements" | 03 (same transaction), 08, 09, 10, 11, 12, 13 | `test_placement_lock.py` and `test_carbon_bank_unchanged.py` pass, including the races; full suite + `proof_02.sh` | todo |
-| C-03-007 | The webhook failure path through the worker (the toggle itself was built in C-03-003). **Cuttable** (cut list item 3) | 06, 05 (toggle part), 10 (failed variant) | failure-path tests pass: tries ≈0/1/3 s, `dead`, `webhook_alert`, 3 latency log lines, Retry → delivered; full suite + `proof_02.sh` | todo |
-| C-03-008 | README (simulator, signature with a worked `openssl` example, `/v1/erp/events`, env, flag); `scripts/proof_03.sh` (real stack: flows 1–7, 20 placements → count/median/**p95** of attempt `latency_ms`, `scan_logs` on `docker compose logs`; `--reset` before and after, as Silico reset is parked); clean-volume run | 14, 17, 19 | clean `docker compose down -v && up --build`; full suite; `proof_02.sh`; `proof_03.sh` all PASS with p95 printed | todo |
+| Card | Job | ACs | Done-check | Status | Model |
+| --- | --- | --- | --- | --- | --- |
+| C-03-001 | Acceptance tests from SPEC-03, fail first: the conftest pieces (`ats_server`, recorders, `sign`), the five new test files, `scan_logs` extended | all except 17, 18 (human), 19 (PROOF run) | new tests collected and failing for the right reason (404 / missing module / missing column); the old suite still green | done | – |
+| C-03-002 | Migration 008, seed `pod_id`, `--reset-hires` limited to Carbon Bank (AC-03-21), `tenants.py` keys and helpers, settings/env, OpenAPI stubs (`/v1/erp/events`, sim routes → 501) | 13 (visibility), 15 (config part), 16 (grants), 21 | migration applies on the test DB and on `docker compose up`; AC-03-13 visibility and grants tests pass; full suite + `proof_02.sh` green | done | – |
+| C-03-003 | Bench ERP simulator: page, Roll off / Resend (signs, calls `ATS_URL`), placements API (own HMAC, skew, idempotency, `201` marks the engineer assigned), log | 05, 01 (sim side), 16 | `test_bench_erp_sim.py` passes over real HTTP (including the changed-key replay → `401 bad_signature`); full suite + `proof_02.sh` | done | – |
+| C-03-004 | Roll-off in (and "Available from {date}" in results and profile, AC-03-20): `signing.py`, `erp_events.py` (`202` < 500 ms, reply before the work), `integration_tx`, `availability.run_release` (available, `ended`, event), worker registration | 01, 02, 09 (roll-off part), 14, 20 | `test_erp_events_inbound.py` passes: 10 timed calls < 500 ms, `pending` at reply time; the clinic task 3 search returns `ERP-ENG-111`; full suite + `proof_02.sh` | done | – |
+| C-03-005 | Placement out: `NoHcmDirectory`, `BenchErpEvents` (signed key, retryable map), payload `pod_id`/`external_refs`, events from config, `Done`/latency in worker logs, Silico `hire_handoff` on | 03 (delivery), 04, 07, 15, 19 (log lines) | `test_bench_erp_placement.py` delivery, signature, replay and retryable tests pass; no `handoff_sent` for Silico; full suite + `proof_02.sh` | todo | opus |
+| C-03-006 | The lock: `placements.py`, `confirm`/`record_offer`/`log_contact`/`cancel` changes, profile labels, hidden buttons, `409` fragments, Silico form (start date only), nav "Placements" | 03 (same transaction), 08, 09, 10, 11, 12, 13 | `test_placement_lock.py` and `test_carbon_bank_unchanged.py` pass, including the races; full suite + `proof_02.sh` | todo | opus |
+| C-03-007 | The webhook failure path through the worker (the toggle itself was built in C-03-003). **Cuttable** (cut list item 3) | 06, 05 (toggle part), 10 (failed variant) | failure-path tests pass: tries ≈0/1/3 s, `dead`, `webhook_alert`, 3 latency log lines, Retry → delivered; full suite + `proof_02.sh` | todo | opus |
+| C-03-008 | README (simulator, signature with a worked `openssl` example, `/v1/erp/events`, env, flag); `scripts/proof_03.sh` (real stack: flows 1–7, 20 placements → count/median/**p95** of attempt `latency_ms`, `scan_logs` on `docker compose logs`; `--reset` before and after, as Silico reset is parked); clean-volume run | 14, 17, 19 | clean `docker compose down -v && up --build`; full suite; `proof_02.sh`; `proof_03.sh` all PASS with p95 printed | todo | sonnet |
+
+**Model (decided Dec 4, Hoang):** opus for a card touching signatures, concurrency, RLS, migrations, the outbox or a
+500 ms path; sonnet for pages, templates, fixtures, README, and cards whose tests are already written. Opus wins when both
+apply: 005–007 have their tests from C-03-001 but touch signing (005), the lock races and pod RLS (006) and the outbox
+failure path (007). 008 is README plus `proof_03.sh`, which only drives the running stack. Cards already done: –.
 
 Then **PROOF**: Status `Proof`, all checks, every AC in the PROOF log, break-it attempts (unsigned, changed key, Pod B on Pod A's hire ids, Carbon Bank persona on Silico routes), human checks.
 
