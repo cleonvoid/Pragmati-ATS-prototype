@@ -5,17 +5,17 @@
 
 A backlog item is a small, already-evidenced piece of work: size **S** (one card) or **M** (two or three cards). Anything
 larger is a ROADMAP row and goes to ROADMAP-02 *Parked* instead. Each item has its own stub, `B-NN.md`, with its Why
-(linked evidence), What, Done-check, Size, Model and Path. Numbers are never reused; the order below is what changes.
+(linked evidence), What, Done-check, Size, Model and Path. Numbers are never reused; the order below is what changes (reordered Dec 5, Hoang).
 
-| Order | Item | Size | Model | Path | Why, in one line | Status |
-| --- | --- | --- | --- | --- | --- | --- |
-| 1 | [B-01](B-01.md) HR imports or merges a held fix | M | opus | feature | Row 05's held fix is a dead end: the HR exec can only discard it (SPEC-05 KL-05-01, CL-8) | queued |
-| 2 | [B-02](B-02.md) Burst-load test for the 500 ms paths | S | opus | small feature | The < 500 ms reply (Week 2 risk R6) is proven only for 10 events one after another (AC-03-02) | queued |
-| 3 | [B-03](B-03.md) Lock-order scan covers plain UPDATEs | S | opus | small feature | "An UPDATE only after `lock_for_update`" is a rule nobody checks (SPEC-03 KL-03-02) | queued |
-| 4 | [B-04](B-04.md) Roll-off during an in-flight placement | M | opus | feature | A roll-off while the placement is queued/held/failed shows a placed engineer as available (SPEC-03 edge case, later) | queued |
-| 5 | [B-05](B-05.md) Hold only the outbox row during the placement send | M | opus | feature | The worker holds candidate and hire locks for up to 2 s of HTTP (SPEC-03 KL-03-01) | queued |
-| 6 | [B-06](B-06.md) `--reset-hires` for Silico placements | M | opus | feature | Resetting Silico's demo state needs a full `--reset`, which also wipes task 1's imports (ROADMAP-01 Parked, SPEC-03) | queued |
-| 7 | [B-07](B-07.md) Warn when a typed phone isn't a VN number | S | sonnet | small feature | A typo'd phone on Edit and import is silently treated as "no phone" (SPEC-05 edge case, later) | queued |
+| Order | Item | Size | Model | Path | Why, in one line | Why this position | Status |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | [B-02](B-02.md) Burst-load test for the 500 ms paths | S | opus | small feature | The < 500 ms reply (Week 2 risk R6) is proven only for 10 events one after another (AC-03-02) | Cheapest proof of a graded claim; a test only | queued |
+| 2 | [B-07](B-07.md) Unreadable phones are kept but not flagged or used for dedupe | M | opus | feature | A phone the app can't read (typed or imported) is kept as typed but never matches and nobody is told; `+1` / `+49` included (SPEC-05 edge case) | Closes a gap in the feature just built; a parked first implementation exists | queued |
+| 3 | [B-04](B-04.md) Roll-off during an in-flight placement | M | opus | feature | A roll-off while the placement is queued/held/failed shows a placed engineer as available (SPEC-03 edge case, later) | A wrong label pods act on | queued |
+| 4 | [B-03](B-03.md) Lock-order scan covers plain UPDATEs | S | opus | small feature | "An UPDATE only after `lock_for_update`" is a rule nobody checks (SPEC-03 KL-03-02) | Guards the lock rule before B-05 changes it | queued |
+| 5 | [B-05](B-05.md) Hold only the outbox row during the placement send | M | opus | feature | The worker holds candidate and hire locks for up to 2 s of HTTP (SPEC-03 KL-03-01) | Performance only; after B-03 | queued |
+| 6 | [B-06](B-06.md) `--reset-hires` for Silico placements | M | opus | feature | Resetting Silico's demo state needs a full `--reset`, which also wipes task 1's imports (ROADMAP-01 Parked, SPEC-03) | Demo convenience; the clinic is over | queued |
+| 7 | [B-01](B-01.md) HR imports or merges a held fix | M | opus | feature | Row 05's held fix is a dead end: the HR exec can only discard it (SPEC-05 KL-05-01, CL-8) | Needs a SPEC change; rare, with a manual workaround | queued |
 
 <!-- Status: queued → pulled (named roadmap row or card) → done. Pulled only per WORKFLOW.md "The backlog". -->
 
