@@ -1,6 +1,6 @@
 # PLAN-07: Impact panel (`/impact`), figures read from stored events
 
-**Status:** Building (C-07-005) — next: demo_activity.sh with reserved subjects (Hoang's fix), README, proof_07 showcase-intact section  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
+**Status:** Building (C-07-005 done) — next: PROOF, after Hoang answers the two points at the C-07-005 STOP  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
 
 **Spec:** SPEC-07 (Approved `ffee410`; Step 0 below written into it with this PLAN) · **Branch:** `feat/07-impact-panel` · **Cut:** 12:00 ICT Dec 6, through PROOF and merged.
 **Estimate:** about 3 h (C-001 30 m, C-002 30 m, C-003 25 m, C-004 30 m, C-005 25 m, PROOF and proof reruns 40 m), so done by about 10:15.
@@ -91,7 +91,7 @@ migration, no new event and no write route. On your OK (fast lane), this plan be
 | C-07-002 | `tenants.py` `impact_tiles` / `impact_static` + helpers; `app/core/impact.py` queries | AC-07-02…07, 12 | core-level tests in the file pass; `test_no_core_branching.py` passes; `EXPLAIN (ANALYZE)` of the PII query on the loaded fixture (demo DB, 3 personas; test DB, 20k events), with times recorded in the card and the PROOF log | done | opus |
 | C-07-003 | `app/web/impact.py`, `impact.html`, `main.py` router, `base.html` nav link | AC-07-01, 02, 07, 08, 09, 11, 12 | the whole `test_impact_panel.py` passes; full suite reported as `N failed, M passed` | done | sonnet |
 | C-07-004 | `scripts/proof_07.sh`: reset → fresh-state checks (header N = 0, Carbon Bank tiles "no events yet", AC-07-14) → sign in all 5 personas → Carbon Bank TopDev import via `POST /v1/candidates/import` → lock on, confirm `payroll_lock_demo`, lock off, wait for sent → Silico roll-off (ERP sim button) and Pod A placement → each tile's `data-value` vs direct SQL; PII tile 0; `/impact?x=<email>` access log shows the template only; read-only counts; no new migration file (`git diff --stat main -- db/migrations` empty); log and page scans → reset | AC-07-03…06, 08, 09, 10, 12 | `scripts/proof_07.sh` prints `ALL PASS` with totals | done | sonnet |
-| C-07-005 | `scripts/demo_activity.sh` (FR-07-10) + README "Impact panel" section (FR-07-11) | AC-07-15 | on a fresh reset, `demo_activity.sh` exits 0 and every configured tile for both tenants shows a figure; run again, it stops with the reset message ("reset with `python -m app.seed --reset`, then run this again") and changes nothing | todo | sonnet |
+| C-07-005 | `scripts/demo_activity.sh` (FR-07-10) + README "Impact panel" section (FR-07-11) | AC-07-15 | on a fresh reset, `demo_activity.sh` exits 0 and every configured tile for both tenants shows a figure; run again, it stops with the reset message ("reset with `python -m app.seed --reset`, then run this again") and changes nothing | done | sonnet |
 
 ## Trace check
 - [x] Every AC has at least one card. AC-07-10 is checked at PROOF (proof reruns), AC-07-11 in Human checks.

@@ -10,7 +10,7 @@
 # It prints status codes, counts and PASS/FAIL only, never a name, contact or national ID.
 #
 # Covers AC-07-01, 02, 03, 04, 05, 06 (the PII tile reads 0; the planted-value check is pytest, test DB only), 07, 08,
-# 09 (and no new migration), 12 (the access log and page scans), 13, 14.
+# 09 (and no new migration), 12 (the access log and page scans), 13, 14, 15 (demo_activity.sh and the showcase cases).
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
@@ -168,7 +168,29 @@ for who in cb hr pa pb pc; do
   echo "  $who's /impact: $out"; check "$who's /impact holds no personal data" 0 "$st"
 done
 
-echo "== 8. Reset the demo database"
+echo "== 8. demo_activity.sh on a fresh database, and the showcase cases left intact (AC-07-15)"
+check "demo_activity.sh holds no SQL write" 0 "$(grep -ciE 'insert|update|delete' scripts/demo_activity.sh)"
+reset
+login cb cb_recruiter; login hr cb_hr_exec; login pa silico_pod_a
+scripts/demo_activity.sh > "$J/demo1" 2>&1; st=$?
+check "first run: exit 0" 0 "$st"
+for who in cb hr; do page $who; check "$who: every tile has a figure" "import:filled handoff:filled pii:filled" "$(tiles $who)"; done
+page pa
+check "pa: roll-off and PII tiles have figures; import says no events yet (no Silico board export exists)" "import:empty rolloff:filled pii:filled" "$(tiles pa)"
+check "pa: roll-off → searchable and webhook each n = 1" "1 1" "$(raw pa rolloff.searchable_n) $(raw pa rolloff.webhook_n)"
+check "pii found 0 for cb and pa" "0 0" "$(page cb; raw cb pii.found) $(page pa; raw pa pii.found)"
+check "showcase: the seeded payroll-lock hire is still unconfirmed" accepted "$(sql "select status from hires where id = '$(seeded_hire payroll_lock_demo)'")"
+check "showcase: the other two seeded hires are still unconfirmed" "accepted accepted" "$(sql "select status from hires where id = '$(seeded_hire valid)'") $(sql "select status from hires where id = '$(seeded_hire bad_cccd_11_digits)'")"
+check "showcase: ERP-ENG-136 is still active in Pod A and Pod B, and not placed" "pod-a:active pod-b:active assigned" "$(sql "select string_agg(pod_id || ':' || status, ' ' order by pod_id) from submittals s join candidate_sources c on c.candidate_id = s.candidate_id where c.external_ref = 'ERP-ENG-136'") $(sql "select availability from candidates c join candidate_sources s on s.candidate_id = c.id where s.external_ref = 'ERP-ENG-136'")"
+check "showcase: ERP-ENG-111 is still not available (task 3)" assigned "$(sql "select availability from candidates c join candidate_sources s on s.candidate_id = c.id where s.external_ref = 'ERP-ENG-111'")"
+check "showcase: ERP-ENG-137 has not rolled off" f "$(sql "select rolled_off from sim_bench_engineers where erp_id = 'ERP-ENG-137'")"
+check "showcase: Pod B has no withdrawn submittal (row 06's banner is clean)" 0 "$(sql "select count(*) from submittals where pod_id = 'pod-b' and status = 'withdrawn'")"
+check "showcase: the payroll lock is back on auto" auto "$(sql "select value #>> '{}' from sim_settings where key = 'payroll_lock_override'")"
+BEFORE=$(counts)
+scripts/demo_activity.sh > "$J/demo2" 2>&1; st=$?
+check "second run: exit 1, says how to rerun, changes nothing" "1 1 $BEFORE" "$st $(grep -c 'reset with `python -m app.seed --reset`, then run this again' "$J/demo2") $(counts)"
+
+echo "== 9. Reset the demo database"
 reset
 echo; echo "PROOF-07: $PASSES PASS / $FAILS FAIL"
 [ $FAILS -eq 0 ] && echo "PROOF-07 live checks: ALL PASS" || echo "PROOF-07 live checks: $FAILS FAILED"

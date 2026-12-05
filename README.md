@@ -26,6 +26,8 @@ Open http://localhost:8000 and pick a persona in the header.
 | `scripts/proof_02.sh` | Live checks of row 02 against the running stack (runs `--reset-hires` before and after; prints counts and codes only). |
 | `scripts/proof_03.sh` | Live checks of row 03 against the running stack, **and it runs `proof_02.sh` in the same run**: the Bench ERP flows, the full bench cycle, 20 timed placements (prints the roll-off reply time and the webhook `latency_ms`: max and p95), the signature by hand, break-it checks and the personal-data scans. It runs `--reset` before and after, so it **wipes the demo DB** and leaves it freshly seeded (see "Proof script", below). |
 | `scripts/proof_06.sh` | Live checks of row 06 against the running stack: Pod A places through the app, Pod B sees the banner and the list, nobody else does, the pod and the window can't be changed from a request, no ids in the HTML, route templates in the log. Runs `--reset` before and after, so it **wipes the demo DB** (prints counts and PASS/FAIL only). |
+| `scripts/proof_07.sh` | Live checks of row 07 (the impact panel) against the running stack: the fresh and filled states, every figure against a direct SQL count, isolation, read-only, logs; then `demo_activity.sh` on a fresh DB and the showcase-intact checks. Runs `--reset` before and after, so it **wipes the demo DB**. |
+| `scripts/demo_activity.sh` | After the proof scripts: real activity for `/impact` (see "Impact panel", below). Never resets. |
 | `docker compose logs --no-color app sims worker \| docker compose exec -T app python tests/scan_logs.py` | Checks the container logs for any name, email, phone or national ID in the demo DB (counts only; exit 0 = clean). |
 | `docker compose exec app python scripts/make_fixtures.py` | Regenerates every fixture (deterministic; the output is committed). |
 
@@ -76,6 +78,36 @@ Once `--reset-hires` has written a `demo_reset` event, the panel starts at the l
 ever deleted). Row 01 emits `import_started`, `import_completed`, `import_failed`, `import_row_discarded`, `pool_search`, `pod_note_added` and
 `contact_logged`. The console redacts at read time and never changes what is stored: another pod's id shows as `another-pod`, and a
 candidate id you can't read (the `exec_band_L9` one, or an unknown id) shows as `hidden`.
+
+## Impact panel (row 07, Artifact 12)
+
+**Impact** in the nav (`GET /impact`) shows your tenant's figures, computed from the stored `events` when the page is read.
+It is read-only: no table, no event and no write route of its own. The tiles come from `impact_tiles` in `app/config/tenants.py`:
+
+| Tile | Tenant | What it shows | Source |
+| --- | --- | --- | --- |
+| Imports | both | rows merged into a candidate already in the pool (% of rows), rows held for a person to fix | `import_completed` |
+| Hand-off to PeopleCore | Carbon Bank | hires held, released, still held now (your pod), sent more than once (must be 0), tries used by held hires (expect 1 each). **No hold time:** a hold lasts as long as the payroll lock, so its length says nothing about the product. Fixed line: *after the lock lifts, sent within 5 s, measured in proof_02 (AC-02-21)* | `handoff_held`, `handoff_released`, `handoff_sent` |
+| Roll-offs and placements | Silico | p95 and n of *roll-off received → worker makes the engineer searchable* and of the placement webhook. Fixed line: *ATS reply to the ERP (the 202): p95 19 ms, n = 23, measured in proof_03* (the ERP's own timing; `events` doesn't store it) | `bench_rolloff_received`, `webhook_delivered` |
+| Personal data in events | both | how many of the contacts and national IDs **you can read** appear in the events' text (must be 0), and how many were scanned. A count only, never the values. Logs and the outbox are scanned by the proof scripts | `events`, under your RLS |
+
+A tile with no events says **"no events yet"**, never 0. Pods see tenant-wide totals, and no pod is named (SPEC-07 KL-07-01).
+The header says how many events the figures come from and since when. On the demo database they come from scripted or demo activity, not real usage.
+
+**To see figures at hand-in:**
+
+```bash
+docker compose up --build -d
+scripts/demo_activity.sh      # then open http://localhost:8000/impact
+```
+
+The proof scripts reset the demo DB, so run `demo_activity.sh` **last**. It drives real routes only (no plants, no SQL writes) and never resets:
+
+- **Carbon Bank:** the three board exports, then a new accepted offer for one imported candidate who is not on the task 2 sheet and has no hire, with a fresh fake ID (`888…`). The payroll lock is on, so the hire is held; the lock lifts after about 5 s, the hire is sent, and the lock goes back to `auto`.
+- **Silico:** `ERP-ENG-138` rolls off in the Bench ERP simulator, and Pod A records a placement for `ERP-ENG-100` (its only submittal is Pod A's own, so no other pod's submittal is withdrawn).
+
+It leaves every Try-it case untouched, so reviewers can still replay them: the three seeded hires (including the payroll-lock demo hire), the five task 2 candidates, `ERP-ENG-111`, `ERP-ENG-136` and `ERP-ENG-137`.
+It runs once per database. A second run stops before changing anything and says to reset with `python -m app.seed --reset`, then run it again.
 
 ## Database roles and RLS
 
