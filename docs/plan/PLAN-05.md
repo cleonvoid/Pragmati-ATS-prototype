@@ -1,6 +1,6 @@
 # PLAN-05: Edit and import a needs-review row
 
-**Status:** Building (C-05-001) — next: write the acceptance tests and show them failing  <!-- Draft → Approved → Building (C-05-00X) — next: <one line> → Proof → Done -->
+**Status:** Building (C-05-002) — next: boards.row_from_raw refactor (C-05-001 done: 22 new tests fail for the right reason, 676 old pass)  <!-- Draft → Approved → Building (C-05-00X) — next: <one line> → Proof → Done -->
 **Spec:** SPEC-05 (approved Dec 5, `072f034`, 17 ACs) · **Branch:** `feat/05-review-row-edit`
 **Roadmap row:** 05 (ROADMAP-02, slot Sat Dec 5 evening; planning at ~18:00 ICT)
 
@@ -101,7 +101,7 @@ pages, templates, fixtures, README, and cards whose tests are already written. O
 
 | Card | Job | ACs | Done-check | Status | Model |
 | --- | --- | --- | --- | --- | --- |
-| C-05-001 | Acceptance tests from SPEC-05, failing first: `test_review_row_fix.py` (every AC except 16's script runs and 17), the `test_lock_order` scan of `import_rows` + a planted line, the `pii_scan` extension, the console `row_id` test, the row-01 web test changes | 01–15, 16 (lock scan) | the new tests are collected and fail for the right reason (404 on the new routes / missing column / missing `fix_of`); the old suite is still green | todo | opus |
+| C-05-001 | Acceptance tests from SPEC-05, failing first: `test_review_row_fix.py` (every AC except 16's script runs and 17), the `test_lock_order` scan of `import_rows` + a planted line, the `pii_scan` extension, the console `row_id` test, the row-01 web test changes | 01–15, 16 (lock scan) | the new tests are collected and fail for the right reason (404 on the new routes / missing column / missing `fix_of`); the old suite is still green | done | opus |
 | C-05-002 | `boards.row_from_raw(board, row_no, raw)`: the three parsers call it; no behaviour change. `EDITABLE_FIELDS` too | 04, 05 (one mapping), 16 | `pytest tests/test_shared_pool_import.py -k parser` green; **fresh-seed import of the three exports = 42 new / 21 merged / 2 review** (`test_import_counts_three_exports_in_order` on `pragmati_test`); full suite green | todo | sonnet |
 | C-05-003 | Migration 011 (columns, status check, restrictive update policy, `import_row_status` + RLS + grants); `lock_for_update(..., import_row_id=)`; Discard via the helper; OpenAPI stubs for `POST …/fix` and `GET …/rows/{row_id}/status` (→ `501`) | 09 (DB side), 10 (Discard 409), 15 (Discard 404), 16 | migration applies on the test DB and on the running stack (`init`); `test_tenant_guard` (new table forced), `test_migration_checksums`, `test_lock_order` (scan + planted line) green; **row 01's tests rerun** (`test_shared_pool_import.py`, `test_shared_pool_web.py`, `test_pool_dedupe.py`) green; full suite | todo | opus |
 | C-05-004 | Core and worker: `pool.import_row(fix_of=)`, `imports.queue_fix` / `record_fix`, the `import_row_fixed` allowlist, `review_fix.py` handler (`run_job`, `on_dead`), worker registration | 02 (DB side), 03, 04, 05, 06, 07 (DB side), 08 (DB side), 12, 13 (events, outbox, `import_row_status`) | core and worker tests in `test_review_row_fix.py` green (they call `queue_fix` and `run_worker()` directly); `test_no_core_branching`, the import and dedupe tests green; full suite | todo | opus |

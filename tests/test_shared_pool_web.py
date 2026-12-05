@@ -319,6 +319,20 @@ def test_import_page_discard_needs_the_rows_own_job_in_the_url(fresh_db, client,
     assert client.post(f"/imports/{jobs[1]}/rows/{row_id}/discard").status_code == 200
 
 
+def test_import_page_discard_by_another_pod_is_a_404_and_changes_nothing(fresh_db, client, admin_conn):
+    """SPEC-01 change note (Dec 5) / SPEC-05 FR-05-13, AC-05-15: only the pod that uploaded a job may change its rows."""
+    login(client, "silico_pod_a")
+    job_id = upload_ok(client, "topdev", topdev_csv([{"name": "", "email": "", "phone": ""}]), "rows.csv")
+    run_worker()
+    row_id = scalar(admin_conn, "select id from import_rows where job_id = %s", job_id)
+    login(client, "silico_pod_b")
+    r = client.post(f"/imports/{job_id}/rows/{row_id}/discard")
+    assert r.status_code == 404 and "not available" in r.text
+    assert scalar(admin_conn, "select status from import_rows where id = %s", row_id) == "needs_review"
+    login(client, "silico_pod_a")
+    assert client.post(f"/imports/{job_id}/rows/{row_id}/discard").status_code == 200, "the uploading pod still can"
+
+
 def test_import_page_discard_of_a_row_held_for_hr_is_a_404_for_the_recruiter(fresh_db, client, admin_conn):
     """The recruiter must not be able to tell a held row from a missing one."""
     l9_id, l9_email, _ = l9_record(admin_conn)
