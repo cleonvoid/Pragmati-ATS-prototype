@@ -1,6 +1,6 @@
 # PLAN-07: Impact panel (`/impact`), figures read from stored events
 
-**Status:** Building (C-07-006) — next: rerun the full suite, proof_07, 01, 02, 03, 05, 06, then demo_activity.sh  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
+**Status:** Proof  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
 
 **Spec:** SPEC-07 (Approved `ffee410`; Step 0 below written into it with this PLAN) · **Branch:** `feat/07-impact-panel` · **Cut:** 12:00 ICT Dec 6, through PROOF and merged.
 **Estimate:** about 3 h (C-001 30 m, C-002 30 m, C-003 25 m, C-004 30 m, C-005 25 m, PROOF and proof reruns 40 m), so done by about 10:15.
@@ -137,6 +137,23 @@ migration, no new event and no write route. On your OK (fast lane), this plan be
 - Human checks H-07-003-1 and 2 reported by Hoang, then merge to main after the PROOF OK.
 
 ## PROOF log
+### Rerun after C-07-006 (Dec 6, `b770d24`): the record of this PROOF
+| Check | Raw final line | Counted lines |
+| --- | --- | --- |
+| Full suite | `768 passed, 1 warning in 113.35s (0:01:53)` (0 failed; the warning is FastAPI's, backlog B-13) | |
+| `scripts/proof_07.sh` | `PROOF-07: 78 PASS / 0 FAIL` · `PROOF-07 live checks: ALL PASS` | 78 PASS, 0 FAIL |
+| `scripts/proof_01.sh` | `PROOF-01 live checks: ALL PASS` | 61 PASS, 0 FAIL |
+| `scripts/proof_02.sh` | `PROOF-02 live checks: ALL PASS` | 63 PASS, 0 FAIL |
+| `scripts/proof_03.sh` | `PROOF-03 live checks: ALL PASS` | 129 PASS, 0 FAIL |
+| `scripts/proof_05.sh` | `PROOF-05 live checks: ALL PASS` | 27 PASS, 0 FAIL |
+| `scripts/proof_06.sh` | `PROOF-06: 34 PASS / 0 FAIL` · `PROOF-06 live checks: ALL PASS` | 37 PASS lines, 0 FAIL |
+| `scripts/demo_activity.sh` (last) | `demo_activity: done. Open http://localhost:8000/impact. The README's Try-it cases are untouched.` (exit 0) | |
+
+AC-07-05 now also: `test_impact_rolloff_tile_n1_shows_the_value_not_a_p95`, `..._n5_shows_median_and_max`,
+`..._n20_and_more_shows_a_p95`; proof_07 §4 (`lat_sql` = `lat_page`, "too few for a p95" twice, no p95 figure).
+AC-07-03 also: "N rows need review", no "held" in the imports tile (test and proof_07 §4).
+
+### First run (before C-07-006)
 Run Dec 6, ICT, on `feat/07-impact-panel` at `4ae7f73` (plus this log). Raw final lines; PASS/FAIL line counts from each script's output.
 
 | Check | Raw final line | Counted lines |

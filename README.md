@@ -86,9 +86,9 @@ It is read-only: no table, no event and no write route of its own. The tiles com
 
 | Tile | Tenant | What it shows | Source |
 | --- | --- | --- | --- |
-| Imports | both | rows merged into a candidate already in the pool (% of rows), rows held for a person to fix | `import_completed` |
+| Imports | both | rows merged into a candidate already in the pool (% of rows), rows that need review | `import_completed` |
 | Hand-off to PeopleCore | Carbon Bank | hires held, released, still held now (your pod), sent more than once (must be 0), tries used by held hires (expect 1 each). **No hold time:** a hold lasts as long as the payroll lock, so its length says nothing about the product. Fixed line: *after the lock lifts, sent within 5 s, measured in proof_02 (AC-02-21)* | `handoff_held`, `handoff_released`, `handoff_sent` |
-| Roll-offs and placements | Silico | p95 and n of *roll-off received → worker makes the engineer searchable* and of the placement webhook. Fixed line: *ATS reply to the ERP (the 202): p95 19 ms, n = 23, measured in proof_03* (the ERP's own timing; `events` doesn't store it) | `bench_rolloff_received`, `webhook_delivered` |
+| Roll-offs and placements | Silico | *roll-off received → worker makes the engineer searchable* and the placement webhook, each shown by n: a p95 only from 20 values up; below that the value (n = 1) or the median and max, marked *too few for a p95*. Fixed line: *ATS reply to the ERP (the 202): p95 19 ms, n = 23, measured in proof_03* (the ERP's own timing; `events` doesn't store it) | `bench_rolloff_received`, `webhook_delivered` |
 | Personal data in events | both | how many of the contacts and national IDs **you can read** appear in the events' text (must be 0), and how many were scanned. A count only, never the values. Logs and the outbox are scanned by the proof scripts | `events`, under your RLS |
 
 A tile with no events says **"no events yet"**, never 0. Pods see tenant-wide totals, and no pod is named (SPEC-07 KL-07-01).
