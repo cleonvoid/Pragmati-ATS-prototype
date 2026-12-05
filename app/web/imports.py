@@ -20,6 +20,7 @@ from fastapi.responses import HTMLResponse
 
 from app.adapters.inbound import boards
 from app.core import imports
+from app.core.identity import phone_unrecognised
 from app.core.events import emit
 from app.core.locks import lock_for_update
 from app.db.session import tenant_tx
@@ -98,6 +99,7 @@ ROW_SELECT = """
 """
 ROW_KEYS = ("id", "row_no", "status", "reason", "raw", "edited", "candidate_id", "fix_outcome", "board", "uploaded_by_pod")
 FIELD_MAX, SKILLS_MAX = 200, 500  # characters, per field of the Edit and import form (FR-05-11)
+PHONE_NOT_RECOGNISED = "Phone not recognised: check the number"  # never followed by the value (FIX-03)
 # The 409 note when a fix can't be queued, by the row's status now (SPEC-05 API contract).
 CONFLICT_NOTES = {
     "fix_queued": "Already being imported.",
@@ -265,6 +267,15 @@ def too_long(board: str, form: dict) -> str | None:
     return None
 
 
+def unreadable_phone(board: str, form: dict) -> str | None:
+    """The message when the typed phone can't be read (FIX-03): accepted, it would be stored unread and never used to
+    spot a duplicate. An empty phone is fine; so is a valid number of another country written with + and its code."""
+    for field in boards.EDITABLE_FIELDS[board]:
+        if field in boards.PHONE_FIELDS and phone_unrecognised(form.get(field)):
+            return PHONE_NOT_RECOGNISED
+    return None
+
+
 @router.post(
     "/imports/{job_id}/rows/{row_id}/fix",
     response_class=HTMLResponse,
@@ -274,7 +285,8 @@ def too_long(board: str, form: dict) -> str | None:
         401: {"description": "No valid persona cookie"},
         404: {"description": "Unknown row, another tenant's or another pod's, or one RLS hides from you"},
         409: {"description": "Row can't be edited now (being imported, imported, discarded, or a reason not editable)"},
-        422: {"description": "A field is too long: the form again, filled in, naming the field (never its value)"},
+        422: {"description": "A field is too long, or the phone can't be read: the form again, filled in, naming the field "
+                              "(never its value)"},
     },
 )
 def fix_row(
@@ -289,7 +301,7 @@ def fix_row(
         if row is None or row["uploaded_by_pod"] != persona.pod_id:
             return fragment_404("This row is not available.")
         board = row["board"]
-        error = too_long(board, form) if can_edit(row) else None
+        error = (too_long(board, form) or unreadable_phone(board, form)) if can_edit(row) else None
         if error:  # nothing is written; the form comes back as typed
             typed_text = {field: form.get(field) or "" for field in boards.EDITABLE_FIELDS[board]}
             return review_response(request, job_id, row, error=error, typed=typed_text, status_code=422)

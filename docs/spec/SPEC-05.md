@@ -9,6 +9,11 @@ items once marked PROPOSED (FR-05-13, 14, 15) were approved at the same STOP (De
 dated change notes in SPEC-01, and row 01's tests rerun; the import-row lock goes through `lock_for_update`; and the
 `boards.row_from_raw` refactor gets its own card (see Lock order and Data).
 
+**Change note (Dec 5, FIX-03, Hoang, found in Human check H-05-006-1):** the fix form accepted a phone the app can't read
+(`09012333210`) and stored it unread. FR-05-11 now also refuses an unreadable phone (`422` "Phone not recognised: check the
+number"), and phone reading accepts Vietnamese landlines and `+` country-code numbers (CLAUDE.md Dedupe rule). Imports and
+core-level validation are unchanged (backlog B-07).
+
 ## Requirements
 | FR | Requirement | ← OUT |
 | --- | --- | --- |
@@ -22,7 +27,7 @@ dated change notes in SPEC-01, and row 01's tests rerun; the import-row lock goe
 | FR-05-08 | `import_row_status` (pod-private, no personal data) is what the row's poll reads. `fix_queued` keeps polling. `imported_after_edit` and `still_needs_review` render the review row again, now from `import_rows`. `held_for_hr` renders **"Held for HR review"**, and polling stops. The worker writes this table in the same transaction as the fix. | OUT-05-02 |
 | FR-05-09 | Personal data: the edited values travel only in the POST body. They never appear in a URL, a redirect, an error message, a log line, an event or the outbox. The event is `import_row_fixed` with `{job_id, row_id, outcome}`; `outcome` is a code from the fixed list `created`, `merged`, `still_needs_review`, `matches_two_candidates`, `held_for_hr`, `fix_failed` (added to the allowlist). `consent_at` stays NULL and `consent_source` stays `board_export_unverified`. | OUT-05-02 |
 | FR-05-10 | Concurrency: the move to `fix_queued` is **one conditional update** (`… where status = 'needs_review' and reason = any(EDITABLE)`). If two people submit, or one person submits twice, one wins. The other gets `409` with the row as it now is, and no second outbox row is created. | OUT-05-01 |
-| FR-05-11 | Validation follows the import rules: `import_row` decides. A name is required only when the row matches no one. Email and phone are normalized by `normalize_email` / `normalize_phone_vn`. The form checks only length (each field ≤ 200 characters, skills ≤ 500). An error names the field and never repeats the value, and the form is re-shown in place, filled in. | OUT-05-01 |
+| FR-05-11 | Validation follows the import rules: `import_row` decides. A name is required only when the row matches no one. Email and phone are normalized by `normalize_email` / `normalize_phone_vn`. The form checks length (each field ≤ 200 characters, skills ≤ 500) and, since FIX-03, that a phone it was given can be read (else "Phone not recognised: check the number"). An error names the field and never repeats the value, and the form is re-shown in place, filled in. | OUT-05-01 |
 | FR-05-12 | If the worker gives up (3 failed attempts, `on_dead`), the row goes back to `needs_review` (same reason, edited values kept), `import_row_status` = `still_needs_review`, and `import_row_fixed` is emitted with outcome `fix_failed`. The recruiter can submit again. | OUT-05-01 |
 | FR-05-13 *(approved Dec 5)* | **Discard follows the same pod rule.** The RLS policy for the uploading pod covers every UPDATE on `import_rows` by the app role, so another pod's Discard gets `404` too. Today any pod in the tenant can discard. | OUT-05-02 |
 | FR-05-14 *(approved Dec 5)* | **Only the uploading pod sees a job's review rows.** Other pods see the job's counts only. Otherwise another pod could watch a fixed row vanish (held for HR) and link it to that row's raw contact details. It also stops another pod's file contacts from showing to every pod. This is a small change to row 01's job page; Carbon Bank has one pod, so it changes nothing there. | OUT-05-02 |
@@ -126,7 +131,7 @@ The access log records the route templates only (`/imports/{job_id}/rows/{row_id
 | Fix with all of name, email and phone empty | now (Rules) | `import_row` → `still_needs_review`, `missing_name_and_contact` |
 | No name, contact matches one candidate | now (Rules) | merged (a name is needed only when no one matches) |
 | No name, contact matches no one | now (Rules) | `still_needs_review`, `missing_name` |
-| A typed phone that isn't a VN number | now (Rules: same as import) | treated as "no phone", as an import does. A warning on the form is *later*. |
+| A typed phone that isn't a VN number | now (changed Dec 5, FIX-03) | a VN mobile or landline, or a `+` country-code number, is read; anything else gets `422` "Phone not recognised: check the number". Imports keep an unreadable phone as given (B-07) |
 | Fix matches two candidates | now | stays `matches_two_candidates`, neither person changes |
 | Fix matches the L9 candidate (current or old contact) | now (Heads-up) | `held_for_hr`; no candidate is created or changed; the recruiter sees only "Held for HR review" |
 | The HR exec fixes a row whose contact is the L9 candidate's | now (Rules: the restricted check uses the fixer's role) | merges into the L9 record, as an HR exec upload would |

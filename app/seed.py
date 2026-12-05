@@ -23,7 +23,7 @@ from psycopg.types.json import Jsonb
 
 from app import settings
 from app.core.events import emit
-from app.core.identity import normalize_email, normalize_phone_vn
+from app.core.identity import normalize_email, normalize_phone
 from app.db import migrate
 
 SEED_DIR = Path(__file__).resolve().parent.parent / "fixtures" / "seed"
@@ -57,7 +57,7 @@ def insert_candidate(conn, tenant_id, person, *, tier="standard", seniority=None
             person.get("email") or None,
             person.get("phone") or None,
             normalize_email(person.get("email")),
-            normalize_phone_vn(person.get("phone")),
+            normalize_phone(person.get("phone")),
             person["skills"],
             seniority,
             person["cv"],
@@ -84,7 +84,7 @@ def insert_source(conn, tenant_id, candidate_id, board, person, external_ref=Non
             person.get("email") or None,
             person.get("phone") or None,
             normalize_email(person.get("email")),
-            normalize_phone_vn(person.get("phone")),
+            normalize_phone(person.get("phone")),
         ),
     )
 

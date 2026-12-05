@@ -37,7 +37,7 @@ from psycopg.types.json import Jsonb
 
 from app.core import placements
 from app.core.locks import lock_for_update
-from app.core.identity import normalize_email, normalize_phone_vn
+from app.core.identity import normalize_email, normalize_phone
 
 IMPORTED = "imported"
 MERGED = "merged"
@@ -65,7 +65,7 @@ def import_row(conn: psycopg.Connection, job: ImportJob, row: dict, fix_of: str 
     `fix_of`: the id of the needs-review row this is a fix of (row 05). The caller has locked that row."""
     name = (row["name"] or "").strip()
     email_norm = normalize_email(row["email"])
-    phone_norm = normalize_phone_vn(row["phone"])
+    phone_norm = normalize_phone(row["phone"])
 
     if not name and email_norm is None and phone_norm is None:
         return _review(conn, job, row, "missing_name_and_contact", fix_of)

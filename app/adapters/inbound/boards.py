@@ -52,6 +52,7 @@ FIELD_LABELS = {
     "skills": "Skills", "ky_nang": "Skills", "Skills": "Skills",
 }
 SKILLS_FIELDS = {"skills", "ky_nang", "Skills"}  # longer limit on the form (500 characters)
+PHONE_FIELDS = {"phone", "so_dien_thoai", "Phone Number"}  # the form refuses a phone it can't read (FIX-03)
 LIST_FIELDS = {"ky_nang"}  # ITviec keeps skills as a list; the form shows and takes it as comma-separated text
 
 

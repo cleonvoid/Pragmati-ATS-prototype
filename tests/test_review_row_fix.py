@@ -682,3 +682,43 @@ def test_fix_another_pod_sees_the_job_counts_but_no_review_rows(fresh_db, client
     page = text_of(client.get(f"/imports/{job_id}"))
     assert "new candidates" in page and "need a look" in page, "the counts"
     assert row_id not in page and seen_email not in page and "missing_name" not in page, "no review rows"
+
+
+# FIX-03 (Dec 5, Hoang, found in H-05-006-1): a phone the app can't read is refused on the fix form, never stored unread
+
+
+def test_fix_phone_the_app_cannot_read_is_422_and_nothing_is_written(fresh_db, client, admin_conn, caplog):
+    caplog.set_level(logging.INFO, logger=ACCESS_LOGGER)
+    job_id = upload_review_job(client, "cb_recruiter", [blank_row()])
+    row_id = row_id_of(admin_conn, job_id)
+    phone = "09012333210"  # what Hoang typed: 11 digits, a 09 mobile prefix, so not a Vietnamese number
+
+    r = post_fix(client, job_id, row_id, {**typed_person(), "phone": phone})
+    assert r.status_code == 422
+    shown = text_of(r)
+    assert "Phone not recognised: check the number" in shown
+    assert f'value="{phone}"' in shown and shown.count(phone) == 1, "kept in the field, never repeated in the message"
+    state = row_state(admin_conn, row_id)
+    assert (state["status"], state["edited"], state["fix_round"]) == ("needs_review", None, 0)
+    assert fix_outbox(admin_conn, row_id) == [] and status_of(admin_conn, row_id) is None
+    access_log = "\n".join(rec.getMessage() for rec in caplog.records if rec.name == ACCESS_LOGGER)
+    assert phone not in access_log and "/imports/{job_id}/rows/{row_id}/fix" in access_log
+
+    assert post_fix(client, job_id, row_id, {**typed_person(), "phone": ""}).status_code == 200, "an empty phone is fine"
+
+
+@pytest.mark.parametrize("typed_phone, expected", [
+    ("+1 415 555 {k:04d}", "+1415555{k:04d}"),
+    ("024 38{k:02d} 12{k:02d}", "+842438{k:02d}12{k:02d}"),
+], ids=["other_country", "vn_landline"])
+def test_fix_with_an_international_or_landline_phone_is_accepted_and_imported(fresh_db, client, admin_conn, typed_phone, expected):
+    job_id = upload_review_job(client, "cb_recruiter", [blank_row()])
+    row_id = row_id_of(admin_conn, job_id)
+    k = next(_next) % 100
+    typed = {**typed_person(), "phone": typed_phone.format(k=k)}
+
+    assert post_fix(client, job_id, row_id, typed).status_code == 200
+    run_worker()
+    state = row_state(admin_conn, row_id)
+    assert (state["status"], state["fix_outcome"]) == ("imported_after_edit", "created")
+    assert scalar(admin_conn, "select phone_norm from candidates where id = %s", state["candidate_id"]) == expected.format(k=k)

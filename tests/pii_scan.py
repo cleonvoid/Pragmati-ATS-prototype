@@ -16,7 +16,7 @@ from pathlib import Path
 
 from psycopg import sql
 
-from app.core.identity import normalize_phone_vn
+from app.core.identity import normalize_phone
 
 # (table, column) holding text that leaves the DB or describes what did.
 #
@@ -89,7 +89,7 @@ def _add_phone(values: set[str], as_entered: str | None, norm: str | None) -> No
     if as_entered:
         values.add(as_entered)
         values.add(re.sub(r"\D", "", as_entered))
-        norm = norm or normalize_phone_vn(as_entered)
+        norm = norm or normalize_phone(as_entered)
     if norm:
         values |= phone_forms(norm)
 
@@ -141,7 +141,7 @@ def _raw_row_pii(fields) -> set[str]:
         values.add(full)
     values |= {email for email in texts(RAW_EMAIL_KEYS) if "@" in email}
     for phone in texts(RAW_PHONE_KEYS):
-        norm = normalize_phone_vn(phone)
+        norm = normalize_phone(phone)
         if norm:
             _add_phone(values, phone, norm)
     return values
