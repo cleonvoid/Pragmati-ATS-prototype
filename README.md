@@ -88,8 +88,12 @@ candidate id you can't read (the `exec_band_L9` one, or an unknown id) shows as 
 | `sim_role` | the simulators (rows 02–03) | `sim_*` tables only |
 
 Each request opens a transaction as `pragmati_app` and sets `app.tenant_id`, `app.pod_id` and `app.role` with
-`set_config(..., true)` (= `SET LOCAL`). Policies (`db/migrations/002_rls_and_grants.sql`): every ATS table is filtered by
-tenant, `pod_notes` also by pod, and `candidates` hides `exec_band_L9` unless the role is `hr_exec`. RLS is **forced**, and
+`set_config(..., true)` (= `SET LOCAL`). Policies (`db/migrations/002_rls_and_grants.sql` and later): every ATS table is
+filtered by tenant, and `candidates` hides `exec_band_L9` unless the role is `hr_exec`. **Also filtered by pod in the
+database:** `pod_notes`, `hires`, `import_row_status`, and updates to `import_rows` (uploading pod only). **Tenant-only in
+the database, by design:** `submittals` (so a profile can say "active in N other pods"), `events`, `import_jobs`,
+`import_rows` reads, `outbox`, `candidate_sources`, `branches`. Where a page shows "only your pod" from these (the
+withdrawn-submittals banner, a job's review rows), the query filters on the session's pod. RLS is **forced**, and
 with no settings the app sees zero rows. The app role has no grants on `sim_*`, so adapters must reach the simulators over HTTP.
 
 ## Fixtures (mock shapes, our own)
