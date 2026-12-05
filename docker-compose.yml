@@ -43,6 +43,12 @@ services:
   # One-shot: apply migrations, seed only if the DB is empty. A restart never wipes data.
   init:
     <<: *app-service
+    # The migration ceiling for the demo DB (CLAUDE.md Rules, Dec 5): a feature's migrations run on the test DB only
+    # until its PROOF. Raising this number (e.g. to "011") is the step that applies them to the demo DB.
+    # Only init has it: the test DB (pytest in the app container) has no ceiling.
+    environment:
+      <<: *app-env
+      MIGRATIONS_MAX: "010"
     command: python -m app.seed
     restart: "no"
     depends_on:

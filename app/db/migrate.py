@@ -110,9 +110,18 @@ def check_applied(conn: psycopg.Connection) -> None:
             )
 
 
+def migration_number(path: Path) -> int:
+    """The number a migration file starts with: 011 for 011_review_row_fix.sql."""
+    return int(path.name.split("_", 1)[0])
+
+
 def apply_migrations(conn: psycopg.Connection) -> list[str]:
     """Apply db/migrations/*.sql in name order, each once, storing each file's SHA-256. Returns the names applied now.
-    First checks every migration already applied: if one's file has changed since, it refuses to start (MigrationChanged)."""
+    First checks every migration already applied: if one's file has changed since, it refuses to start (MigrationChanged).
+
+    A ceiling (MIGRATIONS_MAX, set only on the demo stack's init) stops it before any higher-numbered file: those are
+    skipped, not applied, and the database starts normally without them. Raising the ceiling applies them."""
+    ceiling = settings.migrations_max()
     applied_now = []
     conn.execute("set role pragmati_owner")
     try:
@@ -125,6 +134,9 @@ def apply_migrations(conn: psycopg.Connection) -> list[str]:
         done = {r[0] for r in conn.execute("select name from schema_migrations")}
         for path in sorted(MIGRATIONS_DIR.glob("*.sql")):
             if path.name in done:
+                continue
+            if ceiling is not None and migration_number(path) > ceiling:
+                print(f"migrate: {path.name} not applied (MIGRATIONS_MAX={ceiling:03d})", flush=True)
                 continue
             with conn.transaction():
                 conn.execute(path.read_text(encoding="utf-8"))

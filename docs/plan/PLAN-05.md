@@ -1,6 +1,6 @@
 # PLAN-05: Edit and import a needs-review row
 
-**Status:** Building (C-05-003) — next: migration 011, lock_for_update(import_row_id=), Discard via the helper, route stubs (C-05-002 done: row_from_raw, 22 new tests still fail, 676 pass)  <!-- Draft → Approved → Building (C-05-00X) — next: <one line> → Proof → Done -->
+**Status:** Building (C-05-004) — next: core and worker (pool.import_row(fix_of=), queue_fix, review_fix handler) (C-05-003 done: 21 failed, 691 passed; the extra fail is `test_fix_the_status_of_a_row_never_fixed_is_404`, which passed vacuously on FastAPI's 404 and now fails right on the 501 stub)  <!-- Draft → Approved → Building (C-05-00X) — next: <one line> → Proof → Done -->
 **Spec:** SPEC-05 (approved Dec 5, `072f034`, 17 ACs) · **Branch:** `feat/05-review-row-edit`
 **Roadmap row:** 05 (ROADMAP-02, slot Sat Dec 5 evening; planning at ~18:00 ICT)
 
@@ -103,10 +103,10 @@ pages, templates, fixtures, README, and cards whose tests are already written. O
 | --- | --- | --- | --- | --- | --- |
 | C-05-001 | Acceptance tests from SPEC-05, failing first: `test_review_row_fix.py` (every AC except 16's script runs and 17), the `test_lock_order` scan of `import_rows` + a planted line, the `pii_scan` extension, the console `row_id` test, the row-01 web test changes | 01–15, 16 (lock scan) | the new tests are collected and fail for the right reason (404 on the new routes / missing column / missing `fix_of`); the old suite is still green | done | opus |
 | C-05-002 | `boards.row_from_raw(board, row_no, raw)`: the three parsers call it; no behaviour change. `EDITABLE_FIELDS` too | 04, 05 (one mapping), 16 | `pytest tests/test_shared_pool_import.py -k parser` green; **fresh-seed import of the three exports = 42 new / 21 merged / 2 review** (`test_import_counts_three_exports_in_order` on `pragmati_test`); full suite green | done | sonnet |
-| C-05-003 | Migration 011 (columns, status check, restrictive update policy, `import_row_status` + RLS + grants); `lock_for_update(..., import_row_id=)`; Discard via the helper; OpenAPI stubs for `POST …/fix` and `GET …/rows/{row_id}/status` (→ `501`) | 09 (DB side), 10 (Discard 409), 15 (Discard 404), 16 | migration applies on the test DB and on the running stack (`init`); `test_tenant_guard` (new table forced), `test_migration_checksums`, `test_lock_order` (scan + planted line) green; **no `for update` left in `app/web/imports.py` (Discard locks through the helper)**; **row 01's tests rerun** (`test_shared_pool_import.py`, `test_shared_pool_web.py`, `test_pool_dedupe.py`) green; full suite | todo | opus |
+| C-05-003 | Migration 011 (columns, status check, restrictive update policy, `import_row_status` + RLS + grants); `lock_for_update(..., import_row_id=)`; Discard via the helper; OpenAPI stubs for `POST …/fix` and `GET …/rows/{row_id}/status` (→ `501`) | 09 (DB side), 10 (Discard 409), 15 (Discard 404), 16 | migration applies on the test DB only, and the demo DB still has no 011 (`init`'s `MIGRATIONS_MAX` = 010; `test_migration_ceiling` green); `test_tenant_guard` (new table forced), `test_migration_checksums`, `test_lock_order` (scan + planted line) green; **no `for update` left in `app/web/imports.py` (Discard locks through the helper)**; **row 01's tests rerun** (`test_shared_pool_import.py`, `test_shared_pool_web.py`, `test_pool_dedupe.py`) green; full suite | done | opus |
 | C-05-004 | Core and worker: `pool.import_row(fix_of=)`, `imports.queue_fix` / `record_fix`, the `import_row_fixed` allowlist, `review_fix.py` handler (`run_job`, `on_dead`), worker registration | 02 (DB side), 03, 04, 05, 06, 07 (DB side), 08 (DB side), 12, 13 (events, outbox, `import_row_status`) | core and worker tests in `test_review_row_fix.py` green (they call `queue_fix` and `run_worker()` directly); `test_no_core_branching`, the import and dedupe tests green; full suite | todo | opus |
-| C-05-005 | Web: the fix POST (404/409/422 fragments), the status poll, the job page (Edit form, fixed rows, Fixed later line, review rows for the uploading pod only), the console `row_id` redaction. **Mutation check** | 01, 02, 07, 08, 09, 10, 11, 13 (access log), 14, 15 | all of `test_review_row_fix.py` green; **mutation: remove `status = 'needs_review'` from the conditional update → the double-submit test fails; restore from a saved copy**; row 01's web tests rerun; full suite | todo | opus |
-| C-05-006 | README paragraph; PROOF run: curl calls for each new route, `proof_01.sh`, `proof_02.sh`, `proof_03.sh`, `scan_logs` over `docker compose logs`, the break-it attempts (another pod, changed ids, no cookie); Human check H-05-006-1 | 13 (logs), 16, 17 | `docker compose down -v && up --build`; full suite; `proof_01.sh`, `proof_02.sh`, `proof_03.sh` all PASS; `scan_logs` = 0; the PROOF log filled | todo | sonnet |
+| C-05-005 | Web: the fix POST (404/409/422 fragments), the status poll, the job page (Edit form, fixed rows, Fixed later line, review rows for the uploading pod only), the console `row_id` redaction. **Mutation check** | 01, 02, 07, 08, 09, 10, 11, 13 (access log), 14, 15 | all of `test_review_row_fix.py` green; **another pod's import-row lock finds no row and doesn't wait; Discard of a `fix_queued` row → 409 'Already being imported.' (each with a test)**; **mutation: remove `status = 'needs_review'` from the conditional update → the double-submit test fails; restore from a saved copy**; row 01's web tests rerun; full suite | todo | opus |
+| C-05-006 | README paragraph; PROOF run: curl calls for each new route, `proof_01.sh`, `proof_02.sh`, `proof_03.sh`, `scan_logs` over `docker compose logs`, the break-it attempts (another pod, changed ids, no cookie); Human check H-05-006-1 | 13 (logs), 16, 17 | raise `init`'s `MIGRATIONS_MAX` to 011, then `docker compose down -v && up --build`; full suite; `proof_01.sh`, `proof_02.sh`, `proof_03.sh` all PASS; `scan_logs` = 0; the PROOF log filled | todo | sonnet |
 
 ## Trace check
 - [x] Every AC has at least one card (01–15 → 001 plus a build card; 16 → 002/003/006; 17 → 006).
@@ -127,8 +127,14 @@ pages, templates, fixtures, README, and cards whose tests are already written. O
 ## Verification (end to end)
 - Every card runs `docker compose exec app pytest`, the full suite on `pragmati_test`.
 - C-05-005: the mutation check, done from a saved copy (CLAUDE.md: never `git checkout` over work).
+- Migration 011 runs only on `pragmati_test` until PROOF (CLAUDE.md Rules, Dec 5). This is enforced: the demo `init`
+  service has `MIGRATIONS_MAX: "010"` in `docker-compose.yml`, so a restart skips 011 and starts normally
+  (`tests/test_migration_ceiling.py`). C-05-006 raises it to `"011"`, which is the explicit step that applies 011 to the
+  demo DB, once every row 05 card is done and 011 is final, right before the Human checks.
+- **If row 05 is abandoned, `down -v` and reseed restores main's demo DB.**
 - C-05-006 / PROOF:
-  - `docker compose down -v && docker compose up --build -d`;
+  - in `docker-compose.yml`, raise `init`'s `MIGRATIONS_MAX` to `"011"`; then
+  - `docker compose down -v && docker compose up --build -d` (the first time 011 reaches the demo DB);
   - curl, with cookies for the CB recruiter, Pod A and Pod B: the fix POST → `200`, the double POST → `409`, Pod B → `404`,
     and the status poll;
   - `scripts/proof_01.sh`, `scripts/proof_02.sh` and `scripts/proof_03.sh` (after `--reset`);

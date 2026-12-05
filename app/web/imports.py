@@ -18,6 +18,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse
 
 from app.core.events import emit
+from app.core.locks import lock_for_update
 from app.db.session import tenant_tx
 from app.web.auth import Persona
 from app.web.routes import current_persona, templates
@@ -149,22 +150,31 @@ def import_job_status(request: Request, job_id: UUID, persona: Annotated[Persona
     responses={
         200: {"description": "Row fragment, now 'discarded'"},
         401: {"description": "No valid persona cookie"},
-        404: {"description": "Unknown row, or another tenant's, or one RLS hides from you"},
-        409: {"description": "Row is not in needs_review (already discarded, or imported); the fragment says so"},
+        404: {"description": "Unknown row, another tenant's or another pod's, or one RLS hides from you"},
+        409: {"description": "Row is not in needs_review (being imported, discarded, or imported); the fragment says so"},
     },
 )
 def discard_row(request: Request, job_id: UUID, row_id: UUID, persona: Annotated[Persona, Depends(current_persona)]):
     with tenant_tx(persona) as conn:
-        # for update: two people discarding the same row at once, the second waits and then sees 'discarded'.
+        # The lock goes through the one helper (lock order, CLAUDE.md). Two people discarding the same row at once, or a
+        # Discard racing a fix: the second waits here, then reads the new status below and gets 409.
+        lock_for_update(conn, import_row_id=str(row_id))
         found = conn.execute(
-            "select id, row_no, status, reason, raw from import_rows where id = %s and job_id = %s for update",
+            "select r.id, r.row_no, r.status, r.reason, r.raw, j.uploaded_by_pod"
+            "  from import_rows r join import_jobs j on j.id = r.job_id"
+            " where r.id = %s and r.job_id = %s",
             (str(row_id), str(job_id)),
         ).fetchone()
-        if found is None:
+        # Only the pod that uploaded the job may change its rows (SPEC-05 FR-05-13). RLS refuses the update too; this
+        # check makes another pod's answer the same 404 as an unknown row, rather than a 200 that changed nothing.
+        if found is None or found[5] != persona.pod_id:
             return fragment_404("This row is not available.")
         if found[2] != "needs_review":
-            row = _review_row(found)
-            note = "Already discarded." if found[2] == "discarded" else "This row was imported; there is nothing to discard."
+            row = _review_row(found[:5])
+            note = {
+                "discarded": "Already discarded.",
+                "fix_queued": "Already being imported.",
+            }.get(found[2], "This row was imported; there is nothing to discard.")
             return templates.TemplateResponse(
                 request, "_review_row.html", {"row": row, "job_id": str(job_id), "note": note}, status_code=409
             )
@@ -172,3 +182,38 @@ def discard_row(request: Request, job_id: UUID, row_id: UUID, persona: Annotated
         emit(conn, "import_row_discarded", "discard_row", {"job_id": str(job_id), "row_id": str(row_id)})
         row = _review_row((found[0], found[1], "discarded", found[3], found[4]))
     return templates.TemplateResponse(request, "_review_row.html", {"row": row, "job_id": str(job_id), "note": None})
+
+
+# Row 05 (SPEC-05): the two routes exist in the OpenAPI before their handlers. C-05-005 builds them.
+
+
+@router.post(
+    "/imports/{job_id}/rows/{row_id}/fix",
+    response_class=HTMLResponse,
+    summary="Save the edited fields of a needs-review row and queue it for the worker to import (not built yet: 501)",
+    responses={
+        200: {"description": "Row fragment showing 'Importing…'; it polls the row's status every 1 s"},
+        401: {"description": "No valid persona cookie"},
+        404: {"description": "Unknown row, another tenant's or another pod's, or one RLS hides from you"},
+        409: {"description": "Row can't be edited now (being imported, imported, discarded, or a reason not editable)"},
+        422: {"description": "A field is too long: the form again, filled in, naming the field (never its value)"},
+        501: {"description": "Not built yet (C-05-005)"},
+    },
+)
+def fix_row(request: Request, job_id: UUID, row_id: UUID, persona: Annotated[Persona, Depends(current_persona)]):
+    return HTMLResponse('<div class="job error">Edit and import is not built yet.</div>', status_code=501)
+
+
+@router.get(
+    "/imports/{job_id}/rows/{row_id}/status",
+    response_class=HTMLResponse,
+    summary="Fixed row's fragment for the 1 s poll, from import_row_status (not built yet: 501)",
+    responses={
+        200: {"description": "Row fragment: still importing, imported after edit, back in review, or held for HR"},
+        401: {"description": "No valid persona cookie"},
+        404: {"description": "Your pod has no status for this row (another pod's, unknown, or never fixed)"},
+        501: {"description": "Not built yet (C-05-005)"},
+    },
+)
+def fix_row_status(request: Request, job_id: UUID, row_id: UUID, persona: Annotated[Persona, Depends(current_persona)]):
+    return HTMLResponse('<div class="job error">Edit and import is not built yet.</div>', status_code=501)

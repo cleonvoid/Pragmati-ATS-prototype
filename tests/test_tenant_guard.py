@@ -25,6 +25,16 @@ INSERTS = {
     "import_jobs": "insert into import_jobs (tenant_id, uploaded_by_pod, uploaded_by_role, idempotency_key, board, file_name, file_sha256) values (%s, 'pod-a', 'r', 'k', 'topdev', 'f', 's')",
     "import_rows": "insert into import_rows (tenant_id, job_id, row_no, raw, status) select %s, id, 1, '{}', 'imported' from import_jobs limit 1",
     "outbox": "insert into outbox (tenant_id, kind, idempotency_key) values (%s, 'k', 'fix-01')",
+    # row 05 (011). Its parents (a valid Silico job and row) are made in the same statement, so the tenant is the only
+    # thing that can be wrong.
+    "import_row_status": (
+        "with j as (insert into import_jobs (tenant_id, uploaded_by_pod, uploaded_by_role, idempotency_key, board, file_name, file_sha256) "
+        "          values ('silico', 'pod-a', 'r', gen_random_uuid()::text, 'topdev', 'f', 's') returning id), "
+        "     r as (insert into import_rows (tenant_id, job_id, row_no, raw, status) "
+        "           select 'silico', id, 1, '{}', 'needs_review' from j returning id, job_id) "
+        "insert into import_row_status (row_id, tenant_id, pod_id, job_id, status) "
+        "select id, %s, 'pod-a', job_id, 'fix_queued' from r"
+    ),
 }
 
 
