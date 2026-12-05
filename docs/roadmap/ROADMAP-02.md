@@ -31,9 +31,11 @@ From the clinic change log, in this order:
   before anyone builds it.
 - **HR imports or merges a held fix** ([CL-8](../clinic/2026-12-05-clinic-change-log.md), from row 05; SPEC-05 KL-05-01,
   accepted Dec 5): a fixed row that matches the hidden exec candidate is held for HR, and the HR exec can only discard it.
-  Give the HR exec an Import action for held fixes.
+  Give the HR exec an Import action for held fixes. **→ Backlog [B-01](../backlog/B-01.md)** (Dec 5).
 - **CL-7 "Possibly the same person"** (Carbon Bank, task 1; stretch): dedupe matches only email or phone, so it misses
   candidates who use a different contact per board. Flag likely duplicates for the recruiter; never auto-merge on name.
+  Checked for the backlog on Dec 5: **larger than M**, so it stays a roadmap row. The board exports carry no employer
+  history, and it needs a flag store, a decision UI and a change to the "never match on names" rule.
 - **CL-4 Internal transfers** (Carbon Bank): our hand-off rejects existing-employee IDs. Confidential internal hiring
   plus a worker-ID transfer event.
 - **CL-5 Offline access and trust in review** (Carbon Bank, task 1; partly covered: the import finishes after logout).
@@ -44,12 +46,16 @@ From the clinic change log, in this order:
 - **CL-2 Scorecards on mobile** (Carbon Bank, CB-F7): interview branch managers before designing anything.
 - **Waiting on a decision-maker, not on us:** CL-10 whether a contact holds a candidate (Silico leadership; the database
   can enforce whichever rule they choose) · CL-12 stage visibility vs client confidentiality (Silico leadership; keep
-  "another pod" with no stage) · CL-9 the 4-hour shortlist target (a leadership KPI).
+  "another pod" with no stage) · CL-9 the 4-hour shortlist target (a leadership KPI) · restoring other pods' submittals
+  after a placement is cancelled (SPEC-03 edge case, *later*; it depends on CL-10's rule).
 - **Logged, not pursued:** CL-16 shared feedback on rejected candidates (low business impact).
 - **No change needed (validations):** CL-6 (flow #2), CL-11 (flow #3; open: who enters roll-offs into the Bench ERP),
   CL-13 (show a contact straight away).
 
+From the SPECs (checked Dec 5; larger than a backlog item):
+- **Soft locks and interview holds** (SPEC-03 edge case, *later*): the full SI-F6 state machine.
+
 Carried from ROADMAP-01:
-- **`--reset-hires` for Silico.**
+- **`--reset-hires` for Silico.** **→ Backlog [B-06](../backlog/B-06.md)** (Dec 5).
 - Out of scope per `CLAUDE.md`: AI scoring and citations, guest review links and portal, approval workflows, the three
   out-of-scope API paths, real PDF parsing, real auth, pgvector, hosting.
