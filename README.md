@@ -25,6 +25,7 @@ Open http://localhost:8000 and pick a persona in the header.
 | `scripts/smoke_00.sh` | From the host, after `up`: checks health, the services, the worker heartbeat and the seed. |
 | `scripts/proof_02.sh` | Live checks of row 02 against the running stack (runs `--reset-hires` before and after; prints counts and codes only). |
 | `scripts/proof_03.sh` | Live checks of row 03 against the running stack, **and it runs `proof_02.sh` in the same run**: the Bench ERP flows, the full bench cycle, 20 timed placements (prints the roll-off reply time and the webhook `latency_ms`: max and p95), the signature by hand, break-it checks and the personal-data scans. It runs `--reset` before and after, so it **wipes the demo DB** and leaves it freshly seeded (see "Proof script", below). |
+| `scripts/proof_06.sh` | Live checks of row 06 against the running stack: Pod A places through the app, Pod B sees the banner and the list, nobody else does, the pod and the window can't be changed from a request, no ids in the HTML, route templates in the log. Runs `--reset` before and after, so it **wipes the demo DB** (prints counts and PASS/FAIL only). |
 | `docker compose logs --no-color app sims worker \| docker compose exec -T app python tests/scan_logs.py` | Checks the container logs for any name, email, phone or national ID in the demo DB (counts only; exit 0 = clean). |
 | `docker compose exec app python scripts/make_fixtures.py` | Regenerates every fixture (deterministic; the output is committed). |
 
@@ -340,6 +341,15 @@ the placing pod's is `placed`, and the engineer is `placed`. While `placed`, no 
 Pods see only *Placed by your pod* / *Placed by another pod*, never a pod's name. The block lifts when a verified roll-off makes the engineer `available` again, or when
 the placement is **Cancel**led (the engineer goes back to what they were). A pod blocked because another pod's hire is in progress sees only *In progress in another pod*:
 hires are private to the pod that made them. Rows are always locked in one order (outbox row, candidate, hire, submittals), and `tests/test_lock_order.py` and `tests/test_placement_lock.py` prove it with real concurrent transactions.
+
+### Withdrawn submittals (row 06)
+
+When another pod's placement withdraws your pod's submittal, the **Pool page** shows a banner above the search: *"N of your pod's submittals were withdrawn in the last 14 days → view"*.
+"view" opens `/pool/withdrawn`: every withdrawn submittal of your pod, newest first (at most 200, with a note when there are more), with the candidate, the time (Vietnam time) and a fixed reason.
+The window is the tenant setting `withdrawn_banner_days` in `app/config/tenants.py` (14 for both clients; nothing in a request can change it), and the banner is drawn when the page loads: no polling, and no seen or dismiss state.
+It never names the pod that placed the engineer, and a pod sees only its own withdrawals. Carbon Bank never has any, so it never sees the banner.
+**Known limit (CL-10):** if the placing pod later cancels, your submittal stays withdrawn and still counts. Nothing restores a withdrawn submittal yet; Silico's leadership hasn't decided whether a contact should hold a candidate.
+`scripts/proof_06.sh` (after `docker compose up --build -d`; about 20 s) has Pod A place the collision engineer through the app and checks what each persona sees. Like the other proof scripts it runs `--reset` before and after, so it wipes the demo DB.
 
 ### Settings and the flag
 

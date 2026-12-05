@@ -1,6 +1,6 @@
 # PLAN-06: Show a pod its withdrawn submittals
 
-**Status:** Building (C-06-004 done) — next: C-06-005 (after the console check, below)  <!-- Draft → Approved → Building (C-06-00X) — next: <one line> → Proof → Done -->
+**Status:** Proof — H-06-005-1 (browser check, Hoang) is open; everything else passed  <!-- Draft → Approved → Building (C-06-00X) — next: <one line> → Proof → Done -->
 **Spec:** SPEC-06 (approved Dec 6, `d58cb34`, 15 ACs incl. 05b/05c/06b) · **Branch:** `feat/06-withdrawn-submittals`
 **Roadmap row:** 06 (ROADMAP-02) · fast lane (PLAN and PROOF keep their STOPs)
 
@@ -63,7 +63,7 @@ D days → view") and a list page `/pool/withdrawn`. Read-only: no migration, no
 | C-06-002 | Config keys + helpers in `tenants.py`; `GET /pool/withdrawn` stub → `501` with its OpenAPI summary and `401` | 04 (config), 08 (config text) | `/openapi.json` lists `/pool/withdrawn`; `test_no_core_branching` green; full suite (old green) | done | sonnet |
 | C-06-003 | Core `placements.withdrawn_for_my_pod` (the SPEC query: window and order on the raw `timestamptz`, the Vietnam-time string for display only, `WITHDRAWN_LIST_LIMIT = 200` with an exact count and `capped`). **Mutations:** scope on `e.properties->>'pod_id'` → AC-06-05c fails; order by the display string → AC-06-12(b) fails; restore each from a saved copy | 03 (core), 04, 05, 05b, 05c, 06, 07, 11 (core), 12, 13 | core tests in `test_withdrawn_banner.py` green; both mutations fail then restore green; `test_no_core_branching`; full suite | done | opus |
 | C-06-004 | Web: `/pool` banner (count, days from config, link), `/pool/withdrawn` page (rows, Why from config, empty text, "Showing latest 200" when capped); `pool.html`, new `pool_withdrawn.html` | 01, 02, 03, 06b, 08, 11 (page) | all of `test_withdrawn_banner.py` green; `test_access_log`, `test_zz_no_pii_in_events`, `test_shared_pool_web` green; full suite | done | sonnet |
-| C-06-005 | `scripts/proof_06.sh` (AC-06-01, 02, 03, 06b, 08 live, between two `--reset`s; prints counts/codes only); README paragraph; PROOF run: full suite, `proof_01/02/03/05/06.sh` totals, `docker compose logs … \| tests/scan_logs.py` = 0, break-it (no cookie, `?pod_id=`, `X-Pod-Id`, another tenant); Human check H-06-005-1 | 08 (logs), 09, 10 | every script PASS with totals; scan 0; PROOF log filled; H-06-005-1 result recorded from Hoang | todo | sonnet |
+| C-06-005 | `scripts/proof_06.sh` (AC-06-01, 02, 03, 06b, 08 live, between two `--reset`s; prints counts/codes only); README paragraph; PROOF run: full suite, `proof_01/02/03/05/06.sh` totals, `docker compose logs … \| tests/scan_logs.py` = 0, break-it (no cookie, `?pod_id=`, `X-Pod-Id`, another tenant); Human check H-06-005-1 | 08 (logs), 09, 10 | every script PASS with totals; scan 0; PROOF log filled; H-06-005-1 result recorded from Hoang | done | sonnet |
 
 ## Trace check
 - [x] Every AC has a card: 01 → 001/004; 02 → 001/004; 03 → 001/003/004; 04 → 001/002/003; 05, 05b, 05c, 06, 07 →
@@ -77,10 +77,11 @@ D days → view") and a list page `/pool/withdrawn`. Read-only: no migration, no
 
 ## Human checks
 ### C-06-005 Clinic view in the browser (steps: `docs/plan/cards/C-06-005.md`)
-- **H-06-005-1** After `--reset`: as Pod A, record a placement of the collision engineer (ERP-ENG-136). Switch to Pod B,
-  open Pool: the banner reads "1 of your pod's submittals were withdrawn in the last 14 days → view"; "view" lists the
-  engineer with a Vietnam time and "Withdrawn when another pod placed this candidate", no pod named. Pod C's Pool: no
-  banner. ACs: AC-06-10.
+- **H-06-005-1** The demo DB is freshly seeded. (1) Header picker "Silico · Pod A" → Go. (2) Pool: "Name contains"
+  `Huỳnh Bảo An` → Search → click the name; on the profile type Start date `2027-01-04` → Record placement. (3) Header
+  picker "Silico · Pod B" → Go → Pool: the banner reads "1 of your pod's submittals were withdrawn in the last 14 days →
+  view"; click "view": one row with the engineer, a Vietnam time and "Withdrawn when another pod placed this candidate",
+  and no pod named. (4) Picker "Silico · Pod C" → Go → Pool: no banner. ACs: AC-06-10.
   Result:
 
 ## Verification (end to end)
@@ -110,21 +111,34 @@ D days → view") and a list page `/pool/withdrawn`. Read-only: no migration, no
 ## PROOF log
 (Results of the Human checks are copied in here with their dates.)
 
+**Run Sun Dec 6, 2026**, on the stack from `docker compose up --build -d` (migrations: no new one in this row).
+- Full suite (`docker compose exec app pytest`, after the last code change, `a3ca7fe`): **752 passed, 0 failed**.
+  Docs and `scripts/proof_06.sh` changed after that; no code did.
+- Proof scripts, each from a fresh `--reset`: `proof_06.sh` **34 PASS / 0 FAIL** (new), `proof_01.sh` 61 / 0, `proof_02.sh`
+  63 / 0, `proof_03.sh` 129 / 0, `proof_05.sh` 27 / 0. The last four are the same totals as at row 05.
+- `scan_logs` over `docker compose logs app sims worker` (inside `proof_06.sh`): 6,568 lines, 526 values, **0 found**. Pod B's
+  `/pool` (the banner) 0; Pod C's `/pool/withdrawn` 0; Pod B's `/pool/withdrawn` finds the engineer's name (1): the control
+  that proves the scan sees names.
+- Break-it (in `proof_06.sh`, real calls): no cookie `401` on both pages; `?pod_id=pod-a&pod=pod-a` plus `X-Pod-Id: pod-a`
+  as Pod B still gives Pod B's count 1 and row; Pod A with `?pod_id=pod-b` still gets nothing; `?days=1&since_days=1`
+  doesn't change "14 days"; the whole HTML of both pages holds no submittal id, hire id, pod id or pod name.
+- EXPLAIN ANALYZE and the 285 ms → 1.65 ms change: see "PROOF notes" above.
+
 | AC | Pass / fail | Evidence |
 | --- | --- | --- |
-| AC-06-01 | | |
-| AC-06-02 | | |
-| AC-06-03 | | |
-| AC-06-04 | | |
-| AC-06-05 | | |
-| AC-06-05b | | |
-| AC-06-05c | | |
-| AC-06-06 | | |
-| AC-06-06b | | |
-| AC-06-07 | | |
-| AC-06-08 | | |
-| AC-06-09 | | |
-| AC-06-11 | | |
-| AC-06-12 | | |
-| AC-06-13 | | |
-| AC-06-10 | | |
+| AC-06-01 | pass | `test_withdrawn_banner_pod_b_sees_one_after_pod_a_places_the_collision_engineer`; live: `proof_06.sh` (Pod A places through the app; Pod B banner count 1, text, link, no `hx-*`) |
+| AC-06-02 | pass | `test_withdrawn_list_pod_b_sees_the_engineer_with_the_event_time_and_no_pod`; live: one row, candidate link, the event's Vietnam time, the configured Why |
+| AC-06-03 | pass | `test_withdrawn_scope_no_other_pod_or_tenant_sees_the_banner_or_rows` (Pod B's positive case in the same test); live: Pod A, Pod C, CB recruiter, CB HR exec: no banner, 0 rows |
+| AC-06-04 | pass | `test_withdrawn_window_15_days_listed_not_counted_13_days_counted`, `test_withdrawn_window_changing_the_config_changes_the_count_and_the_text`, `test_withdrawn_window_no_14_hard_coded_in_the_templates_or_the_core`, `test_withdrawn_window_no_query_parameter_can_change_it` |
+| AC-06-05 | pass | `test_withdrawn_cancel_pod_a_cancelling_its_own_placement_counts_nothing_for_pod_a` (also pins KL-06-04: Pod B still 1) |
+| AC-06-05b | pass | `test_withdrawn_restore_drops_out_and_a_second_withdrawal_shows_once_at_its_own_time` (restore planted as admin: no app path restores, CL-10) |
+| AC-06-05c | pass | `test_withdrawn_scope_comes_from_the_submittal_not_the_event`. **Mutation** (scope on the event's `pod_id`) fails it; restored from a copy, identical. Rerun on the one-pass query at C-06-003 |
+| AC-06-06 | pass | `test_withdrawn_empty_tenant_or_pod_setting_returns_nothing` |
+| AC-06-06b | pass | `test_withdrawn_scope_a_pod_in_the_query_or_a_header_is_ignored`; live: the `proof_06.sh` spoof checks |
+| AC-06-07 | pass | `test_withdrawn_order_updated_at_is_not_the_withdrawal_time` |
+| AC-06-08 | pass | `test_withdrawn_list_no_cookie_is_401_on_both_pages`, `test_withdrawn_list_pages_write_no_event_and_log_their_route_templates`, `test_withdrawn_list_why_is_the_tenant_config_text_and_pages_hold_no_ids`, `test_withdrawn_html_whole_document_holds_no_ids_in_attributes_or_urls` (+ its planted-violation test); `test_zz_no_pii_in_events` and `test_no_core_branching` in the 752; live: `proof_06.sh` (no id in the whole HTML, no event written by the pages, route templates in the log, `scan_logs` 0) |
+| AC-06-09 | pass | 752 passed, 0 failed; `proof_01.sh` 61/0, `proof_02.sh` 63/0, `proof_03.sh` 129/0, `proof_05.sh` 27/0, `proof_06.sh` 34/0 |
+| AC-06-10 | **open** | Human check H-06-005-1, Hoang: not run yet. Result below stays blank until Hoang reports it |
+| AC-06-11 | pass | `test_withdrawn_cap_200_rows_newest_first_with_an_exact_count` (200 not capped; 201: 200 rows, count 201, "Showing latest 200") |
+| AC-06-12 | pass | `test_withdrawn_order_different_months_newest_first`, `test_withdrawn_order_same_minute_uses_the_timestamp_not_the_string`, `test_withdrawn_window_edge_one_minute_inside_counts_one_minute_outside_doesnt`. **Mutation** (order by the display string) fails the same-minute test; restored from a copy |
+| AC-06-13 | pass | `test_withdrawn_plan_events_is_not_scanned_once_per_submittal`. **Mutation** (the old lateral query) fails it: `Seq Scan` on `events`, 60 loops; restored from a copy |
