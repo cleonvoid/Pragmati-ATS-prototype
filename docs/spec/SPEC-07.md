@@ -8,10 +8,14 @@
 | --- | --- | --- |
 | FR-07-01 | `GET /impact` renders the viewer's tenant's tiles. Which tiles a tenant has comes from a new `impact_tiles` list in `app/config/tenants.py` (Carbon Bank: `import`, `handoff`, `pii`; Silico: `import`, `rolloff`, `pii`). No `if tenant ==` anywhere | OUT-07-01 |
 | FR-07-02 | **Import tile** ("measured from events"): over the tenant's `import_completed` events, merge rate = sum(`merged`) ÷ sum(`rows`) as a %, total `needs_review`, total `rows`, and n = the number of import jobs | OUT-07-01 |
-| FR-07-03 | **Hand-off tile** ("Hand-off to {handoff_system_name}", "measured from events"): held = distinct `hire_id`s with a `handoff_held`; time held → sent per hire = its first sent event (the tenant's `handoff_events.sent`) after its first `handoff_held`, shown as median and max (nearest rank) with n; duplicate sends = hires with more than one sent event (must be 0) | OUT-07-01 |
-| FR-07-04 | **Roll-off tile** ("measured from events"): p95 (nearest rank, as in PLAN-03's PROOF) and n of `bench_rolloff_received.latency_ms`, which is the worker's own roll-off → searchable time (`app/core/availability.py`), and of the tenant's sent-event `latency_ms` (`webhook_delivered`). Beside it, one static figure labelled "measured in proof_03": **ATS reply to a roll-off, p95 19 ms, max 20 ms, n = 23** (PLAN-03 PROOF). That figure is the ERP's own timing and isn't stored in `events`. See Q-07-01 | OUT-07-01 |
+| FR-07-03 | **Hand-off tile** ("Hand-off to {handoff_system_name}", "measured from events"). **No held → sent time** (changed Dec 6 by Hoang, PLAN-07 Step 0: that time is how long the lock stayed on, not product speed, and `events` can't separate the two because `handoff_released` and the sent event share a transaction, `app/core/hires.py:395-396`). It shows: held = distinct `hire_id`s with `handoff_held`; released = distinct `hire_id`s with `handoff_released`; still held now (`hires.status = 'held'`, the viewer's pod); duplicate sends = hires with more than one sent event (must be 0); tries used by held hires = `attempts` on the sent event of each hire that had a `handoff_held` (expect 1 each). Static line: "After the lock lifts, sent within 5 s — measured in proof_02 (AC-02-21)." | OUT-07-01 |
+| FR-07-04 | **Roll-off tile** ("measured from events"): p95 (nearest rank, as in PLAN-03's PROOF) and n of `bench_rolloff_received.latency_ms`, labelled exactly "roll-off received → worker makes the engineer searchable (the commit adds a few ms)" (Q-07-01, decided Dec 6), and of the tenant's sent-event `latency_ms` (`webhook_delivered`). Static line: "ATS reply to the ERP (the 202): p95 19 ms, n = 23 — measured in proof_03." `events` doesn't store that figure | OUT-07-01 |
 | FR-07-05 | **PII tile** ("measured from events"): the number of distinct contact and ID values the viewer can read that appear anywhere in the text of the tenant's `events.properties`. Values: `candidates.email`, `phone`, `email_norm`, `phone_norm`; the same four on `candidate_sources`; each phone also in its local `0…` form (from `+84…`); `hires.national_id`. One read-only SQL statement under the viewer's RLS, with the events' text read once (`with ev as materialized (select properties::text …)`; see *Measured*). It must show **0**, with "scanned N values you can read" and "logs and the outbox are scanned by the proof scripts" | OUT-07-01 |
 | FR-07-06 | A tile whose events don't exist yet shows **"no events yet"**, never 0 or 0 %. The PII tile with no events shows "no events yet" too | OUT-07-01 |
+| FR-07-08 | A header on the page, always shown: "Figures from this database's events since <oldest event time>, <N> events. On the demo database these come from scripted or demo activity, not real usage." The tiles keep their labels (Hoang, Dec 6) | OUT-07-01 |
+| FR-07-09 | The hand-off change of PLAN-07 Step 0. It is folded into FR-07-03 as changed Dec 6, so it has no separate requirement | OUT-07-01 |
+| FR-07-10 | `scripts/demo_activity.sh` drives real routes only: the three board imports, the seeded `payroll_lock_demo` hire confirmed with the lock on, then the lock off after about 5 s and back to `auto`, one Silico roll-off (not ERP-ENG-111) and one Pod A placement. It never resets, plants or inserts, and stops if a precondition doesn't hold, saying: "Already run on this database: reset with `python -m app.seed --reset`, then run this again (from the host: `docker compose exec app python -m app.seed --reset`)." | OUT-07-01 |
+| FR-07-11 | README "Impact panel" section: `docker compose up --build -d`, then `scripts/demo_activity.sh`, then open `/impact`. The proof scripts reset the DB, so run `demo_activity.sh` last | OUT-07-01 |
 | FR-07-07 | One nav link "Impact" in `base.html` (`data-nav="impact"`). Each tile and value carries a `data-tile` / `data-value` marker for the proof script | OUT-07-01 |
 
 ## Data
@@ -31,9 +35,9 @@ None added or changed. Reads `events` (RLS: tenant only), and for the PII tile `
 | Case | now / later / n/a | Behaviour |
 | --- | --- | --- |
 | Bad input | n/a | The page takes no input |
-| Duplicates | now | Duplicate sends are the measured thing (FR-07-03); a hire held twice counts once, from its first hold |
+| Duplicates | now | Duplicate sends are the measured thing (FR-07-03); a hire held twice counts once |
 | Two people at once | n/a | Read-only |
-| Failure and retry | now | A hire that is held and never sent counts in "held" and not in the timings ("still held: N") |
+| Failure and retry | now | A hire that is held and not yet sent shows in "still held now"; no timing is shown (FR-07-03) |
 | Permissions | now | No JWT → 401. Each tenant sees only its own events (RLS). A recruiter's PII scan covers what they can read: the `exec_band_L9` contacts and another pod's hire national IDs are outside it, and the tile's "values you can read" says so. The HR exec's scan includes the exec candidate |
 | Money / time | now | All events since the DB was seeded. `--reset-hires` doesn't reset the page (nothing is deleted; the figures are history). The page shows the time of the oldest event it counted |
 | No data | now | "no events yet" (FR-07-06) |
@@ -49,14 +53,17 @@ returns a count, never the values matched. Queries take no request parameters. N
 | AC-07-01 | `GET /impact` with no cookie or a bad JWT → `401` | FR-07-01 |
 | AC-07-02 | Carbon Bank sees `import`, `handoff`, `pii` and Silico sees `import`, `rolloff`, `pii` (by `data-tile`); `tests/test_no_core_branching.py` still passes | FR-07-01 |
 | AC-07-03 | Import tile values equal a direct SQL sum over that tenant's `import_completed` | FR-07-02 |
-| AC-07-04 | After a held hire is released: held, median and max held → sent equal direct SQL; duplicate sends = 0 | FR-07-03 |
-| AC-07-05 | After a roll-off and a placement: both p95s and n equal direct SQL (nearest rank); the static figure carries "proof_03" | FR-07-04 |
+| AC-07-04 | After a held hire is released: held, released, still held, duplicate sends and tries equal direct SQL; duplicate sends = 0; tries = 1; the page has no held → sent time | FR-07-03 |
+| AC-07-05 | After a roll-off and a placement: both p95s and n equal direct SQL (nearest rank); the live figure carries the Q-07-01 label; the static line carries "proof_03" | FR-07-04 |
 | AC-07-06 | PII tile shows 0. **Mutation check (test DB only):** a planted `events` row with a seeded email in `properties` (inserted by SQL, past `emit()`) makes it 1 | FR-07-05 |
 | AC-07-12 | The PII tile returns a count only. A planted value (AC-07-06's test) never appears in the page HTML, the access log, the app's logs or any error response; the access log line for the page is `GET /impact 200 <ms>` with no query string, and a request to `/impact?x=<planted value>` logs no query either | FR-07-05 |
 | AC-07-07 | A tenant with no events of a tile's kind shows "no events yet" on it, never `0` | FR-07-06 |
 | AC-07-08 | Isolation: a Carbon Bank event doesn't change Silico's figures and vice versa; the page contains no pod name or id, candidate id or hire id | FR-07-01, FR-07-05 |
 | AC-07-09 | Read-only: row counts of `events`, `outbox`, `hires`, `candidates` are unchanged by `GET /impact`; no new migration file | FR-07-01 |
 | AC-07-10 | `scripts/proof_07.sh` passes, then `proof_01`, `02`, `03`, `05`, `06` pass (each with its pass and fail totals) | FR-07-07 |
+| AC-07-13 | The header's oldest event time and N equal SQL over the viewer's tenant | FR-07-08 |
+| AC-07-14 | `proof_07.sh` checks both states: after a fresh reset (header N for Carbon Bank = 0; every Carbon Bank tile "no events yet") and after activity (filled) | FR-07-06, FR-07-08 |
+| AC-07-15 | After `demo_activity.sh` on a fresh reset, every configured tile for both tenants shows a figure; the script holds no SQL write (no `insert`, `update`, `delete`); a second run stops and changes nothing | FR-07-10, FR-07-11 |
 | AC-07-11 | Human check: the **Impact** link shows for every persona; the tiles read sensibly for the Carbon Bank recruiter, the HR exec and Pod B | FR-07-07 |
 
 ## Known limits
@@ -73,7 +80,7 @@ returns a count, never the values matched. Queries take no request parameters. N
 | demo `pragmati` | Silico Pod A | 120 | 4 | 0.89 ms |
 | test `pragmati_test` (same fixture + 20,060 Silico events from test runs) | Silico Pod A | 120 | 20,060 | 327–339 ms with `strpos(e.properties::text, v)` per pair; **65–73 ms with `ev as materialized`** (chosen). Found: 0 |
 
-## Q-07-01 evidence (default taken only if Hoang agrees at the PLAN STOP)
+## Q-07-01 evidence (decided Dec 6: compute live, with the exact label in FR-07-04)
 - Emitted: `app/core/availability.py:69` (success, with `latency_ms`) and `:57` (unknown engineer, no latency), inside
   `run_release` (`:48`), which the worker calls at `app/worker.py:62`.
 - **Start:** `outbox.created_at` (`db/migrations/001_foundation.sql:29`, `default now()`), written by the insert at
@@ -92,7 +99,4 @@ returns a count, never the values matched. Queries take no request parameters. N
   max 20 ms.
 
 ## Open
-- **Q-07-01 (needs Hoang):** the brief puts "roll-off → searchable p95 ≈ 0.3 s" on the tile as a static proof_03 figure,
-  but `bench_rolloff_received.latency_ms` already *is* roll-off → searchable (proof_03 reported p95 315 ms from that
-  field), so the page can compute it live. Default above: compute it live, and use the static slot for the figure
-  `events` can't give, the ATS reply time (p95 19 ms). Alternative: keep the static 0.3 s as written.
+None. Q-07-01 was decided Dec 6 (FR-07-04). The hold time was decided the same day (FR-07-03).
