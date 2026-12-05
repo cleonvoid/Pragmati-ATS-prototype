@@ -4,65 +4,52 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Pragmati ATS (prototype){% endblock %}</title>
+  <link rel="stylesheet" href="/static/app.css">
   <script src="/static/htmx-4.0.2.min.js"></script>
-  <style>
-    body { font-family: system-ui, sans-serif; margin: 0; color: #1d2330; }
-    header { display: flex; gap: 1rem; align-items: center; padding: .6rem 1rem; background: #1d2330; color: #fff; }
-    header strong { margin-right: auto; }
-    header nav a { color: #fff; }
-    header form { display: flex; gap: .4rem; align-items: center; margin: 0; }
-    main { padding: 1rem 1.5rem; max-width: 60rem; }
-    .note { background: #fff7e0; border-left: 4px solid #d4a000; padding: .5rem .8rem; margin: .4rem 0; }
-    .muted { color: #667; }
-    .error { color: #b00020; }
-    table { border-collapse: collapse; } td, th { padding: .25rem .6rem; border-bottom: 1px solid #e3e6ee; text-align: left; }
-    .job, .review-row { border: 1px solid #e3e6ee; border-radius: 4px; padding: .4rem .7rem; margin: .4rem 0; }
-    .job.error { border-color: #b00020; }
-    #upload-panel form { display: flex; gap: 1rem; align-items: end; flex-wrap: wrap; margin-bottom: .6rem; }
-    #upload-panel label { display: flex; flex-direction: column; gap: .2rem; font-size: .85rem; }
-    .fields { display: grid; grid-template-columns: max-content 1fr; gap: .1rem .8rem; margin: .4rem 0; font-size: .85rem; }
-    .fields dt { color: #667; } .fields dd { margin: 0; white-space: pre-wrap; word-break: break-word; }
-    .hire { border: 1px solid #e3e6ee; border-radius: 4px; padding: .5rem .8rem; margin: .5rem 0; }
-    .hire form { display: flex; gap: .6rem; align-items: end; flex-wrap: wrap; margin: .4rem 0; }
-    .hire label, #offer-form label { display: flex; flex-direction: column; gap: .2rem; font-size: .85rem; }
-    #offer-form form { display: flex; gap: .6rem; align-items: end; flex-wrap: wrap; }
-    .status { font-weight: 600; }
-    .layout { display: flex; align-items: flex-start; }
-    .layout main { flex: 1; }
-    #event-console { width: 26rem; max-height: calc(100vh - 3rem); overflow-y: auto; position: sticky; top: 0;
-                     background: #f5f6fa; border-left: 1px solid #e3e6ee; padding: .6rem .8rem; font-size: .8rem; }
-    #event-console pre { margin: .2rem 0 .7rem; white-space: pre-wrap; background: #fff; padding: .4rem; border: 1px solid #e3e6ee; }
-  </style>
 </head>
 <body>
-  <header>
-    <strong>Pragmati ATS · prototype</strong>
-    {% if persona %}<nav><a href="/">Home</a> · <a href="/imports">Import</a> · <a href="/pool">Pool</a>{% set nav = hire_nav(persona) %}{% if nav %} · <a href="/hires">{{ nav }}</a>{% endif %}</nav>{% endif %}
-    <span>{% if persona %}You are: {{ persona.label }}{% else %}Not signed in{% endif %}</span>
-    <form method="post" action="/login">
-      <label for="persona-picker">Switch persona</label>
-      <select id="persona-picker" name="persona">
-        {% for key, p in personas.items() %}
-          <option value="{{ key }}" {% if persona and persona.key == key %}selected{% endif %}>{{ p.label }}</option>
-        {% endfor %}
-      </select>
-      <button type="submit">Go</button>
-    </form>
+{% set path = request.url.path %}
+<div class="shell">
+  <aside class="side">
+    <div class="who">
+      <span class="muted">{% if persona %}Signed in as{% else %}Not signed in. Pick a persona:{% endif %}</span>
+      {# Dev stub, not real sign-in: picking a persona issues the dev JWT cookie. #}
+      <form method="post" action="/login">
+        <select id="persona-picker" name="persona" aria-label="Switch persona">
+          {% for key, p in personas.items() %}
+            <option value="{{ key }}" {% if persona and persona.key == key %}selected{% endif %}>{{ p.label }}</option>
+          {% endfor %}
+        </select>
+        <button type="submit" class="btn">Go</button>
+      </form>
+    </div>
     {% if persona %}
-      <form method="post" action="/logout"><button type="submit">Sign out</button></form>
+      <nav class="nav">
+        <a href="/pool" {% if path.startswith("/pool") or path.startswith("/candidates") %}aria-current="page"{% endif %}>Pool</a>
+        <a href="/imports" {% if path.startswith("/imports") %}aria-current="page"{% endif %}>Import</a>
+        {% set nav = hire_nav(persona) %}
+        {% if nav %}<a href="/hires" {% if path.startswith("/hires") %}aria-current="page"{% endif %}>{{ nav }}</a>{% endif %}
+        <a href="/" {% if path == "/" %}aria-current="page"{% endif %}>Overview</a>
+      </nav>
+      <form method="post" action="/logout" class="signout"><button type="submit">Sign out</button></form>
     {% endif %}
-  </header>
-  <div class="layout">
-    <main>
-      {% block content %}{% endblock %}
-    </main>
-    {% if persona %}
-      {# Event console (Artifact 12). htmx 4: attributes sit on the element that fires; no inheritance. #}
-      {# hx-include carries the "show all" checkbox (inside the panel) into every poll; no checkbox yet, nothing is sent. #}
-      <aside id="event-console" hx-get="/events/recent" hx-trigger="load, every 2s" hx-include="#console-all">
+  </aside>
+
+  {# Bare <main>: the tests find the page body with an exact "<main>" match. #}
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+
+  {% if persona %}
+    {# Event console (Artifact 12), open by default; the summary folds it to a strip. htmx 4: attributes sit on the
+       element that fires; no inheritance. hx-include carries the "show all" checkbox (inside the panel) into every poll. #}
+    <details class="console" open>
+      <summary>Events</summary>
+      <div id="event-console" hx-get="/events/recent" hx-trigger="load, every 2s" hx-include="#console-all">
         <p class="muted">Loading events…</p>
-      </aside>
-    {% endif %}
-  </div>
+      </div>
+    </details>
+  {% endif %}
+</div>
 </body>
 </html>

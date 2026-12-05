@@ -1,0 +1,34 @@
+{# Where this candidate's latest hire is: one plain sentence, then the four steps it goes through in order.
+   Needs: journey (from hires_web.journey: status, status_label, reason_text, masked_id, branch_code, start_date,
+   system, held_message, ui). Reads only. Accepted or rejected: the offer form below corrects it; Retry and Cancel stay on the hires page.
+   Step states: done, now (waiting), stop (needs a person). #}
+{% set j = journey %}
+{% set s = j.status %}
+<div class="journey-box">
+  <p class="story">
+    {% if s == "accepted" %}{{ j.ui.tab }} recorded, not checked yet. Check it with the form below.
+    {% elif s == "rejected" %}{{ j.ui.tab }} rejected: {{ j.reason_text or "see the reason" }}. Correct it below.
+    {% elif s == "queued" %}Checked and queued. It goes to {{ j.system }} in a few seconds.
+    {% elif s == "held" %}Checked. <span class="held">{{ j.held_message }}</span>; it is sent automatically after that.
+    {% elif s == "failed" %}Couldn't be sent to {{ j.system }}{% if j.reason_text %}: {{ j.reason_text }}{% endif %}. Retry or cancel it on the <a href="/hires">{{ j.ui.nav }}</a> page.
+    {% elif s == "sent" %}Sent to {{ j.system }}.
+    {% else %}{{ j.status_label }}.{% endif %}
+  </p>
+
+  {% set checked = "done" if s in ("queued", "held", "failed", "sent") else ("stop" if s == "rejected" else "") %}
+  {% set sent = "done" if s == "sent" else ("now" if s in ("queued", "held") else ("stop" if s == "failed" else "")) %}
+  <ol class="journey" aria-label="Where this {{ j.ui.tab | lower }} is">
+    <li class="done"><b>In the pool</b></li>
+    <li class="done"><b>{{ j.ui.tab }} recorded</b>Starts {{ j.start_date }}</li>
+    <li class="{{ checked }}"><b>Checked</b>{% if s == "rejected" %}Rejected{% elif checked == "done" %}Valid{% else %}Not yet{% endif %}</li>
+    <li class="{{ sent }}"><b>Sent to {{ j.system }}</b>{% if s == "held" %}Held{% elif s == "queued" %}Queued{% elif s == "failed" %}Failed{% elif s == "sent" %}Done{% else %}Not yet{% endif %}</li>
+  </ol>
+
+  {# Accepted or rejected: the form below shows these fields, so they are not repeated here. #}
+  {% if s not in ("accepted", "rejected") and ("national_id" in j.ui.fields or "branch_code" in j.ui.fields) %}
+    <dl class="fields">
+      {% if "national_id" in j.ui.fields %}<dt>National ID</dt><dd>{{ j.masked_id }}</dd>{% endif %}
+      {% if "branch_code" in j.ui.fields %}<dt>Branch</dt><dd>{{ j.branch_code or "–" }}</dd>{% endif %}
+    </dl>
+  {% endif %}
+</div>

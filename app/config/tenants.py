@@ -28,6 +28,7 @@ TENANTS = {
         "placement_locks_candidate": False,
         "hire_ui": {
             "nav": "Hires",
+            "tab": "Hire",  # the candidate page's tab for this person's hire
             "form_title": "Record accepted offer",
             "submit": "Record offer",
             "fields": ["national_id", "branch_code", "start_date"],
@@ -49,6 +50,7 @@ TENANTS = {
         "placement_locks_candidate": True,
         "hire_ui": {
             "nav": "Placements",
+            "tab": "Placement",
             "form_title": "Record placement (client confirmed)",
             "submit": "Record placement",
             "fields": ["start_date"],

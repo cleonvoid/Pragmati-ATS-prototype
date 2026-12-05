@@ -5,8 +5,11 @@
    (what was just submitted, to re-show). #}
 {% set f = typed or h %}
 <div class="hire" id="hire-{{ h.id }}" data-hire-id="{{ h.id }}"{% if h.polling %} hx-get="/hires/{{ h.id }}/status" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
-  <a href="/candidates/{{ h.candidate_id }}">{{ h.name }}</a>
-  · <span class="status">{{ h.status_label }}</span>
+  {% set tone = {"sent": "green", "queued": "amber", "held": "amber", "rejected": "red", "failed": "red", "accepted": ""}.get(h.status, "") %}
+  <div class="hire-head">
+    <a href="/candidates/{{ h.candidate_id }}?tab=hire" class="hire-name">{{ h.name }}</a>
+    <span class="tag status {{ tone }}">{{ h.status_label }}</span>
+  </div>
   <dl class="fields">
     {% if "national_id" in ui.fields %}<dt>National ID</dt><dd>{{ h.masked_id }}</dd>{% endif %}
     {% if "branch_code" in ui.fields %}<dt>Branch</dt><dd>{{ h.branch_code or "–" }}</dd>{% endif %}

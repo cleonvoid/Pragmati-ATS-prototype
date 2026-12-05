@@ -274,6 +274,24 @@ def offer_context(conn, persona: Persona, candidate_id: str, typed: dict | None 
     }
 
 
+def journey(conn, persona: Persona, candidate_id: str) -> dict | None:
+    """Where this candidate's latest hire is, for the status line on the candidate page's Hire/Placement tab.
+    Reads only: the newest hire this persona can see (RLS: this tenant's, this pod's), as the hires page shows it.
+    None for a tenant without hires, or when there is no hire, or the newest one was cancelled."""
+    if not flagged(persona):
+        return None
+    row = conn.execute(
+        f"select {HIRE_COLUMNS} from hires h join candidates c on c.id = h.candidate_id "
+        "where h.candidate_id = %s order by h.created_at desc limit 1",
+        (candidate_id,),
+    ).fetchone()
+    if row is None or row[6] == "cancelled":
+        return None
+    shown = row_of(row, persona)
+    del shown["national_id"]  # the whole ID only ever goes into the Confirm form on /hires; this page shows masked_id
+    return {**shown, **tenant_config.message_names(persona.tenant_id), "ui": tenant_config.hire_ui(persona.tenant_id)}
+
+
 def offer_form_response(request: Request, persona: Persona, candidate_id: str, status_code: int, error_code: str,
                         typed: dict) -> HTMLResponse:
     with tenant_tx(persona) as conn:

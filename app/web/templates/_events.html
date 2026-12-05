@@ -1,15 +1,17 @@
-{# Fragment for the event console. Polled every 2 s; swapped into <aside id="event-console">. #}
-<h3>Events <span class="muted">(your tenant, newest first)</span></h3>
+{# Fragment for the event console. Polled every 2 s; swapped into <div id="event-console">. Each event's JSON sits in a bare
+   <pre> (the tests read them from there). #}
+<p class="muted" style="margin-top:0">Your tenant, newest first.</p>
 {% if has_reset %}
-  {# Only shown once a demo reset has happened. Checked = all events; the polls send it back through hx-include on the aside. #}
+  {# Only shown once a demo reset has happened. Checked = all events; the polls send it back through hx-include. #}
   <label class="muted"><input type="checkbox" id="console-all" name="all" value="1" {% if show_all %}checked{% endif %}
-    hx-get="/events/recent" hx-trigger="change" hx-target="#event-console" hx-include="this"> show all (since the latest demo reset by default)</label>
+    hx-get="/events/recent" hx-trigger="change" hx-target="#event-console" hx-include="this"> Show all (since the latest demo reset by default)</label>
 {% endif %}
 {% for e in events %}
-  <div>
-    <strong>{{ e.event_name }}</strong> <span class="muted">{{ e.ts }} ICT · {{ e.ui_trigger }} · #{{ e.id }}</span>
+  <div class="ev">
+    <strong>{{ e.event_name }}</strong> <span class="muted">{{ e.ts }} ICT</span><br>
+    <span class="muted">{{ e.ui_trigger }}, #{{ e.id }}</span>
     <pre>{{ e.json }}</pre>
   </div>
 {% else %}
-  <p class="muted">No events yet. Flows from row 01 on emit them as you click.</p>
+  <p class="muted">No events yet. They appear here as you click.</p>
 {% endfor %}

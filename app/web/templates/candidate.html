@@ -1,70 +1,107 @@
 {% extends "base.html" %}
+{% block title %}{{ p.full_name }} · Pragmati ATS{% endblock %}
 {% block content %}
-  <p><a href="/pool">← Pool</a></p>
+  {# The candidate is the page. Above the tabs: only what a recruiter needs before acting. Below: one tab at a time.
+     Tabs are plain links (?tab=cv); every panel is in the page and the others are hidden, so nothing needs JavaScript.
+     Pods: only "your pod" and a count of the others, never a pod name (a pod is a client account). The phrases stay
+     lowercase in the HTML (the tests read them); .cap capitalises the first letter on screen. #}
+  <p class="crumbs"><a href="/pool">Pool</a></p>
   <h1>{{ p.full_name }}</h1>
 
-  <dl class="fields">
-    <dt>Email</dt><dd>{{ p.email or "–" }}</dd>
-    <dt>Phone</dt><dd>{{ p.phone or "–" }}</dd>
-    <dt>Skills</dt><dd>{{ p.skills | join(", ") or "–" }}</dd>
-    <dt>Seniority</dt><dd>{{ p.seniority or "–" }}</dd>
+  <dl class="props">
+    {# Empty facts are left out, like empty properties in a document. #}
+    {% if p.availability %}
     <dt>Availability</dt>
-    <dd>{% if p.availability == "available" and p.available_from %}Available from {{ p.available_from }}{% else %}{{ p.availability or "–" }}{% endif %}</dd>
+    <dd>
+      {% if p.availability == "placed" %}
+        <span class="tag violet">{% if p.placed_by_my_pod %}Placed by your pod{% else %}Placed by another pod{% endif %}</span>
+      {% elif p.availability == "available" and p.available_from %}
+        <span class="tag green">Available from {{ p.available_from }}</span>
+      {% elif p.availability == "available" %}
+        <span class="tag green">Available</span>
+      {% else %}
+        <span class="tag cap">{{ p.availability }}</span>
+      {% endif %}
+    </dd>
+    {% endif %}
+    {% if p.seniority %}<dt>Seniority</dt><dd class="cap">{{ p.seniority }}</dd>{% endif %}
+    <dt>Skills</dt>
+    <dd>{% for s in p.skills %}<span class="tag">{{ s }}</span>{% else %}<span class="muted">–</span>{% endfor %}</dd>
+    {% if multi_pod %}{# One-pod tenants (Carbon Bank's talent team) have nothing to say here. #}
+    <dt>Pods</dt>
+    <dd class="cap">
+      {% if p.active_in_my_pod %}active in your pod{% endif %}
+      {% if p.active_in_other_pods %}{% if p.active_in_my_pod %}, {% endif %}active in {{ p.active_in_other_pods }} other pod{{ "" if p.active_in_other_pods == 1 else "s" }}{% endif %}
+      {% if not p.active_in_my_pod and not p.active_in_other_pods %}<span class="muted">not active in any pod</span>{% endif %}
+    </dd>
+    {% endif %}
+    <dt>Contact</dt><dd>{{ p.email or "–" }}<br>{{ p.phone or "–" }}</dd>
     <dt>Consent</dt>
     <dd>{% if p.consent_at %}Consent given {{ p.consent_at }}{% else %}Consent not verified{% endif %}
         {% if p.consent_source %}<span class="muted">({{ p.consent_source }})</span>{% endif %}</dd>
   </dl>
 
-  {# Pods: only "your pod" and a count of the others, never a pod name (a pod is a client account). #}
-  <p>
-    {% if p.active_in_my_pod %}active in your pod{% endif %}
-    {% if p.active_in_other_pods %}{% if p.active_in_my_pod %} · {% endif %}active in {{ p.active_in_other_pods }} other pod{{ "" if p.active_in_other_pods == 1 else "s" }}{% endif %}
-    {% if not p.active_in_my_pod and not p.active_in_other_pods %}<span class="muted">not active in any pod</span>{% endif %}
-  </p>
   {% if p.contacted_by_my_pod or p.contacted_by_other_pod %}
-    <p>
+    <p class="callout amber cap">
       {% if p.contacted_by_my_pod %}contacted this week by your pod{% endif %}
-      {% if p.contacted_by_other_pod %}{% if p.contacted_by_my_pod %} · {% endif %}contacted this week by another pod{% endif %}
+      {% if p.contacted_by_other_pod %}{% if p.contacted_by_my_pod %}; {% endif %}contacted this week by another pod{% endif %}
     </p>
   {% endif %}
 
   {# Row 03: while the candidate is placed, no pod may submit or place them, and no pod is named. #}
   {% if p.availability == "placed" %}
-    <p><strong>{% if p.placed_by_my_pod %}Placed by your pod{% else %}Placed by another pod{% endif %}</strong>
-      {% if p.my_submittal_withdrawn and not p.placed_by_my_pod %}<br>Your pod's submittal was withdrawn{% endif %}</p>
+    {% if p.my_submittal_withdrawn and not p.placed_by_my_pod %}<p class="callout">Your pod's submittal was withdrawn</p>{% endif %}
   {% else %}
-  <form method="post" action="/candidates/{{ p.id }}/contact">
-    <button type="submit">Log contact</button>
-    <span class="muted">Records that your pod reached out today.</span>
-  </form>
+    <div class="actions">
+      <form method="post" action="/candidates/{{ p.id }}/contact">
+        <button type="submit" class="primary">Log contact</button>
+      </form>
+      {% if offer and not offer.placed and not offer.blocked %}
+        <a class="btn" href="?tab=hire">{{ offer.ui.submit }}</a>
+      {% endif %}
+    </div>
   {% endif %}
 
-  <h2>Sources</h2>
-  <table>
-    <tr><th>Board</th><th>Seen</th><th>Email as given</th><th>Phone as given</th></tr>
-    {% for s in p.sources %}
-      <tr><td>{{ s.board }}</td><td>{{ s.seen_at }}</td><td>{{ s.email or "–" }}</td><td>{{ s.phone or "–" }}</td></tr>
-    {% else %}
-      <tr><td colspan="4" class="muted">No sources.</td></tr>
+  {% set labels = {"notes": "Notes", "cv": "CV", "sources": "Sources", "hire": offer.ui.tab if offer else ""} %}
+  <nav class="tabs" aria-label="About this candidate">
+    {% for key in ("notes", "cv", "sources", "hire") if key != "hire" or offer %}
+      <a href="?tab={{ key }}" {% if tab == key %}aria-current="page"{% endif %}>{{ labels[key] }}
+        {%- if key == "notes" and p.notes %} <span class="n">{{ p.notes | length }}</span>{% endif %}
+        {%- if key == "sources" and p.sources %} <span class="n">{{ p.sources | length }}</span>{% endif %}</a>
     {% endfor %}
-  </table>
+  </nav>
 
-  <h2>Your pod's notes</h2>
-  <p class="muted">Only your pod can see these.</p>
-  {% for n in p.notes %}
-    <div class="note">{{ n.body }}<br><span class="muted">{{ n.created_at }}</span></div>
-  {% else %}
-    <p class="muted">No notes yet.</p>
-  {% endfor %}
-  <form method="post" action="/candidates/{{ p.id }}/notes">
-    <label>Add a note<br><textarea name="body" rows="3" cols="60" maxlength="2000" required></textarea></label><br>
-    <button type="submit">Save note</button>
-  </form>
+  <section id="tab-notes" {% if tab != "notes" %}hidden{% endif %}>
+    {% for n in p.notes %}
+      <div class="note">{{ n.body }}<small>{{ n.created_at }}</small></div>
+    {% else %}
+      <p class="muted">No notes yet.</p>
+    {% endfor %}
+    <form method="post" action="/candidates/{{ p.id }}/notes" class="add-note">
+      <textarea name="body" rows="3" maxlength="2000" required placeholder="Add a note for your pod" aria-label="Add a note"></textarea>
+      <div class="form-row"><button type="submit">Save note</button><span class="muted">Only your pod can see these.</span></div>
+    </form>
+  </section>
 
-  {% if offer and not offer.placed %}{% include "_offer_form.html" %}{% endif %}
+  <section id="tab-cv" {% if tab != "cv" %}hidden{% endif %}>
+    {% if p.cv_text %}<div class="cv">{{ p.cv_text }}</div>{% else %}<p class="muted">No CV text.</p>{% endif %}
+  </section>
 
-  {% if p.cv_text %}
-    <h2>CV</h2>
-    <details><summary>Show CV text</summary><pre style="white-space: pre-wrap">{{ p.cv_text }}</pre></details>
+  <section id="tab-sources" {% if tab != "sources" %}hidden{% endif %}>
+    <table>
+      <tr><th>Board</th><th>Seen</th><th>Email as given</th><th>Phone as given</th></tr>
+      {% for s in p.sources %}
+        <tr><td>{{ s.board }}</td><td>{{ s.seen_at }}</td><td>{{ s.email or "–" }}</td><td>{{ s.phone or "–" }}</td></tr>
+      {% else %}
+        <tr><td colspan="4" class="muted">No sources.</td></tr>
+      {% endfor %}
+    </table>
+  </section>
+
+  {% if offer %}
+    <section id="tab-hire" {% if tab != "hire" %}hidden{% endif %}>
+      {% if journey %}{% include "_journey.html" %}{% endif %}
+      {% if not offer.placed %}{% include "_offer_form.html" %}{% endif %}
+    </section>
   {% endif %}
 {% endblock %}
