@@ -1,6 +1,6 @@
 # PLAN-06: Show a pod its withdrawn submittals
 
-**Status:** Approved  <!-- Draft → Approved → Building (C-06-00X) — next: <one line> → Proof → Done -->
+**Status:** Building (C-06-001) — next: tests fail for the right reason, then C-06-002  <!-- Draft → Approved → Building (C-06-00X) — next: <one line> → Proof → Done -->
 **Spec:** SPEC-06 (approved Dec 6, `d58cb34`, 15 ACs incl. 05b/05c/06b) · **Branch:** `feat/06-withdrawn-submittals`
 **Roadmap row:** 06 (ROADMAP-02) · fast lane (PLAN and PROOF keep their STOPs)
 
