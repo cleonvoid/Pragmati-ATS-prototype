@@ -14,7 +14,8 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse
 
-from app.config.tenants import PERSONAS, handoff_events, impact_labels, impact_static, impact_tiles, system_name
+from app.config.tenants import (PERSONAS, handoff_events, impact_empty_notes, impact_labels, impact_static, impact_tiles,
+                                system_name)
 from app.core import impact
 from app.db.session import tenant_tx
 from app.web.auth import Persona
@@ -49,7 +50,8 @@ def impact_page(request: Request, persona: Annotated[Persona, Depends(current_pe
     return templates.TemplateResponse(
         request, "impact.html",
         {"persona": persona, "personas": PERSONAS, "tiles": tiles, "header": header, "figures": figures,
-         "static": impact_static(tenant), "labels": impact_labels(tenant), "system": system_name(tenant)},
+         "static": impact_static(tenant), "labels": impact_labels(tenant), "empty_notes": impact_empty_notes(tenant),
+         "system": system_name(tenant)},
     )
 
 

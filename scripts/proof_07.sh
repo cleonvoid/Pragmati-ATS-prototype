@@ -177,6 +177,7 @@ check "first run: exit 0" 0 "$st"
 for who in cb hr; do page $who; check "$who: every tile has a figure" "import:filled handoff:filled pii:filled" "$(tiles $who)"; done
 page pa
 check "pa: roll-off and PII tiles have figures; import says no events yet (no Silico board export exists)" "import:empty rolloff:filled pii:filled" "$(tiles pa)"
+check "pa: the import tile's note says why" 1 "$(main_has pa 'No Silico board import in this data \(the fixtures are Carbon Bank board exports\)\.')"
 check "pa: roll-off → searchable and webhook each n = 1" "1 1" "$(raw pa rolloff.searchable_n) $(raw pa rolloff.webhook_n)"
 check "pii found 0 for cb and pa" "0 0" "$(page cb; raw cb pii.found) $(page pa; raw pa pii.found)"
 check "showcase: the seeded payroll-lock hire is still unconfirmed" accepted "$(sql "select status from hires where id = '$(seeded_hire payroll_lock_demo)'")"

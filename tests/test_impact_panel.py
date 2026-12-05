@@ -33,6 +33,7 @@ ROLLOFF_LABEL = "roll-off received → worker makes the engineer searchable (the
 ROLLOFF_STATIC = "ATS reply to the ERP (the 202): p95 19 ms, n = 23 — measured in proof_03."
 HANDOFF_STATIC = "After the lock lifts, sent within 5 s — measured in proof_02 (AC-02-21)."
 EMPTY = "no events yet"
+SILICO_IMPORT_NOTE = "No Silico board import in this data (the fixtures are Carbon Bank board exports)."
 TILES = {"carbon_bank": {"import", "handoff", "pii"}, "silico": {"import", "rolloff", "pii"}}
 TENANT_OF = {"cb_recruiter": "carbon_bank", "cb_hr_exec": "carbon_bank",
              "silico_pod_a": "silico", "silico_pod_b": "silico", "silico_pod_c": "silico"}
@@ -222,9 +223,12 @@ def test_impact_import_tile_equals_sql(client, fresh_db, admin_conn):
     assert page["tiles"]["import"] is False
     assert {k: page["values"].get(k) for k in expected} == expected
     assert "measured from events" in page["text"]
-    # Silico imported nothing: its import tile is empty, never 0 %.
+    # Silico imported nothing: its import tile is empty, never 0 %, with a note on why (AC-07-15).
     silico = impact(client, "silico_pod_a")
     assert silico["tiles"]["import"] is True
+    assert SILICO_IMPORT_NOTE in silico["text"]
+    assert 'data-empty-note="import"' in silico["main"]
+    assert SILICO_IMPORT_NOTE not in page["text"], "a tile with events shows no empty note"
 
 
 # AC-07-04: hand-off tile, no hold time --------------------------------------------------------------------------

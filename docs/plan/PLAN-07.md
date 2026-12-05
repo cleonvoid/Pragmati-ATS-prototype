@@ -1,6 +1,6 @@
 # PLAN-07: Impact panel (`/impact`), figures read from stored events
 
-**Status:** Building (C-07-005 done) — next: PROOF, after Hoang answers the two points at the C-07-005 STOP  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
+**Status:** Proof  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
 
 **Spec:** SPEC-07 (Approved `ffee410`; Step 0 below written into it with this PLAN) · **Branch:** `feat/07-impact-panel` · **Cut:** 12:00 ICT Dec 6, through PROOF and merged.
 **Estimate:** about 3 h (C-001 30 m, C-002 30 m, C-003 25 m, C-004 30 m, C-005 25 m, PROOF and proof reruns 40 m), so done by about 10:15.

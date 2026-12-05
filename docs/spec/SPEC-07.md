@@ -63,14 +63,15 @@ returns a count, never the values matched. Queries take no request parameters. N
 | AC-07-10 | `scripts/proof_07.sh` passes, then `proof_01`, `02`, `03`, `05`, `06` pass (each with its pass and fail totals) | FR-07-07 |
 | AC-07-13 | The header's oldest event time and N equal SQL over the viewer's tenant | FR-07-08 |
 | AC-07-14 | `proof_07.sh` checks both states: after a fresh reset (header N for Carbon Bank = 0; every Carbon Bank tile "no events yet") and after activity (filled) | FR-07-06, FR-07-08 |
-| AC-07-15 | After `demo_activity.sh` on a fresh reset, every configured tile for both tenants shows a figure; the script holds no SQL write (no `insert`, `update`, `delete`); a second run stops and changes nothing | FR-07-10, FR-07-11 |
+| AC-07-15 | After `demo_activity.sh` on a fresh reset, every configured tile for both tenants shows a figure, **except Silico's import tile** (no Silico board export exists; changed Dec 6 by Hoang), which says "no events yet" with the note "No Silico board import in this data (the fixtures are Carbon Bank board exports)."; the script holds no SQL write (no `insert`, `update`, `delete`); a second run stops and changes nothing | FR-07-10, FR-07-11 |
 | AC-07-11 | Human check: the **Impact** link shows for every persona; the tiles read sensibly for the Carbon Bank recruiter, the HR exec and Pod B | FR-07-07 |
 
 ## Known limits
 - **KL-07-01:** pods see tenant-wide aggregates (counts and times only; no pod named). `events` is tenant-scoped in the
   DB, so Pod B's page includes Pod A's activity in its totals; it never shows which pod.
-- **KL-07-02:** the PII scan is (values the viewer can read) × (tenant's events): linear in both. Measured below and in C-07-002: at 20k
-  events it is 65–73 ms (real test events) to about 180 ms (synthetic events with two UUIDs each). Past roughly 200k events it would need a different approach (backlog then, not now).
+- **KL-07-02:** the PII scan is (values the viewer can read) × (tenant's events): linear in both. The PII query takes
+  ~180 ms at 20k events (C-07-002, synthetic events; 65–73 ms on real test events): fine for a demo; a pilot would need a
+  materialised count or a scheduled scan (Hoang, Dec 6).
 
 ## Measured (Dec 6, before PLAN): EXPLAIN ANALYZE of the PII query, as `pragmati_app` under RLS, read-only
 | DB | Viewer | Values scanned | Tenant's events | Execution time |

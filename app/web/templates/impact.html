@@ -61,6 +61,7 @@
         {% endif %}
       {% endif %}
 
+      {% if f is none and empty_notes[tile] %}<p class="muted" data-empty-note="{{ tile }}">{{ empty_notes[tile] }}</p>{% endif %}
       {% if static[tile] %}<p class="muted" data-static="{{ tile }}">{{ static[tile] }}</p>{% endif %}
     </section>
   {% endfor %}
