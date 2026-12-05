@@ -29,6 +29,9 @@ From the clinic change log, in this order:
   contact details), the daily volume (only CVs going to clients, about 10–20 a day) and when it happens.
   **`CLAUDE.md` lists CV anonymization (SI-F5) as out of scope**, so it needs its own SPEC and a `CLAUDE.md` change
   before anyone builds it.
+- **HR imports or merges a held fix** ([CL-8](../clinic/2026-12-05-clinic-change-log.md), from row 05; SPEC-05 KL-05-01,
+  accepted Dec 5): a fixed row that matches the hidden exec candidate is held for HR, and the HR exec can only discard it.
+  Give the HR exec an Import action for held fixes.
 - **CL-7 "Possibly the same person"** (Carbon Bank, task 1; stretch): dedupe matches only email or phone, so it misses
   candidates who use a different contact per board. Flag likely duplicates for the recruiter; never auto-merge on name.
 - **CL-4 Internal transfers** (Carbon Bank): our hand-off rejects existing-employee IDs. Confidential internal hiring

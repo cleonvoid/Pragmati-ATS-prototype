@@ -179,6 +179,12 @@ The access log records the route templates only (`/imports/{job_id}/rows/{row_id
 | AC-05-16 | **Regression:** the full `pytest` suite passes (including `test_no_core_branching`, `test_tenant_guard` (new table forced), `test_migration_checksums`, `test_lock_order`, which now also scans `import_rows` and has a planted `import_rows` violation). Row 01's tests pass after the FR-05-13/14 change. **`scripts/proof_02.sh` and `scripts/proof_03.sh` pass.** | all |
 | AC-05-17 | **Human check (browser), Hoang:** during clinic task 1, as the CB recruiter, upload TopDev, open the job and fix its review row (a name plus a new phone) with Edit and import. The row turns into "Imported after edit: new candidate", and the link opens the candidate with "Consent not verified". | FR-05-01, 04, 06, 07 |
 
+## Known limits
+- **KL-05-01 (accepted Dec 5, Hoang, after the side-agent Heads-up):** A fixed row held for HR keeps its edited values
+  for audit. The HR exec can see them but can only discard; if needed, they update the restricted profile by hand.
+  Re-uploading the board file doesn't help, because the recruiter's fix isn't in any file. Parked in ROADMAP-02: "HR
+  imports or merges a held fix" (CL-8).
+
 ## Research (2026-12-05)
 - No new library. The htmx 4 usage is the same as row 01's, which was checked against the vendored 4.0.2 source in
   C-01-008:
