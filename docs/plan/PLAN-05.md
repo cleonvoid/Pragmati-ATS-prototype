@@ -1,6 +1,6 @@
 # PLAN-05: Edit and import a needs-review row
 
-**Status:** Proof  <!-- Draft → Approved → Building (C-05-00X) — next: <one line> → Proof → Done -->
+**Status:** Done  <!-- Draft → Approved → Building (C-05-00X) — next: <one line> → Proof → Done -->
 **Spec:** SPEC-05 (approved Dec 5, `072f034`, 17 ACs) · **Branch:** `feat/05-review-row-edit`
 **Roadmap row:** 05 (ROADMAP-02, slot Sat Dec 5 evening; planning at ~18:00 ICT)
 
@@ -106,7 +106,7 @@ pages, templates, fixtures, README, and cards whose tests are already written. O
 | C-05-003 | Migration 011 (columns, status check, restrictive update policy, `import_row_status` + RLS + grants); `lock_for_update(..., import_row_id=)`; Discard via the helper; OpenAPI stubs for `POST …/fix` and `GET …/rows/{row_id}/status` (→ `501`) | 09 (DB side), 10 (Discard 409), 15 (Discard 404), 16 | migration applies on the test DB only, and the demo DB still has no 011 (`MIGRATIONS_MAX` = 010 for every service; `test_migration_ceiling` green); `test_tenant_guard` (new table forced), `test_migration_checksums`, `test_lock_order` (scan + planted line) green; **no `for update` left in `app/web/imports.py` (Discard locks through the helper)**; **row 01's tests rerun** (`test_shared_pool_import.py`, `test_shared_pool_web.py`, `test_pool_dedupe.py`) green; full suite | done | opus |
 | C-05-004 | Core and worker: `pool.import_row(fix_of=)`, `imports.queue_fix` / `record_fix`, the `import_row_fixed` allowlist, `review_fix.py` handler (`run_job`, `on_dead`), worker registration | 02 (DB side), 03, 04, 05, 06, 07 (DB side), 08 (DB side), 12, 13 (events, outbox, `import_row_status`) | core and worker tests in `test_review_row_fix.py` green (they call `queue_fix` and `run_worker()` directly); `test_no_core_branching`, the import and dedupe tests green; full suite | done | opus |
 | C-05-005 | Web: the fix POST (404/409/422 fragments), the status poll, the job page (Edit form, fixed rows, Fixed later line, review rows for the uploading pod only), the console `row_id` redaction. **Mutation check** | 01, 02, 07, 08, 09, 10, 11, 13 (access log), 14, 15 | all of `test_review_row_fix.py` green; **another pod's import-row lock finds no row and doesn't wait; Discard of a `fix_queued` row → 409 'Already being imported.' (each with a test)**; **mutation: remove `status = 'needs_review'` from the conditional update → the double-submit test fails; restore from a saved copy**; **mutation: show Edit on a restricted row → the not-shown test fails; restore from a copy**; **web tests for each outcome checked by hand at C-05-004, plus two new ones (another tenant on an unfixed row → 404; HR exec on a held row → 409)**; row 01's web tests rerun; full suite | done | opus |
-| C-05-006 | README paragraph; PROOF run: curl calls for each new route, `proof_01.sh`, `proof_02.sh`, `proof_03.sh`, `scan_logs` over `docker compose logs`, the break-it attempts (another pod, changed ids, no cookie); Human check H-05-006-1 | 13 (logs), 16, 17 | delete the `MIGRATIONS_MAX` line from `docker-compose.yml`, then `docker compose down -v && up --build`; the logs show `migrations: ceiling none, applied up to 011`; full suite; `proof_01.sh`, `proof_02.sh`, `proof_03.sh` all PASS; `scan_logs` = 0; the PROOF log filled | todo | sonnet |
+| C-05-006 | README paragraph; PROOF run: curl calls for each new route, `proof_01.sh`, `proof_02.sh`, `proof_03.sh`, `scan_logs` over `docker compose logs`, the break-it attempts (another pod, changed ids, no cookie); Human check H-05-006-1 | 13 (logs), 16, 17 | delete the `MIGRATIONS_MAX` line from `docker-compose.yml`, then `docker compose down -v && up --build`; the logs show `migrations: ceiling none, applied up to 011`; full suite; `proof_01.sh`, `proof_02.sh`, `proof_03.sh` all PASS; `scan_logs` = 0; the PROOF log filled | done | sonnet |
 
 ## Trace check
 - [x] Every AC has at least one card (01–15 → 001 plus a build card; 16 → 002/003/006; 17 → 006; 18 → FIX-03, added Dec 5).
@@ -125,6 +125,8 @@ pages, templates, fixtures, README, and cards whose tests are already written. O
   Result: **pass**, Sat Dec 5, 2026 (Hoang): steps 1–6 OK. Step 4's "Fixed later: 1 (0 held for HR review)" shows after a
   page reload (the 1 s poll swaps only the row; backlog B-08). Found during the check: an 11-digit `09…` phone was accepted
   and kept unnormalized (Hoang: a bug to fix; see the next STOP).
+  Confirmed at the PROOF approval (Hoang, Dec 5): fixed TopDev's review row in the browser, the row polled to imported,
+  and the job shows "Fixed later: 1".
 
 ## Verification (end to end)
 - Every card runs `docker compose exec app pytest`, the full suite on `pragmati_test`.
@@ -148,6 +150,8 @@ pages, templates, fixtures, README, and cards whose tests are already written. O
 
 ## PROOF log
 (Results of the Human checks are copied in here with their dates.)
+
+**PROOF approved by Hoang, Sat Dec 5, 2026.** Merged into `main`.
 
 PROOF run Sat Dec 5, 2026, on a clean stack: `MIGRATIONS_MAX` deleted from `docker-compose.yml`, `docker compose down -v &&
 docker compose up --build -d`, both `app` and `worker` log `migrations: ceiling none, applied up to 011`. Live checks: 27
@@ -173,5 +177,5 @@ row id and a row id under another job `404`; a malformed id `422`; nothing writt
 | AC-05-14 | pass | `test_fix_too_long_name_is_422_with_the_form_filled_in_and_nothing_written`; FIX-03: `test_fix_phone_the_app_cannot_read_is_422_and_nothing_is_written` (mutation-checked), `test_fix_with_an_international_or_landline_phone_is_accepted_and_imported` |
 | AC-05-15 | pass | `test_fix_another_pod_sees_the_job_counts_but_no_review_rows`, `test_console_hides_review_row_ids_from_pods_that_did_not_upload_the_job`, `test_import_page_discard_by_another_pod_is_a_404_and_changes_nothing`; live: Pod B job page counts only, console row id hidden for Pod B, shown for Pod A |
 | AC-05-16 | pass | Clean stack (`MIGRATIONS_MAX` deleted, `down -v && up --build`, logs `ceiling none, applied up to 011`). Full suite **722 passed, 0 failed**; after FIX-03 and AC-05-18 (Dec 5, changed during PROOF, so rerun) **729 passed, 0 failed** and the four proof scripts again `proof_01.sh` 61/0, `proof_02.sh` 63/0, `proof_03.sh` 129/0, `proof_05.sh` 27/0 (PASS/FAIL). Proof scripts, rerun after the fix below: `proof_01.sh` 61 PASS / 0 FAIL, `proof_02.sh` 63 / 0, `proof_03.sh` 129 / 0, `proof_05.sh` 27 / 0 (new: this row's live checks, saved from the PROOF run). First run: proof_01 1 FAILED, proof_03 4 FAILED, all text matches left stale by the `chore/ui-notion` restyle; fixed by matching `data-*` markers (`data-availability`, `data-available-from`, `data-flag`, `data-nav`) added to `_pool_results.html` and `base.html` (Hoang, Dec 5; CLAUDE.md rule added) |
-| AC-05-17 | pass | Human check H-05-006-1, Hoang, Sat Dec 5, 2026: steps 1–6 OK (Fixed later line after a reload; B-08) |
+| AC-05-17 | pass | Human check H-05-006-1, Hoang, Sat Dec 5, 2026: steps 1–6 OK (Fixed later line after a reload; B-08); confirmed at PROOF approval: TopDev's review row fixed in the browser, polled to imported, "Fixed later: 1" |
 | AC-05-18 | pass | FIX-03 (Dec 5): `test_fix_phone_the_app_cannot_read_is_422_and_nothing_is_written` [`09012333210`, `0162 345 6789`]: `422`, message, value once (in the input), no event, not in the access log, nothing written; `test_fix_with_an_international_or_landline_phone_is_accepted_and_imported` [`+1 415 …`, `+49 30 …`, 10-digit VN mobile, VN landline]: `200`, imported with E.164; `test_identity_phone_numbers_other_countries_and_landlines`. **Mutation:** form phone check removed → both `422` cases fail; restored from a copy → green |
