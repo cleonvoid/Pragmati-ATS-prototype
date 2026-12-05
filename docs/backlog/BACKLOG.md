@@ -21,6 +21,7 @@ larger is a ROADMAP row and goes to ROADMAP-02 *Parked* instead. Each item has i
 | 10 | [B-10](B-10.md) Seen or dismiss state for withdrawals | M | opus | feature | Row 06 counts 14 days and stores no seen state (SPEC-06 Out) | Needs the client's decision on who clears it for the pod | queued |
 | 11 | [B-11](B-11.md) Make `events` append-only in the database | S | opus | small feature | App and worker roles hold update/delete on events; row 06 trusts event times (SPEC-06 KL-06-03) | A guard: no code writes events today | queued |
 | 12 | [B-12](B-12.md) The event console shows raw ids | S | sonnet | small change | `outbox_id` and `submittal_id` aren't redacted; nothing identifies another pod (checked Dec 6, C-06-004) | Tidiness: the ids are opaque and unresolvable from the app | queued |
+| 13 | [B-13](B-13.md) Pin the transitive dependencies | S | sonnet | small change | `opentelemetry-api` (FastAPI's dependency, source of the suite's one DeprecationWarning) isn't pinned; CLAUDE.md says pin every package (found Dec 6, PROOF-07) | A rebuild could pull a version that breaks FastAPI's import | queued |
 
 <!-- Status: queued → pulled (named roadmap row or card) → done. Pulled only per WORKFLOW.md "The backlog". -->
 

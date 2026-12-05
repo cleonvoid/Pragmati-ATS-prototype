@@ -87,11 +87,15 @@ def handoff_figures(conn, sent_event: str) -> dict | None:
             "duplicate_sends": duplicate_sends, "tries": [(a, n) for a, n in tries]}
 
 
-def latency_p95(conn, event_name: str) -> dict | None:
-    """Nearest-rank p95 and n of `latency_ms` over this event's rows that carry one. None if there are none."""
-    p95, n = conn.execute(
+def latency_stats(conn, event_name: str) -> dict | None:
+    """n, nearest-rank p95 and median, and max of `latency_ms` over this event's rows that carry one, each rounded to a
+    whole ms in SQL. None if there are none. Which of them the page shows depends on n (the web layer's rule)."""
+    n, p95, median, max_ms = conn.execute(
         """
-        select percentile_disc(0.95) within group (order by (properties->>'latency_ms')::numeric), count(*)
+        select count(*),
+               round(percentile_disc(0.95) within group (order by (properties->>'latency_ms')::numeric))::int,
+               round(percentile_disc(0.5) within group (order by (properties->>'latency_ms')::numeric))::int,
+               round(max((properties->>'latency_ms')::numeric))::int
           from events
          where event_name = %s
            and properties ? 'latency_ms'
@@ -100,7 +104,7 @@ def latency_p95(conn, event_name: str) -> dict | None:
     ).fetchone()
     if n == 0:
         return None
-    return {"p95_ms": float(p95), "n": n}
+    return {"n": n, "p95_ms": p95, "median_ms": median, "max_ms": max_ms}
 
 
 # The values the PII scan looks for: every email and phone the viewer can read, as entered and normalized, a VN phone

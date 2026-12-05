@@ -10,6 +10,20 @@
   {%- endif -%}
 {%- endmacro %}
 
+{# One latency figure, by n (SPEC-07 FR-07-04): a p95 only from 20 values up. Its markers: <key>_n always, then <key>_p95,
+   <key>_ms (n = 1) or <key>_median and <key>_max (2 to 19). #}
+{% macro latency(key, l) -%}
+  {%- if l is none -%}
+    {{ fig(key ~ "_n", none) }}
+  {%- elif l.mode == "p95" -%}
+    p95 {{ fig(key ~ "_p95", l.p95) }}, n = {{ fig(key ~ "_n", l.n) }}
+  {%- elif l.mode == "one" -%}
+    n = {{ fig(key ~ "_n", l.n) }}: {{ fig(key ~ "_ms", l.ms) }} (too few for a p95)
+  {%- else -%}
+    n = {{ fig(key ~ "_n", l.n) }}: median {{ fig(key ~ "_median", l.median) }}, max {{ fig(key ~ "_max", l.max) }} (too few for a p95)
+  {%- endif -%}
+{%- endmacro %}
+
 {% block content %}
   <h1>Impact</h1>
   <p class="callout" data-impact-header>
@@ -28,7 +42,7 @@
           <p>Rows merged into a candidate already in the pool: {{ fig("import.merge_pct", f.merge_pct) }}
              ({{ fig("import.merged", f.merged) }} of {{ fig("import.rows", f.rows) }} rows,
              {{ fig("import.jobs", f.jobs) }} imports).</p>
-          <p>Rows held for a person to fix: {{ fig("import.needs_review", f.needs_review) }}.</p>
+          <p>{{ fig("import.needs_review", f.needs_review) }} {{ "row needs" if f.needs_review[0] == "1" else "rows need" }} review.</p>
           <p class="muted">measured from events (<code>import_completed</code>)</p>
         {% endif %}
 
@@ -45,11 +59,9 @@
       {% elif tile == "rolloff" %}
         <h2>Roll-offs and placements</h2>
         {% if f is none %}<p class="muted">no events yet</p>{% else %}
-          <p>{{ labels["rolloff.searchable"] }}: p95 {{ fig("rolloff.searchable_p95", f.searchable_p95) }},
-             n = {{ fig("rolloff.searchable_n", f.searchable_n) }}.</p>
-          <p>Placement sent to {{ system }}: p95 {{ fig("rolloff.webhook_p95", f.webhook_p95) }},
-             n = {{ fig("rolloff.webhook_n", f.webhook_n) }}.</p>
-          <p class="muted">measured from events (nearest-rank p95)</p>
+          <p>{{ labels["rolloff.searchable"] }}: {{ latency("rolloff.searchable", f.searchable) }}.</p>
+          <p>Placement sent to {{ system }}: {{ latency("rolloff.webhook", f.webhook) }}.</p>
+          <p class="muted">measured from events (nearest rank; a p95 only from 20 values up)</p>
         {% endif %}
 
       {% elif tile == "pii" %}

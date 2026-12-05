@@ -65,7 +65,8 @@ def impact(client, persona: str, **params) -> dict:
         attrs, key = m.group(1), m.group(2)
         raw = re.search(r'data-raw="([^"]*)"', attrs)
         values[key] = None if "data-empty" in attrs else html.unescape(raw.group(1)) if raw else "MISSING data-raw"
-    text = " ".join(html.unescape(re.sub(r"<[^>]+>", " ", main)).split())
+    inline_gone = re.sub(r"</?(span|strong|code)\b[^>]*>", "", main)  # inline tags add no space, as in a browser
+    text = " ".join(html.unescape(re.sub(r"<[^>]+>", " ", inline_gone)).split())
     return {"main": main, "text": text, "tiles": tiles, "values": values, "full": r.text}
 
 
@@ -109,12 +110,34 @@ def handoff_sql(conn, tenant: str, sent_event: str) -> dict:
             "handoff.tries": ",".join(f"{a}x{n}" for a, n in pairs) or None}
 
 
-def p95_sql(conn, tenant: str, event_name: str) -> tuple:
-    """Nearest-rank p95 (percentile_disc, as proof_03.sh's summary) in whole ms, and n."""
-    p95, n = one(conn, """
-        select percentile_disc(0.95) within group (order by (properties->>'latency_ms')::numeric), count(*)
+def latency_sql(conn, tenant: str, event_name: str) -> dict:
+    """What the page must show for one latency figure (SPEC-07 FR-07-04), by n, as {marker suffix: raw}.
+    Nearest rank (percentile_disc), rounded in SQL as the core does."""
+    n, p95, median, max_ms = one(conn, """
+        select count(*),
+               round(percentile_disc(0.95) within group (order by (properties->>'latency_ms')::numeric))::int,
+               round(percentile_disc(0.5) within group (order by (properties->>'latency_ms')::numeric))::int,
+               round(max((properties->>'latency_ms')::numeric))::int
           from events where tenant_id = %s and event_name = %s and properties ? 'latency_ms'""", tenant, event_name)
-    return (None if p95 is None else str(int(round(p95))), str(n))
+    if n == 0:
+        return {"_n": None}
+    if n >= 20:
+        return {"_n": str(n), "_p95": str(p95)}
+    if n == 1:
+        return {"_n": "1", "_ms": str(max_ms)}
+    return {"_n": str(n), "_median": str(median), "_max": str(max_ms)}
+
+
+def latency_page(page: dict, key: str) -> dict:
+    """The markers of one latency figure on the page, as {suffix: raw} (None for data-empty)."""
+    return {k[len(key):]: v for k, v in page["values"].items() if k.startswith(key + "_")}
+
+
+def plant_latencies(conn, tenant: str, event_name: str, values: list[int]) -> None:
+    """Test DB only: events with latency_ms and nothing else (no ids, no personal data), past emit()."""
+    for v in values:
+        conn.execute("insert into events (tenant_id, event_name, ui_trigger, tenant_context, properties) "
+                     "values (%s, %s, 'test_plant', '{}', jsonb_build_object('latency_ms', %s::int))", (tenant, event_name, v))
 
 
 def counts(conn) -> tuple:
@@ -223,6 +246,10 @@ def test_impact_import_tile_equals_sql(client, fresh_db, admin_conn):
     assert page["tiles"]["import"] is False
     assert {k: page["values"].get(k) for k in expected} == expected
     assert "measured from events" in page["text"]
+    review = int(expected["import.needs_review"])
+    assert f"{review} {'row needs' if review == 1 else 'rows need'} review" in page["text"]  # the import page's word
+    tile = re.search(r'<section[^>]*data-tile="import".*?</section>', page["main"], re.DOTALL).group(0)
+    assert "held" not in tile.lower(), "'held' is for HR holds and the payroll lock"
     # Silico imported nothing: its import tile is empty, never 0 %, with a note on why (AC-07-15).
     silico = impact(client, "silico_pod_a")
     assert silico["tiles"]["import"] is True
@@ -266,19 +293,40 @@ def test_impact_handoff_tile_while_still_held(client, fresh_db, sims_server, adm
 # AC-07-05: roll-off tile ----------------------------------------------------------------------------------------
 
 
-def test_impact_rolloff_tile_equals_sql(client, bench, admin_conn):
+def test_impact_rolloff_tile_n1_shows_the_value_not_a_p95(client, bench, admin_conn):
+    """One roll-off and one placement: each figure is "n = 1: X ms (too few for a p95)", never a p95."""
     silico_activity(client, admin_conn)
-    searchable = p95_sql(admin_conn, "silico", "bench_rolloff_received")
-    webhook = p95_sql(admin_conn, "silico", "webhook_delivered")
-    assert searchable[1] == "1" and webhook[1] == "1"
     for persona in ("silico_pod_a", "silico_pod_b"):  # KL-07-01: the same tenant-wide figures for every pod
         page = impact(client, persona)
-        got = {k: page["values"].get(k) for k in
-               ("rolloff.searchable_p95", "rolloff.searchable_n", "rolloff.webhook_p95", "rolloff.webhook_n")}
-        assert got == {"rolloff.searchable_p95": searchable[0], "rolloff.searchable_n": searchable[1],
-                       "rolloff.webhook_p95": webhook[0], "rolloff.webhook_n": webhook[1]}, persona
+        for key, event in (("rolloff.searchable", "bench_rolloff_received"), ("rolloff.webhook", "webhook_delivered")):
+            expected = latency_sql(admin_conn, "silico", event)
+            assert set(expected) == {"_n", "_ms"} and expected["_n"] == "1"
+            assert latency_page(page, key) == expected, (persona, key)
+            assert f"n = 1: {expected['_ms']} ms (too few for a p95)" in page["text"]
+        assert not re.search(r"p95 \d", page["text"].replace(ROLLOFF_STATIC, "")), "a p95 figure shown for n = 1"
         assert ROLLOFF_LABEL in page["text"]
         assert ROLLOFF_STATIC in page["text"]
+
+
+def test_impact_rolloff_tile_n5_shows_median_and_max(client, fresh_db, admin_conn):
+    plant_latencies(admin_conn, "silico", "webhook_delivered", [50, 10, 40, 20, 30])
+    page = impact(client, "silico_pod_a")
+    assert latency_page(page, "rolloff.webhook") == latency_sql(admin_conn, "silico", "webhook_delivered") \
+        == {"_n": "5", "_median": "30", "_max": "50"}
+    assert "n = 5: median 30 ms, max 50 ms (too few for a p95)" in page["text"]
+    assert latency_page(page, "rolloff.searchable") == {"_n": None}, "no roll-off yet: no events yet"
+
+
+def test_impact_rolloff_tile_n20_and_more_shows_a_p95(client, fresh_db, admin_conn):
+    plant_latencies(admin_conn, "silico", "webhook_delivered", list(range(1, 21)))           # n = 20
+    plant_latencies(admin_conn, "silico", "bench_rolloff_received", list(range(10, 260, 10)))  # n = 25
+    page = impact(client, "silico_pod_a")
+    assert latency_page(page, "rolloff.webhook") == latency_sql(admin_conn, "silico", "webhook_delivered") \
+        == {"_n": "20", "_p95": "19"}  # nearest rank: the 19th of 20
+    assert latency_page(page, "rolloff.searchable") == latency_sql(admin_conn, "silico", "bench_rolloff_received") \
+        == {"_n": "25", "_p95": "240"}  # the 24th of 25
+    assert "p95 19 ms, n = 20" in page["text"] and "p95 240 ms, n = 25" in page["text"]
+    assert "too few for a p95" not in page["text"]
 
 
 # AC-07-06, 12: PII tile -----------------------------------------------------------------------------------------

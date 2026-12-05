@@ -55,8 +55,20 @@ PY
 }
 header_n()      { sql "select count(*) from events where tenant_id = '$1'"; }
 header_oldest() { sql "select coalesce(to_char(min(ts) at time zone 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"'), 'empty') from events where tenant_id = '$1'"; }  # 'empty': no events, as the page says
-p95() { # p95 <tenant> <event>: nearest-rank p95 in whole ms (as the page and proof_03), then n
-  sql "select coalesce(round(percentile_disc(0.95) within group (order by (properties->>'latency_ms')::numeric))::text, 'empty') || ' ' || count(*) from events where tenant_id = '$1' and event_name = '$2' and properties ? 'latency_ms'"
+lat_sql() { # lat_sql <tenant> <event>: what the page must show for that latency, by n (SPEC-07 FR-07-04; nearest rank,
+            # rounded in SQL as the core does): "empty", "n=N p95=X" (N >= 20), "n=1 ms=X", or "n=N median=X max=Y"
+  local r; r=$(sql "select count(*) || ' ' || coalesce(round(percentile_disc(0.95) within group (order by (properties->>'latency_ms')::numeric))::text, '-') || ' ' ||
+    coalesce(round(percentile_disc(0.5) within group (order by (properties->>'latency_ms')::numeric))::text, '-') || ' ' ||
+    coalesce(round(max((properties->>'latency_ms')::numeric))::text, '-') from events where tenant_id = '$1' and event_name = '$2' and properties ? 'latency_ms'")
+  read -r n p95 med max <<<"$r"
+  if [ "$n" -eq 0 ]; then echo empty; elif [ "$n" -ge 20 ]; then echo "n=$n p95=$p95"; elif [ "$n" -eq 1 ]; then echo "n=1 ms=$max"; else echo "n=$n median=$med max=$max"; fi
+}
+lat_page() { # lat_page <jar> <key>: the same, read from the page's markers
+  local n; n=$(raw $1 "$2_n")
+  if [ "$n" == empty ]; then echo empty
+  elif [ "$(raw $1 "$2_p95")" != none ]; then echo "n=$n p95=$(raw $1 "$2_p95")"
+  elif [ "$(raw $1 "$2_ms")" != none ]; then echo "n=$n ms=$(raw $1 "$2_ms")"
+  else echo "n=$n median=$(raw $1 "$2_median") max=$(raw $1 "$2_max")"; fi
 }
 seeded_hire() { # payroll_lock_demo etc.: the seeded hire's id (its national ID only goes into this SQL)
   local nid; nid=$(python3 -c "
@@ -115,6 +127,10 @@ read -r JOBS ROWS MERGED REVIEW <<<"$(sql "select count(*), sum((properties->>'r
 PCT=$(python3 -c "print(f'{100 * $MERGED / $ROWS:.1f}')")
 check "import: jobs rows merged needs_review merge%" "$JOBS $ROWS $MERGED $REVIEW $PCT" "$(raw cb import.jobs) $(raw cb import.rows) $(raw cb import.merged) $(raw cb import.needs_review) $(raw cb import.merge_pct)"
 echo "  (import: $MERGED of $ROWS rows merged = $PCT %, $REVIEW need review, over $JOBS imports)"
+check "import: says 'rows need review' (the import page's word), never 'held'" "1 0" "$(main_has cb 'rows? needs? review\.') $(python3 -c "
+import re, sys
+main = open('$J/page.cb').read()
+print(len(re.findall('(?i)held', re.search(r'<section[^>]*data-tile=\"import\".*?</section>', main, re.S).group(0))))")"
 EXPECT_HO=$(sql "select (select count(distinct properties->>'hire_id') from events where tenant_id = 'carbon_bank' and event_name = 'handoff_held') || ' ' ||
   (select count(distinct properties->>'hire_id') from events where tenant_id = 'carbon_bank' and event_name = 'handoff_released') || ' ' ||
   (select count(*) from hires where tenant_id = 'carbon_bank' and status = 'held') || ' ' ||
@@ -126,10 +142,11 @@ check "hand-off: the proof_02 line" 1 "$(main_has cb 'After the lock lifts, sent
 check "header N and oldest = SQL (Carbon Bank)" "$(header_n carbon_bank) $(header_oldest carbon_bank)" "$(raw cb header.events_n) $(raw cb header.oldest)"
 for who in pa pb; do  # KL-07-01: every pod sees the same tenant-wide figures
   page $who
-  check "$who: roll-off → searchable p95 n" "$(p95 silico bench_rolloff_received)" "$(raw $who rolloff.searchable_p95) $(raw $who rolloff.searchable_n)"
-  check "$who: placement webhook p95 n" "$(p95 silico webhook_delivered)" "$(raw $who rolloff.webhook_p95) $(raw $who rolloff.webhook_n)"
+  check "$who: roll-off → searchable, shown by n" "$(lat_sql silico bench_rolloff_received)" "$(lat_page $who rolloff.searchable)"
+  check "$who: placement webhook, shown by n" "$(lat_sql silico webhook_delivered)" "$(lat_page $who rolloff.webhook)"
+  check "$who: n < 20, so 'too few for a p95' twice and no p95 figure" "2 0" "$(main_has $who '\(too few for a p95\)') $(main_has $who 'p95 <strong')"
 done
-echo "  (roll-off → searchable: p95 $(raw pa rolloff.searchable_p95) ms, n $(raw pa rolloff.searchable_n); webhook: p95 $(raw pa rolloff.webhook_p95) ms, n $(raw pa rolloff.webhook_n))"
+echo "  (roll-off → searchable: $(lat_page pa rolloff.searchable); webhook: $(lat_page pa rolloff.webhook))"
 check "roll-off: the exact Q-07-01 label and the proof_03 line" "1 1" "$(main_has pa 'roll-off received → worker makes the engineer searchable \(the commit adds a few ms\)') $(main_has pa 'ATS reply to the ERP \(the 202\): p95 19 ms, n = 23 — measured in proof_03\.')"
 check "Silico's import tile: no events yet, never 0 %" "import:empty" "$(tiles pa | cut -d' ' -f1)"
 for who in cb hr pa; do

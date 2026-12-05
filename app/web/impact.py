@@ -24,6 +24,7 @@ from app.web.routes import current_persona, templates
 router = APIRouter(tags=["impact"])
 ICT = timezone(timedelta(hours=7))  # Vietnam has no daylight saving time
 ROLLOFF_EVENT = "bench_rolloff_received"  # the worker's roll-off → searchable measure (SPEC-07 FR-07-04)
+MIN_N_FOR_P95 = 20  # below this, a p95 is just the top value or two: show the values instead (Hoang, Dec 6)
 
 
 @router.get(
@@ -44,7 +45,7 @@ def impact_page(request: Request, persona: Annotated[Persona, Depends(current_pe
         if "handoff" in tiles:
             figures["handoff"] = handoff_view(impact.handoff_figures(conn, sent_event))
         if "rolloff" in tiles:
-            figures["rolloff"] = rolloff_view(impact.latency_p95(conn, ROLLOFF_EVENT), impact.latency_p95(conn, sent_event))
+            figures["rolloff"] = rolloff_view(impact.latency_stats(conn, ROLLOFF_EVENT), impact.latency_stats(conn, sent_event))
         if "pii" in tiles:
             figures["pii"] = pii_view(impact.pii_in_events(conn))
     return templates.TemplateResponse(
@@ -95,21 +96,29 @@ def handoff_view(f: dict | None) -> dict | None:
     }
 
 
-def latency(p: dict | None) -> tuple:
-    """(p95, n) as figures, or (None, None)."""
-    if p is None:
-        return None, None
-    ms = str(int(round(p["p95_ms"])))
-    return (ms, f"{ms} ms"), count(p["n"])
+def ms(value: int) -> tuple[str, str]:
+    return str(value), f"{value} ms"
+
+
+def latency_view(stats: dict | None) -> dict | None:
+    """One latency figure, by n (SPEC-07 FR-07-04):
+      n >= 20      "p95 X ms, n = N"                                   (mode "p95")
+      n = 1        "n = 1: X ms (too few for a p95)"                    (mode "one")
+      2 <= n < 20  "n = N: median X ms, max Y ms (too few for a p95)"   (mode "few")"""
+    if stats is None:
+        return None
+    n = stats["n"]
+    if n >= MIN_N_FOR_P95:
+        return {"mode": "p95", "n": count(n), "p95": ms(stats["p95_ms"])}
+    if n == 1:
+        return {"mode": "one", "n": count(n), "ms": ms(stats["max_ms"])}
+    return {"mode": "few", "n": count(n), "median": ms(stats["median_ms"]), "max": ms(stats["max_ms"])}
 
 
 def rolloff_view(searchable: dict | None, webhook: dict | None) -> dict | None:
     if searchable is None and webhook is None:
         return None
-    searchable_p95, searchable_n = latency(searchable)
-    webhook_p95, webhook_n = latency(webhook)
-    return {"searchable_p95": searchable_p95, "searchable_n": searchable_n,
-            "webhook_p95": webhook_p95, "webhook_n": webhook_n}
+    return {"searchable": latency_view(searchable), "webhook": latency_view(webhook)}
 
 
 def pii_view(result: tuple[int, int] | None) -> dict | None:
