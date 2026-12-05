@@ -5,29 +5,63 @@ engineering firm), on a real backend: Postgres row-level security, Postgres as t
 Every outside system is a mock, and everything in the data is fake. Build order: `docs/roadmap/ROADMAP-01.md`.
 Rules: `CLAUDE.md`. How we work: `docs/WORKFLOW.md`.
 
-> Status: rows 00 (foundation), 04 (event console), 01 (shared pool: import, search, profile, notes), 02 (payroll-safe
-> hand-off) and 03 (Bench ERP both ways, Silico) are built; row 03 is awaiting its PROOF. This README grows with each row.
+> Status: all six rows are built and proven (00 foundation, 04 event console, 01 shared pool, 02 payroll-safe hand-off,
+> 03 Bench ERP both ways, 05 fixing a review row, 06 withdrawn submittals). Every proof script below passes on a fresh clone.
+
+## Prerequisites
+
+- **Docker with Compose v2** (`docker compose`, not `docker-compose`), and the Docker daemon running.
+- **On the host:** `git`, `curl`, `openssl` and `python3` (the scripts and the worked examples use them; the app itself runs in Docker).
+- **Ports 8000 and 8001 free** (app and simulators). Postgres is not published to the host.
+- **No `.env` needed for the demo.** Every setting has a dummy default in `docker-compose.yml`. `.env.example` only lists the names, so copy it
+  to `.env` only if you want to change a value. The real `.env` stays out of git.
+- **First build:** about 10 s on a machine that already has the two base images (`python:3.15.2-slim`, `postgres:18.6-alpine3.24`);
+  measured with `docker compose build --no-cache --pull`. On a clean machine add the time to download them (not measured).
 
 ## Run it
 
 ```bash
-docker compose up --build          # db → init (migrate + seed if empty) → app on :8000, sims on :8001, worker
+git clone https://github.com/cleonvoid/Pragmati-ATS-prototype && cd Pragmati-ATS-prototype
+docker compose up --build -d       # db → init (migrate + seed if empty) → app on :8000, sims on :8001, worker
 ```
 
-Open http://localhost:8000 and pick a persona in the header.
+`-d` runs it in the background, so the same terminal stays free for every command below.
+
+**Ready when** `curl -s http://localhost:8000/healthz` answers `{"ok":true}` (about 5 s after `up` returns) and
+`docker compose ps -a` shows `init` as `Exited (0)` and `app`, `sims`, `worker` and `db` as `Up`.
+
+Then open http://localhost:8000 and pick a persona in the header. **Before you pick one, the page is HTTP `401` with the persona picker:
+that is expected** (no persona, no tenant; there is never a default). The simulators' root, http://localhost:8001, is a plain `404`; their pages are under `/sim/…`.
+
+The seed loads when the DB is empty, so **a fresh `up` needs no `--reset`**. Use `--reset` only to wipe what you changed
+(the proof scripts do it themselves, before and after).
 
 | Command | What it does |
 | --- | --- |
-| `docker compose up --build` | Starts everything. `init` applies migrations and seeds **only an empty DB**, so a restart never wipes data. |
+| `docker compose up --build -d` | Starts everything. `init` applies migrations and seeds **only an empty DB**, so a restart never wipes data. |
 | `docker compose exec app python -m app.seed --reset` | Wipes the schema and reloads the seed. Deliberate only. |
 | `docker compose exec app python -m app.seed --reset-hires` | Clears only Carbon Bank's hand-off data (see "Hand-off", below); never Silico's placements. Safe between clinic participants: imports survive. |
-| `docker compose exec app pytest` | Runs the tests against a separate database, `pragmati_test`, so the demo data is untouched. |
-| `scripts/smoke_00.sh` | From the host, after `up`: checks health, the services, the worker heartbeat and the seed. |
-| `scripts/proof_02.sh` | Live checks of row 02 against the running stack (runs `--reset-hires` before and after; prints counts and codes only). |
-| `scripts/proof_03.sh` | Live checks of row 03 against the running stack, **and it runs `proof_02.sh` in the same run**: the Bench ERP flows, the full bench cycle, 20 timed placements (prints the roll-off reply time and the webhook `latency_ms`: max and p95), the signature by hand, break-it checks and the personal-data scans. It runs `--reset` before and after, so it **wipes the demo DB** and leaves it freshly seeded (see "Proof script", below). |
-| `scripts/proof_06.sh` | Live checks of row 06 against the running stack: Pod A places through the app, Pod B sees the banner and the list, nobody else does, the pod and the window can't be changed from a request, no ids in the HTML, route templates in the log. Runs `--reset` before and after, so it **wipes the demo DB** (prints counts and PASS/FAIL only). |
+| `docker compose exec app pytest` | Runs the tests against a separate database, `pragmati_test`, so the demo data is untouched. Expect **752 passed in about 2 minutes**. |
+| `scripts/smoke_00.sh` | From the host, after `up`: checks health, the services, the worker heartbeat and the seed. Ends with `PASS: AC-00-01`. |
 | `docker compose logs --no-color app sims worker \| docker compose exec -T app python tests/scan_logs.py` | Checks the container logs for any name, email, phone or national ID in the demo DB (counts only; exit 0 = clean). |
-| `docker compose exec app python scripts/make_fixtures.py` | Regenerates every fixture (deterministic; the output is committed). |
+| `docker compose exec app python scripts/make_fixtures.py` | Regenerates every fixture (deterministic; the output is committed, so `git status` stays clean). |
+
+### Proof scripts
+
+Run them from the repo root, on the host, after `docker compose up --build -d`. Each prints PASS/FAIL lines, counts and codes only, never personal data,
+and ends with `ALL PASS` (exit 0). **Every one except `proof_02.sh` runs `--reset` before and after, so it wipes the demo DB** and leaves it freshly seeded:
+don't run them while someone is using the demo. `proof_02.sh` runs `--reset-hires` instead.
+
+| Script | Row | Expected PASS lines | Time | What it checks |
+| --- | --- | --- | --- | --- |
+| `scripts/proof_01.sh` | 01 shared pool | 61 | – | The three exports as the Carbon Bank recruiter (`202` at once, then the worker), idempotency and bad requests, a 150-row file, search, profile and notes (Silico), break-it checks, the database roles, and the personal-data scans. |
+| `scripts/proof_02.sh` | 02 hand-off | 63 | about 13 s | Carbon Bank's hand-off: a valid hire goes out, a bad national ID is rejected and never reaches the outbox, the payroll lock (`423`, held, then released by itself), the simulator's own doors, break-it checks, and the personal-data scans. |
+| `scripts/proof_03.sh` | 03 Bench ERP | 129 | about 1 min | **Includes `proof_02.sh`** (its 63 are inside the 129, so don't run both): the Bench ERP flows, the full bench cycle, 20 timed placements (roll-off reply time and webhook `latency_ms`: max and p95), the signature by hand, break-it checks and the personal-data scans (see "Proof script", below). |
+| `scripts/proof_05.sh` | 05 review-row fix | 27 | – | Fix a review row (the TopDev fixture's) through the worker, a row held for HR, another pod, another tenant, no cookie and changed ids refused, and the personal-data scans. |
+| `scripts/proof_06.sh` | 06 withdrawn submittals | 34 | about 5 s | Pod A places through the app, Pod B sees the banner and the list, nobody else does, the pod and the window can't be changed from a request, no ids in the HTML, route templates in the log. |
+
+(Counts are `PASS` lines in the output. `proof_06.sh` prints 37 of them but its own summary says `34 PASS / 0 FAIL`: the three log-scan `PASS` lines at the end
+are printed and not counted. `proof_03` reports `proof_02.sh ran 63 passing checks and 0 failing`.)
 
 Services: `db` (Postgres 18.6), `init` (one-shot), `app` (FastAPI + uvicorn, :8000), `sims` (the outside systems' simulators, :8001),
 `worker` (the outbox loop; it logs a heartbeat every 5 s).
