@@ -13,22 +13,25 @@ Decided by Hoang on Dec 6, in two rounds of questions:
 - No migration, no seen state and no write route.
 - At the SPEC STOP (Hoang, Dec 6): a submittal that leaves `withdrawn` drops out. Count and list use the
   submittal's **current** status and its **latest** `submittal_withdrawn` event, scoped on the **submittal's** pod.
-  Each row shows only "Placed by another pod" and the time.
+  Each row shows only the fixed row text and the time.
+- Dec 6, after the Heads-up on Cancel (Hoang): the row text is "Withdrawn when another pod placed this candidate",
+  from tenant config. AC-06-05b guards the future restore only. KL-06-04 records that today's Cancel restores nothing.
 
 ## Requirements
 | FR | Requirement | ← OUT |
 | --- | --- | --- |
 | FR-06-01 | `GET /pool` shows, above the search form, **"N of your pod's submittals were withdrawn in the last D days → view"**. N is the number of **distinct submittals** (FR-06-03) whose latest withdrawal is at or after `now() - D days`, not the number of events. D comes from the tenant config key `withdrawn_banner_days` (14 for both tenants). When N = 0 the banner isn't rendered at all. It is rendered on page load: no `hx-*` attributes, no polling. | OUT-06-01 |
-| FR-06-02 | "view" links to **`GET /pool/withdrawn`**: every currently withdrawn submittal of the viewer's pod (FR-06-03), **all time, newest first by latest withdrawal**, one row per submittal. Columns: **Candidate** (name, linking to `/candidates/{id}`), **Withdrawn at** (the latest withdrawal, Vietnam time, `YYYY-MM-DD HH:MM`) and **Why**, always the fixed text **"Placed by another pod"**. Nothing else from the event is shown: no pod name or id, no hire data, no other payload field. There is no role column. With no rows, the page says "No withdrawn submittals." | OUT-06-01, OUT-06-02 |
+| FR-06-02 | "view" links to **`GET /pool/withdrawn`**: every currently withdrawn submittal of the viewer's pod (FR-06-03), **all time, newest first by latest withdrawal**, one row per submittal. Columns: **Candidate** (name, linking to `/candidates/{id}`), **Withdrawn at** (the latest withdrawal, Vietnam time, `YYYY-MM-DD HH:MM`) and **Why**, always the tenant's `withdrawn_row_text` from `app/config/tenants.py`, **"Withdrawn when another pod placed this candidate"** for both tenants (config wording, not a template literal). Nothing else from the event is shown: no pod name or id, no hire data, no other payload field. There is no role column. With no rows, the page says "No withdrawn submittals." | OUT-06-01, OUT-06-02 |
 | FR-06-03 | **What counts (Hoang, Dec 6):** a submittal **of the viewer's pod** (`submittals.pod_id`) whose **current** `status` is `withdrawn` and that has at least one `submittal_withdrawn` event. Its time is its **latest** such event's `ts`, matched by `properties.submittal_id` only. `placements.place` emits that event in the same transaction as the update, and only for another pod's submittal, never for an own Cancel (`placements.release` emits none). So a submittal that leaves `withdrawn` drops out of both the count and the list, and one withdrawn twice shows once, at its latest time. Scope is **never** read from the event: not its actor (`tenant_context`) and not `properties.pod_id`. The join to `candidates` goes through RLS, so a candidate the viewer can't see drops out. `submittals.updated_at` and `hires` are not read. | OUT-06-01, OUT-06-02 |
 | FR-06-04 | **Pod and tenant scope (accepted Dec 6, Hoang: an app-query filter, KL-06-02):** the tenant comes from RLS (events, submittals and candidates all filter by tenant with `nullif`). The pod comes **only from the signed-in session's token**, through `app.pod_id`, in the SQL (`nullif(current_setting('app.pod_id', true), '')`). Neither route takes a pod parameter, and a pod id in the query string, a form or a header is ignored. With an empty tenant or pod setting, the count is 0 and the list is empty. Neither page shows a pod id or another pod's name. | OUT-06-02 |
 | FR-06-05 | Read-only. No new event, no write and no migration. Page views emit nothing, the same as the profile and job pages. The access log records only `/pool` and `/pool/withdrawn`. | OUT-06-02 |
-| FR-06-06 | Client-neutral. The query lives in a core function, `app/core/placements.withdrawn_for_my_pod(conn, since_days)`, which returns `(recent_count, rows)`. The web layer reads `withdrawn_banner_days` from `app/config/tenants.py` and passes it in, as it does `placement_locks_candidate`. There is no tenant or system name in `app/core/`. | OUT-06-01 |
+| FR-06-06 | Client-neutral. The query lives in a core function, `app/core/placements.withdrawn_for_my_pod(conn, since_days)`, which returns `(recent_count, rows)`. The web layer reads `withdrawn_banner_days` and `withdrawn_row_text` from `app/config/tenants.py` (passing the days to the core and the text to the template), as it does `placement_locks_candidate`. There is no tenant or system name in `app/core/`. | OUT-06-01 |
 
 ## Data
 - **No migration.** It reads `events`, `submittals` and `candidates`, all of which already exist with forced RLS.
-- `app/config/tenants.py` gains `withdrawn_banner_days: 14` on both tenants, and a helper,
-  `withdrawn_banner_days(tenant_id)`.
+- `app/config/tenants.py` gains, on both tenants, `withdrawn_banner_days: 14` and
+  `withdrawn_row_text: "Withdrawn when another pod placed this candidate"`, with the helpers
+  `withdrawn_banner_days(tenant_id)` and `withdrawn_row_text(tenant_id)`.
 - The query (one statement; `%(since)s` is an integer number of days). It starts from the pod's own submittals and
   takes each one's latest event:
   ```sql
@@ -74,7 +77,7 @@ transaction.
 | A withdrawn submittal is restored (back to `active`) | now (Hoang, Dec 6) | drops out of the count and the list at once. **No code restores a submittal today** (restoring is *Parked*, CL-10), so the AC plants it as admin. |
 | The same submittal is withdrawn, restored and withdrawn again | now (Hoang, Dec 6) | one row, counted once, at the latest event's time |
 | The pod's own Cancel withdraws its own placed submittal | now (Hoang, Dec 6) | not counted; `release()` emits no `submittal_withdrawn` (KL-06-01) |
-| The placement is later cancelled, or the engineer rolls off | now | the withdrawal stays listed (it happened; restoring is *Parked*). The profile shows the current state |
+| The placement is later cancelled, or the engineer rolls off | now | the withdrawal stays listed **and counted** (KL-06-04). The profile shows the current state |
 | A candidate the viewer can't see (L9) | now | dropped by candidates RLS. It can't happen for Silico today, but the join enforces it |
 | Empty `app.tenant_id` / `app.pod_id` | now (Rules: fail closed) | count 0, no rows |
 | Another pod's withdrawals | now | not counted or listed, and the other pod is never named |
@@ -99,12 +102,12 @@ transaction.
 | AC-06-03 | Pod A, Pod C, the CB recruiter and the CB HR exec: `GET /pool` has no `data-withdrawn-banner`, and `/pool/withdrawn` has 0 rows. | FR-06-01, 04 |
 | AC-06-04 | A withdrawal event dated 15 days ago (planted as admin, its `ts` set back) is not counted in the banner but is listed. One dated 13 days ago is counted. Changing `withdrawn_banner_days` changes the count and the banner text (monkeypatched), and no `14` is hard-coded in the template or the core. | FR-06-01, 02, 06 |
 | AC-06-05 | Pod A places and then Cancels its own placement: Pod A's count stays 0. | FR-06-03 |
-| AC-06-05b | **Reversals** (the restore is planted as admin, setting the submittal back to `active` and the candidate back to `available`, because no app path restores one yet): (a) Pod A places → Pod B count 1 → restore → **Pod B count 0, list empty**. (b) Then Pod A places again, so the same submittal is withdrawn a second time with a new event → **Pod B count 1, one row, whose time is the second event's**, not the first's. | FR-06-01, 02, 03 |
+| AC-06-05b | **Guards the future restore (CL-10, parked). Today's Cancel restores nothing (KL-06-04).** **Reversals** (the restore is planted as admin, setting the submittal back to `active` and the candidate back to `available`, because no app path restores one yet): (a) Pod A places → Pod B count 1 → restore → **Pod B count 0, list empty**. (b) Then Pod A places again, so the same submittal is withdrawn a second time with a new event → **Pod B count 1, one row, whose time is the second event's**, not the first's. | FR-06-01, 02, 03 |
 | AC-06-05c | **Scope on the submittal, not the event:** a planted `submittal_withdrawn` event whose `properties.pod_id` and `tenant_context.pod_id` say `pod-b`, but whose `submittal_id` is Pod A's withdrawn submittal, gives Pod B a count of 0 and gives Pod A a count of 1. **Mutation check:** with the query scoped on `properties.pod_id` instead, this test fails. | FR-06-03, 04 |
 | AC-06-06 | Calling `withdrawn_for_my_pod` as the app role with `app.tenant_id` = '' (and with `app.pod_id` = '') returns `(0, [])`, even though matching events exist. | FR-06-04 |
 | AC-06-06b | Signed in as Pod B, `GET /pool?pod_id=pod-a&pod=pod-a` and `GET /pool/withdrawn?pod_id=pod-a`, with an `X-Pod-Id: pod-a` header, still return Pod B's count and rows only. Pod A's withdrawals don't appear. | FR-06-04 |
 | AC-06-07 | The banner time comes from the event, not from `submittals.updated_at`. After a withdrawal, setting the submittal's `updated_at` to 30 days ago (as admin) leaves the count and the listed time unchanged. | FR-06-03 |
-| AC-06-08 | No cookie → `401` on both pages. Opening both pages writes no event. The access log lines read `/pool` and `/pool/withdrawn`. Each list row's Why reads exactly "Placed by another pod". Neither page contains any pod id (`pod-a`, `pod-b`, `pod-c`), the word "Pod A/B/C", the hire id, the `submittal_id`, or any key from the event's payload or `tenant_context`. `test_zz_no_pii_in_events` and `test_no_core_branching` pass. At PROOF, `scan_logs` over `docker compose logs` finds 0. | FR-06-02, 04, 05, 06 |
+| AC-06-08 | No cookie → `401` on both pages. Opening both pages writes no event. The access log lines read `/pool` and `/pool/withdrawn`. Each list row's Why reads exactly the tenant's `withdrawn_row_text` ("Withdrawn when another pod placed this candidate"), and that text appears nowhere in the template source. Neither page contains any pod id (`pod-a`, `pod-b`, `pod-c`), the word "Pod A/B/C", the hire id, the `submittal_id`, or any key from the event's payload or `tenant_context`. `test_zz_no_pii_in_events` and `test_no_core_branching` pass. At PROOF, `scan_logs` over `docker compose logs` finds 0. | FR-06-02, 04, 05, 06 |
 | AC-06-09 | **Regression:** the full `pytest` suite passes (with its `N failed, M passed` totals), and `proof_01.sh`, `proof_02.sh`, `proof_03.sh` and `proof_05.sh` each pass, with their totals (CLAUDE.md: a template change reruns every proof script). A new `scripts/proof_06.sh` runs AC-06-01, 02, 03, 06b and 08 against the live stack. | all |
 | AC-06-10 | **Human check (browser), Hoang:** as Pod A, record a placement of the collision engineer. Switch to Pod B and open Pool: the banner shows 1, and "view" lists the engineer. Pod C's Pool shows no banner. | FR-06-01, 02 |
 
@@ -123,6 +126,11 @@ transaction.
 - **KL-06-03:** `events` is append-only by convention, not by grants. `pragmati_app` and `pragmati_worker` have held
   `update, delete` on `events` since 002, though no code in `app/` uses them. A future write to events could move a
   withdrawal time. Revoking those grants needs a migration. → backlog B-11.
+
+- **KL-06-04 (Hoang, Dec 6, after the Heads-up on Cancel):** After another pod cancels its placement, your pod's
+  submittal stays withdrawn and still counts (CL-10, decision pending with Silico leadership). Only the placing pod's own
+  submittal changes on Cancel (`placements.release`). So the reversal in AC-06-05b can't happen through the app today; that
+  check guards the future restore.
 
 ## Research (2026-12-06)
 - No new library and no htmx: the banner is a plain server-rendered link. `make_interval(days => int)` is in the PG 18
