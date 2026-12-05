@@ -526,3 +526,38 @@ def test_withdrawn_window_no_query_parameter_can_change_it(fresh_db, client, adm
     for params in ({}, {"days": "1"}, {"since_days": "1"}, {"since": "1"}, {"window": "1"}, {"days": "365", "since_days": "365"}):
         page = client.get("/pool", params=params).text
         assert 'data-count="1"' in page and "in the last 14 days" in page, params
+
+
+# The plan's shape, not its speed (Hoang, Dec 6) ----------------------------------------------------------------------
+
+
+def plan_nodes(node: dict):
+    yield node
+    for child in node.get("Plans", []):
+        yield from plan_nodes(child)
+
+
+def test_withdrawn_plan_events_is_not_scanned_once_per_submittal(fresh_db, admin_conn, app_conn):
+    """EXPLAIN (ANALYZE) of the real statement on a loaded fixture: every plan node that reads `events` runs once. The
+    first version of the query asked for each submittal's latest event in a lateral subquery, so `events` was scanned
+    once per withdrawn submittal (285 ms at 201 submittals and 50,205 events, PLAN-06 PROOF notes). No timing is
+    asserted: a slow machine can't fail this, and a per-submittal scan can't pass it."""
+    from app.core.placements import WITHDRAWN_SQL
+
+    [cid] = silico_candidates(admin_conn, 1)
+    plant_many(admin_conn, cid, "pod-b", range(1, 61))  # 60 withdrawn submittals, each with its event
+    admin_conn.execute(
+        """insert into events (tenant_id, event_name, ui_trigger, tenant_context, properties)
+           select 'silico', 'pool_search', 'noise', '{"tenant_id":"silico","pod_id":"pod-a","role":"recruiter"}', '{"results": 3}'
+             from generate_series(1, 20000)""")
+    admin_conn.execute("analyze events")
+    admin_conn.execute("analyze submittals")
+
+    with app_conn.transaction():
+        set_persona(app_conn, "silico", "pod-b", "recruiter")
+        (reports,) = app_conn.execute("explain (analyze, format json) " + WITHDRAWN_SQL, {"since": 14, "limit": 200}).fetchone()
+    report = reports[0]
+    nodes = [n for n in plan_nodes(report["Plan"]) if n.get("Relation Name") == "events"]
+    assert nodes, "the plan never reads `events`: this check would prove nothing"
+    per_submittal = [(n["Node Type"], n["Actual Loops"]) for n in nodes if n["Actual Loops"] != 1]
+    assert per_submittal == [], f"`events` is read more than once (once per submittal?): {per_submittal}"

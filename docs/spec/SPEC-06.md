@@ -16,6 +16,8 @@ Decided by Hoang on Dec 6, in two rounds of questions:
   Each row shows only the fixed row text and the time.
 - Dec 6, after the Heads-up on Cancel (Hoang): the row text is "Withdrawn when another pod placed this candidate",
   from tenant config. AC-06-05b guards the future restore only. KL-06-04 records that today's Cancel restores nothing.
+- Dec 6, after C-06-004 (Hoang): the query takes each submittal's latest event in one pass over `events` (a CTE with
+  `distinct on`), not per submittal. AC-06-13 checks the plan's shape, not its speed.
 - Dec 6, at the start of C-06-001 (Hoang): the 14-day window and the order use the raw `timestamptz`; the Vietnam-time
   string is a display column only (AC-06-12). The list is capped at 200 rows, newest first, with a note when capped,
   and the banner count stays exact past the cap (AC-06-11).
@@ -35,30 +37,35 @@ Decided by Hoang on Dec 6, in two rounds of questions:
 - `app/config/tenants.py` gains, on both tenants, `withdrawn_banner_days: 14` and
   `withdrawn_row_text: "Withdrawn when another pod placed this candidate"`, with the helpers
   `withdrawn_banner_days(tenant_id)` and `withdrawn_row_text(tenant_id)`.
-- The query (one statement; `%(since)s` is an integer number of days, `%(limit)s` is `WITHDRAWN_LIST_LIMIT`). It
-  starts from the pod's own submittals and takes each one's latest event. The window and the order use the raw
-  `timestamptz` `w.ts`; the formatted string is for display only. The window counts run before `limit`, so the banner
-  count and `capped` see every row:
+- The query (one statement, the constant `WITHDRAWN_SQL`; `%(since)s` is an integer number of days, `%(limit)s` is
+  `WITHDRAWN_LIST_LIMIT`). **One pass over `events` (Hoang, Dec 6, after EXPLAIN ANALYZE at C-06-004):** a CTE takes each
+  submittal's latest `submittal_withdrawn` event once, and the pod's own withdrawn submittals join to it. (The first
+  version asked for each submittal's latest event in a `join lateral`, which scanned `events` once per withdrawn
+  submittal: 285 ms at 201 submittals and 50,205 events; this one takes 1.65 ms. Same rows.) The window and the order use
+  the raw `timestamptz` `w.ts`; the formatted string is for display only. The window counts run before `limit`, so the
+  banner count and `capped` see every row:
   ```sql
+  with latest as (
+      select distinct on (e.properties->>'submittal_id') e.properties->>'submittal_id' as submittal_id, e.ts
+        from events e
+       where e.event_name = 'submittal_withdrawn'
+       order by e.properties->>'submittal_id', e.ts desc, e.id desc)
   select c.id::text, c.full_name,
          to_char(w.ts at time zone 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD HH24:MI') as withdrawn_at,
          count(*) filter (where w.ts >= now() - make_interval(days => %(since)s)) over () as recent_count,
          count(*) over () as total
     from submittals s
     join candidates c on c.id = s.candidate_id
-    join lateral (
-          select e.ts from events e
-           where e.event_name = 'submittal_withdrawn'
-             and e.properties->>'submittal_id' = s.id::text
-           order by e.ts desc, e.id desc
-           limit 1) w on true
+    join latest w on w.submittal_id = s.id::text
    where s.status = 'withdrawn'
      and s.pod_id = nullif(current_setting('app.pod_id', true), '')
    order by w.ts desc, s.id
    limit %(limit)s
   ```
-  One row per submittal. With no rows, the count is 0 and nothing is capped. Comparing text avoids a uuid cast on other events'
-  properties. The function returns only the candidate id, the name and the time: no event payload reaches the template.
+  One row per submittal. With no rows, the count is 0 and nothing is capped. Comparing text avoids a uuid cast on other
+  events' properties. The CTE reads events of every pod in the tenant (the tenant comes from RLS); the pod is filtered
+  on the submittal, never on the event. The function returns only the candidate id, the name and the time: no event
+  payload reaches the template.
 
 ## Flows
 1. Pod A confirms a placement of the collision engineer. `place()` withdraws Pod B's active submittal and emits
@@ -121,6 +128,7 @@ transaction.
 | AC-06-08 | No cookie → `401` on both pages. Opening both pages writes no event. The access log lines read `/pool` and `/pool/withdrawn`. Each list row's Why reads exactly the tenant's `withdrawn_row_text` ("Withdrawn when another pod placed this candidate"), and that text appears nowhere in the template source. Neither page contains any pod id (`pod-a`, `pod-b`, `pod-c`), the word "Pod A/B/C", the hire id, the `submittal_id`, or any key from the event's payload or `tenant_context`. `test_zz_no_pii_in_events` and `test_no_core_branching` pass. At PROOF, `scan_logs` over `docker compose logs` finds 0. | FR-06-02, 04, 05, 06 |
 | AC-06-11 | **Cap (Hoang, Dec 6):** with 201 withdrawn submittals for Pod B (planted as admin, each with its event, all recent), `/pool/withdrawn` has exactly 200 `data-withdrawn-row`, the newest first and the oldest one missing, and `data-withdrawn-capped` with "Showing latest 200"; the banner's `data-count` is 201. With exactly 200, there is no `data-withdrawn-capped`. | FR-06-01, 02, 06 |
 | AC-06-12 | **Raw timestamps (Hoang, Dec 6):** order and window use `timestamptz`, not the display string. (a) Two withdrawals in different months list newest first. (b) Two in the same minute (equal display strings), planted with chosen ids so that the newer one belongs to the submittal whose id sorts last: the newer is listed first, which a sort on the string (tie → `s.id` ascending) would get wrong. (c) One at `now() - 14 days + 1 minute` is counted and one at `now() - 14 days - 1 minute` isn't; both are listed. **Mutation:** ordering by the display string makes (b) fail. | FR-06-01, 02, 03 |
+| AC-06-13 | **Plan shape (Hoang, Dec 6):** on a loaded fixture (60 withdrawn submittals, 20,000 other events), `EXPLAIN (ANALYZE, FORMAT JSON)` of `WITHDRAWN_SQL` as the app role shows every plan node that reads `events` with `Actual Loops` = 1, so `events` is not scanned once per submittal. No timing is asserted. **Mutation:** the old lateral query makes it fail (`Seq Scan`, 60 loops). | FR-06-03, 06 |
 | AC-06-09 | **Regression:** the full `pytest` suite passes (with its `N failed, M passed` totals), and `proof_01.sh`, `proof_02.sh`, `proof_03.sh` and `proof_05.sh` each pass, with their totals (CLAUDE.md: a template change reruns every proof script). A new `scripts/proof_06.sh` runs AC-06-01, 02, 03, 06b and 08 against the live stack. | all |
 | AC-06-10 | **Human check (browser), Hoang:** as Pod A, record a placement of the collision engineer. Switch to Pod B and open Pool: the banner shows 1, and "view" lists the engineer. Pod C's Pool shows no banner. | FR-06-01, 02 |
 

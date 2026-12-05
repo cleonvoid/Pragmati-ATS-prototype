@@ -1,6 +1,6 @@
 # PLAN-06: Show a pod its withdrawn submittals
 
-**Status:** Building (C-06-004 done) — next: Hoang decides the query tuning (see PROOF notes), then C-06-005  <!-- Draft → Approved → Building (C-06-00X) — next: <one line> → Proof → Done -->
+**Status:** Building (C-06-004 done) — next: C-06-005 (after the console check, below)  <!-- Draft → Approved → Building (C-06-00X) — next: <one line> → Proof → Done -->
 **Spec:** SPEC-06 (approved Dec 6, `d58cb34`, 15 ACs incl. 05b/05c/06b) · **Branch:** `feat/06-withdrawn-submittals`
 **Roadmap row:** 06 (ROADMAP-02) · fast lane (PLAN and PROOF keep their STOPs)
 
@@ -61,14 +61,14 @@ D days → view") and a list page `/pool/withdrawn`. Read-only: no migration, no
 | --- | --- | --- | --- | --- | --- |
 | C-06-001 | Acceptance tests from SPEC-06, failing first: `tests/test_withdrawn_banner.py`, one or more `test_withdrawn_*` per AC 01–08, 11, 12 (web via `client`, core via `app_conn` + `set_persona`, `bench` fixture, helpers from `conftest`: `place`, `run_worker`, `roll_off`, `set_fail_next`, `login`, `events_named`, `main_of`) | 01–08 (incl. 05b, 05c, 06b), 11, 12 | collected; fail for the right reason (no banner / `404` on `/pool/withdrawn` / no `withdrawn_for_my_pod`); every old test still passes (`N failed, M passed` quoted) | done | opus |
 | C-06-002 | Config keys + helpers in `tenants.py`; `GET /pool/withdrawn` stub → `501` with its OpenAPI summary and `401` | 04 (config), 08 (config text) | `/openapi.json` lists `/pool/withdrawn`; `test_no_core_branching` green; full suite (old green) | done | sonnet |
-| C-06-003 | Core `placements.withdrawn_for_my_pod` (the SPEC query: window and order on the raw `timestamptz`, the Vietnam-time string for display only, `WITHDRAWN_LIST_LIMIT = 200` with an exact count and `capped`). **Mutations:** scope on `e.properties->>'pod_id'` → AC-06-05c fails; order by the display string → AC-06-12(b) fails; restore each from a saved copy | 03 (core), 04, 05, 05b, 05c, 06, 07, 11 (core), 12 | core tests in `test_withdrawn_banner.py` green; both mutations fail then restore green; `test_no_core_branching`; full suite | done | opus |
+| C-06-003 | Core `placements.withdrawn_for_my_pod` (the SPEC query: window and order on the raw `timestamptz`, the Vietnam-time string for display only, `WITHDRAWN_LIST_LIMIT = 200` with an exact count and `capped`). **Mutations:** scope on `e.properties->>'pod_id'` → AC-06-05c fails; order by the display string → AC-06-12(b) fails; restore each from a saved copy | 03 (core), 04, 05, 05b, 05c, 06, 07, 11 (core), 12, 13 | core tests in `test_withdrawn_banner.py` green; both mutations fail then restore green; `test_no_core_branching`; full suite | done | opus |
 | C-06-004 | Web: `/pool` banner (count, days from config, link), `/pool/withdrawn` page (rows, Why from config, empty text, "Showing latest 200" when capped); `pool.html`, new `pool_withdrawn.html` | 01, 02, 03, 06b, 08, 11 (page) | all of `test_withdrawn_banner.py` green; `test_access_log`, `test_zz_no_pii_in_events`, `test_shared_pool_web` green; full suite | done | sonnet |
 | C-06-005 | `scripts/proof_06.sh` (AC-06-01, 02, 03, 06b, 08 live, between two `--reset`s; prints counts/codes only); README paragraph; PROOF run: full suite, `proof_01/02/03/05/06.sh` totals, `docker compose logs … \| tests/scan_logs.py` = 0, break-it (no cookie, `?pod_id=`, `X-Pod-Id`, another tenant); Human check H-06-005-1 | 08 (logs), 09, 10 | every script PASS with totals; scan 0; PROOF log filled; H-06-005-1 result recorded from Hoang | todo | sonnet |
 
 ## Trace check
 - [x] Every AC has a card: 01 → 001/004; 02 → 001/004; 03 → 001/003/004; 04 → 001/002/003; 05, 05b, 05c, 06, 07 →
   001/003; 06b → 001/004; 08 → 001/002/004/005; 09, 10 → 005; 11 → 001/003/004; 12 → 001/003 (11 and 12 added Dec 6 by
-  Hoang at the start of C-06-001).
+  Hoang at the start of C-06-001); 13 → 003 (added Dec 6 with the one-pass rewrite, tests in `test_withdrawn_banner.py`).
 - [x] Every card names its ACs.
 - [x] C-06-001 is the acceptance tests; C-06-002 updates the OpenAPI (stub) before any handler.
 - [x] Follows CLAUDE.md: no dependency, no migration, no write; pod scope from `app.pod_id` only; no pod name shown;
@@ -91,17 +91,21 @@ D days → view") and a list page `/pool/withdrawn`. Read-only: no migration, no
   break-it; then the PROOF log with every AC.
 
 ## PROOF notes
-- **EXPLAIN ANALYZE of `withdrawn_for_my_pod` (asked Dec 6, at C-06-004):**
-  - Demo DB (`pragmati`, app role, Pod B): 0 events and 0 withdrawn submittals, so the plan is empty (`Execution Time:
-    0.083 ms`, the `events` branch "never executed"). It says nothing about load.
-  - Loaded, on `pragmati_test` in a rolled-back transaction (201 withdrawn submittals for Pod B, 50,205 events in the
-    tenant, app role under RLS): **285 ms**. The per-submittal `lateral` subquery sequentially scans `events` once per
-    withdrawn submittal (203 loops × about 1.4 ms, `Rows Removed by Filter: 50204` each). That is over the ~10 ms bar.
-  - A one-pass rewrite (`select distinct on (properties->>'submittal_id') … from events`, joined to `submittals`) returns
-    identical rows in **1.65 ms** (one seq scan of `events`, 1.3 ms). No migration. **Not applied**: it changes the query
-    text SPEC-06 fixes. Waiting for Hoang's decision.
-  - With the clinic's few withdrawn submittals the current statement costs about 1.4 ms per submittal; the 285 ms case
-    is the 200-row cap with a large `events` table.
+- **EXPLAIN ANALYZE of `withdrawn_for_my_pod` (asked Dec 6, at C-06-004; query rewritten Dec 6, approved by Hoang):**
+  - **Demo DB** (`pragmati`, app role, Pod B, before the rewrite): 0 events and 0 withdrawn submittals, so the plan is
+    empty (`Execution Time: 0.083 ms`, the `events` branch "never executed"). It says nothing about load.
+  - **Loaded** (`pragmati_test`, rolled-back transaction, app role under RLS, 201 withdrawn submittals for Pod B,
+    50,205 events in the tenant):
+    - the first query (a `lateral` subquery per submittal) took **285 ms**: a sequential scan of `events` once per
+      withdrawn submittal (203 loops × about 1.4 ms);
+    - the rewrite (one pass: a CTE with `distinct on`, joined to `submittals`) took **1.65 ms** with identical rows;
+    - the shipped constant `WITHDRAWN_SQL`, rerun like for like (201 withdrawn, 50,201 events): **2.56 ms**, `events`
+      read once (`loops=1`, one seq scan, 1.3 to 2.2 ms). Timings are single runs and vary by a millisecond or two.
+  - **Result: 285 ms → 1.65 ms** (2.56 ms on the shipped statement). No migration, no index.
+  - AC-06-13 (`test_withdrawn_plan_events_is_not_scanned_once_per_submittal`) asserts the plan's shape on a loaded
+    fixture (every `events` node `Actual Loops` = 1), not its speed. Mutation: the old lateral query fails it
+    (`Seq Scan`, 60 loops); mutations 1 and 2 (scope on the event's `pod_id`; order by the display string) fail
+    AC-06-05c and AC-06-12(b) on the new query. Each restored from a saved copy and checked identical.
 
 ## PROOF log
 (Results of the Human checks are copied in here with their dates.)
@@ -122,4 +126,5 @@ D days → view") and a list page `/pool/withdrawn`. Read-only: no migration, no
 | AC-06-09 | | |
 | AC-06-11 | | |
 | AC-06-12 | | |
+| AC-06-13 | | |
 | AC-06-10 | | |
