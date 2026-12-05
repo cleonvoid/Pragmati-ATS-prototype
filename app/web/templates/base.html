@@ -28,7 +28,7 @@
         <a href="/pool" {% if path.startswith("/pool") or path.startswith("/candidates") %}aria-current="page"{% endif %}>Pool</a>
         <a href="/imports" {% if path.startswith("/imports") %}aria-current="page"{% endif %}>Import</a>
         {% set nav = hire_nav(persona) %}
-        {% if nav %}<a href="/hires" {% if path.startswith("/hires") %}aria-current="page"{% endif %}>{{ nav }}</a>{% endif %}
+        {% if nav %}<a href="/hires" data-nav="hires" {% if path.startswith("/hires") %}aria-current="page"{% endif %}>{{ nav }}</a>{% endif %}
         <a href="/" {% if path == "/" %}aria-current="page"{% endif %}>Overview</a>
       </nav>
       <form method="post" action="/logout" class="signout"><button type="submit">Sign out</button></form>

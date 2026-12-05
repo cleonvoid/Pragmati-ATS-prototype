@@ -140,6 +140,8 @@ Rules added during the build go at the end of this section, one line each.
 
 - **Triage until submission (decided Dec 5):** stop and fix only for data loss, a security or isolation leak, or a broken clinic flow. Anything else found (a Heads-up, a known limit, an edge case) becomes a backlog stub (`docs/backlog/B-NN.md`, queued in `docs/backlog/BACKLOG.md`), not a code change, and Hoang is told in one line: "Backlog: B-NN, <title>". An item larger than M (three cards) is a ROADMAP row and goes to ROADMAP-02 *Parked* instead. Pulling an item follows WORKFLOW.md "The backlog".
 
+- **Any change to templates or CSS reruns every proof script before merge (decided Dec 5, after the UI restyle broke three proof checks).** That is `scripts/proof_01.sh`, `proof_02.sh`, `proof_03.sh` and `proof_05.sh`, each reported with its pass and fail totals. Proof scripts and tests find elements by stable markers (`data-*` attributes or ids), never by page text, classes or layout; a message the SPEC fixes (e.g. "Held for HR review") may still be checked as text.
+
 ## Tables (from the plan)
 `tenants`, `pods`, `candidates`, `candidate_sources`, `pod_notes`, `submittals`, `import_jobs`, `import_rows`, `hires`, `branches`, `outbox`, `events`, plus simulator-owned tables prefixed `sim_` (`sim_peoplecore_workers`, `sim_bench_engineers`, `sim_webhook_log`, `sim_settings`).
 

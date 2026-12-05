@@ -1,6 +1,6 @@
 # PLAN-05: Edit and import a needs-review row
 
-**Status:** Building (C-05-006) — next: README + PROOF (delete MIGRATIONS_MAX, down -v, proof scripts, scan_logs, H-05-006-1) (C-05-005 done: 0 failed, 722 passed; both mutation checks fail the right tests)  <!-- Draft → Approved → Building (C-05-00X) — next: <one line> → Proof → Done -->
+**Status:** Proof  <!-- Draft → Approved → Building (C-05-00X) — next: <one line> → Proof → Done -->
 **Spec:** SPEC-05 (approved Dec 5, `072f034`, 17 ACs) · **Branch:** `feat/05-review-row-edit`
 **Roadmap row:** 05 (ROADMAP-02, slot Sat Dec 5 evening; planning at ~18:00 ICT)
 
@@ -147,22 +147,28 @@ pages, templates, fixtures, README, and cards whose tests are already written. O
 ## PROOF log
 (Results of the Human checks are copied in here with their dates.)
 
+PROOF run Sat Dec 5, 2026, on a clean stack: `MIGRATIONS_MAX` deleted from `docker-compose.yml`, `docker compose down -v &&
+docker compose up --build -d`, both `app` and `worker` log `migrations: ceiling none, applied up to 011`. Live checks: 27
+curl/SQL checks (fix, double submit, poll, held for HR, Pod B, another tenant, no cookie, changed ids, console, personal
+data): ALL PASS. Break-it: another pod `404` on fix, discard and status; another tenant `404`; no cookie `401`; an unknown
+row id and a row id under another job `404`; a malformed id `422`; nothing written by any of them.
+
 | AC | Pass / fail | Evidence |
 | --- | --- | --- |
-| AC-05-01 | | |
-| AC-05-02 | | |
-| AC-05-03 | | |
-| AC-05-04 | | |
-| AC-05-05 | | |
-| AC-05-06 | | |
-| AC-05-07 | | |
-| AC-05-08 | | |
-| AC-05-09 | | |
-| AC-05-10 | | |
-| AC-05-11 | | |
-| AC-05-12 | | |
-| AC-05-13 | | |
-| AC-05-14 | | |
-| AC-05-15 | | |
-| AC-05-16 | | |
-| AC-05-17 | | |
+| AC-05-01 | pass | `test_fix_edit_action_is_shown_on_editable_rows_with_the_raw_fields_filled_in`, `test_fix_edit_action_is_not_shown_on_discarded_queued_or_restricted_rows` (mutation: Edit on `restricted_match` → fails, C-05-005); live: the TopDev job page offers Edit and import on the review row |
+| AC-05-02 | pass | `test_fix_post_queues_the_row_polls_and_writes_no_candidate`; live: fix POST `200` + `hx-trigger="every 1s"`, one `import.fix_row` outbox row |
+| AC-05-03 | pass | `test_fix_missing_name_row_creates_exactly_one_candidate`; live: row `imported_after_edit` / `created`, `consent_at` NULL, `board_export_unverified`, profile says Consent not verified |
+| AC-05-04 | pass | `test_fix_row_whose_phone_matches_an_existing_candidate_merges_without_a_duplicate` |
+| AC-05-05 | pass | `test_fix_that_still_has_nothing_stays_in_review_and_can_be_fixed_again` |
+| AC-05-06 | pass | `test_fix_matching_two_candidates_stays_in_review_and_changes_no_one` |
+| AC-05-07 | pass | `test_fix_with_the_l9_phone_is_held_for_hr_and_the_recruiter_sees_only_that`, `test_fix_core_the_worker_turns_a_fix_with_the_l9_phone_into_restricted_match_held_for_hr` (two mutations fail it); live: poll shows Held for HR review only, no trigger, candidates unchanged, L9 row hash unchanged, "Fixed later: 0 (1 held for HR review)" |
+| AC-05-08 | pass | `test_fix_held_for_hr_the_hr_exec_still_sees_the_full_restricted_row`; live: HR exec's page shows `restricted_match`, no Edit action |
+| AC-05-09 | pass | `test_fix_another_pod_or_tenant_gets_404_and_changes_nothing`, `test_fix_another_tenant_gets_404_on_a_row_never_fixed`; live: Pod B fix/discard/status `404`, CB recruiter `404`, no cookie `401`, nothing written |
+| AC-05-10 | pass | `test_fix_restricted_row_is_404_and_discarded_or_imported_rows_are_409`, `test_fix_hr_exec_posting_a_fix_for_a_held_row_gets_409_and_nothing_is_written`, `test_fix_discard_of_a_queued_row_is_409_already_being_imported` |
+| AC-05-11 | pass | `test_fix_double_submit_one_wins_the_other_gets_409`, `test_fix_double_submit_at_the_same_moment_waits_and_one_gets_409`; mutation (no `status = 'needs_review'`) → both fail, restored from a copy (C-05-005); live: second POST `409` Already being imported, one outbox row |
+| AC-05-12 | pass | `test_fix_worker_running_the_same_fix_again_changes_nothing`, `test_fix_after_three_failed_attempts_goes_back_to_review` |
+| AC-05-13 | pass | `test_fix_typed_values_reach_no_event_outbox_status_row_log_or_worker_output`, `test_fix_event_allowlist_refuses_anything_but_ids_and_an_outcome_code`; live: typed values in events/outbox/`import_row_status` = 0, `import_row_fixed` keys = job_id/outcome/row_id; `scan_logs` over `docker compose logs app worker sims`: 1134 lines, 800 values, **0 found**; the fix route logged as its template (20 lines) |
+| AC-05-14 | pass | `test_fix_too_long_name_is_422_with_the_form_filled_in_and_nothing_written` |
+| AC-05-15 | pass | `test_fix_another_pod_sees_the_job_counts_but_no_review_rows`, `test_console_hides_review_row_ids_from_pods_that_did_not_upload_the_job`, `test_import_page_discard_by_another_pod_is_a_404_and_changes_nothing`; live: Pod B job page counts only, console row id hidden for Pod B, shown for Pod A |
+| AC-05-16 | pass | Clean stack (`MIGRATIONS_MAX` deleted, `down -v && up --build`, logs `ceiling none, applied up to 011`). Full suite **722 passed, 0 failed**. Proof scripts, rerun after the fix below: `proof_01.sh` 61 PASS / 0 FAIL, `proof_02.sh` 63 / 0, `proof_03.sh` 129 / 0, `proof_05.sh` 27 / 0 (new: this row's live checks, saved from the PROOF run). First run: proof_01 1 FAILED, proof_03 4 FAILED, all text matches left stale by the `chore/ui-notion` restyle; fixed by matching `data-*` markers (`data-availability`, `data-available-from`, `data-flag`, `data-nav`) added to `_pool_results.html` and `base.html` (Hoang, Dec 5; CLAUDE.md rule added) |
+| AC-05-17 | **open** | Human check H-05-006-1, waiting for Hoang (demo DB reset to the seed for it) |

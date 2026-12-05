@@ -119,7 +119,8 @@ Uploading the three fixtures to Carbon Bank gives **20 new / 3 merged / 0 to rev
 - **Dedupe:** two rows are the same person if the normalized email **or** phone matches any email or phone ever seen for them (kept per
   board row in `candidate_sources`). Never the name. A row matching two people goes to review (`matches_two_candidates`).
 - **Review:** a row with no name and no contact, or an ambiguous match, is kept with its raw fields on the job page. It can be
-  **Discard**ed. The batch continues.
+  fixed (**Edit and import**, below) or **Discard**ed. The batch continues. Only the pod that uploaded a job sees and changes its rows;
+  other pods see its counts.
 - **Held for HR:** a row that matches the `exec_band_L9` candidate (on a current or an old contact) is never merged. The recruiter
   sees only "N rows held for HR review"; the HR exec sees the rows.
 - **Consent is never invented:** imported candidates show "Consent not verified".
@@ -137,6 +138,25 @@ A search emits `pool_search` with `latency_ms`, `pods_covered` and `results`.
 them), and **your pod's notes only**. Add a note, or press **Log contact** (sets `contacted_at` on your pod's active submittal, creating it
 if there isn't one). A candidate you can't see (another tenant's, `exec_band_L9` for a recruiter, an unknown or malformed id) is the same
 404 page.
+
+### Fixing a review row (row 05)
+
+On the job page, the **uploading pod** sees **Edit and import** on a row whose reason is `missing_name`, `missing_name_and_contact`
+or `matches_two_candidates`. The form starts from the row's raw fields (or its last edit) and lets you change the board's name, email,
+phone and skills; every other field stays as the board gave it. **Submit doesn't import:** it saves the edit on the row (the raw row is
+never changed), marks it `fix_queued` and queues the job. The **worker** runs the same import and dedupe as an upload, as `system`,
+and the row, which polls every second, then reads:
+
+- **Imported after edit: new candidate / merged into an existing candidate**, with a link to the profile ("Consent not verified");
+- back in review with its new reason and your edit filled in, so you can try again; or
+- **Held for HR review**: the edit matched someone you can't see (the `exec_band_L9` candidate). Nothing is created or changed, and the
+  row leaves your list. The HR exec sees the row, its reason and your edit, but can only discard it (known limit **KL-05-01**: HR updates
+  the restricted profile by hand; an Import action for HR is backlog item B-01).
+
+The job page adds **"Fixed later: N (M held for HR review)"**; the job's original counts never change. A double submit gives one `200`
+and one `409` ("Already being imported."), with one queued job. Another pod, another tenant or a hidden row gets the same `404`. The
+typed values travel only in the POST body: the event `import_row_fixed` carries `job_id`, `row_id` and an outcome code, and the event
+console shows `row_id` only to the pod that uploaded the job.
 
 ### The worker and the outbox
 
