@@ -39,6 +39,8 @@ REASON_CODES = {
     "multiple_files",
 }
 BOARDS = {"itviec", "topdev", "linkedin"}
+# What became of a fixed review row (row 05, SPEC-05 FR-05-09). fix_failed: the worker gave up after 3 attempts.
+FIX_OUTCOMES = {"created", "merged", "still_needs_review", "matches_two_candidates", "held_for_hr", "fix_failed"}
 POD_IDS = {pod for cfg in TENANTS.values() for pod in cfg["pods"]}
 
 
@@ -92,6 +94,7 @@ ALLOWED = {
     },
     "import_failed": {"job_id": ID, "reason": REASON},
     "import_row_discarded": {"job_id": ID, "row_id": ID},
+    "import_row_fixed": {"job_id": ID, "row_id": ID, "outcome": _code(FIX_OUTCOMES)},
     "pod_note_added": {"candidate_id": ID},
     "contact_logged": {"candidate_id": ID, "pod_id": POD},
     "pool_search": {"latency_ms": LATENCY_MS, "pods_covered": COUNT, "results": COUNT},

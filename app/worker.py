@@ -11,8 +11,9 @@ don't, and are called exactly as before.)
 start runs in its own short transaction, committed before run_job begins, so what it writes (a job's `running`)
 survives a crash or rollback of the work. The order for one row is in app/core/outbox.py: lease, count the try,
 start, work. A try is counted only when the handler runs.
-Lock order (CLAUDE.md Rules: outbox row → candidate row → hire row → submittals): the worker always holds its outbox row
-first, then a handler takes the hire (hand-off) or the candidate (roll-off), never one after the other in reverse.
+Lock order (CLAUDE.md Rules: outbox row → import row → candidate row → hire row → submittals): the worker always holds
+its outbox row first, then a handler takes the import row (a fix), the candidate (roll-off) or the hire (hand-off),
+through app.core.locks.lock_for_update, never one after the other in reverse.
 Log lines carry ids, kinds and counts only. Never str(exc) or a traceback: a database error message can contain
 personal data ("Key (email_norm)=(...)").
 """
@@ -24,7 +25,7 @@ import time
 import psycopg
 
 from app import settings
-from app.adapters.inbound import unified_import
+from app.adapters.inbound import review_fix, unified_import
 from app.config import tenants as tenant_config
 from app.config.tenants import TENANTS
 from app.core import availability, hires, outbox
@@ -68,7 +69,13 @@ class AvailabilityRelease:
 #   row 01: "import.parse" → app.adapters.inbound.unified_import (C-01-007b)
 #   row 02: "hire.handoff"  → HireHandoff (C-02-007)
 #   row 03: "availability.released" → AvailabilityRelease (C-03-004)
-HANDLERS: dict = {"import.parse": unified_import, "hire.handoff": HireHandoff(), "availability.released": AvailabilityRelease()}
+#   row 05: "import.fix_row" → app.adapters.inbound.review_fix (C-05-004)
+HANDLERS: dict = {
+    "import.parse": unified_import,
+    "hire.handoff": HireHandoff(),
+    "availability.released": AvailabilityRelease(),
+    "import.fix_row": review_fix,
+}
 
 
 def call(method, conn: psycopg.Connection, row: outbox.Claimed):

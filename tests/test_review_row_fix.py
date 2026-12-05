@@ -346,6 +346,41 @@ def test_fix_with_the_l9_phone_is_held_for_hr_and_the_recruiter_sees_only_that(f
     assert "Fixed later: 0 (1 held for HR review)" in page
 
 
+def test_fix_core_the_worker_turns_a_fix_with_the_l9_phone_into_restricted_match_held_for_hr(fresh_db, client, admin_conn):
+    """AC-05-07, core and worker only (no web step): queue_fix, then the real worker (role `system`, the fixer's role
+    for the restricted check). The row becomes restricted_match, its poll status held_for_hr, and no one is created or
+    changed. The recruiter's own session can no longer see the row (RLS)."""
+    l9_id, _, l9_phone = l9_record(admin_conn)
+    l9_before = snapshot(admin_conn, l9_id)
+    job_id = upload_review_job(client, "cb_recruiter", [blank_row()])
+    row_id = row_id_of(admin_conn, job_id)
+    candidates_before = scalar(admin_conn, "select count(*) from candidates")
+    sources_before = scalar(admin_conn, "select count(*) from candidate_sources")
+    typed = {"full_name": f"Fix Probe Held {next(_next):04d}", "email": "", "phone": l9_phone, "skills": ""}
+
+    assert queue_fix("cb_recruiter", job_id, row_id, typed) == "queued"
+    assert (row_state(admin_conn, row_id)["status"], status_of(admin_conn, row_id)) == ("fix_queued", "fix_queued")
+    run_worker()
+
+    state = row_state(admin_conn, row_id)
+    assert (state["status"], state["reason"], state["candidate_id"], state["fix_outcome"]) == (
+        "needs_review", "restricted_match", None, None)
+    assert status_of(admin_conn, row_id) == "held_for_hr"
+    assert scalar(admin_conn, "select count(*) from candidates") == candidates_before, "no new candidate"
+    assert scalar(admin_conn, "select count(*) from candidate_sources") == sources_before, "no new source"
+    assert snapshot(admin_conn, l9_id) == l9_before, "the L9 record is unchanged"
+    assert fixed_events(admin_conn, row_id) == [{"job_id": job_id, "row_id": row_id, "outcome": "held_for_hr"}]
+    assert fix_outbox(admin_conn, row_id)[0][2] == "done"
+
+    with psycopg.connect(app_dsn()) as conn:
+        with conn.transaction():
+            set_persona(conn, *PERSONAS["cb_recruiter"])
+            assert conn.execute("select count(*) from import_rows where id = %s", (row_id,)).fetchone()[0] == 0, (
+                "the held row is hidden from the recruiter")
+            assert conn.execute("select status from import_row_status where row_id = %s", (row_id,)).fetchone() == (
+                "held_for_hr",), "but its pod still reads the status"
+
+
 def test_fix_held_for_hr_the_hr_exec_still_sees_the_full_restricted_row(fresh_db, client, admin_conn):
     _, _, l9_phone = l9_record(admin_conn)
     job_id = upload_review_job(client, "cb_recruiter", [blank_row()])
@@ -434,7 +469,13 @@ def test_fix_double_submit_at_the_same_moment_waits_and_one_gets_409(fresh_db, c
     holder = Holding(("silico", "pod-a"), lambda conn: imports.queue_fix(conn, job_id, row_id, typed_person()).outcome)
     assert holder.result == "queued"
     thread, out = web_in_thread(monkeypatch, "silico_pod_a", lambda c: post_fix(c, job_id, row_id, typed_person()))
-    assert_waits_on(admin_conn, holder)
+    try:
+        assert_waits_on(admin_conn, holder)
+    except AssertionError:
+        # Release the held transaction before failing: left open, it blocks the next test's DB reset forever.
+        holder.commit()
+        thread.join()
+        raise
     finish(holder, thread, out)
     assert out["response"].status_code == 409
     assert len(fix_outbox(admin_conn, row_id)) == 1
