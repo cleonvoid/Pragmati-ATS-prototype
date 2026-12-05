@@ -1,6 +1,6 @@
 # PLAN-06: Show a pod its withdrawn submittals
 
-**Status:** Proof — H-06-005-1 (browser check, Hoang) is open; everything else passed  <!-- Draft → Approved → Building (C-06-00X) — next: <one line> → Proof → Done -->
+**Status:** Done  <!-- Draft → Approved → Building (C-06-00X) — next: <one line> → Proof → Done -->
 **Spec:** SPEC-06 (approved Dec 6, `d58cb34`, 15 ACs incl. 05b/05c/06b) · **Branch:** `feat/06-withdrawn-submittals`
 **Roadmap row:** 06 (ROADMAP-02) · fast lane (PLAN and PROOF keep their STOPs)
 
@@ -82,7 +82,7 @@ D days → view") and a list page `/pool/withdrawn`. Read-only: no migration, no
   picker "Silico · Pod B" → Go → Pool: the banner reads "1 of your pod's submittals were withdrawn in the last 14 days →
   view"; click "view": one row with the engineer, a Vietnam time and "Withdrawn when another pod placed this candidate",
   and no pod named. (4) Picker "Silico · Pod C" → Go → Pool: no banner. ACs: AC-06-10.
-  Result:
+  Result: **pass**, Sun Dec 6, 2026 (Hoang): steps 1–4 as written.
 
 ## Verification (end to end)
 - Every card: `docker compose exec app pytest` (full suite, quoting `N failed, M passed`).
@@ -111,7 +111,7 @@ D days → view") and a list page `/pool/withdrawn`. Read-only: no migration, no
 ## PROOF log
 (Results of the Human checks are copied in here with their dates.)
 
-**Run Sun Dec 6, 2026**, on the stack from `docker compose up --build -d` (migrations: no new one in this row).
+**Run Sun Dec 6, 2026; PLAN set to Done on Hoang's instruction after H-06-005-1 passed (Sun Dec 6, 2026).** On the stack from `docker compose up --build -d` (migrations: no new one in this row).
 - Full suite (`docker compose exec app pytest`, after the last code change, `a3ca7fe`): **752 passed, 0 failed**.
   Docs and `scripts/proof_06.sh` changed after that; no code did.
 - Proof scripts, each from a fresh `--reset`: `proof_06.sh` **34 PASS / 0 FAIL** (new), `proof_01.sh` 61 / 0, `proof_02.sh`
@@ -138,7 +138,7 @@ D days → view") and a list page `/pool/withdrawn`. Read-only: no migration, no
 | AC-06-07 | pass | `test_withdrawn_order_updated_at_is_not_the_withdrawal_time` |
 | AC-06-08 | pass | `test_withdrawn_list_no_cookie_is_401_on_both_pages`, `test_withdrawn_list_pages_write_no_event_and_log_their_route_templates`, `test_withdrawn_list_why_is_the_tenant_config_text_and_pages_hold_no_ids`, `test_withdrawn_html_whole_document_holds_no_ids_in_attributes_or_urls` (+ its planted-violation test); `test_zz_no_pii_in_events` and `test_no_core_branching` in the 752; live: `proof_06.sh` (no id in the whole HTML, no event written by the pages, route templates in the log, `scan_logs` 0) |
 | AC-06-09 | pass | 752 passed, 0 failed; `proof_01.sh` 61/0, `proof_02.sh` 63/0, `proof_03.sh` 129/0, `proof_05.sh` 27/0, `proof_06.sh` 34/0 |
-| AC-06-10 | **open** | Human check H-06-005-1, Hoang: not run yet. Result below stays blank until Hoang reports it |
+| AC-06-10 | pass | human checked: H-06-005-1, Sun Dec 6, 2026 (Hoang): pass, steps 1–4 as written (Pod A places; Pod B's banner and list; Pod C no banner) |
 | AC-06-11 | pass | `test_withdrawn_cap_200_rows_newest_first_with_an_exact_count` (200 not capped; 201: 200 rows, count 201, "Showing latest 200") |
 | AC-06-12 | pass | `test_withdrawn_order_different_months_newest_first`, `test_withdrawn_order_same_minute_uses_the_timestamp_not_the_string`, `test_withdrawn_window_edge_one_minute_inside_counts_one_minute_outside_doesnt`. **Mutation** (order by the display string) fails the same-minute test; restored from a copy |
 | AC-06-13 | pass | `test_withdrawn_plan_events_is_not_scanned_once_per_submittal`. **Mutation** (the old lateral query) fails it: `Seq Scan` on `events`, 60 loops; restored from a copy |
