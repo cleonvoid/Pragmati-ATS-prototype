@@ -8,8 +8,8 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from app.config.tenants import PERSONAS, TENANTS
-from app.core import pool
+from app.config.tenants import PERSONAS, TENANTS, withdrawn_banner_days, withdrawn_row_text
+from app.core import placements, pool
 from app.core.events import emit
 from app.db.session import tenant_tx
 from app.web.auth import Persona
@@ -27,17 +27,32 @@ UNAUTH = {401: {"description": "No valid persona cookie"}}
     responses={200: {"description": "Page"}, **UNAUTH},
 )
 def pool_page(request: Request, persona: Annotated[Persona, Depends(current_persona)]):
-    return templates.TemplateResponse(request, "pool.html", {"persona": persona, "personas": PERSONAS})
+    # Row 06: the withdrawn banner is rendered here, on page load. The window comes from tenant config only; this route
+    # takes no parameter, so nothing in the request can change it (or the pod: that is the session's app.pod_id).
+    days = withdrawn_banner_days(persona.tenant_id)
+    with tenant_tx(persona) as conn:
+        recent_count, _rows, _capped = placements.withdrawn_for_my_pod(conn, days)
+    return templates.TemplateResponse(
+        request, "pool.html",
+        {"persona": persona, "personas": PERSONAS, "withdrawn_count": recent_count, "withdrawn_days": days},
+    )
 
 
 @router.get(
     "/pool/withdrawn",
     response_class=HTMLResponse,
-    summary="Your pod's withdrawn submittals, newest first (row 06; the banner on /pool links here)",
-    responses={200: {"description": "Page"}, 501: {"description": "Stub until C-06-004"}, **UNAUTH},
+    summary="Your pod's withdrawn submittals, newest first, at most 200 (row 06; the banner on /pool links here)",
+    responses={200: {"description": "Page"}, **UNAUTH},
 )
 def withdrawn_page(request: Request, persona: Annotated[Persona, Depends(current_persona)]):
-    raise HTTPException(status_code=501, detail="Not built yet (C-06-004)")
+    # No query parameter: the pod is the session's, the window is not used (the list keeps everything).
+    with tenant_tx(persona) as conn:
+        _recent_count, rows, capped = placements.withdrawn_for_my_pod(conn, withdrawn_banner_days(persona.tenant_id))
+    return templates.TemplateResponse(
+        request, "pool_withdrawn.html",
+        {"persona": persona, "personas": PERSONAS, "rows": rows, "capped": capped,
+         "limit": placements.WITHDRAWN_LIST_LIMIT, "why": withdrawn_row_text(persona.tenant_id)},
+    )
 
 
 @router.get(

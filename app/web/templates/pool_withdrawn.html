@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Withdrawn submittals · Pragmati ATS{% endblock %}
+{% block content %}
+  <p class="crumbs"><a href="/pool">Pool</a></p>
+  <h1>Withdrawn submittals</h1>
+  <div data-withdrawn-list>
+    {% if rows %}
+      <table>
+        <thead><tr><th>Candidate</th><th>Withdrawn at</th><th>Why</th></tr></thead>
+        <tbody>
+          {% for r in rows %}
+            <tr data-withdrawn-row>
+              <td><a href="/candidates/{{ r.candidate_id }}">{{ r.full_name }}</a></td>
+              <td>{{ r.withdrawn_at }}</td>
+              <td>{{ why }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% if capped %}<p class="muted" data-withdrawn-capped>Showing latest {{ limit }}</p>{% endif %}
+    {% else %}
+      <p class="muted">No withdrawn submittals.</p>
+    {% endif %}
+  </div>
+{% endblock %}

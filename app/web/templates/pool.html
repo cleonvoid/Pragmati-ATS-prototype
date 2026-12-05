@@ -2,6 +2,10 @@
 {% block title %}Pool · Pragmati ATS{% endblock %}
 {% block content %}
   <h1>Pool</h1>
+  {# Row 06: plain server-rendered markup, no hx-*: it is read once, when the page loads. #}
+  {% if withdrawn_count %}
+    <p class="callout amber" data-withdrawn-banner data-count="{{ withdrawn_count }}">{{ withdrawn_count }} of your pod's submittals were withdrawn in the last {{ withdrawn_days }} days → <a href="/pool/withdrawn">view</a></p>
+  {% endif %}
   <p class="muted">One search covers every pod in your organisation. Leave a box empty to ignore it.</p>
   {# htmx 4: the form fires the request, so hx-get / hx-target sit on the form itself (no inheritance). #}
   <form id="pool-search" class="search-bar" hx-get="/pool/results" hx-target="#pool-results" hx-trigger="submit">

@@ -80,7 +80,7 @@ def withdrawn_page(client, persona: str) -> str:
 
 def list_rows(page: str) -> list[str]:
     """Each `data-withdrawn-row` element's HTML, in page order."""
-    return re.findall(r"<(\w+)[^>]*\bdata-withdrawn-row\b[^>]*>.*?</\1>", page, re.DOTALL)
+    return [m.group(0) for m in re.finditer(r"<(\w+)[^>]*\bdata-withdrawn-row\b[^>]*>.*?</\1>", page, re.DOTALL)]
 
 
 def text_of(fragment: str) -> str:
@@ -363,10 +363,13 @@ def test_withdrawn_list_pages_write_no_event_and_log_their_route_templates(bench
     before = event_count(admin_conn)
     assert client.get("/pool").status_code == 200
     assert client.get("/pool/withdrawn").status_code == 200
+    assert client.get("/pool/withdrawn", params={"pod_id": "pod-a", "days": "1"}).status_code == 200
     assert event_count(admin_conn) == before, "opening the pages wrote an event"
     lines = [r.getMessage() for r in caplog.records if r.name == "app.access"]
     assert any("route=/pool " in line for line in lines), lines
-    assert any("route=/pool/withdrawn " in line for line in lines), lines
+    assert len([line for line in lines if "route=/pool/withdrawn " in line]) == 2, lines
+    logged = "\n".join(lines)
+    assert "?" not in logged and "pod-a" not in logged and "days=" not in logged, "a query string reached the log"
 
 
 def test_withdrawn_list_why_is_the_tenant_config_text_and_pages_hold_no_ids(bench, client, admin_conn):
@@ -460,3 +463,66 @@ def test_withdrawn_window_edge_one_minute_inside_counts_one_minute_outside_doesn
     count, rows, _ = mine(app_conn, "pod-b")
     assert count == 1
     assert [r.candidate_id for r in rows] == [inside, outside], "both listed"
+
+
+# The whole document, not just the text: no id in any attribute or URL (Hoang, Dec 6) ---------------------------------
+
+UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.IGNORECASE)
+PERSONA_PICKER = re.compile(r'<select id="persona-picker".*?</select>', re.DOTALL)
+
+
+def whole_document_problems(page: str, allowed_candidate_id: str | None) -> list[str]:
+    """Everything wrong with a full HTML page (header and all). The dev persona picker (a select that lists every
+    persona on every page, since row 00) is cut out first; nothing else is skipped. Any UUID other than the one
+    candidate's id, any pod id, and any hx-*, data-* or hidden-input value that isn't plain is a problem."""
+    page = PERSONA_PICKER.sub("", page)
+    problems = [f"id {u} in the page" for u in set(UUID.findall(page)) if u != allowed_candidate_id]
+    problems += [f"pod id {m}" for m in POD_IDS.findall(page)]
+    problems += [f"pod name {m}" for m in POD_WORDS.findall(page)]
+    for name, value in re.findall(r'\b(hx-[\w:-]+|data-[\w-]+)="([^"]*)"', page):
+        if name == "data-count":
+            assert value.isdigit(), f"data-count is not a number: {value!r}"
+        elif UUID.search(value) or POD_IDS.search(value):
+            problems.append(f"{name}={value!r}")
+    problems += [f"hidden input {m}" for m in re.findall(r"<input[^>]*type=\"hidden\"[^>]*>", page)]
+    for href in re.findall(r'(?:href|src|action)="([^"]*)"', page):
+        if UUID.search(href) and href != f"/candidates/{allowed_candidate_id}":
+            problems.append(f"url {href}")
+    return problems
+
+
+def test_withdrawn_html_whole_document_holds_no_ids_in_attributes_or_urls(bench, client, admin_conn):
+    cid, hid = place_136(client, admin_conn)
+    sid = submittal_id_of(admin_conn, cid, "pod-b")
+    for path in ("/pool", "/pool/withdrawn"):
+        login(client, "silico_pod_b")
+        raw = client.get(path).text
+        assert whole_document_problems(raw, cid) == [], path
+        assert hid not in raw and sid not in raw, f"{path} holds the hire id or the submittal id"
+    # The banner itself: no hx-* at all, and the only link is /pool/withdrawn; the list's only ids are candidate links.
+    b = banner(client, "silico_pod_b")
+    assert b and re.findall(r'href="([^"]*)"', b["html"]) == ["/pool/withdrawn"]
+
+
+def test_withdrawn_html_the_whole_document_check_can_fail():
+    """Planted violations: the check above would catch a submittal id, a pod id in a data-* value, a hidden input and
+    an id in a URL, so a pass means something."""
+    cid = str(uuid.uuid4())
+    clean = f'<main><a href="/candidates/{cid}">x</a><p data-count="1">1</p></main>'
+    assert whole_document_problems(clean, cid) == []
+    for bad in (f'<p data-x="{uuid.uuid4()}">', '<p data-x="pod-a">', '<input type="hidden" name="a" value="b">',
+                f'<a href="/hires/{uuid.uuid4()}">', f"<p>{uuid.uuid4()}</p>", '<td hx-get="/x" data-y="pod-b">'):
+        assert whole_document_problems(clean + bad, cid), f"not caught: {bad}"
+
+
+# The window is config only (Hoang, Dec 6) -------------------------------------------------------------------------
+
+
+def test_withdrawn_window_no_query_parameter_can_change_it(fresh_db, client, admin_conn):
+    old, recent = silico_candidates(admin_conn, 2)
+    plant_withdrawal(admin_conn, old, "pod-b", ago="15 days")
+    plant_withdrawal(admin_conn, recent, "pod-b", ago="13 days")
+    login(client, "silico_pod_b")
+    for params in ({}, {"days": "1"}, {"since_days": "1"}, {"since": "1"}, {"window": "1"}, {"days": "365", "since_days": "365"}):
+        page = client.get("/pool", params=params).text
+        assert 'data-count="1"' in page and "in the last 14 days" in page, params
