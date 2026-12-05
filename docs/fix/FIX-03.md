@@ -41,4 +41,8 @@ and the fix POST checked only field lengths, so None meant "no phone" without a 
 - After: the 4 pass. **Mutation check:** with the form's phone check removed, the 422 test fails (`assert 200 == 422`);
   restored from a saved copy, it passes. Full suite **726 passed, 0 failed**. Proof scripts (PASS / FAIL): `proof_01.sh`
   61 / 0, `proof_02.sh` 63 / 0, `proof_03.sh` 129 / 0, `proof_05.sh` 27 / 0. The seeded import stays 42 / 21 / 2.
+- Then (Hoang, Dec 5): SPEC-05 AC-05-18 added; the 422 test also covers a pre-2018 `01x` mobile (`0162 345 6789`) and checks
+  that no event carries the value; the accept test covers `+1`, `+49`, a 10-digit VN mobile and a VN landline. Mutation:
+  the form check removed → both `422` cases fail; restored → green. Full suite **729 passed, 0 failed**; proof scripts
+  61 / 0, 63 / 0, 129 / 0, 27 / 0.
 - Not changed: import flagging, the profile, migrations, and core-level validation (backlog B-07).

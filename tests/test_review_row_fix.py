@@ -687,11 +687,13 @@ def test_fix_another_pod_sees_the_job_counts_but_no_review_rows(fresh_db, client
 # FIX-03 (Dec 5, Hoang, found in H-05-006-1): a phone the app can't read is refused on the fix form, never stored unread
 
 
-def test_fix_phone_the_app_cannot_read_is_422_and_nothing_is_written(fresh_db, client, admin_conn, caplog):
+@pytest.mark.parametrize("phone", ["09012333210", "0162 345 6789"], ids=["hoang_typo_11_digit_09", "pre_2018_11_digit_01x"])
+def test_fix_phone_the_app_cannot_read_is_422_and_nothing_is_written(fresh_db, client, admin_conn, caplog, phone):
+    """AC-05-18: an 11-digit 09… (what Hoang typed) or 01x… (a pre-2018 mobile) is not a number the app reads."""
     caplog.set_level(logging.INFO, logger=ACCESS_LOGGER)
     job_id = upload_review_job(client, "cb_recruiter", [blank_row()])
     row_id = row_id_of(admin_conn, job_id)
-    phone = "09012333210"  # what Hoang typed: 11 digits, a 09 mobile prefix, so not a Vietnamese number
+    events_before = scalar(admin_conn, "select count(*) from events")
 
     r = post_fix(client, job_id, row_id, {**typed_person(), "phone": phone})
     assert r.status_code == 422
@@ -701,6 +703,9 @@ def test_fix_phone_the_app_cannot_read_is_422_and_nothing_is_written(fresh_db, c
     state = row_state(admin_conn, row_id)
     assert (state["status"], state["edited"], state["fix_round"]) == ("needs_review", None, 0)
     assert fix_outbox(admin_conn, row_id) == [] and status_of(admin_conn, row_id) is None
+    assert scalar(admin_conn, "select count(*) from events") == events_before, "no event for a refused form"
+    assert scalar(admin_conn, "select count(*) from events where properties::text like %s or tenant_context::text like %s",
+                  f"%{phone}%", f"%{phone}%") == 0
     access_log = "\n".join(rec.getMessage() for rec in caplog.records if rec.name == ACCESS_LOGGER)
     assert phone not in access_log and "/imports/{job_id}/rows/{row_id}/fix" in access_log
 
@@ -709,8 +714,10 @@ def test_fix_phone_the_app_cannot_read_is_422_and_nothing_is_written(fresh_db, c
 
 @pytest.mark.parametrize("typed_phone, expected", [
     ("+1 415 555 {k:04d}", "+1415555{k:04d}"),
+    ("+49 30 12{k:02d} 34{k:02d}", "+493012{k:02d}34{k:02d}"),
+    ("0933 1{k:02d} 4{k:02d}", "+849331{k:02d}4{k:02d}"),  # 0 + 9 digits
     ("024 38{k:02d} 12{k:02d}", "+842438{k:02d}12{k:02d}"),
-], ids=["other_country", "vn_landline"])
+], ids=["us_plus_1", "germany_plus_49", "vn_mobile_10_digit", "vn_landline"])
 def test_fix_with_an_international_or_landline_phone_is_accepted_and_imported(fresh_db, client, admin_conn, typed_phone, expected):
     job_id = upload_review_job(client, "cb_recruiter", [blank_row()])
     row_id = row_id_of(admin_conn, job_id)
