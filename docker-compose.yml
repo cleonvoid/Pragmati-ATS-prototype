@@ -19,6 +19,10 @@ x-app-env: &app-env
   ATS_URL: ${ATS_URL:-http://app:8000}
   BENCH_ERP_WEBHOOK_SECRET: ${BENCH_ERP_WEBHOOK_SECRET:-bench_webhook_dev_only}
   BENCH_ERP_EVENTS_SECRET: ${BENCH_ERP_EVENTS_SECRET:-bench_events_dev_only}
+  # The migration ceiling for the demo DB (CLAUDE.md Rules, Dec 5): a feature's migrations run on the test DB only until
+  # its PROOF. Every service has it, so init and `exec app python -m app.seed --reset` both stop at it; tests/conftest.py
+  # removes it, so the test DB gets every migration. The feature's PROOF step deletes this line.
+  MIGRATIONS_MAX: "010"
 
 x-app: &app-service
   build: .
@@ -43,12 +47,6 @@ services:
   # One-shot: apply migrations, seed only if the DB is empty. A restart never wipes data.
   init:
     <<: *app-service
-    # The migration ceiling for the demo DB (CLAUDE.md Rules, Dec 5): a feature's migrations run on the test DB only
-    # until its PROOF. Raising this number (e.g. to "011") is the step that applies them to the demo DB.
-    # Only init has it: the test DB (pytest in the app container) has no ceiling.
-    environment:
-      <<: *app-env
-      MIGRATIONS_MAX: "010"
     command: python -m app.seed
     restart: "no"
     depends_on:

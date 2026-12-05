@@ -26,6 +26,10 @@ from pathlib import Path
 
 # Must be set before any app module reads its settings.
 os.environ["DB_NAME"] = "pragmati_test"
+# The test DB has no migration ceiling (CLAUDE.md Rules, Dec 5): docker-compose.yml gives every service MIGRATIONS_MAX
+# for the demo DB, and pytest runs in the app container, so remove it before anything migrates. Subprocesses the tests
+# start copy os.environ, so they don't get it either. test_migration_ceiling.py fails loudly if it leaks back in.
+os.environ.pop("MIGRATIONS_MAX", None)
 
 import psycopg
 import pytest

@@ -69,8 +69,9 @@ def peoplecore_api_key() -> str:
 def migrations_max() -> int | None:
     """The highest migration number the runner may apply (MIGRATIONS_MAX, e.g. "010"), or None for no ceiling.
 
-    Set only on the demo stack's `init` service (docker-compose.yml): a feature's migrations run on the test DB only
-    until its PROOF, where raising the ceiling is the step that applies them to the demo DB (CLAUDE.md Rules, Dec 5)."""
+    Set for every service in docker-compose.yml while a feature's migrations are unproven: they run on the test DB only
+    until its PROOF, where deleting the ceiling is the step that applies them to the demo DB (CLAUDE.md Rules, Dec 5).
+    tests/conftest.py removes it, so the test DB never has one."""
     value = os.environ.get("MIGRATIONS_MAX", "").strip()
     if not value:
         return None

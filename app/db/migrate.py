@@ -119,8 +119,8 @@ def apply_migrations(conn: psycopg.Connection) -> list[str]:
     """Apply db/migrations/*.sql in name order, each once, storing each file's SHA-256. Returns the names applied now.
     First checks every migration already applied: if one's file has changed since, it refuses to start (MigrationChanged).
 
-    A ceiling (MIGRATIONS_MAX, set only on the demo stack's init) stops it before any higher-numbered file: those are
-    skipped, not applied, and the database starts normally without them. Raising the ceiling applies them."""
+    A ceiling (MIGRATIONS_MAX, set on the demo stack, never in tests) stops it before any higher-numbered file: those
+    are skipped, not applied, and the database starts normally without them. Removing the ceiling applies them."""
     ceiling = settings.migrations_max()
     applied_now = []
     conn.execute("set role pragmati_owner")
@@ -130,6 +130,9 @@ def apply_migrations(conn: psycopg.Connection) -> list[str]:
             " name text primary key, applied_at timestamptz not null default now(), checksum text)"
         )
         conn.execute("alter table schema_migrations add column if not exists checksum text")  # DBs from before Dec 4
+        # The app and the worker read it once at startup, for their "migrations: ceiling …" log line. Names, times and
+        # hashes only.
+        conn.execute("grant select on schema_migrations to pragmati_app, pragmati_worker")
         check_applied(conn)
         done = {r[0] for r in conn.execute("select name from schema_migrations")}
         for path in sorted(MIGRATIONS_DIR.glob("*.sql")):
@@ -147,6 +150,20 @@ def apply_migrations(conn: psycopg.Connection) -> list[str]:
     finally:
         conn.execute("reset role")
     return applied_now
+
+
+def status_line(dsn: str) -> str:
+    """One line for `docker compose logs` at startup, e.g. "migrations: ceiling 010, applied up to 010", so the demo
+    DB's state is visible. Never raises: the app and the worker must start even if the database isn't up yet."""
+    ceiling = settings.migrations_max()
+    shown = "none" if ceiling is None else f"{ceiling:03d}"
+    try:
+        with psycopg.connect(dsn, connect_timeout=3) as conn:
+            (highest,) = conn.execute("select max(name) from schema_migrations").fetchone()
+        applied = highest.split("_", 1)[0] if highest else "none"
+    except psycopg.Error as exc:
+        applied = f"unknown ({type(exc).__name__})"
+    return f"migrations: ceiling {shown}, applied up to {applied}"
 
 
 def migrate(reset: bool = False) -> list[str]:

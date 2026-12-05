@@ -28,6 +28,7 @@ from app.adapters.inbound import unified_import
 from app.config import tenants as tenant_config
 from app.config.tenants import TENANTS
 from app.core import availability, hires, outbox
+from app.db.migrate import status_line
 
 HEARTBEAT_SECONDS = 5
 IDLE_SECONDS = 0.3
@@ -209,6 +210,7 @@ def main() -> None:
     signal.signal(signal.SIGTERM, stop)  # docker compose stop
     signal.signal(signal.SIGINT, stop)   # Ctrl+C
     log("started")
+    log(status_line(settings.worker_dsn()))  # the migration ceiling, visible in docker compose logs
     last_heartbeat = 0.0
     while running:
         now = time.monotonic()
