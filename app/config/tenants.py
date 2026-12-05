@@ -15,6 +15,11 @@ Row 03 (SPEC-03) adds, per tenant:
 - "handoff_events": which event names a hand-off emits when it is sent or fails for good.
 - "availability_source" / "erp_events_secret_env": where roll-off events come from (candidate_sources.board) and the
   env var holding the secret that signs them. Only a tenant with both receives POST /v1/erp/events.
+
+Row 06 (SPEC-06) adds, per tenant, the words of the withdrawn-submittals banner on the Pool page:
+- "withdrawn_banner_days": how many days back the banner counts withdrawals (the list page keeps everything).
+- "withdrawn_row_text": the "Why" of every row of the list. The web layer passes both on; the core and the templates
+  hold neither.
 """
 
 from importlib import import_module
@@ -26,6 +31,8 @@ TENANTS = {
         "pod_names": {"cb-ta": "Talent Acquisition"},
         "hire_handoff": True,
         "placement_locks_candidate": False,
+        "withdrawn_banner_days": 14,
+        "withdrawn_row_text": "Withdrawn when another pod placed this candidate",
         "hire_ui": {
             "nav": "Hires",
             "tab": "Hire",  # the candidate page's tab for this person's hire
@@ -48,6 +55,8 @@ TENANTS = {
         "pod_names": {"pod-a": "Pod A", "pod-b": "Pod B", "pod-c": "Pod C"},
         "hire_handoff": True,  # since C-03-005: NoHcmDirectory and BenchErpEvents exist
         "placement_locks_candidate": True,
+        "withdrawn_banner_days": 14,
+        "withdrawn_row_text": "Withdrawn when another pod placed this candidate",
         "hire_ui": {
             "nav": "Placements",
             "tab": "Placement",
@@ -112,6 +121,16 @@ def hire_ui(tenant_id: str) -> dict:
 def locks_candidate(tenant_id: str) -> bool:
     """Whether confirming a hire places the candidate (the multi-pod lock). The web layer passes it to the core."""
     return bool(TENANTS[tenant_id].get("placement_locks_candidate", False))
+
+
+def withdrawn_banner_days(tenant_id: str) -> int:
+    """How many days back the Pool banner counts withdrawn submittals. The web layer passes it to the core."""
+    return int(TENANTS[tenant_id]["withdrawn_banner_days"])
+
+
+def withdrawn_row_text(tenant_id: str) -> str:
+    """The "Why" shown on every row of /pool/withdrawn. The web layer passes it to the template."""
+    return TENANTS[tenant_id]["withdrawn_row_text"]
 
 
 def erp_event_tenants() -> list[tuple[str, str, str]]:

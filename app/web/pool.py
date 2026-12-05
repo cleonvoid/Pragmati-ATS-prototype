@@ -31,6 +31,16 @@ def pool_page(request: Request, persona: Annotated[Persona, Depends(current_pers
 
 
 @router.get(
+    "/pool/withdrawn",
+    response_class=HTMLResponse,
+    summary="Your pod's withdrawn submittals, newest first (row 06; the banner on /pool links here)",
+    responses={200: {"description": "Page"}, 501: {"description": "Stub until C-06-004"}, **UNAUTH},
+)
+def withdrawn_page(request: Request, persona: Annotated[Persona, Depends(current_persona)]):
+    raise HTTPException(status_code=501, detail="Not built yet (C-06-004)")
+
+
+@router.get(
     "/pool/results",
     response_class=HTMLResponse,
     summary="Results fragment: the whole tenant under RLS, with the contacted flag ('by your pod' / 'by another pod')",
