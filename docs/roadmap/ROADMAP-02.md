@@ -1,0 +1,52 @@
+# ROADMAP-02: Clinic-driven changes
+
+**Status:** Active  <!-- Draft → Active → Done -->
+**Window:** Sat Dec 5, 17:40 → Sun Dec 6, 23:59 ICT (final code due) ·
+**Sources:** Artifact 11 clinic change log, [`docs/clinic/2026-12-05-clinic-change-log.md`](../clinic/2026-12-05-clinic-change-log.md) (CL-NN below = its row NN), ROADMAP-01's *Parked* list, `CLAUDE.md` (Rules win)
+**Mode:** fast lane is on (INTENT + SPEC in one STOP; PLAN and PROOF keep their own).
+
+The feature number = the row ID (`INTENT-05` is row 05). Rows carry on from ROADMAP-01 (00–04).
+
+## Rows, in build order
+| Order | Row | What | Size | Serves | Needs | Done when | Slot | Status |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 05 | **Edit and import a needs-review row**: the uploading pod fixes a `needs_review` row on the import job page and imports it through the same dedupe as import | feature (personal data + data model) | CB-F3 · clinic task 1 · CL-8 (01:17: the Carbon Bank recruiter calls the candidate and fills the missing details in by hand, or copies them from the CV) | 01 | A fixed row creates or merges exactly one candidate, through the worker; a match with a hidden candidate is only "held for HR review"; `restricted_match` rows and other pods get `404`; a double submit gives one `409`; the PII scan stays at 0 | Sat Dec 5 evening | todo |
+| 2 | 06 | **Show a pod its withdrawn submittals** | feature (details at INTENT-06) | SI-F6 · CL-15 (00:54–00:57: a pod lead finds out a finalist was placed elsewhere only when they look; show "N of your submittals were withdrawn" where they look first) | 03 | set at SPEC-06 | Sun Dec 6 | todo |
+
+<!-- Row status: todo → building → done (done = its PROOF approved) -->
+
+## Notes
+- 05 came off ROADMAP-01's *Parked* list ("Edit and import a needs-review row inline", decided Dec 3); the clinic
+  confirmed the need.
+- Both rows must keep `scripts/proof_02.sh` and `scripts/proof_03.sh` passing.
+
+## Cut list (if behind, in order)
+1. Row 06.
+
+## Parked
+From the clinic change log, in this order:
+- **CL-14 Blind CV** (Silico; first in line). Spec inputs from the clinic: the fields to remove (name, phone, GitHub,
+  contact details), the daily volume (only CVs going to clients, about 10–20 a day) and when it happens.
+  **`CLAUDE.md` lists CV anonymization (SI-F5) as out of scope**, so it needs its own SPEC and a `CLAUDE.md` change
+  before anyone builds it.
+- **CL-7 "Possibly the same person"** (Carbon Bank, task 1; stretch): dedupe matches only email or phone, so it misses
+  candidates who use a different contact per board. Flag likely duplicates for the recruiter; never auto-merge on name.
+- **CL-4 Internal transfers** (Carbon Bank): our hand-off rejects existing-employee IDs. Confidential internal hiring
+  plus a worker-ID transfer event.
+- **CL-5 Offline access and trust in review** (Carbon Bank, task 1; partly covered: the import finishes after logout).
+  The trust part needs AI work, which is out of scope.
+- **CL-3 Offer revisions** (Carbon Bank, CB-F8): hypothesis that in-band revisions are pre-approved. Approval workflows
+  are out of scope.
+- **CL-1 Auto-scheduling without confirmation** (Carbon Bank, CB-F6): out of slice.
+- **CL-2 Scorecards on mobile** (Carbon Bank, CB-F7): interview branch managers before designing anything.
+- **Waiting on a decision-maker, not on us:** CL-10 whether a contact holds a candidate (Silico leadership; the database
+  can enforce whichever rule they choose) · CL-12 stage visibility vs client confidentiality (Silico leadership; keep
+  "another pod" with no stage) · CL-9 the 4-hour shortlist target (a leadership KPI).
+- **Logged, not pursued:** CL-16 shared feedback on rejected candidates (low business impact).
+- **No change needed (validations):** CL-6 (flow #2), CL-11 (flow #3; open: who enters roll-offs into the Bench ERP),
+  CL-13 (show a contact straight away).
+
+Carried from ROADMAP-01:
+- **`--reset-hires` for Silico.**
+- Out of scope per `CLAUDE.md`: AI scoring and citations, guest review links and portal, approval workflows, the three
+  out-of-scope API paths, real PDF parsing, real auth, pgvector, hosting.
