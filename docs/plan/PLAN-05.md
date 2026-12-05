@@ -122,7 +122,9 @@ pages, templates, fixtures, README, and cards whose tests are already written. O
   about 2 s the row reads "Imported after edit: new candidate", and the page shows "Fixed later: 1 (0 held for HR review)".
   The link opens the candidate with "Consent not verified", and the console shows `import_row_fixed` (`outcome`
   `created`) with no name or phone. ACs: AC-05-17.
-  Result:
+  Result: **pass**, Sat Dec 5, 2026 (Hoang): steps 1–6 OK. Step 4's "Fixed later: 1 (0 held for HR review)" shows after a
+  page reload (the 1 s poll swaps only the row; backlog B-08). Found during the check: an 11-digit `09…` phone was accepted
+  and kept unnormalized (Hoang: a bug to fix; see the next STOP).
 
 ## Verification (end to end)
 - Every card runs `docker compose exec app pytest`, the full suite on `pragmati_test`.
@@ -171,4 +173,4 @@ row id and a row id under another job `404`; a malformed id `422`; nothing writt
 | AC-05-14 | pass | `test_fix_too_long_name_is_422_with_the_form_filled_in_and_nothing_written` |
 | AC-05-15 | pass | `test_fix_another_pod_sees_the_job_counts_but_no_review_rows`, `test_console_hides_review_row_ids_from_pods_that_did_not_upload_the_job`, `test_import_page_discard_by_another_pod_is_a_404_and_changes_nothing`; live: Pod B job page counts only, console row id hidden for Pod B, shown for Pod A |
 | AC-05-16 | pass | Clean stack (`MIGRATIONS_MAX` deleted, `down -v && up --build`, logs `ceiling none, applied up to 011`). Full suite **722 passed, 0 failed**. Proof scripts, rerun after the fix below: `proof_01.sh` 61 PASS / 0 FAIL, `proof_02.sh` 63 / 0, `proof_03.sh` 129 / 0, `proof_05.sh` 27 / 0 (new: this row's live checks, saved from the PROOF run). First run: proof_01 1 FAILED, proof_03 4 FAILED, all text matches left stale by the `chore/ui-notion` restyle; fixed by matching `data-*` markers (`data-availability`, `data-available-from`, `data-flag`, `data-nav`) added to `_pool_results.html` and `base.html` (Hoang, Dec 5; CLAUDE.md rule added) |
-| AC-05-17 | **open** | Human check H-05-006-1, waiting for Hoang (demo DB reset to the seed for it) |
+| AC-05-17 | pass | Human check H-05-006-1, Hoang, Sat Dec 5, 2026: steps 1–6 OK (Fixed later line after a reload; B-08) |

@@ -16,6 +16,7 @@ larger is a ROADMAP row and goes to ROADMAP-02 *Parked* instead. Each item has i
 | 5 | [B-05](B-05.md) Hold only the outbox row during the placement send | M | opus | feature | The worker holds candidate and hire locks for up to 2 s of HTTP (SPEC-03 KL-03-01) | Performance only; after B-03 | queued |
 | 6 | [B-06](B-06.md) `--reset-hires` for Silico placements | M | opus | feature | Resetting Silico's demo state needs a full `--reset`, which also wipes task 1's imports (ROADMAP-01 Parked, SPEC-03) | Demo convenience; the clinic is over | queued |
 | 7 | [B-01](B-01.md) HR imports or merges a held fix | M | opus | feature | Row 05's held fix is a dead end: the HR exec can only discard it (SPEC-05 KL-05-01, CL-8) | Needs a SPEC change; rare, with a manual workaround | queued |
+| 8 | [B-08](B-08.md) "Fixed later" line doesn't update until reload | S | sonnet | small change | Found in H-05-006-1: the poll swaps only the row | Cosmetic: right on every load | queued |
 
 <!-- Status: queued → pulled (named roadmap row or card) → done. Pulled only per WORKFLOW.md "The backlog". -->
 
