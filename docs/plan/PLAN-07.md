@@ -136,22 +136,40 @@ migration, no new event and no write route. On your OK (fast lane), this plan be
 - Human checks H-07-003-1 and 2 reported by Hoang, then merge to main after the PROOF OK.
 
 ## PROOF log
-(Results of the Human checks are copied in here with their dates.)
+Run Dec 6, ICT, on `feat/07-impact-panel` at `4ae7f73` (plus this log). Raw final lines; PASS/FAIL line counts from each script's output.
+
+| Check | Raw final line | Counted lines |
+| --- | --- | --- |
+| Full suite (`pytest -rN --no-header -p no:randomly -o addopts=""`) | `766 passed, 1 warning in 113.82s (0:01:53)` (0 failed) | |
+| `scripts/proof_07.sh` | `PROOF-07: 75 PASS / 0 FAIL` · `PROOF-07 live checks: ALL PASS` | 75 PASS, 0 FAIL |
+| `scripts/proof_01.sh` | `PROOF-01 live checks: ALL PASS` | 61 PASS, 0 FAIL |
+| `scripts/proof_02.sh` | `PROOF-02 live checks: ALL PASS` | 63 PASS, 0 FAIL |
+| `scripts/proof_03.sh` (runs proof_02 inside) | `PROOF-03 live checks: ALL PASS` | 129 PASS, 0 FAIL |
+| `scripts/proof_05.sh` | `PROOF-05 live checks: ALL PASS` | 27 PASS, 0 FAIL |
+| `scripts/proof_06.sh` | `PROOF-06: 34 PASS / 0 FAIL` · `PROOF-06 live checks: ALL PASS` | 37 PASS lines (its counter skips 3 log-scan lines), 0 FAIL |
+| `scripts/demo_activity.sh` (last; no reset after) | `demo_activity: done. Open http://localhost:8000/impact. The README's Try-it cases are untouched.` (exit 0) | |
+
+proof_03 today: ATS reply to a roll-off n=23 p95 20 ms, max 20; webhook p95 16 ms; roll-off to searchable p95 327 ms.
+The page's fixed line keeps PLAN-03's recorded run (p95 19 ms), as SPEC-07 FR-07-04 says.
 
 | AC | Pass / fail | Evidence |
 | --- | --- | --- |
-| AC-07-01 | | |
-| AC-07-02 | | |
-| AC-07-03 | | |
-| AC-07-04 | | |
-| AC-07-05 | | |
-| AC-07-06 | | |
-| AC-07-07 | | |
-| AC-07-08 | | |
-| AC-07-09 | | |
-| AC-07-10 | | |
-| AC-07-11 | | |
-| AC-07-12 | | |
-| AC-07-13 | | |
-| AC-07-14 | | |
-| AC-07-15 | | |
+| AC-07-01 | pass | `test_impact_auth_no_cookie_or_bad_jwt_gets_401`; proof_07 §1 (no cookie 401, bad JWT 401, POST 405) |
+| AC-07-02 | pass | `test_impact_tiles_per_tenant_come_from_config`, `test_no_core_branching.py`; proof_07 §2 |
+| AC-07-03 | pass | `test_impact_import_tile_equals_sql`; proof_07 §4 (3 65 21 2 32.3 = SQL) |
+| AC-07-04 | pass | `test_impact_handoff_tile_after_a_held_hire_is_released`, `..._while_still_held`; proof_07 §3–4 (while held 1 0 1 empty; after 1 1 0 0, tries 1x1; 5 figures, no time) |
+| AC-07-05 | pass | `test_impact_rolloff_tile_equals_sql` (Pod A and Pod B); proof_07 §4 (p95 and n = SQL for pa and pb; label and proof_03 line) |
+| AC-07-06 | pass | `test_impact_pii_zero_then_a_planted_email_counts_one_and_shows_nowhere` (test DB: 0, then 1 with a planted email); proof_07 §4 (found 0 for cb, hr, pa) |
+| AC-07-07 | pass | `test_impact_empty_fresh_carbon_bank_says_no_events_yet`; proof_07 §2 (all CB tiles empty, no figure shows 0) |
+| AC-07-08 | pass | `test_impact_isolation_and_no_ids_or_pod_names`; proof_07 §5 (5 personas: 0 UUIDs, 0 pod ids, 0 pod names; query string ignored) |
+| AC-07-09 | pass | `test_impact_readonly_get_changes_no_rows`; proof_07 §6 (counts unchanged; no migration on the branch) |
+| AC-07-10 | pass | the table above: proof_07, 01, 02, 03, 05, 06 all pass |
+| AC-07-11 | open | Human checks H-07-003-1 and 2: Result lines blank, waiting for Hoang |
+| AC-07-12 | pass | planted-email test (not in HTML, logs, `?x=` access line); proof_07 §7 (access line `route=/impact` only, no `?`, no email; container logs: 0 found; each persona's page: 0 found) |
+| AC-07-13 | pass | `test_impact_header_matches_sql_and_says_where_figures_come_from`; proof_07 §2 and §4 (N and oldest = SQL) |
+| AC-07-14 | pass | proof_07 §2 (fresh: empty, N = 0) and §3–4 (filled) |
+| AC-07-15 | pass | proof_07 §8: first run exit 0; CB tiles all filled; Silico import tile empty with its note (AC changed Dec 6); showcase intact (seeded hires accepted, ERP-ENG-136 active in Pod A and B and assigned, ERP-ENG-111 assigned, ERP-ENG-137 not rolled off, Pod B no withdrawn, lock auto); second run exit 1 with the reset message, counts unchanged; no SQL write in the script |
+
+Break-it (access and personal data): no cookie and a bad JWT get 401; `?tenant=carbon_bank&pod=pod-a` as Pod B changes no figure;
+a planted email in an event is counted (1) but appears in no page, log line or response; the page shows no UUID, pod id or pod name
+for any persona; the HR exec's scan covers 3 more values than the recruiter's (exec_band_L9, under RLS).
