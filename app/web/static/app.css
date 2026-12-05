@@ -157,3 +157,30 @@ td { padding: 9px 10px 9px 0; border-bottom: 1px solid var(--line); vertical-ali
   .props { grid-template-columns: 110px 1fr; }
   .journey { grid-template-columns: repeat(2, 1fr); row-gap: 16px; }
 }
+
+/* ---------- Pool ---------- */
+.search-bar { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; margin: 20px 0 24px; padding-bottom: 20px; border-bottom: 1px solid var(--line); }
+.search-bar .grow { flex: 1; min-width: 140px; }
+.search-bar input { width: 100%; }
+.results td:first-child a { color: var(--ink); font-weight: 500; }
+.results tr:hover td { background: #fafaf8; }
+.results td div + div { margin-top: 2px; }
+.results .flag { color: var(--amber); }
+
+/* ---------- Hires / placements ---------- */
+.hire { padding: 16px 0; }
+.hire-head { display: flex; align-items: center; gap: 10px; }
+.hire-name { color: var(--ink); font-weight: 600; font-size: 16px; }
+.hire .tag.status { font-weight: 500; }
+.hire form { margin: 10px 0 0; }
+.hire p { margin: 8px 0 0; font-size: 14px; }
+
+/* ---------- Imports ---------- */
+#upload-panel { background: var(--side); border-radius: 8px; padding: 16px 18px; margin: 16px 0 8px; }
+#upload-panel form { margin: 0; }
+.job { font-size: 14px; }
+.review-row .fields { margin-top: 10px; }
+.tag { white-space: nowrap; }
+.results td:first-child { min-width: 170px; }
+.results td:nth-child(2) { width: 1%; white-space: nowrap; }
+span.cap { display: inline-block; }  /* ::first-letter needs a block or inline-block box */

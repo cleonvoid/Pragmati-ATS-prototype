@@ -1,17 +1,29 @@
-{# Pool search results. Each result starts with data-candidate-id (the tests split on it). Never a pod name:
-   only "your pod" and a count of other pods. #}
+{# Pool search results, one table row per candidate. Each row starts with data-candidate-id (the tests split on it).
+   Never a pod name: only "your pod" and a count of other pods. The phrases stay lowercase in the HTML (the tests read
+   them); .cap capitalises the first letter on screen. #}
 <p class="muted">{{ hits | length }} result{{ "" if hits | length == 1 else "s" }}{% if capped %} (showing the first {{ hits | length }}){% endif %}</p>
-{% for h in hits %}
-  <div class="job" data-candidate-id="{{ h.id }}">
-    <strong><a href="/candidates/{{ h.id }}">{{ h.full_name }}</a></strong>
-    · {{ h.seniority or "seniority not set" }}
-    {% if h.availability == "available" and h.available_from %}· Available from {{ h.available_from.isoformat() }}{% elif h.availability %}· {{ h.availability }}{% endif %}
-    <br><span class="muted">{{ h.skills | join(", ") or "no skills listed" }}</span>
-    {% if h.active_in_my_pod %}<br>active in your pod{% endif %}
-    {% if h.active_in_other_pods %}<br>active in {{ h.active_in_other_pods }} other pod{{ "" if h.active_in_other_pods == 1 else "s" }}{% endif %}
-    {% if h.contacted_by_my_pod %}<br>contacted this week by your pod{% endif %}
-    {% if h.contacted_by_other_pod %}<br>contacted this week by another pod{% endif %}
-  </div>
+{% if hits %}
+<table class="results">
+  <tr><th>Name</th><th>Availability</th><th>Skills</th><th>Pods</th></tr>
+  {% for h in hits %}
+    <tr data-candidate-id="{{ h.id }}">
+      <td><a href="/candidates/{{ h.id }}">{{ h.full_name }}</a><br><span class="muted cap">{{ h.seniority or "seniority not set" }}</span></td>
+      <td>
+        {% if h.availability == "available" and h.available_from %}<span class="tag green">Available from {{ h.available_from.isoformat() }}</span>
+        {% elif h.availability == "available" %}<span class="tag green">Available</span>
+        {% elif h.availability == "placed" %}<span class="tag violet cap">placed</span>
+        {% elif h.availability %}<span class="tag cap">{{ h.availability }}</span>{% endif %}
+      </td>
+      <td class="muted">{{ h.skills | join(", ") or "no skills listed" }}</td>
+      <td>
+        {% if h.active_in_my_pod %}<div class="cap">active in your pod</div>{% endif %}
+        {% if h.active_in_other_pods %}<div class="cap">active in {{ h.active_in_other_pods }} other pod{{ "" if h.active_in_other_pods == 1 else "s" }}</div>{% endif %}
+        {% if h.contacted_by_my_pod %}<div class="cap flag">contacted this week by your pod</div>{% endif %}
+        {% if h.contacted_by_other_pod %}<div class="cap flag">contacted this week by another pod</div>{% endif %}
+      </td>
+    </tr>
+  {% endfor %}
+</table>
 {% else %}
-  <p>No one matches.</p>
-{% endfor %}
+  <p>No one matches. Try fewer boxes, or a different skill.</p>
+{% endif %}
