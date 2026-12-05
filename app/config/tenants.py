@@ -20,6 +20,12 @@ Row 06 (SPEC-06) adds, per tenant, the words of the withdrawn-submittals banner 
 - "withdrawn_banner_days": how many days back the banner counts withdrawals (the list page keeps everything).
 - "withdrawn_row_text": the "Why" of every row of the list. The web layer passes both on; the core and the templates
   hold neither.
+
+Row 07 (SPEC-07) adds, per tenant, what its impact panel (GET /impact) shows:
+- "impact_tiles": which tiles, in order ("import", "handoff", "rolloff", "pii").
+- "impact_static": a fixed line per tile, a figure measured by a proof script and not stored in `events`; each line
+  names its script.
+- "impact_labels": the exact label of a live figure, where the SPEC fixes one.
 """
 
 from importlib import import_module
@@ -41,6 +47,9 @@ TENANTS = {
             "fields": ["national_id", "branch_code", "start_date"],
         },
         "handoff_events": {"sent": "handoff_sent", "failed": "handoff_failed"},
+        "impact_tiles": ["import", "handoff", "pii"],
+        "impact_static": {"handoff": "After the lock lifts, sent within 5 s — measured in proof_02 (AC-02-21)."},
+        "impact_labels": {},
         "handoff_system_name": "PeopleCore",  # what messages call the client's system; the core never names it
         "held_message": "Waiting for the payroll lock to lift",  # what a held hire says; the core holds no client word
         "adapters": {
@@ -65,6 +74,11 @@ TENANTS = {
             "fields": ["start_date"],
         },
         "handoff_events": {"sent": "webhook_delivered", "failed": "webhook_alert"},
+        "impact_tiles": ["import", "rolloff", "pii"],
+        "impact_static": {"rolloff": "ATS reply to the ERP (the 202): p95 19 ms, n = 23 — measured in proof_03."},
+        "impact_labels": {
+            "rolloff.searchable": "roll-off received → worker makes the engineer searchable (the commit adds a few ms)",
+        },
         "availability_source": "bench_erp",
         "erp_events_secret_env": "BENCH_ERP_EVENTS_SECRET",
         "handoff_system_name": "Bench ERP",
@@ -131,6 +145,21 @@ def withdrawn_banner_days(tenant_id: str) -> int:
 def withdrawn_row_text(tenant_id: str) -> str:
     """The "Why" shown on every row of /pool/withdrawn. The web layer passes it to the template."""
     return TENANTS[tenant_id]["withdrawn_row_text"]
+
+
+def impact_tiles(tenant_id: str) -> list[str]:
+    """The tiles GET /impact shows for this tenant, in order (row 07)."""
+    return list(TENANTS[tenant_id]["impact_tiles"])
+
+
+def impact_static(tenant_id: str) -> dict:
+    """{tile: fixed line} for this tenant's impact panel: figures a proof script measured, each naming its script."""
+    return dict(TENANTS[tenant_id]["impact_static"])
+
+
+def impact_labels(tenant_id: str) -> dict:
+    """{"<tile>.<figure>": label} where SPEC-07 fixes a live figure's exact words."""
+    return dict(TENANTS[tenant_id]["impact_labels"])
 
 
 def erp_event_tenants() -> list[tuple[str, str, str]]:

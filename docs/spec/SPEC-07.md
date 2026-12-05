@@ -69,8 +69,8 @@ returns a count, never the values matched. Queries take no request parameters. N
 ## Known limits
 - **KL-07-01:** pods see tenant-wide aggregates (counts and times only; no pod named). `events` is tenant-scoped in the
   DB, so Pod B's page includes Pod A's activity in its totals; it never shows which pod.
-- **KL-07-02:** the PII scan is (values the viewer can read) × (tenant's events): linear in both. Measured below; at 20k
-  events it is about 70 ms. Past roughly 200k events it would need a different approach (backlog then, not now).
+- **KL-07-02:** the PII scan is (values the viewer can read) × (tenant's events): linear in both. Measured below and in C-07-002: at 20k
+  events it is 65–73 ms (real test events) to about 180 ms (synthetic events with two UUIDs each). Past roughly 200k events it would need a different approach (backlog then, not now).
 
 ## Measured (Dec 6, before PLAN): EXPLAIN ANALYZE of the PII query, as `pragmati_app` under RLS, read-only
 | DB | Viewer | Values scanned | Tenant's events | Execution time |
