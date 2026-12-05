@@ -17,10 +17,13 @@ existing row.
 "This pod" is the connection's own `app.pod_id`, set by the inbound adapter, so a caller can't act for another pod.
 """
 
+from dataclasses import dataclass
+
 from app.core.events import emit
 
 PLACED = "placed"
 MY_POD = "nullif(current_setting('app.pod_id', true), '')"
+WITHDRAWN_LIST_LIMIT = 200  # /pool/withdrawn shows at most this many rows, newest first (SPEC-06 AC-06-11)
 
 
 def is_placed(availability: str | None) -> bool:
@@ -94,3 +97,54 @@ def release(conn, hire_id: str) -> None:
         "update candidates set availability = %s, available_from = %s, updated_at = now() where id = %s",
         (availability, available_from, candidate_id),
     )
+
+
+# Row 06 (SPEC-06): a pod's withdrawn submittals --------------------------------------------------------------------
+
+
+@dataclass
+class WithdrawnRow:
+    candidate_id: str
+    full_name: str
+    withdrawn_at: str  # Vietnam time, "YYYY-MM-DD HH:MM": for display only, never sorted or compared
+
+
+# One pass over `events`: the latest `submittal_withdrawn` event of every submittal, then a join to this pod's own
+# withdrawn submittals. (The first version asked for each submittal's latest event in a lateral subquery, which scanned
+# `events` once per withdrawn submittal: 285 ms at 201 submittals and 50,205 events. This one takes 1.65 ms. PLAN-06
+# PROOF notes.) The window and the order use the raw timestamptz; the formatted string is a display column. The window
+# counts run before `limit`, so the count and `capped` see every row, past the cap too.
+WITHDRAWN_SQL = f"""
+    with latest as (
+        select distinct on (e.properties->>'submittal_id') e.properties->>'submittal_id' as submittal_id, e.ts
+          from events e
+         where e.event_name = 'submittal_withdrawn'
+         order by e.properties->>'submittal_id', e.ts desc, e.id desc)
+    select c.id::text, c.full_name,
+           to_char(w.ts at time zone 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD HH24:MI'),
+           count(*) filter (where w.ts >= now() - make_interval(days => %(since)s)) over (),
+           count(*) over ()
+      from submittals s
+      join candidates c on c.id = s.candidate_id
+      join latest w on w.submittal_id = s.id::text
+     where s.status = 'withdrawn'
+       and s.pod_id = {MY_POD}
+     order by w.ts desc, s.id
+     limit %(limit)s
+"""
+
+
+def withdrawn_for_my_pod(conn, since_days: int) -> tuple[int, list[WithdrawnRow], bool]:
+    """This pod's withdrawn submittals (FR-06-03): (how many were withdrawn in the last `since_days` days, the rows
+    newest first, whether more exist than WITHDRAWN_LIST_LIMIT). The caller passes the days from tenant config.
+
+    What counts: a submittal of THIS pod (`submittals.pod_id`, from the session's `app.pod_id`) whose current status
+    is `withdrawn` and that has a `submittal_withdrawn` event; its time is its latest such event's. Only `place()`
+    emits that event, for other pods' submittals, so an own Cancel never counts. The pod is never read from the event.
+    The tenant comes from RLS on all three tables, so an empty tenant or pod setting gives (0, [], False).
+    """
+    rows = conn.execute(WITHDRAWN_SQL, {"since": int(since_days), "limit": WITHDRAWN_LIST_LIMIT}).fetchall()
+    if not rows:
+        return 0, [], False
+    recent_count, total = rows[0][3], rows[0][4]
+    return recent_count, [WithdrawnRow(cid, name, at) for cid, name, at, _, _ in rows], total > len(rows)
