@@ -51,6 +51,16 @@ Show the CLAUDE.md change in the same STOP as the step that caused it.
   next `ROADMAP-NN` from the MAP lines not served yet, the *Parked* list, and what the users asked for. **STOP** for approval.
 - Small changes and bugs don't need a row.
 
+## The backlog — small, evidenced work waiting its turn
+
+`docs/backlog/BACKLOG.md` is an ordered queue, highest value first; each item is a stub `docs/backlog/B-NN.md` (Why with
+linked evidence, What, Done-check, Size S or M, Model, Path). Items get there by the triage rule in CLAUDE.md.
+- **Pull rule:** a backlog item is started only after the current roadmap rows are done, only with the human's OK, and
+  only through its WORKFLOW path (small change, small feature, or the full feature loop). Pulling it sets its Status to
+  `pulled` and names the card or roadmap row it became.
+- **Nothing is pulled after Sunday Dec 6, 18:00 ICT (code freeze).**
+- An item that turns out larger than M is not built from the backlog: move it to the roadmap's *Parked* list.
+
 ## Size the request first
 
 Say which path and why, in one line:

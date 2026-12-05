@@ -1,0 +1,12 @@
+{# A fixed row while the worker imports it: it asks for its status every second and swaps itself out (outerHTML). Held
+   for HR: one line, and polling stops. Read from import_row_status, so it shows no name, contact, reason or candidate.
+   Needs: job_id, row_id, status (fix_queued | held_for_hr), row_no (or None). #}
+{% if status == "held_for_hr" %}
+<div class="review-row">
+  <p class="muted">Held for HR review</p>
+</div>
+{% else %}
+<div class="review-row" hx-get="/imports/{{ job_id }}/rows/{{ row_id }}/status" hx-trigger="every 1s" hx-swap="outerHTML">
+  {% if row_no %}<strong>Row {{ row_no }}</strong> · {% endif %}<span class="muted">Importing your edit…</span>
+</div>
+{% endif %}

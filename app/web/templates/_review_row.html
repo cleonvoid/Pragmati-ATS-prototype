@@ -1,12 +1,38 @@
-{# A row that needs a human. Discard keeps it for audit; the button replaces this row with the answer. #}
+{# A row that needs a human (row 01), or a fixed one (row 05). Discard keeps it for audit; Edit and import sends the
+   edited fields to the worker. Both replace this row with the answer (outerHTML; htmx 4: the hx-* sit on the element
+   that fires). Needs: row (review_view in app/web/imports.py), job_id, note, error. A 422 re-shows the form filled in,
+   open, with the error naming the field (never its value). #}
 <div class="review-row">
   <strong>Row {{ row.row_no }}</strong> · <code>{{ row.reason }}</code> · {{ row.status }}
   <dl class="fields">
     {% for name, value in row.fields %}<dt>{{ name }}</dt><dd>{{ value }}</dd>{% endfor %}
   </dl>
+  {% if row.edited_fields %}
+    <p class="muted">Edited</p>
+    <dl class="fields">
+      {% for name, value in row.edited_fields %}<dt>{{ name }}</dt><dd>{{ value }}</dd>{% endfor %}
+    </dl>
+  {% endif %}
   {% if note %}<p class="error">{{ note }}</p>{% endif %}
-  {% if row.status == "needs_review" %}
-    <button hx-post="/imports/{{ job_id or job.id }}/rows/{{ row.id }}/discard" hx-target="closest .review-row" hx-swap="outerHTML">Discard</button>
+  {% if row.status == "imported_after_edit" %}
+    <p>Imported after edit: <a href="/candidates/{{ row.candidate_id }}">{{ "new candidate" if row.fix_outcome == "created" else "merged into an existing candidate" }}</a></p>
+  {% elif row.status == "needs_review" %}
+    {% if row.editable %}
+      <details class="fix"{% if error %} open{% endif %}>
+        <summary>Edit and import</summary>
+        <form method="post" action="/imports/{{ job_id }}/rows/{{ row.id }}/fix" hx-post="/imports/{{ job_id }}/rows/{{ row.id }}/fix" hx-target="closest .review-row" hx-swap="outerHTML">
+          <div class="form-row">
+            {% for field, label, value in row.form %}
+              <label>{{ label }} <input name="{{ field }}" value="{{ value }}" autocomplete="off"></label>
+            {% endfor %}
+            <button class="primary" type="submit">Import</button>
+          </div>
+          {% if error %}<p class="error">{{ error }}</p>{% endif %}
+          <p class="muted">The worker imports it with the same matching as an upload. Other fields stay as the board gave them.</p>
+        </form>
+      </details>
+    {% endif %}
+    <button hx-post="/imports/{{ job_id }}/rows/{{ row.id }}/discard" hx-target="closest .review-row" hx-swap="outerHTML">Discard</button>
   {% elif row.status == "discarded" %}
     <p class="muted">Discarded. The row is kept for audit.</p>
   {% endif %}

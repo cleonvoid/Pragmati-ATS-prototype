@@ -180,6 +180,9 @@ td { padding: 9px 10px 9px 0; border-bottom: 1px solid var(--line); vertical-ali
 #upload-panel form { margin: 0; }
 .job { font-size: 14px; }
 .review-row .fields { margin-top: 10px; }
+.review-row details.fix { margin: 8px 0; }
+.review-row details.fix summary { cursor: pointer; color: var(--accent); font-size: 14px; }
+.review-row details.fix form { margin: 8px 0 4px; }
 .tag { white-space: nowrap; }
 .results td:first-child { min-width: 170px; }
 .results td:nth-child(2) { width: 1%; white-space: nowrap; }

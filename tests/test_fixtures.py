@@ -43,7 +43,7 @@ def load_all_rows():
 
 def _people_on_several_boards(rows):
     """Group rows that share a normalized email or phone; return groups seen on 2+ boards."""
-    from app.core.identity import normalize_email, normalize_phone_vn
+    from app.core.identity import normalize_email, normalize_phone
 
     parent = list(range(len(rows)))
 
@@ -55,7 +55,7 @@ def _people_on_several_boards(rows):
 
     seen = {}
     for i, r in enumerate(rows):
-        for key in (("e", normalize_email(r["email"])), ("p", normalize_phone_vn(r["phone"]))):
+        for key in (("e", normalize_email(r["email"])), ("p", normalize_phone(r["phone"]))):
             if key[1] is None:
                 continue
             if key in seen:

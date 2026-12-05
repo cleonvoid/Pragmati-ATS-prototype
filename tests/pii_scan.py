@@ -16,7 +16,7 @@ from pathlib import Path
 
 from psycopg import sql
 
-from app.core.identity import normalize_phone_vn
+from app.core.identity import normalize_phone
 
 # (table, column) holding text that leaves the DB or describes what did.
 #
@@ -32,7 +32,20 @@ SCANNED = [
     ("outbox", "payload"),
     ("outbox", "last_error"),
     ("sim_webhook_log", "payload"),
+    # Row 05 (SPEC-05): the pod-private status of a fixed review row. It must never hold personal data.
+    ("import_row_status", "tenant_id"),
+    ("import_row_status", "pod_id"),
+    ("import_row_status", "job_id"),
+    ("import_row_status", "row_id"),
+    ("import_row_status", "status"),
 ]
+
+# Row 05: the name and contact fields of each board's raw row (import_rows.raw and .edited). A review row's person may
+# not be a candidate (yet, or ever: a fix held for HR), so these are read from the rows themselves.
+RAW_NAME_KEYS = ("full_name", "ho_ten")
+RAW_NAME_PARTS = ("First Name", "Last Name")  # LinkedIn: the name is "First Last"
+RAW_EMAIL_KEYS = ("email", "Email Address")
+RAW_PHONE_KEYS = ("phone", "so_dien_thoai", "Phone Number")
 
 
 CLINIC_SHEET = Path(__file__).resolve().parent.parent / "fixtures" / "clinic_task2_ids.md"
@@ -76,7 +89,7 @@ def _add_phone(values: set[str], as_entered: str | None, norm: str | None) -> No
     if as_entered:
         values.add(as_entered)
         values.add(re.sub(r"\D", "", as_entered))
-        norm = norm or normalize_phone_vn(as_entered)
+        norm = norm or normalize_phone(as_entered)
     if norm:
         values |= phone_forms(norm)
 
@@ -107,8 +120,31 @@ def current_pii(conn) -> set[str]:
         values |= {name, nid}
     for (name,) in conn.execute("select full_name from sim_bench_engineers"):
         values.add(name)
+    if ("import_rows", "edited") in have:
+        for raw, edited in conn.execute("select raw, edited from import_rows"):
+            for fields in (raw, edited):
+                values |= _raw_row_pii(fields)
     values |= clinic_sheet_pii()
     return {v for v in values if v}
+
+
+def _raw_row_pii(fields) -> set[str]:
+    """Names, emails and phones in one board-shaped row. Short or unusable values are left out: a 2-letter name part
+    or a 3-digit "phone" would match ids and timestamps, which is noise, not a leak."""
+    values: set[str] = set()
+    if not isinstance(fields, dict):
+        return values
+    texts = lambda keys: [v.strip() for k in keys if isinstance(v := fields.get(k), str) and v.strip()]
+    values |= {name for name in texts(RAW_NAME_KEYS) if len(name) >= 4}
+    full = " ".join(texts(RAW_NAME_PARTS))
+    if len(full) >= 4:
+        values.add(full)
+    values |= {email for email in texts(RAW_EMAIL_KEYS) if "@" in email}
+    for phone in texts(RAW_PHONE_KEYS):
+        norm = normalize_phone(phone)
+        if norm:
+            _add_phone(values, phone, norm)
+    return values
 
 
 def scanned_texts(conn) -> list[tuple[str, str]]:

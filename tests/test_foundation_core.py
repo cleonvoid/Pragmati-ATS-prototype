@@ -10,11 +10,30 @@ from conftest import set_persona
 
 
 def test_identity_phone_formats_normalize_to_e164():
-    from app.core.identity import normalize_phone_vn
+    from app.core.identity import normalize_phone
 
     expected = "+84901234567"
     for raw in ["0901 234 567", "+84901234567", "84-901-234-567", "+84 901 234 567", " 0901.234.567 "]:
-        assert normalize_phone_vn(raw) == expected, raw
+        assert normalize_phone(raw) == expected, raw
+
+
+def test_identity_phone_numbers_other_countries_and_landlines():
+    """FIX-03 (Dec 5, Hoang): valid numbers of other countries (+ and a country code) and Vietnamese landlines (11 digits
+    starting 02) are read; a number no rule reads is reported, never guessed."""
+    from app.core.identity import normalize_phone, phone_unrecognised
+
+    assert normalize_phone("0901 234 567") == "+84901234567", "VN mobile as before"
+    assert normalize_phone("+1 415 555 0100") == "+14155550100"
+    assert normalize_phone("+49 30 1234567") == "+49301234567"
+    assert normalize_phone("024 3826 1234") == "+842438261234", "Hanoi landline"
+    assert normalize_phone("0236 382 1234") == "+842363821234", "Da Nang landline"
+    assert normalize_phone("+84 24 3826 1234") == "+842438261234"
+    for raw in ["09012333210", "12345", "0123", "+84 12345", "1 415 555 0100", "+0 123 456 789", "+1 23",
+                "+1234567890123456", "0912 345 6789"]:
+        assert normalize_phone(raw) is None, raw
+        assert phone_unrecognised(raw), raw
+    for raw in ["", "   ", None, "0901 234 567", "+1 415 555 0100", "024 3826 1234"]:
+        assert not phone_unrecognised(raw), raw
 
 
 def test_identity_email_is_trimmed_and_lowercased():
@@ -24,10 +43,10 @@ def test_identity_email_is_trimmed_and_lowercased():
 
 
 def test_identity_empty_values_are_none():
-    from app.core.identity import normalize_email, normalize_phone_vn
+    from app.core.identity import normalize_email, normalize_phone
 
     assert normalize_email("") is None and normalize_email(None) is None
-    assert normalize_phone_vn("") is None and normalize_phone_vn(None) is None
+    assert normalize_phone("") is None and normalize_phone(None) is None
 
 
 def test_identity_has_no_hashing():

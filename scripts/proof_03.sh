@@ -68,13 +68,14 @@ pool_row() { # pool_row <jar> <candidate> <query terms...>
   curl -s -b "$J/$jar" -G "$BASE/pool/results" "$@" -o "$J/results.html"
   python3 - "$J/results.html" "$cid" <<'PY'
 import re, sys
+# Read the result's data-* markers, never its text or layout (a restyle broke the old text match on Dec 5).
 page = open(sys.argv[1], encoding="utf-8").read()
-m = re.search(r'<div class="job" data-candidate-id="%s">(.*?)</div>' % re.escape(sys.argv[2]), page, re.S)
+m = re.search(r'data-candidate-id="%s"([^>]*)>' % re.escape(sys.argv[2]), page)
 if not m:
     print("absent"); sys.exit()
-text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", m.group(1)))
-found = re.search(r"Available from \d{4}-\d{2}-\d{2}", text) or re.search(r"· (available|assigned|placed)\b", text)
-print(found.group(1) if found and found.lastindex else (found.group(0) if found else "listed"))
+attrs = dict(re.findall(r'data-([a-z-]+)="([^"]*)"', m.group(1)))
+availability, since = attrs.get("availability", ""), attrs.get("available-from", "")
+print(f"Available from {since}" if availability == "available" and since else (availability or "listed"))
 PY
 }
 wait_pool_row() { # wait_pool_row <jar> <candidate> <seconds> <query terms...>: poll the search until the engineer is in it
@@ -155,7 +156,7 @@ C136=$(cid_of ERP-ENG-136)
 check "seeded: active in Pod A and Pod B" "pod-a:active,pod-b:active" "$(subs "$C136")"
 page_main a "/candidates/$C136"
 check "Pod A's form asks for a start date only (no national ID, no branch)" "1 0 0" "$(has 'name="start_date"') $(has 'National ID') $(has 'name="branch_code"')"
-check "…and its nav says Placements" 1 "$(curl -s -b "$J/a" "$BASE/hires" | grep -c '<a href="/hires">Placements</a>')"
+check "…and its nav says Placements" Placements "$(curl -s -b "$J/a" "$BASE/hires" | python3 -c 'import re, sys; m = re.search(r"<a [^>]*data-nav=\"hires\"[^>]*>([^<]*)</a>", sys.stdin.read()); print(m.group(1).strip() if m else "absent")')"
 out=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' -b "$J/a" -d "start_date=$START" "$BASE/candidates/$C136/hires")
 check "Pod A: Record placement answers 303 to /hires" "303 $BASE/hires" "$out"
 H136=$(hire_of "$C136")

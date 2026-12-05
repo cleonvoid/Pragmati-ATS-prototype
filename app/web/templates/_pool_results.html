@@ -1,4 +1,6 @@
-{# Pool search results, one table row per candidate. Each row starts with data-candidate-id (the tests split on it).
+{# Pool search results, one table row per candidate. Each row starts with data-candidate-id (the tests split on it), and
+   carries data-availability / data-available-from; the contacted flags carry data-flag. The proof scripts read these
+   markers, never the text or the classes, so a restyle doesn't break them (CLAUDE.md Rules, Dec 5).
    Never a pod name: only "your pod" and a count of other pods. The phrases stay lowercase in the HTML (the tests read
    them); .cap capitalises the first letter on screen. #}
 <p class="muted">{{ hits | length }} result{{ "" if hits | length == 1 else "s" }}{% if capped %} (showing the first {{ hits | length }}){% endif %}</p>
@@ -6,7 +8,7 @@
 <table class="results">
   <tr><th>Name</th><th>Availability</th><th>Skills</th><th>Pods</th></tr>
   {% for h in hits %}
-    <tr data-candidate-id="{{ h.id }}">
+    <tr data-candidate-id="{{ h.id }}" data-availability="{{ h.availability or '' }}" data-available-from="{{ h.available_from.isoformat() if h.available_from else '' }}">
       <td><a href="/candidates/{{ h.id }}">{{ h.full_name }}</a><br><span class="muted cap">{{ h.seniority or "seniority not set" }}</span></td>
       <td>
         {% if h.availability == "available" and h.available_from %}<span class="tag green">Available from {{ h.available_from.isoformat() }}</span>
@@ -18,8 +20,8 @@
       <td>
         {% if h.active_in_my_pod %}<div class="cap">active in your pod</div>{% endif %}
         {% if h.active_in_other_pods %}<div class="cap">active in {{ h.active_in_other_pods }} other pod{{ "" if h.active_in_other_pods == 1 else "s" }}</div>{% endif %}
-        {% if h.contacted_by_my_pod %}<div class="cap flag">contacted this week by your pod</div>{% endif %}
-        {% if h.contacted_by_other_pod %}<div class="cap flag">contacted this week by another pod</div>{% endif %}
+        {% if h.contacted_by_my_pod %}<div class="cap flag" data-flag="contacted-by-my-pod">contacted this week by your pod</div>{% endif %}
+        {% if h.contacted_by_other_pod %}<div class="cap flag" data-flag="contacted-by-other-pod">contacted this week by another pod</div>{% endif %}
       </td>
     </tr>
   {% endfor %}

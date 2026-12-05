@@ -90,7 +90,16 @@ check "Pod A sees its note" 1 "$(curl -s -b "$J/a" "$BASE/candidates/$COLLISION"
 check "Pod B does not see Pod A's note" 0 "$(curl -s -b "$J/b" "$BASE/candidates/$COLLISION" | grep -c "$NOTE")"
 check "empty note" 422 "$(curl -s -b "$J/a" -o /dev/null -w '%{http_code}' -d "body=" "$BASE/candidates/$COLLISION/notes")"
 check "Pod C Log contact" 303 "$(curl -s -b "$J/c" -o /dev/null -w '%{http_code}' -X POST "$BASE/candidates/$COLLISION/contact")"
-check "Pod C sees 'by your pod' and 'by another pod'" 2 "$(curl -s -b "$J/c" "$BASE/pool/results?skill=.NET" | sed -n "/$COLLISION/,/<\/div>/p" | grep -c 'contacted this week by')"
+# Counts the contacted flags on one search result, by its data-* markers (never the text or the layout: a restyle broke
+# the old text match on Dec 5).
+result_flags() { # result_flags <candidate>  (the results page on stdin) -> how many contacted-by flags that result has
+  python3 -c '
+import sys
+cid, page = sys.argv[1], sys.stdin.read()
+blocks = [b for b in page.split("data-candidate-id=\"")[1:] if b.startswith(cid + "\"")]
+print(blocks[0].count("data-flag=\"contacted-by-") if blocks else 0)' "$1"
+}
+check "Pod C sees 'by your pod' and 'by another pod'" 2 "$(curl -s -b "$J/c" "$BASE/pool/results?skill=.NET" | result_flags "$COLLISION")"
 check "no pod name in Pod B's profile and search" 0 "$( (curl -s -b "$J/b" "$BASE/candidates/$COLLISION"; curl -s -b "$J/b" "$BASE/pool/results?skill=.NET") | sed -n '/<main>/,/<\/main>/p' | grep -ciE '\bpod[ -]?[ac]\b')"
 
 echo "== 5. Break it"

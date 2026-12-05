@@ -1,16 +1,25 @@
 """FastAPI app: the recruiter workbench and (from row 02 on) the simulators."""
 
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
+from app import settings
 from app.adapters.inbound import erp_events, rest_api
+from app.db.migrate import status_line
 from app.web import hires, imports, pool, routes
 from app.web.access_log import add_access_log
 
-app = FastAPI(title="Pragmati ATS prototype", version="0.1.0")
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    print(status_line(settings.app_dsn()), flush=True)  # the migration ceiling, visible in docker compose logs
+    yield
+
+
+app = FastAPI(title="Pragmati ATS prototype", version="0.1.0", lifespan=lifespan)
 add_access_log(app)
 app.include_router(routes.router)
 app.include_router(rest_api.router)

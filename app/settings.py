@@ -66,6 +66,20 @@ def peoplecore_api_key() -> str:
     return os.environ["PEOPLECORE_API_KEY"]
 
 
+def migrations_max() -> int | None:
+    """The highest migration number the runner may apply (MIGRATIONS_MAX, e.g. "010"), or None for no ceiling.
+
+    Set for every service in docker-compose.yml while a feature's migrations are unproven: they run on the test DB only
+    until its PROOF, where deleting the ceiling is the step that applies them to the demo DB (CLAUDE.md Rules, Dec 5).
+    tests/conftest.py removes it, so the test DB never has one."""
+    value = os.environ.get("MIGRATIONS_MAX", "").strip()
+    if not value:
+        return None
+    if not value.isdigit():
+        raise ValueError("MIGRATIONS_MAX must be a migration number such as 010")
+    return int(value)
+
+
 def held_retry_seconds() -> float:
     """How long a held hand-off waits before the worker rechecks the payroll lock."""
     return float(os.environ.get("HELD_RETRY_SECONDS", "2"))

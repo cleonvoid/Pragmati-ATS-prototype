@@ -39,6 +39,8 @@ REASON_CODES = {
     "multiple_files",
 }
 BOARDS = {"itviec", "topdev", "linkedin"}
+# What became of a fixed review row (row 05, SPEC-05 FR-05-09). fix_failed: the worker gave up after 3 attempts.
+FIX_OUTCOMES = {"created", "merged", "still_needs_review", "matches_two_candidates", "held_for_hr", "fix_failed"}
 POD_IDS = {pod for cfg in TENANTS.values() for pod in cfg["pods"]}
 
 
@@ -92,6 +94,7 @@ ALLOWED = {
     },
     "import_failed": {"job_id": ID, "reason": REASON},
     "import_row_discarded": {"job_id": ID, "row_id": ID},
+    "import_row_fixed": {"job_id": ID, "row_id": ID, "outcome": _code(FIX_OUTCOMES)},
     "pod_note_added": {"candidate_id": ID},
     "contact_logged": {"candidate_id": ID, "pod_id": POD},
     "pool_search": {"latency_ms": LATENCY_MS, "pods_covered": COUNT, "results": COUNT},
@@ -141,14 +144,17 @@ def redact_for_viewer(
     viewer_pod: str,
     visible_candidate_ids: set[str],
     visible_hire_ids: set[str] | None = None,
+    visible_row_ids: set[str] | None = None,
 ) -> tuple[dict, dict]:
     """What the event console may show a recruiter, worked out when the page is read (the stored event is untouched).
 
     - any `pod_id` that is not the viewer's pod becomes "another-pod": a pod name is a client account;
     - any `candidate_id` the viewer can't see becomes "hidden". A candidate that doesn't exist is hidden too,
       so the console can't be used to confirm that a hidden candidate (exec_band_L9) exists.
-    - the same for a `hire_id` (a hire of a candidate the viewer can't see), when `visible_hire_ids` is given.
-    `visible_candidate_ids` and `visible_hire_ids` are lower-case ids the viewer's own RLS lets them read.
+    - the same for a `hire_id` (a hire of a candidate the viewer can't see), when `visible_hire_ids` is given;
+    - the same for an import `row_id` (row 05, FR-05-15), when `visible_row_ids` is given: only the pod that uploaded the
+      row's job sees it, so another pod can't link a fixed row's events to that row.
+    `visible_candidate_ids`, `visible_hire_ids` and `visible_row_ids` are lower-case ids the viewer may read.
     """
 
     def clean(fields: dict) -> dict:
@@ -162,6 +168,8 @@ def redact_for_viewer(
             shown["candidate_id"] = HIDDEN
         if visible_hire_ids is not None and "hire_id" in shown and str(shown["hire_id"]).lower() not in visible_hire_ids:
             shown["hire_id"] = HIDDEN
+        if visible_row_ids is not None and "row_id" in shown and str(shown["row_id"]).lower() not in visible_row_ids:
+            shown["row_id"] = HIDDEN
         return shown
 
     return clean(context), clean(properties)

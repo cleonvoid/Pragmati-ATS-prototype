@@ -16,6 +16,12 @@ The rules, in this order (CLAUDE.md Rules: Dedupe):
 A row that is imported or merged also adds a candidate_sources row (contacts exactly as the board gave them, plus the
 normalized copies). Every row, whatever happens to it, adds an import_rows row with the raw fields.
 
+Fixing a needs-review row (row 05, SPEC-05 FR-05-05) is the same function, called by the worker with `fix_of=<row id>`:
+the same rules in the same order, as role `system`, with the restricted check using the role of the person who fixed
+the row. The only difference is where the result is written: the row being fixed is updated (imported or merged →
+`imported_after_edit` with its candidate and `fix_outcome`; a review result → `needs_review` with the new reason), and
+no new import_rows row is added.
+
 Merging (SPEC FR-01-04): name, skills and CV text are overwritten by the row when it has them. The email and phone
 shown on the candidate are replaced only by a contact that is NEW to this person: one already seen on any of their sources never
 moves the display copy back (AC-01-19: LinkedIn's old email A must not undo TopDev's new email B). Consent is never
@@ -31,7 +37,7 @@ from psycopg.types.json import Jsonb
 
 from app.core import placements
 from app.core.locks import lock_for_update
-from app.core.identity import normalize_email, normalize_phone_vn
+from app.core.identity import normalize_email, normalize_phone
 
 IMPORTED = "imported"
 MERGED = "merged"
@@ -54,26 +60,27 @@ class RowResult:
     candidate_id: str | None
 
 
-def import_row(conn: psycopg.Connection, job: ImportJob, row: dict) -> RowResult:
-    """Import one parsed row (SPEC FR-01-03 shape). The caller owns the transaction."""
+def import_row(conn: psycopg.Connection, job: ImportJob, row: dict, fix_of: str | None = None) -> RowResult:
+    """Import one parsed row (SPEC FR-01-03 shape). The caller owns the transaction.
+    `fix_of`: the id of the needs-review row this is a fix of (row 05). The caller has locked that row."""
     name = (row["name"] or "").strip()
     email_norm = normalize_email(row["email"])
-    phone_norm = normalize_phone_vn(row["phone"])
+    phone_norm = normalize_phone(row["phone"])
 
     if not name and email_norm is None and phone_norm is None:
-        return _review(conn, job, row, "missing_name_and_contact")
+        return _review(conn, job, row, "missing_name_and_contact", fix_of)
 
     matches = _find_matches(conn, email_norm, phone_norm)
 
     # The uploader may only be told about people they could see. This mirrors the candidates policy.
     if job.uploaded_by_role != "hr_exec" and any(tier != "standard" for _, tier in matches):
-        return _review(conn, job, row, "restricted_match")
+        return _review(conn, job, row, "restricted_match", fix_of)
     if len(matches) >= 2:
-        return _review(conn, job, row, "matches_two_candidates")
+        return _review(conn, job, row, "matches_two_candidates", fix_of)
 
     if not matches:
         if not name:
-            return _review(conn, job, row, "missing_name")
+            return _review(conn, job, row, "missing_name", fix_of)
         candidate_id = _create(conn, row, name, email_norm, phone_norm)
         status = IMPORTED
     else:
@@ -82,7 +89,13 @@ def import_row(conn: psycopg.Connection, job: ImportJob, row: dict) -> RowResult
         status = MERGED
 
     _add_source(conn, job, candidate_id, row, email_norm, phone_norm)
-    _add_import_row(conn, job, row, status, None, candidate_id)
+    if fix_of is None:
+        _add_import_row(conn, job, row, status, None, candidate_id)
+    else:
+        conn.execute(
+            "update import_rows set status = 'imported_after_edit', candidate_id = %s, fix_outcome = %s where id = %s",
+            (candidate_id, "created" if status == IMPORTED else "merged", fix_of),
+        )
     return RowResult(status, None, candidate_id)
 
 
@@ -184,9 +197,13 @@ def _add_import_row(conn, job, row, status, reason, candidate_id) -> None:
     )
 
 
-def _review(conn, job, row, reason) -> RowResult:
-    """File the row for a human. Nothing else is written: no candidate, no source."""
-    _add_import_row(conn, job, row, NEEDS_REVIEW, reason, None)
+def _review(conn, job, row, reason, fix_of=None) -> RowResult:
+    """File the row for a human. Nothing else is written: no candidate, no source. A fix goes back to review in place,
+    with the new reason (a restricted_match reason hides it from the recruiter: RLS)."""
+    if fix_of is None:
+        _add_import_row(conn, job, row, NEEDS_REVIEW, reason, None)
+    else:
+        conn.execute("update import_rows set status = 'needs_review', reason = %s where id = %s", (reason, fix_of))
     return RowResult(NEEDS_REVIEW, reason, None)
 
 

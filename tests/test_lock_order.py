@@ -1,6 +1,6 @@
 """The one lock order for rows (CLAUDE.md Rules): outbox row → candidate row → hire row → submittals.
 
-1. Structural: every row lock (`for update` / `for share` …) on `candidates` or `hires` is inside
+1. Structural: every row lock (`for update` / `for share` …) on `candidates`, `hires` or `import_rows` (SPEC-05) is inside
    `app.core.locks.lock_for_update`, which always takes the candidate first, then the hire. A source scan, like
    test_no_core_branching, fails on any other.
 2. One true interleaving: Retry vs the worker, the pair whose order changed at C-03-006. The worker pauses just after its
@@ -25,7 +25,7 @@ APP = Path(__file__).resolve().parent.parent / "app"
 HELPER_FILE, HELPER = APP / "core" / "locks.py", "lock_for_update"
 ROW_LOCK = re.compile(r"\bfor\s+(update|no\s+key\s+update|share|key\s+share)\b", re.IGNORECASE)
 LOCK_ONLY = re.compile(r"^\s*for\s+(update|no\s+key\s+update|share|key\s+share)\b[\s\w]*$", re.IGNORECASE)
-LOCKED_TABLES = re.compile(r"\b(candidates|hires)\b", re.IGNORECASE)
+LOCKED_TABLES = re.compile(r"\b(candidates|hires|import_rows)\b", re.IGNORECASE)  # import_rows: SPEC-05, Dec 5
 
 
 # 1. Structural ------------------------------------------------------------------------------------------------------
@@ -94,9 +94,10 @@ def test_lock_order_scan_catches_planted_locks(tmp_path):
         "                 'where h.id = %s for update of h', (cid,))\n"  # line 4: adjacent literals
         "    conn.execute(f'select 1 from hires where pod_id = {cid!r} FOR NO KEY UPDATE')\n"  # line 6: f-string
         "    conn.execute('select 1 from outbox where id = %s for update', (cid,))\n"  # allowed: not candidates/hires
+        "    conn.execute('select 1 from import_rows where id = %s for update', (cid,))\n"  # line 8: an import row (SPEC-05)
     )
     assert sorted(find_row_locks_outside_helper(tmp_path, helper)) == [
-        ("core/locks.py", 5), ("planted.py", 2), ("planted.py", 4), ("planted.py", 6)]
+        ("core/locks.py", 5), ("planted.py", 2), ("planted.py", 4), ("planted.py", 6), ("planted.py", 8)]
 
 
 # 2. One true interleaving: Retry vs the worker ----------------------------------------------------------------------

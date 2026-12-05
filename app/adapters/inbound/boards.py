@@ -13,6 +13,10 @@ A file that can't be used raises BoardFileError with one of two codes, and nothi
                         (macOS Finder metadata, __MACOSX/ and ._ files, is not counted)
 The error carries the code only, never a piece of the file: a message could hold a name or a phone number.
 
+row_from_raw(board, row_no, raw) is the one place a board's own row becomes the common shape. The parsers call it for
+every row, and fixing a needs-review row (row 05) calls it on the edited copy of `raw`, so an import and a fix can't
+map a field differently.
+
 The three boards are our own mock shapes (the README documents them).
 """
 
@@ -33,6 +37,47 @@ LINKEDIN_COLUMNS = {
     "Profile URL", "First Name", "Last Name", "Email Address", "Phone Number", "Headline", "Skills", "Summary",
 }
 
+# The fields a recruiter may edit on a needs-review row, by the board's own names (SPEC-05 Data). The other fields of
+# the raw row (ids, CV text, years, headline) are never changed by a fix.
+EDITABLE_FIELDS = {
+    "topdev": ["full_name", "email", "phone", "skills"],
+    "itviec": ["ho_ten", "email", "so_dien_thoai", "ky_nang"],  # ky_nang is a list; the form shows it as comma text
+    "linkedin": ["First Name", "Last Name", "Email Address", "Phone Number", "Skills"],
+}
+# What the Edit and import form calls each field, and what an error message names it ("Name is too long …").
+FIELD_LABELS = {
+    "full_name": "Name", "ho_ten": "Name", "First Name": "First name", "Last Name": "Last name",
+    "email": "Email", "Email Address": "Email",
+    "phone": "Phone", "so_dien_thoai": "Phone", "Phone Number": "Phone",
+    "skills": "Skills", "ky_nang": "Skills", "Skills": "Skills",
+}
+SKILLS_FIELDS = {"skills", "ky_nang", "Skills"}  # longer limit on the form (500 characters)
+PHONE_FIELDS = {"phone", "so_dien_thoai", "Phone Number"}  # the form refuses a phone it can't read (FIX-03)
+LIST_FIELDS = {"ky_nang"}  # ITviec keeps skills as a list; the form shows and takes it as comma-separated text
+
+
+def form_values(board: str, row: dict) -> list[tuple[str, str, str]]:
+    """(field, label, text) for each editable field of a board row, as the Edit and import form shows it."""
+    shown = []
+    for field in EDITABLE_FIELDS[board]:
+        value = row.get(field)
+        if isinstance(value, list):
+            text = ", ".join(str(v) for v in value)
+        else:
+            text = "" if value is None else str(value)
+        shown.append((field, FIELD_LABELS[field], text))
+    return shown
+
+
+def typed_from_form(board: str, form) -> dict:
+    """The editable fields from a submitted form, in the board's own shape (ITviec's skills back to a list).
+    Fields the board can't edit are ignored, so a crafted form can't change a board id or the CV."""
+    typed = {}
+    for field in EDITABLE_FIELDS[board]:
+        text = form.get(field) or ""
+        typed[field] = _split(text, ",") if field in LIST_FIELDS else text
+    return typed
+
 
 class BoardFileError(Exception):
     def __init__(self, code: str):
@@ -45,6 +90,28 @@ def parse_board(board: str, data: bytes) -> list[dict]:
     if board not in parsers:
         raise ValueError("unknown board")  # the API refuses it earlier (422); this is a programming error
     return parsers[board](data)
+
+
+def row_from_raw(board: str, row_no: int, raw: dict) -> dict:
+    """One board row (as the board exported it) in the common shape. Used by the parsers below and by a fix."""
+    if board == "itviec":
+        return _row(
+            row_no, raw, raw.get("ho_ten"), raw.get("email"), raw.get("so_dien_thoai"),
+            raw["ky_nang"] if isinstance(raw.get("ky_nang"), list) else [],
+            _years(raw.get("kinh_nghiem_nam")), raw.get("cv_text") or "", raw.get("itviec_id"),
+        )
+    if board == "topdev":
+        return _row(
+            row_no, raw, raw["full_name"], raw["email"], raw["phone"], _split(raw["skills"], ";"),
+            _years(raw["years_experience"]), raw["cv_text"] or "", raw["topdev_id"],
+        )
+    if board == "linkedin":
+        return _row(
+            row_no, raw, f'{raw["First Name"]} {raw["Last Name"]}'.strip(), raw["Email Address"], raw["Phone Number"],
+            _split(raw["Skills"], ","), None,  # LinkedIn gives no years of experience
+            raw["Summary"] or "", raw["Profile URL"],
+        )
+    raise ValueError("unknown board")
 
 
 # --- small helpers -----------------------------------------------------------------------------
@@ -121,14 +188,7 @@ def _parse_itviec(data: bytes) -> list[dict]:
     candidates = export.get("candidates") if isinstance(export, dict) else None
     if not isinstance(candidates, list) or not all(isinstance(c, dict) for c in candidates):
         raise BoardFileError(WRONG_BOARD_FORMAT)
-    return [
-        _row(
-            n, c, c.get("ho_ten"), c.get("email"), c.get("so_dien_thoai"),
-            c["ky_nang"] if isinstance(c.get("ky_nang"), list) else [],
-            _years(c.get("kinh_nghiem_nam")), c.get("cv_text") or "", c.get("itviec_id"),
-        )
-        for n, c in enumerate(candidates, start=1)
-    ]
+    return [row_from_raw("itviec", n, c) for n, c in enumerate(candidates, start=1)]
 
 
 # --- CSV boards --------------------------------------------------------------------------------
@@ -148,21 +208,8 @@ def _read_csv(data: bytes, required_columns: set[str]) -> list[dict]:
 
 
 def _parse_topdev(data: bytes) -> list[dict]:
-    return [
-        _row(
-            n, r, r["full_name"], r["email"], r["phone"], _split(r["skills"], ";"),
-            _years(r["years_experience"]), r["cv_text"] or "", r["topdev_id"],
-        )
-        for n, r in enumerate(_read_csv(data, TOPDEV_COLUMNS), start=1)
-    ]
+    return [row_from_raw("topdev", n, r) for n, r in enumerate(_read_csv(data, TOPDEV_COLUMNS), start=1)]
 
 
 def _parse_linkedin(data: bytes) -> list[dict]:
-    return [
-        _row(
-            n, r, f'{r["First Name"]} {r["Last Name"]}'.strip(), r["Email Address"], r["Phone Number"],
-            _split(r["Skills"], ","), None,  # LinkedIn gives no years of experience
-            r["Summary"] or "", r["Profile URL"],
-        )
-        for n, r in enumerate(_read_csv(data, LINKEDIN_COLUMNS), start=1)
-    ]
+    return [row_from_raw("linkedin", n, r) for n, r in enumerate(_read_csv(data, LINKEDIN_COLUMNS), start=1)]

@@ -121,14 +121,14 @@ def test_seed_reset_is_repeatable(admin_conn):
 
 
 def test_seed_contacts_readable_and_normalized(admin_conn):
-    from app.core.identity import normalize_email, normalize_phone_vn
+    from app.core.identity import normalize_email, normalize_phone
 
     rows = admin_conn.execute("select email, phone, email_norm, phone_norm from candidates").fetchall()
     assert rows
     for email, phone, email_norm, phone_norm in rows:
         assert email and phone, "every seeded candidate has a readable email and phone"
         assert email_norm == normalize_email(email)
-        assert phone_norm == normalize_phone_vn(phone)
+        assert phone_norm == normalize_phone(phone)
         assert re.fullmatch(r"\+84\d{9}", phone_norm)
     cols = {
         r[0]
@@ -191,11 +191,11 @@ def test_seed_carbon_bank(admin_conn):
 
 def test_seed_carbon_bank_overlaps_fixtures(admin_conn):
     """5 of the 15 already-pooled Carbon Bank candidates also appear in the board exports."""
-    from app.core.identity import normalize_email, normalize_phone_vn
+    from app.core.identity import normalize_email, normalize_phone
     from test_fixtures import load_all_rows
 
     emails = {normalize_email(r["email"]) for r in load_all_rows()} - {None}
-    phones = {normalize_phone_vn(r["phone"]) for r in load_all_rows()} - {None}
+    phones = {normalize_phone(r["phone"]) for r in load_all_rows()} - {None}
     pooled = admin_conn.execute(
         "select email_norm, phone_norm from candidates "
         "where tenant_id = 'carbon_bank' and confidentiality_tier = 'standard'"

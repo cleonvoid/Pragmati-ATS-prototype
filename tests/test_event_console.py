@@ -182,6 +182,29 @@ def test_console_hides_candidate_ids_the_viewer_cannot_see(client):
             conn.execute("delete from events where id = any(%s)", (ids,))
 
 
+def test_console_hides_review_row_ids_from_pods_that_did_not_upload_the_job(fresh_db, client):
+    """SPEC-05 FR-05-15 / AC-05-15: a row id is shown only to the pod that uploaded its job; anyone else sees "hidden"."""
+    from conftest import make_people, run_worker, topdev_csv, upload_ok
+
+    login(client, "silico_pod_a")
+    job_id = upload_ok(client, "topdev", topdev_csv([{"name": "", "email": "", "phone": ""}, *make_people(1)]), "rows.csv")
+    run_worker()
+    with psycopg.connect(admin_dsn(), autocommit=True) as conn:
+        row_id = str(conn.execute("select id from import_rows where job_id = %s and row_no = 1", (job_id,)).fetchone()[0])
+        plant(conn, "silico", "import_row_discarded", "pod-a", "recruiter", {"job_id": job_id, "row_id": row_id})
+        plant(conn, "silico", "import_row_fixed", "", "system", {"job_id": job_id, "row_id": row_id, "outcome": "created"})
+
+    page, shown = console(client)
+    fixed, discarded = shown[:2]
+    assert fixed["properties"]["row_id"] == row_id and discarded["properties"]["row_id"] == row_id, "Pod A uploaded it"
+
+    login(client, "silico_pod_b")
+    page, shown = console(client)
+    fixed, discarded = shown[:2]
+    assert fixed["properties"]["row_id"] == "hidden" and discarded["properties"]["row_id"] == "hidden"
+    assert row_id not in page
+
+
 # AC-02-32: the console starts at the latest demo_reset; "show all" lifts that; nothing is deleted ---------
 
 def seen_results(page: str) -> set[int]:
