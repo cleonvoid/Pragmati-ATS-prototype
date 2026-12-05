@@ -1,4 +1,5 @@
-"""Import pages (SPEC-01 FR-01-06), C-01-008: upload, the 1 s poll, the job page, Discard.
+"""Import pages (SPEC-01 FR-01-06), C-01-008: upload, the 1 s poll, the job page, Discard; and (row 05, SPEC-05) Edit
+and import on a review row, with its own 1 s poll.
 
 htmx 4 facts these pages rely on (checked against the docs and the vendored 4.0.2 source):
 - a form posts a file only with hx-encoding="multipart/form-data" (otherwise the body is turned into url-encoded text);
@@ -17,6 +18,8 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse
 
+from app.adapters.inbound import boards
+from app.core import imports
 from app.core.events import emit
 from app.core.locks import lock_for_update
 from app.db.session import tenant_tx
@@ -85,44 +88,115 @@ def _personas():
     return PERSONAS
 
 
+# Review rows (row 01) and fixing them (row 05, SPEC-05) --------------------------------------------------------------
+
+REVIEW_STATUSES = ("needs_review", "discarded", "fix_queued", "imported_after_edit")
+ROW_SELECT = """
+    select r.id::text, r.row_no, r.status, r.reason, r.raw, r.edited, r.candidate_id::text, r.fix_outcome,
+           j.board, j.uploaded_by_pod
+      from import_rows r join import_jobs j on j.id = r.job_id
+"""
+ROW_KEYS = ("id", "row_no", "status", "reason", "raw", "edited", "candidate_id", "fix_outcome", "board", "uploaded_by_pod")
+FIELD_MAX, SKILLS_MAX = 200, 500  # characters, per field of the Edit and import form (FR-05-11)
+# The 409 note when a fix can't be queued, by the row's status now (SPEC-05 API contract).
+CONFLICT_NOTES = {
+    "fix_queued": "Already being imported.",
+    "imported": "Already imported.",
+    "merged": "Already imported.",
+    "imported_after_edit": "Already imported.",
+    "discarded": "Discarded.",
+}
+
+
+def load_row(conn, job_id: str, row_id: str) -> dict | None:
+    """One import row with its job's board and uploading pod, or None (unknown, another job's, or hidden by RLS)."""
+    found = conn.execute(ROW_SELECT + " where r.id = %s and r.job_id = %s", (row_id, job_id)).fetchone()
+    return dict(zip(ROW_KEYS, found)) if found else None
+
+
+def can_edit(row: dict) -> bool:
+    """Edit and import is offered only on a needs-review row whose reason a recruiter can fix (FR-05-01, 02): never on
+    restricted_match (HR only), discarded, imported or queued rows. Rows are listed only to the uploading pod."""
+    return row["status"] == "needs_review" and row["reason"] in imports.EDITABLE_REASONS
+
+
+def _shown(fields: dict | None) -> list[tuple[str, str]]:
+    """(name, text) for each field, a long one cut (a CV is pages long)."""
+    shown = []
+    for name, value in (fields or {}).items():
+        text = value if isinstance(value, str) else ", ".join(map(str, value)) if isinstance(value, list) else str(value)
+        if len(text) > FIELD_CHARS:
+            text = text[:FIELD_CHARS] + "…"
+        shown.append((name, text))
+    return shown
+
+
+def review_view(row: dict, typed: dict | None = None) -> dict:
+    """What _review_row.html shows. `typed`: the form as just submitted (a 422 re-shows it, filled in)."""
+    view = {k: row[k] for k in ("id", "row_no", "status", "reason", "candidate_id", "fix_outcome")}
+    view["fields"] = _shown(row["raw"])
+    view["editable"] = can_edit(row)
+    view["form"], view["edited_fields"] = [], []
+    if view["editable"]:  # prefilled from the last edit if there is one, else the raw fields
+        view["form"] = boards.form_values(row["board"], {**(row["edited"] or row["raw"]), **(typed or {})})
+    elif row["edited"]:  # kept for audit (e.g. the HR exec looking at a fix held for HR, KL-05-01)
+        view["edited_fields"] = [(label, text) for _, label, text in boards.form_values(row["board"], row["edited"])]
+    return view
+
+
+def review_response(request: Request, job_id, row: dict, note=None, error=None, typed=None, status_code=200):
+    return templates.TemplateResponse(
+        request, "_review_row.html",
+        {"row": review_view(row, typed), "job_id": str(job_id), "note": note, "error": error}, status_code=status_code,
+    )
+
+
+def fix_status_response(request: Request, job_id, row_id, status: str, row_no=None):
+    return templates.TemplateResponse(
+        request, "_fix_status.html", {"job_id": str(job_id), "row_id": str(row_id), "status": status, "row_no": row_no}
+    )
+
+
 @router.get(
     "/imports/{job_id}",
     response_class=HTMLResponse,
-    summary="Job counts and the rows that need review (a recruiter sees only 'N rows held for HR review')",
+    summary="Job counts, and for the uploading pod the rows to review and fix (a recruiter sees only 'N rows held for HR review')",
     responses={
-        200: {"description": "Page"},
+        200: {"description": "Page. Other pods see the counts only (SPEC-05 FR-05-14)"},
         401: {"description": "No valid persona cookie"},
         404: {"description": "Unknown job, or another tenant's"},
     },
 )
 def import_job_page(request: Request, job_id: UUID, persona: Annotated[Persona, Depends(current_persona)]):
+    rows, fixed = [], None
     with tenant_tx(persona) as conn:
         jobs = load_jobs(conn, job_id=str(job_id))
-        # RLS: a row held for HR is not returned to a recruiter, so it can't be listed or counted from here.
-        review = conn.execute(
-            "select id, row_no, status, reason, raw from import_rows"
-            " where job_id = %s and status in ('needs_review', 'discarded') order by row_no",
-            (str(job_id),),
-        ).fetchall() if jobs else []
+        if jobs and jobs[0]["mine"]:
+            # Only the pod that uploaded the job sees its rows: another pod could otherwise watch a fixed row vanish
+            # (held for HR) and link it to the row's contacts. RLS: a row held for HR is not returned to a recruiter.
+            rows = [dict(zip(ROW_KEYS, r)) for r in conn.execute(
+                ROW_SELECT + " where r.job_id = %s and r.status = any(%s) order by r.row_no",
+                (str(job_id), list(REVIEW_STATUSES)),
+            )]
+            # "Fixed later": from the pod-private status table, so a row held for HR is counted without being shown.
+            imported, held, total = conn.execute(
+                "select count(*) filter (where status = 'imported_after_edit'), count(*) filter (where status = 'held_for_hr'),"
+                " count(*) from import_row_status where job_id = %s",
+                (str(job_id),),
+            ).fetchone()
+            fixed = {"imported": imported, "held": held} if total else None
     if not jobs:
         return templates.TemplateResponse(
             request, "job_missing.html", {"persona": persona, "personas": _personas()}, status_code=404
         )
+    shown = [
+        {"queued": True, "id": r["id"], "row_no": r["row_no"]} if r["status"] == "fix_queued" else review_view(r)
+        for r in rows
+    ]
     return templates.TemplateResponse(
         request, "job.html",
-        {"persona": persona, "personas": _personas(), "job": jobs[0], "rows": [_review_row(r) for r in review]},
+        {"persona": persona, "personas": _personas(), "job": jobs[0], "rows": shown, "fixed": fixed},
     )
-
-
-def _review_row(row) -> dict:
-    row_id, row_no, status, reason, raw = row
-    fields = []
-    for name, value in (raw or {}).items():
-        text = value if isinstance(value, str) else ", ".join(map(str, value)) if isinstance(value, list) else str(value)
-        if len(text) > FIELD_CHARS:
-            text = text[:FIELD_CHARS] + "…"
-        fields.append((name, text))
-    return {"id": str(row_id), "row_no": row_no, "status": status, "reason": reason, "fields": fields}
 
 
 @router.get(
@@ -159,61 +233,98 @@ def discard_row(request: Request, job_id: UUID, row_id: UUID, persona: Annotated
         # The lock goes through the one helper (lock order, CLAUDE.md). Two people discarding the same row at once, or a
         # Discard racing a fix: the second waits here, then reads the new status below and gets 409.
         lock_for_update(conn, import_row_id=str(row_id))
-        found = conn.execute(
-            "select r.id, r.row_no, r.status, r.reason, r.raw, j.uploaded_by_pod"
-            "  from import_rows r join import_jobs j on j.id = r.job_id"
-            " where r.id = %s and r.job_id = %s",
-            (str(row_id), str(job_id)),
-        ).fetchone()
+        row = load_row(conn, str(job_id), str(row_id))
         # Only the pod that uploaded the job may change its rows (SPEC-05 FR-05-13). RLS refuses the update too; this
         # check makes another pod's answer the same 404 as an unknown row, rather than a 200 that changed nothing.
-        if found is None or found[5] != persona.pod_id:
+        if row is None or row["uploaded_by_pod"] != persona.pod_id:
             return fragment_404("This row is not available.")
-        if found[2] != "needs_review":
-            row = _review_row(found[:5])
+        if row["status"] != "needs_review":
             note = {
                 "discarded": "Already discarded.",
                 "fix_queued": "Already being imported.",
-            }.get(found[2], "This row was imported; there is nothing to discard.")
-            return templates.TemplateResponse(
-                request, "_review_row.html", {"row": row, "job_id": str(job_id), "note": note}, status_code=409
-            )
+            }.get(row["status"], "This row was imported; there is nothing to discard.")
+            return review_response(request, job_id, row, note=note, status_code=409)
         conn.execute("update import_rows set status = 'discarded', discarded_at = now() where id = %s", (str(row_id),))
         emit(conn, "import_row_discarded", "discard_row", {"job_id": str(job_id), "row_id": str(row_id)})
-        row = _review_row((found[0], found[1], "discarded", found[3], found[4]))
-    return templates.TemplateResponse(request, "_review_row.html", {"row": row, "job_id": str(job_id), "note": None})
+        row["status"] = "discarded"
+    return review_response(request, job_id, row)
 
 
-# Row 05 (SPEC-05): the two routes exist in the OpenAPI before their handlers. C-05-005 builds them.
+async def form_fields(request: Request) -> dict:
+    """The submitted form as a plain dict. A dependency, so the route itself stays a plain function like the others.
+    The field names are the board's own (e.g. "First Name"), so they can't be declared as Form() parameters."""
+    return dict(await request.form())
+
+
+def too_long(board: str, form: dict) -> str | None:
+    """The message for the first editable field over its limit, naming the field and never repeating its value."""
+    for field in boards.EDITABLE_FIELDS[board]:
+        limit = SKILLS_MAX if field in boards.SKILLS_FIELDS else FIELD_MAX
+        if len(form.get(field) or "") > limit:
+            return f"{boards.FIELD_LABELS[field]} is too long ({limit} characters at most)"
+    return None
 
 
 @router.post(
     "/imports/{job_id}/rows/{row_id}/fix",
     response_class=HTMLResponse,
-    summary="Save the edited fields of a needs-review row and queue it for the worker to import (not built yet: 501)",
+    summary="Save the edited fields of a needs-review row and queue it for the worker to import (never imports here)",
     responses={
         200: {"description": "Row fragment showing 'Importing…'; it polls the row's status every 1 s"},
         401: {"description": "No valid persona cookie"},
         404: {"description": "Unknown row, another tenant's or another pod's, or one RLS hides from you"},
         409: {"description": "Row can't be edited now (being imported, imported, discarded, or a reason not editable)"},
         422: {"description": "A field is too long: the form again, filled in, naming the field (never its value)"},
-        501: {"description": "Not built yet (C-05-005)"},
     },
 )
-def fix_row(request: Request, job_id: UUID, row_id: UUID, persona: Annotated[Persona, Depends(current_persona)]):
-    return HTMLResponse('<div class="job error">Edit and import is not built yet.</div>', status_code=501)
+def fix_row(
+    request: Request,
+    job_id: UUID,
+    row_id: UUID,
+    persona: Annotated[Persona, Depends(current_persona)],
+    form: Annotated[dict, Depends(form_fields)],
+):
+    with tenant_tx(persona) as conn:
+        row = load_row(conn, str(job_id), str(row_id))
+        if row is None or row["uploaded_by_pod"] != persona.pod_id:
+            return fragment_404("This row is not available.")
+        board = row["board"]
+        error = too_long(board, form) if can_edit(row) else None
+        if error:  # nothing is written; the form comes back as typed
+            typed_text = {field: form.get(field) or "" for field in boards.EDITABLE_FIELDS[board]}
+            return review_response(request, job_id, row, error=error, typed=typed_text, status_code=422)
+        result = imports.queue_fix(conn, str(job_id), str(row_id), boards.typed_from_form(board, form))
+        if result.outcome == imports.CONFLICT:
+            now = load_row(conn, str(job_id), str(row_id))
+            note = CONFLICT_NOTES.get(now["status"], "This row can't be edited.")
+            return review_response(request, job_id, now, note=note, status_code=409)
+    if result.outcome == imports.NOT_FOUND:
+        return fragment_404("This row is not available.")
+    return fix_status_response(request, job_id, row_id, "fix_queued", row["row_no"])
 
 
 @router.get(
     "/imports/{job_id}/rows/{row_id}/status",
     response_class=HTMLResponse,
-    summary="Fixed row's fragment for the 1 s poll, from import_row_status (not built yet: 501)",
+    summary="Fixed row's fragment for the 1 s poll, from the pod-private import_row_status",
     responses={
-        200: {"description": "Row fragment: still importing, imported after edit, back in review, or held for HR"},
+        200: {"description": "Row fragment: still importing (polls), imported after edit, back in review, or held for HR"},
         401: {"description": "No valid persona cookie"},
         404: {"description": "Your pod has no status for this row (another pod's, unknown, or never fixed)"},
-        501: {"description": "Not built yet (C-05-005)"},
     },
 )
 def fix_row_status(request: Request, job_id: UUID, row_id: UUID, persona: Annotated[Persona, Depends(current_persona)]):
-    return HTMLResponse('<div class="job error">Edit and import is not built yet.</div>', status_code=501)
+    row = None
+    with tenant_tx(persona) as conn:
+        found = conn.execute(
+            "select status from import_row_status where row_id = %s and job_id = %s", (str(row_id), str(job_id))
+        ).fetchone()
+        if found and found[0] in ("imported_after_edit", "still_needs_review"):
+            row = load_row(conn, str(job_id), str(row_id))
+    if found is None:
+        return fragment_404("This row is not available.")
+    if found[0] in ("fix_queued", "held_for_hr"):  # held: no row, no reason, nothing typed (FR-05-08)
+        return fix_status_response(request, job_id, row_id, found[0])
+    if row is None:
+        return fragment_404("This row is not available.")
+    return review_response(request, job_id, row)

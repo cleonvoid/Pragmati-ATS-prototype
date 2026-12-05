@@ -423,6 +423,79 @@ def test_fix_another_pod_or_tenant_gets_404_and_changes_nothing(fresh_db, client
     assert len(fix_outbox(admin_conn, row_id)) == 1, "only Pod A's own fix"
 
 
+def test_fix_another_tenant_gets_404_on_a_row_never_fixed(fresh_db, client, admin_conn):
+    """C-05-005 done-check (Dec 5): before any fix, not only after one."""
+    job_id = upload_review_job(client, "silico_pod_a", [blank_row()])
+    row_id = row_id_of(admin_conn, job_id)
+    login(client, "cb_recruiter")
+    r = post_fix(client, job_id, row_id, typed_person())
+    assert r.status_code == 404 and "not available" in r.text
+    assert client.get(status_url(job_id, row_id)).status_code == 404
+    state = row_state(admin_conn, row_id)
+    assert (state["status"], state["edited"], state["fix_round"]) == ("needs_review", None, 0)
+    assert fix_outbox(admin_conn, row_id) == [] and status_of(admin_conn, row_id) is None
+
+
+def test_fix_hr_exec_posting_a_fix_for_a_held_row_gets_409_and_nothing_is_written(fresh_db, client, admin_conn):
+    """C-05-005 done-check (Dec 5): the HR exec is in the uploading pod and can see the held row, but restricted_match is
+    never editable: 409 "This row can't be edited.", nothing written."""
+    _, l9_email, _ = l9_record(admin_conn)
+    login(client, "cb_recruiter")
+    held_job = upload_ok(client, "topdev", l9_probe_csv(l9_email), "probe.csv")
+    run_worker()
+    held = str(scalar(admin_conn, "select id from import_rows where job_id = %s and reason = 'restricted_match'", held_job))
+    before = row_state(admin_conn, held)
+
+    login(client, "cb_hr_exec")
+    r = post_fix(client, held_job, held, typed_person())
+    assert r.status_code == 409 and "This row can't be edited." in text_of(r)
+    assert row_state(admin_conn, held) == before
+    assert fix_outbox(admin_conn, held) == [] and status_of(admin_conn, held) is None
+
+
+def test_fix_discard_of_a_queued_row_is_409_already_being_imported(fresh_db, client, admin_conn):
+    """C-05-005 done-check (Dec 5): reached through the real fix POST, not by setting the status by hand."""
+    job_id = upload_review_job(client, "cb_recruiter", [blank_row()])
+    row_id = row_id_of(admin_conn, job_id)
+    assert post_fix(client, job_id, row_id, typed_person()).status_code == 200
+    r = client.post(f"/imports/{job_id}/rows/{row_id}/discard")
+    assert r.status_code == 409 and "Already being imported." in text_of(r)
+    assert row_state(admin_conn, row_id)["status"] == "fix_queued"
+    assert status_of(admin_conn, row_id) == "fix_queued" and len(fix_outbox(admin_conn, row_id)) == 1
+
+
+def test_fix_another_pods_lock_on_the_row_finds_nothing_and_does_not_wait(fresh_db, client, admin_conn):
+    """C-05-005 done-check (Dec 5): while Pod A's fix holds the row's lock (uncommitted), Pod B's lock_for_update returns
+    at once and locks no row (Postgres applies the UPDATE policies to `for update`), and its update changes nothing.
+    A second transaction of Pod A's own does wait (the control)."""
+    from app.core import imports
+    from app.core.locks import lock_for_update
+
+    job_id = upload_review_job(client, "silico_pod_a", [blank_row()])
+    row_id = row_id_of(admin_conn, job_id)
+    holder = Holding(("silico", "pod-a"), lambda conn: imports.queue_fix(conn, job_id, row_id, typed_person()).outcome)
+    try:
+        assert holder.result == "queued"
+        with psycopg.connect(app_dsn()) as conn:
+            with conn.transaction():
+                set_persona(conn, *PERSONAS["silico_pod_b"])
+                conn.execute("select set_config('lock_timeout', '1s', true)")
+                lock_for_update(conn, import_row_id=row_id)  # would raise LockNotAvailable if it waited
+                locked = conn.execute(
+                    "select count(*) from (select 1 from import_rows where id = %s for update) x", (row_id,)
+                ).fetchone()[0]
+                changed = conn.execute("update import_rows set status = 'discarded' where id = %s", (row_id,)).rowcount
+            assert (locked, changed) == (0, 0)
+            with pytest.raises(psycopg.errors.LockNotAvailable):
+                with conn.transaction():
+                    set_persona(conn, *PERSONAS["silico_pod_a"])
+                    conn.execute("select set_config('lock_timeout', '300ms', true)")
+                    lock_for_update(conn, import_row_id=row_id)
+    finally:
+        holder.commit()
+    assert row_state(admin_conn, row_id)["status"] == "fix_queued", "Pod A's fix committed; Pod B changed nothing"
+
+
 def test_fix_the_status_of_a_row_never_fixed_is_404(fresh_db, client, admin_conn):
     job_id = upload_review_job(client, "cb_recruiter", [blank_row()])
     assert client.get(status_url(job_id, row_id_of(admin_conn, job_id))).status_code == 404

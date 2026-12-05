@@ -44,6 +44,38 @@ EDITABLE_FIELDS = {
     "itviec": ["ho_ten", "email", "so_dien_thoai", "ky_nang"],  # ky_nang is a list; the form shows it as comma text
     "linkedin": ["First Name", "Last Name", "Email Address", "Phone Number", "Skills"],
 }
+# What the Edit and import form calls each field, and what an error message names it ("Name is too long …").
+FIELD_LABELS = {
+    "full_name": "Name", "ho_ten": "Name", "First Name": "First name", "Last Name": "Last name",
+    "email": "Email", "Email Address": "Email",
+    "phone": "Phone", "so_dien_thoai": "Phone", "Phone Number": "Phone",
+    "skills": "Skills", "ky_nang": "Skills", "Skills": "Skills",
+}
+SKILLS_FIELDS = {"skills", "ky_nang", "Skills"}  # longer limit on the form (500 characters)
+LIST_FIELDS = {"ky_nang"}  # ITviec keeps skills as a list; the form shows and takes it as comma-separated text
+
+
+def form_values(board: str, row: dict) -> list[tuple[str, str, str]]:
+    """(field, label, text) for each editable field of a board row, as the Edit and import form shows it."""
+    shown = []
+    for field in EDITABLE_FIELDS[board]:
+        value = row.get(field)
+        if isinstance(value, list):
+            text = ", ".join(str(v) for v in value)
+        else:
+            text = "" if value is None else str(value)
+        shown.append((field, FIELD_LABELS[field], text))
+    return shown
+
+
+def typed_from_form(board: str, form) -> dict:
+    """The editable fields from a submitted form, in the board's own shape (ITviec's skills back to a list).
+    Fields the board can't edit are ignored, so a crafted form can't change a board id or the CV."""
+    typed = {}
+    for field in EDITABLE_FIELDS[board]:
+        text = form.get(field) or ""
+        typed[field] = _split(text, ",") if field in LIST_FIELDS else text
+    return typed
 
 
 class BoardFileError(Exception):

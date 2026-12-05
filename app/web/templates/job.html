@@ -13,10 +13,19 @@
   {% if job.status == "failed" %}
     <p class="error">Nothing was imported ({{ job.error_code }}). Check the board and the file, then upload again.</p>
   {% endif %}
-  <h2>Rows to review</h2>
-  {% for row in rows %}
-    {% include "_review_row.html" %}
+  {% if job.mine %}
+    {% if fixed %}<p>Fixed later: {{ fixed.imported }} ({{ fixed.held }} held for HR review)</p>{% endif %}
+    <h2>Rows to review</h2>
+    {% for row in rows %}
+      {% if row.queued %}
+        {% with job_id = job.id, row_id = row.id, status = "fix_queued", row_no = row.row_no %}{% include "_fix_status.html" %}{% endwith %}
+      {% else %}
+        {% with job_id = job.id %}{% include "_review_row.html" %}{% endwith %}
+      {% endif %}
+    {% else %}
+      <p class="muted">Nothing to review.</p>
+    {% endfor %}
   {% else %}
-    <p class="muted">Nothing to review.</p>
-  {% endfor %}
+    <p class="muted">Only the pod that uploaded this file sees its rows.</p>
+  {% endif %}
 {% endblock %}

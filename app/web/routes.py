@@ -153,9 +153,16 @@ def recent_events(request: Request, all: str = ""):
         visible = {r[0] for r in conn.execute("select id::text from candidates where id::text = any(%s)", (list(wanted),))}
         wanted_hires = {p["hire_id"].lower() for *_, p in rows if isinstance(p, dict) and isinstance(p.get("hire_id"), str)}
         visible_hires = {r[0] for r in conn.execute("select id::text from hires where id::text = any(%s)", (list(wanted_hires),))}
+        # An import row id is shown only to the pod that uploaded the row's job (SPEC-05 FR-05-15).
+        wanted_rows = {p["row_id"].lower() for *_, p in rows if isinstance(p, dict) and isinstance(p.get("row_id"), str)}
+        visible_rows = {r[0] for r in conn.execute(
+            "select r.id::text from import_rows r join import_jobs j on j.id = r.job_id"
+            " where r.id::text = any(%s) and j.uploaded_by_pod = %s",
+            (list(wanted_rows), persona.pod_id),
+        )}
     events = []
     for event_id, ts, name, trigger, context, props in rows:
-        context, props = redact_for_viewer(context, props, persona.pod_id, visible, visible_hires)  # read time: stored events stay as they are
+        context, props = redact_for_viewer(context, props, persona.pod_id, visible, visible_hires, visible_rows)  # read time: stored events stay as they are
         events.append(
             {
                 "id": event_id,
