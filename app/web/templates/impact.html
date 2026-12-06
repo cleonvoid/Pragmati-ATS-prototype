@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block title %}Impact · Pragmati ATS{% endblock %}
+
+{# One figure: its exact value in data-raw (the tests and proof_07.sh read it), or "no events yet". #}
+{% macro fig(key, value) -%}
+  {%- if value is none -%}
+    <span data-value="{{ key }}" data-empty class="muted">no events yet</span>
+  {%- else -%}
+    <strong data-value="{{ key }}" data-raw="{{ value[0] }}">{{ value[1] }}</strong>
+  {%- endif -%}
+{%- endmacro %}
+
+{# One latency figure, by n (SPEC-07 FR-07-04): a p95 only from 20 values up. Its markers: <key>_n always, then <key>_p95,
+   <key>_ms (n = 1) or <key>_median and <key>_max (2 to 19). #}
+{% macro latency(key, l) -%}
+  {%- if l is none -%}
+    {{ fig(key ~ "_n", none) }}
+  {%- elif l.mode == "p95" -%}
+    p95 {{ fig(key ~ "_p95", l.p95) }}, n = {{ fig(key ~ "_n", l.n) }}
+  {%- elif l.mode == "one" -%}
+    n = {{ fig(key ~ "_n", l.n) }}: {{ fig(key ~ "_ms", l.ms) }} (too few for a p95)
+  {%- else -%}
+    n = {{ fig(key ~ "_n", l.n) }}: median {{ fig(key ~ "_median", l.median) }}, max {{ fig(key ~ "_max", l.max) }} (too few for a p95)
+  {%- endif -%}
+{%- endmacro %}
+
+{% block content %}
+  <h1>Impact</h1>
+  <p class="callout" data-impact-header>
+    Figures from this database's events since {{ fig("header.oldest", header.oldest) }},
+    {{ fig("header.events_n", header.events_n) }} events.
+    On the demo database these come from scripted or demo activity, not real usage.
+  </p>
+
+  {% for tile in tiles %}
+    {% set f = figures[tile] %}
+    <section data-tile="{{ tile }}" {% if f is none %}data-empty{% endif %} class="impact-tile">
+
+      {% if tile == "import" %}
+        <h2>Imports</h2>
+        {% if f is none %}<p class="muted">no events yet</p>{% else %}
+          <p>Rows merged into a candidate already in the pool: {{ fig("import.merge_pct", f.merge_pct) }}
+             ({{ fig("import.merged", f.merged) }} of {{ fig("import.rows", f.rows) }} rows,
+             {{ fig("import.jobs", f.jobs) }} imports).</p>
+          <p>{{ fig("import.needs_review", f.needs_review) }} {{ "row needs" if f.needs_review[0] == "1" else "rows need" }} review.</p>
+          <p class="muted">measured from events (<code>import_completed</code>)</p>
+        {% endif %}
+
+      {% elif tile == "handoff" %}
+        <h2>Hand-off to {{ system }}</h2>
+        {% if f is none %}<p class="muted">no events yet</p>{% else %}
+          <p>Hires held: {{ fig("handoff.held", f.held) }} · released: {{ fig("handoff.released", f.released) }}
+             · still held now, in your pod: {{ fig("handoff.still_held", f.still_held) }}.</p>
+          <p>Hires sent more than once: {{ fig("handoff.duplicate_sends", f.duplicate_sends) }} (must be 0).</p>
+          <p>Tries used by held hires: {{ fig("handoff.tries", f.tries) }} (a hold never counts as a try).</p>
+          <p class="muted">measured from events (<code>handoff_held</code>, <code>handoff_released</code> and the sent event)</p>
+        {% endif %}
+
+      {% elif tile == "rolloff" %}
+        <h2>Roll-offs and placements</h2>
+        {% if f is none %}<p class="muted">no events yet</p>{% else %}
+          <p>{{ labels["rolloff.searchable"] }}: {{ latency("rolloff.searchable", f.searchable) }}.</p>
+          <p>Placement sent to {{ system }}: {{ latency("rolloff.webhook", f.webhook) }}.</p>
+          <p class="muted">measured from events (nearest rank; a p95 only from 20 values up)</p>
+        {% endif %}
+
+      {% elif tile == "pii" %}
+        <h2>Personal data in events</h2>
+        {% if f is none %}<p class="muted">no events yet</p>{% else %}
+          <p>Contacts and national IDs found in the event log: {{ fig("pii.found", f.found) }}
+             (scanned {{ fig("pii.scanned", f.scanned) }} values you can read).</p>
+          <p class="muted">measured from events; logs and the outbox are scanned by the proof scripts</p>
+        {% endif %}
+      {% endif %}
+
+      {% if f is none and empty_notes[tile] %}<p class="muted" data-empty-note="{{ tile }}">{{ empty_notes[tile] }}</p>{% endif %}
+      {% if static[tile] %}<p class="muted" data-static="{{ tile }}">{{ static[tile] }}</p>{% endif %}
+    </section>
+  {% endfor %}
+{% endblock %}
