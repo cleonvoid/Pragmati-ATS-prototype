@@ -16,7 +16,7 @@ Prototype: Artifact 10 (`main`, tags `clinic-v1` → `revision-1` → `revision-
 | **What they validate** | Can I do today's job without Excel, Slack or a re-key? Is it fast? Do I trust what it shows? | Is it safe (isolation, PII, payroll lock)? Does it meet the gates (500 ms, 65% margin)? What is the policy? |
 | **How** | Hands-on tasks given as goals, not clicks. We watch. Mom Test questions about the last time it happened. | Evidence packs: proof scripts, isolation tests, PII scans, latency figures. Explicit decision requests with options. |
 | **What we never do** | Commit to a feature, say "we can't support this", or ask them to decide ownership rules | Ask them to judge screen layout, or present a power user's request as a requirement |
-| **Evidence we bring** | The running prototype with seeded bilingual data and the live event console | five proof scripts (`proof_01/02/03/05/06`, 0 failures), 752 tests, PII scan of 0, p95 figures, the SPEC known-limits list |
+| **Evidence we bring** | The running prototype with seeded bilingual data and the live event console | six proof scripts (`proof_01/02/03/05/06/07`, 0 failures), 768 tests, the live `/impact` panel, PII scan of 0, p95 figures, the SPEC known-limits list |
 
 ### Decisions that go to decision-makers, not built
 
@@ -91,6 +91,7 @@ Full log: [`docs/clinic/2026-12-05-clinic-change-log.md`](../clinic/2026-12-05-c
 - `submittals` are tenant-scoped in the database by design, because "active in N other pods" needs it. Pod scoping for the banner is enforced in the query (KL-06-02). `CLAUDE.md` and the README now list which tables the database scopes by pod.
 - The app and worker roles can still update or delete `events` (B-11). Nothing in the code does, so a `REVOKE` is safe; it's scheduled after the freeze.
 - After a cancelled placement, other pods' submittals stay withdrawn (CL-10 pending). The banner now makes that visible, which is a question for leadership, not a bug.
+- Indirect Python packages aren't pinned (B-13), although `CLAUDE.md` says to pin every package. Found through a test warning from FastAPI's own code. A fresh build could pull newer versions than ours; pinning is scheduled after the freeze.
 
 ## 6. What we iterate next
 

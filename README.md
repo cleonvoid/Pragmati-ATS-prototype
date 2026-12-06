@@ -5,8 +5,8 @@ engineering firm), on a real backend: Postgres row-level security, Postgres as t
 Every outside system is a mock, and everything in the data is fake. Build order: `docs/roadmap/ROADMAP-01.md`.
 Rules: `CLAUDE.md`. How we work: `docs/WORKFLOW.md`.
 
-> Status: all six rows are built and proven (00 foundation, 04 event console, 01 shared pool, 02 payroll-safe hand-off,
-> 03 Bench ERP both ways, 05 fixing a review row, 06 withdrawn submittals). Every proof script below passes on a fresh clone.
+> Status: all seven rows are built and proven (00 foundation, 04 event console, 01 shared pool, 02 payroll-safe hand-off,
+> 03 Bench ERP both ways, 05 fixing a review row, 06 withdrawn submittals, 07 impact panel). Every proof script below passes.
 
 ## Prerequisites
 

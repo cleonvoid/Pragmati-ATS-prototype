@@ -72,7 +72,28 @@ The statements use the course's causal syntax. Every baseline comes from the pro
 
 **Live audit:** each "eliminate" clause points to a To-Be node: the import job (`/v1/candidates/import`, 202 + worker), the outbox hold (`handoff_held`), the signed endpoints (`POST /v1/erp/events`, placement webhook), and the `lock_for_update` placement lock.
 
-## 3. FinOps and SLA metrics
+## 3. Live impact panel (`/impact`, row 07)
+
+The mapping above is also a running page. `/impact` computes each figure from the `events` table at page load, per tenant, read-only: no new event, no write route, no migration. To fill it on a fresh clone, run `scripts/demo_activity.sh` after the proof scripts. It drives real routes only and leaves every README "Try it" case untouched.
+
+| Tile | Shows | Source label on the page |
+|---|---|---|
+| Header | Oldest event time and event count, and that the figures come from scripted or demo activity, not real usage | — |
+| Import (IS-1) | Merged ÷ rows (21 of 65 = 32.3%), rows that need review | measured from events |
+| Hand-off (IS-2, Carbon Bank) | Held, released, still held now, sent more than once (must be 0), tries used by held hires (1 each: holding costs no retries) | measured from events; "sent within 5 s after the lock lifts" is labelled *measured in proof_02* |
+| Roll-off and placement (IS-3, Silico) | Roll-off received → searchable, placement webhook latency | measured from events; the ATS reply (the `202`, p95 19 ms, n = 23) is labelled *measured in proof_03* |
+| Personal data in events | Values found in event properties (0) and how many values were checked | measured from events, under the viewer's own access; logs and the outbox are covered by the proof scripts |
+
+**Rigour rules the page follows:**
+
+- **No percentile from a small sample.** Below 20 values it shows "n = 1: X ms (too few for a p95)", or the median and max; from 20 up, "p95 X ms, n = N".
+- **A tile with no source events says "no events yet".** A real zero (for example, no duplicate sends when hires were sent) shows as 0.
+- **No held → sent time.** In demo data that number measures how long a script left the payroll lock on, not product speed, so the page doesn't show it.
+- **The PII tile returns a count only.** A planted value is caught (proved in `proof_07`) and never appears in the page, the logs or an error.
+
+Evidence: `proof_07.sh` 78 PASS / 0 FAIL. It checks every figure against a direct SQL count, the fresh and filled states, isolation, read-only access and the logs, and that the showcase cases are intact after `demo_activity.sh`. Two browser checks (H-07-003-1 and H-07-003-2) passed. Known limits: pods see tenant-wide totals with no pod named (KL-07-01); the PII query takes about 180 ms at 20,000 events (fine for a demo; a pilot would need a scheduled scan).
+
+## 4. FinOps and SLA metrics
 
 | Required metric | Status | Where |
 |---|---|---|
@@ -83,7 +104,7 @@ The statements use the course's causal syntax. Every baseline comes from the pro
 
 **Kill switches these events can back:** placement webhook p95 over 500 ms for 5 minutes (`webhook_delivered`) and hand-offs during the lock (`handoff_sent`). The roll-off *reply* time isn't an event (gap 6), so that half of the ERP kill switch needs request timing first.
 
-## 4. Known gaps (honest list)
+## 5. Known gaps (honest list)
 
 1. **No view events.** Nothing records a pod opening `/pool/withdrawn` or a recruiter opening a review row, so H-R6 and part of H-R2 can't be measured from telemetry yet. Fix: add `withdrawn_list_viewed {count}` and `review_row_opened {job_id, row_id}` to the allowlist. Planned for after the freeze.
 2. **Events can still be changed** by the app and worker roles (B-11). No code does it; a `REVOKE` migration is planned, so the impact figures rest on an append-only log.
