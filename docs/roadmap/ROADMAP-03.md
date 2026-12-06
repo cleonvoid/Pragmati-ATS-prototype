@@ -1,0 +1,56 @@
+# ROADMAP-03: The remaining flows (full app)
+
+**Status:** Active  <!-- Draft → Active → Done -->
+**Window:** Mon Dec 7 → **full-app work stops Dec 14 EOD (ICT); Dec 15–17 are for the cold-clone check and recording.** · **Branch:** `full-app` (feature branches come off it and merge back with `--no-ff`; `main` is frozen at tag `week3-submission` until grading is done)
+**Sources:** the handout flows not served yet (CB-F1, F2, F4–F8, F10; SI-F1, F4, F5, F7, F8, F10), ROADMAP-02 *Parked*, backlog B-02 and B-11, [ADR-2026-002](../adr/ADR-2026-002.md) (scope change)
+**Mode, per row:** **full workflow, Opus, for rows 08, 14 and 15** (personal data, erasure, model calls: INTENT → SPEC → PLAN → BUILD → PROOF, a STOP after each step). **Fast lane for rows 09–13** (INTENT + SPEC in one STOP; PLAN and PROOF keep their own; access and personal-data checks in PROOF are never skipped). Every row: a STOP after each card, and every proof script reruns on any template or CSS change.
+
+The feature number = the row ID (`INTENT-08` is row 08). Rows carry on from ROADMAP-02 (05–07). Every rule in `CLAUDE.md`
+still applies (no core branching, PII never leaves the database, RLS, outbox, lock order); ADR-2026-002 changes only what
+is in scope.
+
+## Rows, in build order
+| Order | Row | What | Size | Serves | Needs | Done when | Slot | Status |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 08 | **Blind CV + Carbon Bank masking**: a deterministic scrubber makes a masked CV (Silico's blind client template; Carbon Bank's reviewer view with contacts and national ID masked); which fields go is tenant config, not core branching | feature (personal data) | SI-F5, CB-F5 · ROADMAP-02 Parked CL-14 | 01 | **An automated leftover-PII check runs the scrubber over every fixture CV in `fixtures/` and fails the test run on any hit** (any seeded name, email, phone in its 3 forms, national ID or profile URL), with a planted-value check proving it catches each kind; the masked view never reads the raw CV; `exec_band_L9` stays hidden from recruiters | – | todo |
+| 2 | 09 | **Guest review links**: a pod or recruiter shares a shortlist through a signed, expiring, revocable guest link (guest JWT) showing only masked CVs; the reviewer approves or rejects each candidate (`POST /v1/shortlists/{id}/approve`) | feature (access + personal data) | CB-F5, SI-F7 | 08 | A link opens only its own shortlist's masked CVs (anything else, the pool or a raw CV → `404`); revoked or expired → refused; every view and decision is an event; no other pod's shortlist is reachable | – | todo |
+| 3 | 10 | **Approval workflow + standalone ERP requests**: Carbon Bank requisitions with parallel branch + HQ/risk approval and append-only decision timestamps; Silico's Bench ERP opens a seat with a signed event on `POST /v1/erp/events` that creates a requisition with no HCM keys. Real `ApprovalPort` adapters replace `AutoApprove`. **First card: backlog [B-02](../backlog/B-02.md)** (burst-load the 500 ms path before a second event kind uses it) | feature (data model + inbound integration) | CB-F1, SI-F1 · B-02 | 03 | A Carbon Bank requisition opens only after both approvals, in either order, and a decision can't be edited; one signed seat event makes exactly one requisition; 50 concurrent signed events all get `202` in < 500 ms (p95 reported) and each is processed once | – | todo |
+| 4 | 11 | **Interview scheduling + structured feedback**: slots offered and picked (the client through its guest link, in its time zone), reschedules and no-shows kept; scorecards are blind until the panelist submits their own | feature (data model) | CB-F6, CB-F7, SI-F8 · ROADMAP-02 Parked CL-1, CL-2 | 09, 10 | A panelist can't be double-booked; times are stored in UTC and shown in each party's zone; the database refuses a panelist another's scorecard before they submit; client feedback is visible to its pod only | – | todo |
+| 5 | 12 | **Offers + counter-offers**: offers from a template, every version kept; dual Branch + Risk sign-off through `ApprovalPort`; a counter-offer is a new version; an accepted offer becomes the hire through the existing hires core (no second path) | feature (data model) | CB-F8 · ROADMAP-02 Parked CL-3 | 02, 10, 11 | Versions are immutable and comparable; an out-of-band offer can't be sent without both sign-offs; an accepted offer creates exactly one hire that then follows PROOF-02's hand-off; `proof_02.sh` still passes | – | todo |
+| 6 | 13 | **Job posting to boards**: an approved requisition is posted to ITviec, TopDev, LinkedIn (new simulators in `sims`) and the careers page through the outbox; closing it takes the ads down; the posting's source tag flows back into imports | feature (outbound integration) | CB-F2 | 10 | Only an approved requisition can post; each board gets one posting however often the worker runs; a closed requisition's ads are removed; an imported applicant carries the posting's source | – | todo |
+| 7 | 14 | **Dashboards + personal-data retention**: live pipeline and pool dashboards per tenant (extends `/impact`); a retention job and an erasure request (`DELETE /v1/candidates/{id}`) remove an unhired candidate's personal data. **First card: backlog [B-11](../backlog/B-11.md)** (`events` append-only in the database, so erasure provably leaves the audit trail alone) | feature (personal data + access) | CB-F10, SI-F10 · B-11 | 07, 01 | Every tile matches a direct SQL count (as `proof_07.sh`); the app and worker roles are refused `update` and `delete` on `events`; **a test scans every `events` payload and finds no personal data (names, emails, phones)**, including every event type rows 08–15 add; after erasure the PII scan (with the erased candidate's values captured before erasure) finds nothing for them in any table, while their events stay unchanged | – | todo |
+| 8 | 15 | **AI screening**: rank candidates against a requisition through `ScoringPort`, in the worker, on masked text only; a deterministic stand-in scorer for tests and an OpenRouter adapter behind an explicit flag (rules in ADR-2026-002) | feature (personal data + outside service) | CB-F4, SI-F4 · ROADMAP-02 Parked CL-5 (trust in review) | 08, 10 | With the flag off no network call is made; tests use only the stand-in; the spend cap refuses a call that could pass it; a repeat document is a cache hit costing 0; every call emits `token_cost_usd` and `cache_hit`; outgoing request bodies contain no seeded PII; a hidden (`exec_band_L9`) candidate is never scored for a recruiter | – | todo |
+
+<!-- Row status: todo → building → done (done = its PROOF approved) -->
+
+## Notes
+- **Order** is as Hoang set it (Dec 7). Each row's Needs are built before it in this order.
+- 08 comes first because 09 (guests see only masked CVs) and 15 (only masked text leaves the system) depend on it.
+- 10 replaces the `AutoApprove` stub; 12 reuses its `ApprovalPort` for dual sign-off.
+- 12 must not add a second hire path: an accepted offer goes through the same hires core, outbox and `HiringEventsPort` as rows 02 and 03.
+- Backlog pulls (Dec 7, Hoang): **B-02 → row 10** (first card), **B-11 → row 14** (first card).
+- Out-of-scope API paths now placed: `POST /v1/shortlists/{id}/approve` → 09; `DELETE /v1/candidates/{id}` → 14.
+  `POST /v1/applications` (the guest portal's apply path) stays out of scope.
+- **Row 14, current event types (checked Dec 7 against the `ALLOWED` map in `app/core/events.py`): none carries personal
+  data.** Every property is a UUID id, a count, a duration or latency, a code from a fixed list, a pod id, or `erp_id`
+  (pattern `ERP-ENG-111`, which can't match an email, a phone, a name or a 12-digit ID); `tenant_context` holds only
+  tenant, pod and role. `tests/pii_scan.py` already scans `events` and the outbox payloads for every seeded value. What
+  stays are ids. `candidate_id` and `hire_id` are pseudonymous: only our own rows link them to a person. **`erp_id` is
+  not pseudonymous from the outside: the Bench ERP maps it to a person.** Row 14's SPEC must decide what happens to
+  `erp_id` in events after erasure, along with `candidate_id` and `hire_id`, since the events themselves can no longer
+  be changed.
+
+## Cut list (if behind, in order)
+1. Row 13 (job posting).
+2. Row 14's dashboards (keep retention and B-11).
+3. Row 11's time-zone handling (keep Carbon Bank's single-zone scheduling and blind scorecards).
+
+## Parked
+- **Still out of scope, on `full-app` too (ADR-2026-002), until this roadmap has a row for them:** real PDF parsing
+  (also needs a new dependency, so ask first), real auth (would replace the JWT stub), hosting, the guest apply portal
+  (`POST /v1/applications`).
+- **Carried from ROADMAP-02 *Parked*, unchanged:** CL-7 "Possibly the same person", CL-4 internal transfers, soft locks
+  and interview holds (the full SI-F6 state machine), and the items waiting on a decision-maker (CL-10, CL-12, CL-9,
+  restoring other pods' submittals after a Cancel). Now covered by rows: CL-14 → 08, CL-1 and CL-2 → 11, CL-3 → 12,
+  CL-5 (trust part) → 15.
+- **Backlog not pulled:** B-01, B-03 to B-10, B-12 stay queued in `docs/backlog/BACKLOG.md`.
