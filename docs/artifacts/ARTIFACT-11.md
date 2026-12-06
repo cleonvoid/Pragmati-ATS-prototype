@@ -91,7 +91,7 @@ Full log: [`docs/clinic/2026-12-05-clinic-change-log.md`](../clinic/2026-12-05-c
 - `submittals` are tenant-scoped in the database by design, because "active in N other pods" needs it. Pod scoping for the banner is enforced in the query (KL-06-02). `CLAUDE.md` and the README now list which tables the database scopes by pod.
 - The app and worker roles can still update or delete `events` (B-11). Nothing in the code does, so a `REVOKE` is safe; it's scheduled after the freeze.
 - After a cancelled placement, other pods' submittals stay withdrawn (CL-10 pending). The banner now makes that visible, which is a question for leadership, not a bug.
-- Indirect Python packages aren't pinned (B-13), although `CLAUDE.md` says to pin every package. Found through a test warning from FastAPI's own code. A fresh build could pull newer versions than ours; pinning is scheduled after the freeze.
+- Indirect Python packages weren't pinned (B-13), although `CLAUDE.md` says to pin every package. We found it through a test warning from FastAPI's own code, then pinned all 28 installed packages in `constraints.txt`, frozen from the running image so no version changed. After a rebuild the installed set diffs identical to the file, and the tests and proof scripts pass. The warning itself remains: it comes from the pinned versions, and we chose not to upgrade on submission day.
 
 ## 6. What we iterate next
 
