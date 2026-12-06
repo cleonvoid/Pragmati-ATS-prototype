@@ -1,6 +1,6 @@
 # PLAN-07: Impact panel (`/impact`), figures read from stored events
 
-**Status:** Proof  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
+**Status:** Done  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
 
 **Spec:** SPEC-07 (Approved `ffee410`; Step 0 below written into it with this PLAN) · **Branch:** `feat/07-impact-panel` · **Cut:** 12:00 ICT Dec 6, through PROOF and merged.
 **Estimate:** about 3 h (C-001 30 m, C-002 30 m, C-003 25 m, C-004 30 m, C-005 25 m, PROOF and proof reruns 40 m), so done by about 10:15.
@@ -109,7 +109,7 @@ migration, no new event and no write route. On your OK (fast lane), this plan be
 ## Human checks
 ### C-07-003 Impact page (steps: `docs/plan/cards/C-07-003.md`)
 - **H-07-003-1** The **Impact** link shows in the nav for all 5 personas. ACs: AC-07-11.
-  Result:
+  Result: pass: the Impact link shows in the nav for all 5 personas (Hoang, 2026-12-06)
 - **H-07-003-2** Signed in as the Carbon Bank recruiter, the HR exec and Pod B, the tiles read sensibly:
   - each figure is labelled "measured from events" or with its proof script (proof_02 on Carbon Bank, proof_03 on Silico);
   - the hand-off tile shows no held → sent time;
@@ -117,7 +117,7 @@ migration, no new event and no write route. On your OK (fast lane), this plan be
   - the PII tile says 0 and how many values it scanned;
   - no pod name appears.
   ACs: AC-07-11.
-  Result:
+  Result: pass: the tiles read as listed for the Carbon Bank recruiter, the HR exec and Pod B; no pod name (Hoang, 2026-12-06)
 
 ## Decided (Hoang, Dec 6)
 - **Q-07-01:** compute it live with the exact label above. The fixed slot shows the ATS reply time (p95 19 ms, n = 23, proof_03).
@@ -182,7 +182,7 @@ The page's fixed line keeps PLAN-03's recorded run (p95 19 ms), as SPEC-07 FR-07
 | AC-07-08 | pass | `test_impact_isolation_and_no_ids_or_pod_names`; proof_07 §5 (5 personas: 0 UUIDs, 0 pod ids, 0 pod names; query string ignored) |
 | AC-07-09 | pass | `test_impact_readonly_get_changes_no_rows`; proof_07 §6 (counts unchanged; no migration on the branch) |
 | AC-07-10 | pass | the table above: proof_07, 01, 02, 03, 05, 06 all pass |
-| AC-07-11 | open | Human checks H-07-003-1 and 2: Result lines blank, waiting for Hoang |
+| AC-07-11 | pass | human checked: H-07-003-1, 2026-12-06: the Impact link shows for all 5 personas; H-07-003-2, 2026-12-06: the tiles read as listed for the Carbon Bank recruiter, the HR exec and Pod B, with no pod name (Hoang) |
 | AC-07-12 | pass | planted-email test (not in HTML, logs, `?x=` access line); proof_07 §7 (access line `route=/impact` only, no `?`, no email; container logs: 0 found; each persona's page: 0 found) |
 | AC-07-13 | pass | `test_impact_header_matches_sql_and_says_where_figures_come_from`; proof_07 §2 and §4 (N and oldest = SQL) |
 | AC-07-14 | pass | proof_07 §2 (fresh: empty, N = 0) and §3–4 (filled) |
