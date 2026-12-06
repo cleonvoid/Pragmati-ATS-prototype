@@ -1,0 +1,50 @@
+"""Turn fixtures/cv_pii/cases.json into a TopDev board export for one tenant (row 08, SPEC-08 FR-08-13).
+
+Used by the tests, scripts/proof_08.sh and the browser checks (PLAN-08 H-08-005-2). Prints the CSV to stdout, or writes it
+to --out. Only the cases whose "tenant" matches are written; the 121 fixture CVs elsewhere in fixtures/ are not touched.
+
+    python scripts/cv_pii_board.py --tenant carbon_bank > /tmp/cv_pii_cb.csv
+    python scripts/cv_pii_board.py --tenant silico --out /tmp/cv_pii_si.csv
+"""
+
+import argparse
+import csv
+import io
+import json
+import sys
+from pathlib import Path
+
+CASES = Path(__file__).resolve().parent.parent / "fixtures" / "cv_pii" / "cases.json"
+COLUMNS = ["topdev_id", "full_name", "email", "phone", "skills", "years_experience", "cv_text"]
+
+
+def load_cases() -> list[dict]:
+    return json.loads(CASES.read_text(encoding="utf-8"))["cases"]
+
+
+def board_csv(tenant: str) -> bytes:
+    """The TopDev CSV (UTF-8) of every case for this tenant, one row each, in case order."""
+    out = io.StringIO()
+    writer = csv.writer(out)
+    writer.writerow(COLUMNS)
+    for case in load_cases():
+        if case["tenant"] == tenant:
+            number = case["case_id"].removeprefix("CV-PII-")
+            writer.writerow([f"TD-PII-{number}", case["name"], case["email"], case["phone"], "Go;SQL", 3, case["cv_text"]])
+    return out.getvalue().encode("utf-8")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--tenant", required=True, choices=["carbon_bank", "silico"])
+    parser.add_argument("--out", help="write here instead of stdout")
+    args = parser.parse_args()
+    data = board_csv(args.tenant)
+    if args.out:
+        Path(args.out).write_bytes(data)
+    else:
+        sys.stdout.buffer.write(data)
+
+
+if __name__ == "__main__":
+    main()

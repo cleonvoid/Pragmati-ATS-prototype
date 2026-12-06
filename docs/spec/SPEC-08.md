@@ -5,7 +5,7 @@
 **Migrations:** none (masking runs on every read; nothing is stored), so `MIGRATIONS_MAX` is not used.
 
 ## Decided by Hoang (Dec 7)
-- **Q1** `fixtures/cv_pii/` is new (16 cases); the 121 existing fixture CVs are not modified (a test pins their hashes).
+- **Q1** `fixtures/cv_pii/` is new (18 cases); the 121 existing fixture CVs are not modified (a test pins their hashes).
 - **Q3, as changed by A2 (Dec 7):** a lone given or middle name is masked as a whole word, with and without diacritics,
   **only when it is Title-case or ALL CAPS** (this overrides the earlier "case-insensitive"). A full name sequence matches
   in any case. A lone family name is never masked. Over-masking accepted.
@@ -19,7 +19,8 @@
   persona, blind-route visibility equals CV-tab visibility; another tenant gets `404`. Another Silico pod sees the blind
   CV, as it sees the CV tab (shared pool, Q4).
 - **Page boilerplate (Dec 7):** `mask()` strips page header and footer lines before the masker and the check run.
-- **Two more check detectors (Dec 7):** URLs and money amounts.
+- **Two more check detectors (Dec 7):** URLs and money amounts. **Money narrowed (Dec 7):** an amount counts only near a
+  salary cue, so a bank CV's business figures are shown, not held back.
 - D1–D9 below: accepted.
 
 ## Decided by default (accepted by Hoang, Dec 7)
@@ -49,20 +50,25 @@
   (`--- Trang N / Page N ---`, `Page N`, `Page N of M`, `Trang N`, `Trang N/M`, with optional dashes). This lives in
   `mask()`, in neither rule module, so the independence test still holds. The masked text has no page markers.
 - **URL and money detectors (Dec 7).** The check also flags `http(s)://`, `www.`, `linkedin.com`, `github.com`,
-  `facebook.com` (`leftover_url`), and a number with separators next to `VND`, `đ`, `triệu`, `USD` or `$`
-  (`leftover_money`). **The money detector runs only when the tenant's profile masks salary:** `mask()` passes the profile's
+  `facebook.com` (`leftover_url`), and a money amount (a number next to `VND`, `đ`, `triệu`, `tỷ`, `USD` or `$`)
+  **only when it sits on the same line as, or within about 6 words of, a salary cue** (`leftover_money`). The cues:
+  `lương`, `mức lương`, `thu nhập`, `đang nhận`, `mong muốn`, `salary`, `income`, `expected`, `current`, `gross`,
+  `net`, `CTC`, `/tháng`, `/month`, `/năm`, `/year` (word cues as whole words). The cue list lives in
+  `leftover_check.py` and is shared with nothing. A thousand-grouped number directly next to a currency
+  (`2.000.000.000 VND`, `$2,500`) is an amount, so A3's 9+ digit rule skips it; without a currency (`001.299.000.108`)
+  it is still flagged as digits. `tỷ` was added to the currency list with this change. **The money detector runs only when the tenant's profile masks salary:** `mask()` passes the profile's
   `salary` flag as a plain boolean (`check_money=…`), so Silico, which keeps salary (D1), isn't withheld for it. The check
   still shares no rule or code with the masker.
 
-**Stand-in re-run (Dec 7, second run): A1 + A2 + A3 + boilerplate stripping + the URL and money detectors**, the masker and check stand-ins written to these rules (scratch code, not
+**Stand-in re-run (Dec 7, third run): A1 + A2 + A3 + boilerplate stripping + the URL detector + the cue-gated money detector**, the masker and check stand-ins written to these rules (scratch code, not
 committed; C-08-001/002 write the real ones):
 
 | Measure | Result |
 | --- | --- |
 | Existing fixture CVs withheld | **0 of 121** (earlier rule: 49 of 119) |
 | Over-masked tokens (masked words that aren't the candidate's name) | **16 tokens in 8 of 121 CVs**: `An` 12 ("An ninh Mạng" for 6 named An), `Quan` 4 (2 named Quân). Before stripping boilerplate it was 64 in 15 (`Trang` 48 from the page headers; 767 boilerplate lines are stripped across the 121). Labelled and pattern rules over-masked nothing; the URL and money detectors hit nothing in the 121 |
-| `fixtures/cv_pii/` drafts (16 cases) as expected | **16 of 16**: CV-PII-01–14 masked with no planted value left; **CV-PII-15 and 16 withheld** (`leftover_name_part`, `leftover_digits`), with the value really left by the masker |
-| The check alone on each raw planted item (name line and boilerplate removed) | **13 of 16**: names (01–03, 11 via "Anh Đức", 15), email (04), digits (05–08, 16), **URLs (09)** and **money (13)** are now caught. Not caught: **address (10)**, **ethnicity / religion / marital status / referee (12)** and **employers (14)**: those rely on the masker only |
+| `fixtures/cv_pii/` (18 cases) as expected | **18 of 18**: CV-PII-01–14 and **17** masked with no planted value left (17's business amounts kept); **CV-PII-15, 16 and 18 withheld** (`leftover_name_part`, `leftover_digits`, `leftover_money`), with the value really left by the masker |
+| The check alone on each raw planted item (name line and boilerplate removed) | **14 of 18**: names (01–03, 11 via "Anh Đức", 15), email (04), digits (05–08, 16), URLs (09), money (13, 18). Not caught: **address (10)**, **ethnicity / religion / marital status / referee (12)** and **employers (14)**, which rely on the masker only; **17** plants nothing for the check and is correctly not flagged. The 121 fixtures: still 0 withheld, 16 over-masked tokens in 8 CVs (unchanged) |
 
 **Why 119 and 121:** there are 121 CV texts (ITviec 23, TopDev 21, LinkedIn 21, Carbon Bank seed 16, Silico seed 40).
 Two are the malformed board rows with no name (one TopDev, one LinkedIn; their CV says "Họ tên / Name: (không rõ /
@@ -79,12 +85,12 @@ Today's figure covers all 121: the two nameless CVs still go through the email a
 | FR-08-05 | **Labelled-line rules:** the value after a label (VN or EN, case-insensitive, up to the end of the line) is replaced: address (`Địa chỉ`, `Nơi ở`, `Quê quán`, `Address`, `Hometown`) → `[ADDRESS]`; birth (`Ngày sinh`, `Năm sinh`, `Date of birth`, `DOB`, `Born`) → `[BIRTH_DATE]`; age (`Tuổi`, `Age`) and free-text `N tuổi` / `N years old` → `[AGE]`; gender (`Giới tính`, `Gender`, `Sex`) → `[GENDER]`; `Dân tộc`, `Ethnicity` → `[ETHNICITY]`; `Tôn giáo`, `Religion` → `[RELIGION]`; `Tình trạng hôn nhân`, `Hôn nhân`, `Marital status` → `[MARITAL_STATUS]`; `Người tham chiếu`, `Tham chiếu`, `Referee`, `Reference` → `[REFEREE]` | OUT-08-01 |
 | FR-08-06 | **Per-tenant profile** (D1), a new `masking` key in `app/config/tenants.py`: Carbon Bank `{"salary": True, "employers": False}`, Silico `{"salary": False, "employers": True}`. Salary: labelled lines (`Lương`, `Mức lương`, `Lương mong muốn`, `Lương hiện tại`, `Salary`, `Expected salary`, `Current salary`) → `[SALARY]`. Employers: on a work-experience entry line (`<employer> (<years>)`, both halves of a `VN / EN` pair) the employer becomes `[EMPLOYER]` and the years stay. The web layer passes the profile to the core; `app/core/` names no tenant | OUT-08-01, OUT-08-02 |
 | FR-08-07 | **Deterministic:** same CV text, known values, profile and `MASK_RULES_VERSION` (`"m1"`) give byte-identical output. `Masked` carries `text`, `counts` (per placeholder kind) and `rule_version`; its `sha256` property (of the masked text) is for row 15's cache and row 09's audit | OUT-08-01, OUT-08-03 |
-| FR-08-08 | **Leftover check, independent:** `app/core/leftover_check.py` `find_leftovers(text, name_parts) -> list[code]`. Standard library only; imports nothing from `app/`; `masking.py` imports only this function from it; no rule list or constant is shared (AST test). Rules: NFC and tone-mark placement normalised in its own code; name parts of 3+ letters (counted after folding, family name included), whole words that are Title-case or ALL CAPS (**A2**), compared per **A1**; any email (`\S+@\S+\.\S+`); any run of 9+ digits, also joined by single spaces, dots or dashes (**A3**). any URL (`http(s)://`, `www.`, `linkedin.com`, `github.com`, `facebook.com`); a money amount (a number with separators next to `VND`, `đ`, `triệu`, `USD`, `$`) when called with `check_money=True`. Codes: `leftover_name_part`, `leftover_email`, `leftover_digits`, `leftover_url`, `leftover_money`. It returns codes only, never the matched text | OUT-08-01 |
+| FR-08-08 | **Leftover check, independent:** `app/core/leftover_check.py` `find_leftovers(text, name_parts) -> list[code]`. Standard library only; imports nothing from `app/`; `masking.py` imports only this function from it; no rule list or constant is shared (AST test). Rules: NFC and tone-mark placement normalised in its own code; name parts of 3+ letters (counted after folding, family name included), whole words that are Title-case or ALL CAPS (**A2**), compared per **A1**; any email (`\S+@\S+\.\S+`); any run of 9+ digits, also joined by single spaces, dots or dashes (**A3**). any URL (`http(s)://`, `www.`, `linkedin.com`, `github.com`, `facebook.com`); a money amount (a number next to `VND`, `đ`, `triệu`, `tỷ`, `USD`, `$`) within the same line or ~6 words of a salary cue, when called with `check_money=True` (see "URL and money detectors"); the digit rule skips a grouped number next to a currency. Codes: `leftover_name_part`, `leftover_email`, `leftover_digits`, `leftover_url`, `leftover_money`. It returns codes only, never the matched text | OUT-08-01 |
 | FR-08-09 | **Fail closed:** any leftover → `Withheld(reason_code)` with no text (the first code in a fixed order: name part, email, digits, URL, money; the hit count goes only to the event). The stub page shows exactly "This CV couldn't be masked safely, so it isn't shown. Nothing was shared." with `data-mask="withheld"` and nothing else from the CV. One `cv_mask_withheld` event | OUT-08-01 |
 | FR-08-10 | **Guest view stub** (D8): `GET /candidates/{candidate_id}/blind` first runs **the same read check as the CV tab** (`pool.get_profile(conn, cid, persona.pod_id)`; `None` → the same `404` "candidate missing" page), then renders `blind_cv.html` from `mask(..., purpose="preview")` only. The template receives the `Masked` or `Withheld` object and the candidate id, nothing else from the record. The CV tab on the profile gets one link "Blind CV (what a guest will see)" (`data-action="blind-cv"`). The masked text sits in `data-mask="masked"`, with `data-mask-version` and a `data-placeholders` count per kind | OUT-08-03 |
 | FR-08-11 | **Events** (`app/core/events.py` `ALLOWED`): `cv_masked` {`candidate_id`: ID, `purpose`: code, `rules_version`: code, `latency_ms`, `n_name`, `n_email`, `n_phone`, `n_national_id`, `n_url`, `n_address`, `n_employer`, `n_salary`, `n_birth_date`, `n_age`, `n_gender`, `n_ethnicity`, `n_religion`, `n_marital_status`, `n_referee`: COUNT}; `cv_mask_withheld` {`candidate_id`, `purpose`, `rules_version`, `reason` (one of the five leftover codes), `hits`: COUNT, `latency_ms`}. `latency_ms` times masking plus the check only (no HTTP, no DB). New code lists: `MASK_PURPOSES = {preview, guest, model}`, `MASK_RULES_VERSIONS = {m1}`, `LEFTOVER_CODES` | OUT-08-01 |
 | FR-08-12 | **CV-text paths:** `tests/test_cv_text_paths.py` (a) holds a class for **every** route of the app and the sims (`RAW_INTERNAL`, `MASKED` or `NONE`) and fails on a route it doesn't know; (b) calls every route as each persona with a planted candidate, job and review row, and fails if a response carries CV text other than its class allows; (c) checks a `MASKED` response holds exactly `mask()`'s text; (d) fails if `cv_text`, `raw->'cv_text'`, `Summary` or the profile's CV field is read outside an allowlist of files | OUT-08-03 |
-| FR-08-13 | **Fixtures:** `fixtures/cv_pii/cases.json` with 16 cases (table under Data); the 121 existing CVs untouched, with their files' SHA-256 pinned in a test | OUT-08-01 |
+| FR-08-13 | **Fixtures:** `fixtures/cv_pii/cases.json` with 18 cases (table under Data); the 121 existing CVs untouched, with their files' SHA-256 pinned in a test | OUT-08-01 |
 | FR-08-14 | **Latency budget:** `cv_masked.latency_ms` p95 ≤ 50 ms over 40 views of the largest fixture CV, measured in proof_08 (H-P1) | OUT-08-01 |
 | FR-08-15 | **Nothing else changes for internal users:** the CV tab, review rows, search and every proof 01–07 check behave as today | OUT-08-03 |
 
@@ -112,7 +118,9 @@ Today's figure covers all 121: the two nameless CVs still go through the email a
 | CV-PII-13 | CB **and** Silico | Salary lines: masked for Carbon Bank, kept for Silico (profile check) | masked |
 | CV-PII-14 | Silico **and** CB | Work-experience employer lines: masked for Silico, kept for Carbon Bank | masked |
 | **CV-PII-15** | CB | **Masker miss on purpose:** a lone family name of 3+ letters ("…giới thiệu bởi gia đình Dương", Q3 says the masker leaves it) | **withheld**, `leftover_name_part` |
-| **CV-PII-16** | Silico | **Masker miss on purpose:** a phone glued to a label (`SĐT0900000116`, no word boundary, FR-08-04) | **withheld**, `leftover_digits` |
+| **CV-PII-16** | Silico | **Masker miss on purpose:** a phone glued to a label (`SĐT0977000116`, no word boundary, FR-08-04) | **withheld**, `leftover_digits` |
+| CV-PII-17 | CB | **Bank-style business amounts, no salary cue:** "quản lý 50 tỷ dư nợ", "doanh số 2.000.000.000 VND" | **masked**, amounts kept |
+| **CV-PII-18** | CB | **Masker miss on purpose:** salary in prose with no label, "Hiện nhận 35 triệu/tháng" | **withheld**, `leftover_money` |
 
 ## Flows
 1. **Masked.** A signed-in recruiter opens a candidate's CV tab and clicks "Blind CV". `GET /candidates/{id}/blind` →
@@ -143,7 +151,8 @@ Today's figure covers all 121: the two nameless CVs still go through the email a
 | Name parts under 3 letters (`Lý`, `An`) | now | Masked by the masker (full name; a lone given name when Title-case or ALL CAPS); ignored by the check (FR-08-08). Over-masking accepted: "An ninh" masks for a candidate named An |
 | Page header and footer lines ("Trang 1 / Page 1", "Page 2 of 5") | now | Stripped by `mask()` before the masker and the check; the masked text has no page markers |
 | A Title-case common word that equals a lone given or middle name ("An ninh" for An, "Quan" for Quân) | now | Masked (over-masking, measured: 16 tokens in 8 fixture CVs). Accepted; a known limit |
-| Salary in running text without a label (Carbon Bank) | now | The masker misses it (labels only); the money detector catches it → withheld |
+| Salary in running text without a label (Carbon Bank) | now | The masker misses it (labels only); the money detector catches it when a cue is near → withheld (CV-PII-18) |
+| Business amounts in a bank CV (loan book, sales target) | now | No salary cue near them: shown, not withheld (CV-PII-17) |
 | A name written all in lowercase, alone ("binh") | later | **Known limit:** not masked and not flagged (A2). A lowercase full name sequence is still masked |
 | A name with the wrong tone mark ("Bính" for "Bình") | later | **Known limit:** neither masked nor flagged; tone-mark *placement* is normalised (A1), a different tone is a different word |
 | Old and new tone-mark styles (`Hoà`/`Hòa`) | now | Equal in both the masker and the check (A1); CV-PII-02, 03 |
@@ -191,7 +200,10 @@ Today's figure covers all 121: the two nameless CVs still go through the email a
 
 `tests/test_leftover_check.py`
 - `test_catches_each_kind`: planted name part (with diacritics; without; ALL CAPS; old and new tone style; a lone family
-  name), email, plain 9-digit run, spaced and dashed 10-digit phone, each URL form, money with `VND`, `đ`, `triệu`, `USD`, `$` → the right code each; money ignored with `check_money=False`. `test_ignores`: `năm` against
+  name), email, plain 9-digit run, spaced, dotted and dashed 10-digit phone, a dotted 12-digit ID, each URL form, money
+  with a cue (`VND`, `đ`, `triệu`, `USD`, `$`; a cue after the amount, `/tháng`, and before it) → the right code each.
+  `test_ignores` adds: money with `check_money=False`, and business amounts with no cue ("doanh số 2.000.000.000 VND",
+  "50 tỷ dư nợ"). `test_ignores`: `năm` against
   `Nam` (A1), a lowercase lone name part (A2), 2-letter parts, 8 digits, `2014 - 2018`.
 - `test_fixture_rates`: over the 121 fixture CVs, 0 withheld and over-masked tokens ≤ 16 (the figure measured with
   boilerplate stripping; a rule change that over-masks more fails, to be looked at).
@@ -281,8 +293,12 @@ changes templates (`candidate.html`, new `blind_cv.html`), PROOF also reruns `pr
 - A name written in lowercase on its own (`binh`) is neither masked nor flagged; only a full lowercase sequence is.
 - Over-masking of lone name parts that are also common words: "An ninh" (security) for a candidate named An, "Quan" for
   one named Quân. Measured: 16 tokens in 8 of 121 fixture CVs.
+- **Salary given with no cue word at all** (e.g. "35tr" on its own) relies on luck: the masker masks labelled lines only,
+  and the check needs a cue nearby.
+- **A business amount phrased like pay** ("doanh số … /tháng", "expected revenue 2 tỷ") can be held back by mistake.
+- **H-D6 stays projected** until real bank CVs exist: the "withheld ≤ 5%" target can't be measured on fixtures.
 - **The check can't see addresses or employer names** (nor the labelled birth date, gender, ethnicity, religion, marital
-  status or referee lines): those rely on the masker only. Measured: the check alone catches 13 of the 16 planted items.
+  status or referee lines): those rely on the masker only. Measured: the check alone catches 14 of the 18 planted items.
 
 ## Human checks (browser)
 To go into PLAN-08's Human checks section with blank `Result:` lines:
@@ -296,3 +312,4 @@ To go into PLAN-08's Human checks section with blank `Result:` lines:
 | Dec 7 | **Removed "another pod gets 404".** Option (a): the blind route uses exactly the CV tab's read check; the test is parity for every persona plus `404` for another tenant | Hoang |
 | Dec 7 | `mask()` strips page boilerplate before the masker and the check; over-masking re-measured (64 → 16 tokens) and `test_fixture_rates`' threshold set to 16 | Hoang |
 | Dec 7 | The check gains URL and money detectors (money only when the profile masks salary); the check alone now catches 13 of 16 planted items | Hoang |
+| Dec 7 | Money detector narrowed to amounts near a salary cue (cue list in `leftover_check.py`); a grouped number next to a currency is skipped by the digit rule; `tỷ` added; CV-PII-17 (business amounts, shown) and CV-PII-18 (salary in prose, withheld) added; three known limits added. Re-measured: 121 fixtures unchanged (0 withheld, 16 over-masked); 18 of 18 cases as expected; the check alone catches 14 of 18 | Hoang (after a side-agent note) |

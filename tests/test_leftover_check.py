@@ -1,0 +1,109 @@
+"""Row 08 (SPEC-08 FR-08-08): the leftover check, written independently of the masker.
+
+`app/core/leftover_check.py` `find_leftovers(text, name_parts, *, check_money)` returns codes only. It must catch each kind
+on planted values, ignore what A1/A2 say it must ignore, and share no code or rule list with the masker (AC-08-05, AC-08-06).
+Money (Dec 7): an amount counts only within the same line or ~6 words of a salary cue (the cue list lives in leftover_check.py),
+and a thousand-grouped number next to a currency is an amount, not a 9+ digit id.
+"""
+
+import ast
+from pathlib import Path
+
+import pytest
+
+APP = Path(__file__).resolve().parent.parent / "app"
+CODES = {"leftover_name_part", "leftover_email", "leftover_digits", "leftover_url", "leftover_money"}
+STDLIB_OK = {"re", "unicodedata", "typing", "dataclasses", "__future__", "collections", "functools"}
+
+
+def find_leftovers(*args, **kw):
+    from app.core.leftover_check import find_leftovers as f  # imported here: a missing module fails one test, not collection
+
+    return f(*args, **kw)
+
+
+@pytest.mark.parametrize(
+    "text, name, check_money, code",
+    [
+        ("Liên hệ Bình sau.", "Lý Minh Bình", False, "leftover_name_part"),  # with diacritics
+        ("Contact Binh later.", "Lý Minh Bình", False, "leftover_name_part"),  # without diacritics, Title-case
+        ("BINH", "Lý Minh Bình", False, "leftover_name_part"),  # ALL CAPS
+        ("Gặp Hòa.", "Trần Thị Hoà", False, "leftover_name_part"),  # new tone style vs an old-style name (A1)
+        ("Gặp Thuý.", "Nguyễn Văn Thúy", False, "leftover_name_part"),  # old tone style vs a new-style name (A1)
+        ("Gia đình Dương.", "Dương Ngọc Lan", False, "leftover_name_part"),  # a lone family name
+        ("x test.cvpii.a@example.vn y", "", False, "leftover_email"),
+        ("id 123456789 here", "", False, "leftover_digits"),
+        ("ITviec: 0977 000 105", "", False, "leftover_digits"),  # A3: single spaces
+        ("LinkedIn: 84-977-000-105", "", False, "leftover_digits"),  # A3: dashes
+        ("Phone 0977.000.105", "", False, "leftover_digits"),  # A3: dots
+        ("see https://x.example.vn/a", "", False, "leftover_url"),
+        ("see www.example.vn", "", False, "leftover_url"),
+        ("linkedin.com/in/test-a", "", False, "leftover_url"),
+        ("github.com/test-a", "", False, "leftover_url"),
+        ("facebook.com/test.a", "", False, "leftover_url"),
+        ("Lương: 45.000.000 VND", "", True, "leftover_money"),
+        ("Lương: 45,000,000 đ", "", True, "leftover_money"),
+        ("Mong muốn 45 triệu", "", True, "leftover_money"),
+        ("Salary 2,500 USD", "", True, "leftover_money"),
+        ("Salary $2,500", "", True, "leftover_money"),
+        ("Hiện nhận 35 triệu/tháng", "", True, "leftover_money"),  # a cue right after the amount
+        ("Thu nhập hiện tại khoảng 40 triệu", "", True, "leftover_money"),  # a cue within ~6 words before it
+        ("CCCD 001.299.000.108", "", False, "leftover_digits"),  # dotted, but no currency: still an id
+    ],
+)
+def test_catches_each_kind(text, name, check_money, code):
+    found = find_leftovers(text, name.split(), check_money=check_money)
+    assert code in found, f"{code} not found"
+
+
+@pytest.mark.parametrize(
+    "text, name, check_money",
+    [
+        ("Số năm kinh nghiệm / Years of experience: 4", "Lê Hoài Nam", False),  # năm ≠ Nam (A1)
+        ("trung bình và bình thường", "Lý Minh Bình", False),  # lowercase lone name part (A2)
+        ("binh", "Lý Minh Bình", False),  # lowercase, no diacritics (A2)
+        ("Lý An", "Lý An", False),  # parts under 3 letters
+        ("Mã 12345678", "", False),  # 8 digits
+        ("(2014 - 2018)", "", False),  # two years, not one number
+        ("Lương: 45.000.000 VND", "", False),  # money only when the profile masks salary
+        ("Đạt doanh số 2.000.000.000 VND năm 2023.", "", True),  # a business amount: no salary cue, and not a 10-digit id
+        ("Kinh nghiệm: quản lý 50 tỷ dư nợ tại chi nhánh.", "", True),  # no salary cue
+    ],
+)
+def test_ignores(text, name, check_money):
+    assert find_leftovers(text, name.split(), check_money=check_money) == []
+
+
+def test_returns_codes_only():
+    planted = "Bình test.cvpii.a@example.vn 0977000105 https://github.com/test-a 45.000.000 VND"
+    found = find_leftovers(planted, ["Lý", "Minh", "Bình"], check_money=True)
+    assert set(found) <= CODES and found, found
+    assert all(value not in planted for value in found), "a returned value is text from the CV"
+
+
+def _imports(path: Path) -> list[tuple[str, list[str]]]:
+    """(module, names) for every import in a file."""
+    out = []
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        if isinstance(node, ast.Import):
+            out += [(alias.name, []) for alias in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            out.append((node.module or "", [alias.name for alias in node.names]))
+    return out
+
+
+def test_is_independent():
+    check_file, masking_file = APP / "core" / "leftover_check.py", APP / "core" / "masking.py"
+    assert check_file.exists(), "app/core/leftover_check.py does not exist yet"
+    assert masking_file.exists(), "app/core/masking.py does not exist yet"
+    bad = [m for m, _ in _imports(check_file) if m.split(".")[0] not in STDLIB_OK]
+    assert bad == [], f"leftover_check imports more than the standard library: {bad}"
+    from_check = [(m, names) for m, names in _imports(masking_file) if m.endswith("leftover_check")]
+    assert from_check == [("app.core.leftover_check", ["find_leftovers"])], (
+        f"masking.py must import only find_leftovers from leftover_check, got {from_check}"
+    )
+    # No shared rule list: no module-level constant of the check is referenced by the masker.
+    tree = ast.parse(check_file.read_text(encoding="utf-8"))
+    constants = {t.id for n in tree.body if isinstance(n, ast.Assign) for t in n.targets if isinstance(t, ast.Name)}
+    used = {n.attr for n in ast.walk(ast.parse(masking_file.read_text(encoding="utf-8"))) if isinstance(n, ast.Attribute)}
+    assert not (constants & used), f"masking.py uses the check's constants: {constants & used}"
