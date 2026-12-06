@@ -143,6 +143,7 @@ Rules added during the build go at the end of this section, one line each.
 
 - **Any change to templates or CSS reruns every proof script before merge (decided Dec 5, after the UI restyle broke three proof checks).** That is `scripts/proof_01.sh`, `proof_02.sh`, `proof_03.sh` and `proof_05.sh`, each reported with its pass and fail totals. Proof scripts and tests find elements by stable markers (`data-*` attributes or ids), never by page text, classes or layout; a message the SPEC fixes (e.g. "Held for HR review") may still be checked as text.
 
+- **full-app runs as its own Compose project (decided Dec 7, PLAN-08 Step 0):** `docker-compose.yml` on full-app has `name: ats-fullapp` and image `pragmati-ats:fullapp`, so its containers, volume and image never touch main's, which the Dec 17 recording uses. Not via `.env` (untracked, so it would follow a checkout of main). Same host ports: `docker compose down` (never `-v`) before switching branches.
 - **Never commit to main. Feature branches off full-app, merged back with --no-ff.** (decided Dec 7, ADR-2026-002; `main` stays frozen at tag `week3-submission` until grading is done.)
 
 ## Tables (from the plan)

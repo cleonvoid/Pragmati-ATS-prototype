@@ -1,4 +1,8 @@
 # One `docker compose up --build`: db → init (migrate + seed if empty) → app (:8000) + sims (:8001) + worker.
+# full-app only (ADR-2026-002): its own Compose project and image, so nothing here touches main's volume or image
+# (main has no `name:` line and uses the folder's default project). Run one stack at a time: same host ports.
+name: ats-fullapp
+
 x-app-env: &app-env
   DB_HOST: db
   DB_NAME: pragmati
@@ -22,7 +26,7 @@ x-app-env: &app-env
 
 x-app: &app-service
   build: .
-  image: pragmati-ats:dev
+  image: pragmati-ats:fullapp
   environment: *app-env
   volumes:
     - .:/code
