@@ -18,6 +18,22 @@
   KL-10-02 below.
 - **Models:** Opus for the role, trigger and migration cards (row 10 touches roles and RLS).
 
+## Decided by Hoang (Dec 7, before C-10-001, after a side review)
+The step check must not trust `app.role`, which the web code sets: with one shared DB role, a web bug could record both
+steps under one persona.
+- **Roles:** `pragmati_approver` is a **group role** (NOLOGIN) holding the grants. Two **login roles** inherit it:
+  `pragmati_branch_approver` (Branch manager persona) and `pragmati_risk_approver` (HQ/Risk approver persona). Each persona
+  connects as its own role. The database step check uses **`current_user`**, never `app.role`.
+- **Separation of duties in the database:** each decision's actor is set by the database (`decided_by = current_user`,
+  forced by the insert trigger, whatever the insert says); each requisition's requester likewise (`requested_by =
+  current_user || ':' || app.role`, forced on insert). A trigger refuses an approval whose actor already approved another
+  step of the same requisition, or whose actor is the requester. Tested both ways (refused, and allowed for different actors).
+- **New ACs:** AC-10-18 (the branch role can't record the risk step even with `app.role` set to the risk approver's),
+  AC-10-19 (the same actor can't approve both steps), AC-10-20 (the requester can't approve), AC-10-21 (the approver's
+  event console shows only requisition events and runs no candidate, hire or import-row lookup).
+- **Known limit KL-10-03:** without real auth (parked), a persona is the identity: the prototype proves two **DB roles**
+  signed off, not two humans. The web layer still picks the connection from the verified persona JWT.
+
 ## Decided already (CLAUDE.md Rules; not open)
 - No tenant or client-system name in `app/core/`; the difference lives in the `ApprovalPort` adapters and `tenants.py`.
 - PII never leaves the database. Requisitions hold no personal data (a job title, a headcount, a branch code, a seat id),
@@ -40,30 +56,33 @@
 | FR-10-05 | An approver records **approve** or **reject** (reject needs a reason code from a fixed list) on **their own step** of a `pending_approval` requisition. One decision per step, final. | OUT-10-01 |
 | FR-10-06 | After each decision, in the same transaction (requisition row locked): any `reject` → `rejected`; every step approved → `open` with `opened_at = clock_timestamp()`; otherwise it stays `pending_approval`. Order of the two approvals doesn't matter. | OUT-10-01 |
 | FR-10-07 | A decision can't be changed or deleted: the app role has only `insert`, `select` on `requisition_decisions`, and a trigger refuses `update` and `delete` for every role, the owner included. `decided_at` is set by the database (`clock_timestamp()`), never by the request. | OUT-10-01 |
-| FR-10-08 | The database itself refuses a decision on a step that isn't the session role's (`approval_steps` table + RLS `with check`), so a bug in the web layer can't record a branch decision as the risk approver. A test compares `approval_steps` with each adapter's `steps()` / `step_for()`. | OUT-10-01 |
+| FR-10-08 | The database refuses a decision on a step that isn't mapped to the **login role** (`approval_steps (tenant_id, step, db_role)` + RLS `with check` on `current_user`). What this guarantees: a connection as `pragmati_branch_approver` can record only the branch step, whatever `app.role` says, so the two steps need two DB roles. What it does not: which human holds a persona (KL-10-03). A test compares `approval_steps` with each adapter's `steps()` / `step_for()`. | OUT-10-01 |
+| FR-10-16 | Separation of duties (database): `decided_by` and `requested_by` are set by triggers from `current_user`; an approval by an actor who already approved another step of the requisition, or who is its requester, is refused. | OUT-10-01 |
 | FR-10-09 | The Bench ERP sends a signed `seat.opened` event to `POST /v1/erp/events` (same scheme as the roll-off; `Idempotency-Key` = the ERP's event id): `{"type", "seat_id" ("ERP-SEAT-0001"), "pod_id", "title", "headcount"}`. The route checks the body, puts one outbox row (`requisition.seat_opened`) and answers `202`. | OUT-10-02 |
 | FR-10-10 | The worker creates one requisition: `source = 'erp'`, `external_ref = seat_id`, that pod, no branch code, status from the tenant's `ApprovalPort` (`()` → `open` at once). The same seat id again (another event id) creates nothing and emits `requisition_seat_duplicate`. | OUT-10-02 |
 | FR-10-11 | The Bench ERP simulator page gets an **Open seat** form (pod, title, headcount) and a Resend per seat; it shows the ATS's answer and round trip, like Roll off. | OUT-10-02 |
 | FR-10-12 | Pages: `/requisitions` (your pod's list: title, headcount, status, each step's state and time), `/requisitions/{id}` (timeline of decisions with the DB time and the step, never a person's name), a create form (Carbon Bank only, from `tenants.py`), Approve / Reject only for the approver of a step still open. | OUT-10-01, 02 |
-| FR-10-13 | Two new Carbon Bank personas in the picker: **Branch manager** (`branch_manager`) and **HQ/Risk approver** (`risk_approver`), pod `cb-ta`. Their requests run as DB role **`pragmati_approver`** (`approver_tx`), never `pragmati_app`. They reach only `/requisitions*`, `/login`, `/healthz` and the event console; every other internal route answers `403` for them (one dependency; a test classifies every route). | OUT-10-01 |
-| FR-10-15 | `pragmati_approver` grants (exact, tested like `pragmati_integration`): `select` on `requisitions`, `requisition_decisions`, `approval_steps`; `update (status, opened_at, closed_at)` on `requisitions` (also what lets it lock the row); `insert` on `requisition_decisions`; `insert` and `select` on `events`, its `select` limited by a restrictive policy to `requisition_%` events of its tenant. Nothing on any other table. RLS (tenant + pod, and the step check) applies to it as to the app. | OUT-10-01 |
+| FR-10-13 | Two new Carbon Bank personas in the picker: **Branch manager** (`branch_manager`) and **HQ/Risk approver** (`risk_approver`), pod `cb-ta`. Each persona's requests run as its own login role, **`pragmati_branch_approver`** or **`pragmati_risk_approver`** (both members of the group role `pragmati_approver`; `approver_tx`), never `pragmati_app`. They reach only `/requisitions*`, `/login`, `/healthz` and the event console; every other internal route answers `403` for them (one dependency; a test classifies every route). | OUT-10-01 |
+| FR-10-15 | `pragmati_approver` (group role; its two login members inherit) grants (exact, tested like `pragmati_integration`): `select` on `requisitions`, `requisition_decisions`, `approval_steps`; `update (status, opened_at, closed_at)` on `requisitions` (also what lets it lock the row); `insert` on `requisition_decisions`; `insert` and `select` on `events`, its `select` limited by a restrictive policy to `requisition_%` events of its tenant. Nothing on any other table. RLS (tenant + pod, and the step check) applies to it as to the app. | OUT-10-01 |
 | FR-10-14 | Events (allowlist in `app/core/events.py`): `requisition_created` (requisition_id, source, steps), `requisition_decision_recorded` (requisition_id, step, decision, reason), `requisition_decision_refused` (requisition_id, code), `requisition_opened` (requisition_id, source, `duration_sec` from created), `requisition_rejected` (requisition_id, step), `requisition_seat_duplicate` (seat_id, outbox_id). Never the title. | all |
 
 ## Data (migration 013)
 - **`requisitions`**: `id` uuid, `tenant_id`, `pod_id` ((tenant, pod) FK), `title` text (1–120), `headcount` int (1–50),
   `branch_code` text null, `source` (`app` | `erp`), `external_ref` text null (check: set iff `source = 'erp'`),
-  `status` (`pending_approval` | `open` | `rejected`), `created_by_role`, `created_at`, `opened_at`, `closed_at`.
+  `status` (`pending_approval` | `open` | `rejected`), `requested_by` (set by trigger: `current_user || ':' || app.role`), `created_at`, `opened_at`, `closed_at`.
   Unique `(tenant_id, source, external_ref)` where `external_ref` is not null. RLS tenant + pod (worker `system` excepted, as
   `hires`). App role: `select`, `insert` (create). Approver role: `select`, `update (status, opened_at, closed_at)`. Worker: `select`, `insert`.
 - **`requisition_decisions`**: `id`, `tenant_id`, `pod_id`, `requisition_id` FK, `step`, `decision` (`approve` | `reject`),
   `reason` (null for approve; one of `budget_not_available`, `headcount_freeze`, `duplicate_request`, `role_not_justified`,
-  `other` for reject: check), `decided_by_role`, `decided_at` default `clock_timestamp()`. Unique `(requisition_id, step)`.
+  `other` for reject: check), `decided_by` (the login role, set by the trigger), `decided_at` default `clock_timestamp()`. Unique `(requisition_id, step)`.
   App role: `select` only. Approver role: `select`, `insert` only. Trigger: `update` or `delete` raises for everyone. RLS tenant + pod; `with check` also
-  requires a row in `approval_steps` for (tenant, step, `current_setting('app.role')`).
-- **`pragmati_approver`** (new DB role, created by `ensure_roles`, password in `.env.example`): grants as FR-10-15, a
-  restrictive policy on `events` (`event_name like 'requisition\_%'`) for that role only.
-- **`approval_steps`** (`tenant_id`, `step`, `role`), seeded: `carbon_bank` · `branch` · `branch_manager`; `carbon_bank` ·
-  `hq_risk` · `risk_approver`. Read-only for the app.
+  requires a row in `approval_steps` for (tenant, step, `current_user`). A second trigger refuses an approval by an actor who
+  already approved another step of this requisition or who is its requester (FR-10-16).
+- **`pragmati_approver`** (new group role, NOLOGIN) with grants as FR-10-15 and a restrictive policy on `events`
+  (`event_name like 'requisition\_%'`) for that role; login members **`pragmati_branch_approver`** and
+  **`pragmati_risk_approver`** (created by `ensure_roles`, passwords in `.env.example`), INHERIT.
+- **`approval_steps`** (`tenant_id`, `step`, `db_role`), seeded: `carbon_bank` · `branch` · `pragmati_branch_approver`;
+  `carbon_bank` · `hq_risk` · `pragmati_risk_approver`. Read-only for every app role.
 - **`pragmati_integration`**: its restrictive outbox policy (010) is replaced by one allowing the kinds
   `availability.released` and `requisition.seat_opened` (still no hire hand-off).
 - **`sim_bench_seats`** (sim-owned): seat id, pod, title, headcount, event id, last answer. Granted to `sim_role` only.
@@ -115,6 +134,8 @@
 - The seat title is client data, not personal data; it stays out of events and logs anyway (allowlist).
 - Approver requests run as `pragmati_approver`, which can read nothing about candidates: a route mistake still reads 0
   personal data (permission error), not just a filtered page.
+- **Known limit (KL-10-03, Hoang, Dec 7):** without real auth, persona = identity: the prototype proves two DB roles
+  signed off, not two humans; the web layer maps the verified persona JWT to a login role.
 - **Known limit (KL-10-02, accepted by Hoang, Dec 7):** the append-only trigger stops every role that uses the tables
   (app, approver, worker, integration); the table owner (`pragmati_owner`, which runs migrations) and a superuser can
   disable or drop it. Guard: a test checks after all migrations that the trigger exists and is enabled, and the
@@ -126,7 +147,10 @@
 - `test_requisition_audit.py`: `update` and `delete` on `requisition_decisions` fail as the app role, the approver role
   **and as the owner** (the trigger; the owner could still disable it: KL-10-02, so the trigger's presence and `tgenabled` are
   checked too);
-  the DB refuses a step that isn't the role's (direct SQL as `pragmati_app` with `app.role = 'branch_manager'` inserting `hq_risk`).
+  as `pragmati_branch_approver` with `app.role` set to the risk approver's, inserting `hq_risk` fails; separation of duties
+  both ways: the same actor approving both steps (a test-only extra `approval_steps` row lets one role reach both) is
+  refused while two actors succeed; an approval by the requester (a requisition planted by the owner with that actor as
+  `requested_by`) is refused; `decided_by` and `requested_by` ignore what the insert sends.
 - `test_seat_events.py`: one signed seat event → exactly one `open` requisition with no branch code; same id → duplicate;
   same seat, new id → still one; bad bodies → `422`; the integration role can insert a seat row but still can't see a hand-off.
 - `test_erp_burst.py` (C-10-001, B-02): 50 at once, all `202` < 500 ms, p95 printed, each processed once.
@@ -147,7 +171,7 @@ from the simulator's button; 25 + 25 concurrent signed events with curl (p95 of 
 | AC-10-02 | Branch then HQ/Risk, and HQ/Risk then branch: both end `open`, one `requisition_opened` each | FR-10-05, 06 |
 | AC-10-03 | One approval only: still `pending_approval`; a reject: `rejected` and no further decision accepted | FR-10-06 |
 | AC-10-04 | `update` / `delete` on a decision fail as `pragmati_app` and as the owner; `decided_at` ignores any time sent | FR-10-07 |
-| AC-10-05 | The DB refuses a decision whose step isn't the session role's | FR-10-08 |
+| AC-10-05 | The DB refuses a decision whose step isn't mapped to the login role (`current_user`) | FR-10-08 |
 | AC-10-06 | One seat event → one `open` Silico requisition in that pod, no branch code; repeat id → duplicate; same seat → one | FR-10-09, 10 |
 | AC-10-07 | Bad signature 401; invalid seat bodies 422 naming fields only; unknown type 422 | FR-10-09 |
 | AC-10-08 | Recruiter / HR exec deciding → 403 + `requisition_decision_refused`; approver personas get 403 on every non-requisition route | FR-10-13 |
@@ -159,6 +183,10 @@ from the simulator's button; 25 + 25 concurrent signed events with curl (p95 of 
 | AC-10-15 | As `pragmati_approver`: `select` on `candidates`, on every contact and CV column, and on `candidate_sources`, `hires`, `submittals`, `pod_notes`, `import_rows` and the shortlist tables fails with a permission error; its grants are exactly FR-10-15's | FR-10-13, 15 |
 | AC-10-16 | As `pragmati_approver`: a decision on a step that isn't its role's, or on another tenant's requisition, fails (with-check violation or 0 rows), and nothing is written | FR-10-08, 15 |
 | AC-10-17 | The append-only trigger exists and is enabled after all migrations (KL-10-02 guard) | FR-10-07 |
+| AC-10-18 | As `pragmati_branch_approver` with `app.role` set to the risk approver's, recording the `hq_risk` step fails | FR-10-08 |
+| AC-10-19 | The same actor can't approve both steps of one requisition (refused); two different actors can | FR-10-16 |
+| AC-10-20 | The requester can't approve their own requisition; `requested_by` / `decided_by` ignore inserted values | FR-10-16 |
+| AC-10-21 | An approver's `/events/recent` shows only `requisition_*` events and runs no lookup on candidates, hires or import rows (statement spy) | FR-10-13, 15 |
 | AC-10-14 | The simulator's Open seat shows `202 in N ms`, and the seat appears on that pod's `/requisitions` (human check) | FR-10-11, 12 |
 
 ## CLAUDE.md changes on approval (written when the SPEC is approved)
@@ -185,3 +213,6 @@ personas and route gate 90 m, C-10-007 `proof_10` and reruns 90 m. Cut: Dec 14 E
 - Dec 7: draft (fast lane, Opus).
 - Dec 7: approved by Hoang. Q1 A + `pragmati_approver` (FR-10-15, AC-10-15, AC-10-16; KL-10-01 deleted), Q2 A, Q3 A
   (KL-10-02, AC-10-17; B-36 hash chain).
+- Dec 7, before C-10-001 (Hoang, after a side review of the shared role): group role + two login roles, step check on
+  `current_user`, separation of duties in the database (FR-10-16), AC-10-18…21, KL-10-03; FR-10-08 reworded to what
+  it guarantees.
