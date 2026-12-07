@@ -39,6 +39,9 @@ is in scope.
   not pseudonymous from the outside: the Bench ERP maps it to a person.** Row 14's SPEC must decide what happens to
   `erp_id` in events after erasure, along with `candidate_id` and `hire_id`, since the events themselves can no longer
   be changed.
+- **Row 14, from row 09 (Hoang, Dec 7):** guest reviewers' comments (`shortlist_decisions.comment`, ≤ 500 characters of
+  free text, owning pod only) can hold personal data about the candidate: erasure must clear them on the erased
+  candidate's items and remove those `shortlist_items`; the PII scan must cover the column.
 
 ## Cut list (if behind, in order)
 1. Row 13 (job posting).

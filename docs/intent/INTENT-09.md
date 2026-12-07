@@ -1,6 +1,6 @@
 # INTENT-09: Guest review links
 
-**Status:** Draft  <!-- Draft → Approved → Building (C-NN-00X) → Proof → Done -->
+**Status:** Approved (Dec 7, Hoang; his answers to SPEC-09's Q1–Q4 are reflected below and in SPEC-09's change log)  <!-- Draft → Approved → Building (C-NN-00X) → Proof → Done -->
 **Roadmap row:** 09 ([ROADMAP-03](../roadmap/ROADMAP-03.md)) · **Serves:** CB-F5 (Hiring Manager and Risk Committee
 shortlist review), SI-F7 (external client shortlist review) · ADR-2026-002 (guest review links and
 `POST /v1/shortlists/{id}/approve` move into scope on `full-app`) · needs row 08 (`mask()`, done Dec 7)
@@ -27,11 +27,12 @@ shortlist review), SI-F7 (external client shortlist review) · ADR-2026-002 (gue
   candidates and say yes or no.
 
 ## Outcome
-- **OUT-09-01 (← PRB-09-01, PRB-09-02):** a sharer creates a link for one reviewer that opens **only** that shortlist's
-  masked CVs (row 08's `mask(purpose="guest")`), with no account. The link expires on its own (72 h by default, as the
-  case proposes) and can be revoked at once. A link can't reach any other shortlist, pod, tenant, the pool or a raw CV.
+- **OUT-09-01 (← PRB-09-01, PRB-09-02):** a sharer creates a link for one reviewer (a committee gets one link per member)
+  that opens **only** that shortlist's masked CVs (row 08's `mask(purpose="guest")`), with no account. The link expires on
+  its own (24 h or 72 h; 72 h by default, as the case proposes) and can be revoked at once. A link can't reach any other shortlist, pod, tenant, the pool or a raw CV.
 - **OUT-09-02 (← PRB-09-03):** the reviewer approves or rejects each candidate in the page, with a reason from a fixed
-  list; the sharer's pod sees every reviewer's decisions on the shortlist.
+  list and an optional comment (≤ 500 characters); they may change their mind while the link is valid (the latest
+  counts, every decision is kept). Only the sharer's pod sees the decisions and comments.
 - **OUT-09-03 (← all):** every link created, opened, refused or revoked, every CV view and every decision is an event (ids,
   codes and counts only), so the review stage is visible and auditable.
 
@@ -39,6 +40,7 @@ shortlist review), SI-F7 (external client shortlist review) · ADR-2026-002 (gue
 - A valid link opens for a guest with **0 HTTP 403** and no account; nothing leaves the ATS as a file.
 - **0 raw CV text** reachable through any guest route: the route-classification test and a crawl with a guest cookie prove it.
 - Revoking a link refuses its next request (no grace period); an expired link is refused by the database's clock.
+- The link itself never appears in a log, an event or an error page, and guest pages are never cached or sent as a referrer.
 - Decisions are recorded per candidate with a reason code; the "5.5 h → 15 min" claim of SI-F5/F7 ends here: proof_09 reports
   the time from shortlist created to link created in the scripted run (a machine figure; the human figure stays projected
   until a pilot).
