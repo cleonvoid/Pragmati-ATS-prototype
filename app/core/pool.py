@@ -9,7 +9,8 @@ The rules, in this order (CLAUDE.md Rules: Dedupe):
   2. find every candidate whose normalized email OR phone matches the row's, on the candidate itself or on ANY
      source it ever had (so an old email still finds the person after the email changed). Never match on a name.
   3. a match the uploader couldn't see (exec_band_L9)  -> needs_review  restricted_match. Nothing else is written.
-     This comes before step 4, so the reason never hints that two records exist.
+     This comes before step 4, so the reason never hints that two records exist. Also for an uploader who can see
+     it, when the row matches it and someone else: the review row is listed to the whole pod (B-35).
   4. two or more candidates                        -> needs_review  matches_two_candidates (never auto-merged)
   5. no match: no name -> needs_review missing_name; otherwise create the candidate
   6. one match: merge into it
@@ -78,8 +79,11 @@ def import_row(conn: psycopg.Connection, job: ImportJob, row: dict, fix_of: str 
 
     matches = _find_matches(conn, email_norm, phone_norm)
 
-    # The uploader may only be told about people they could see. This mirrors the candidates policy.
-    if not sees_restricted(job.uploaded_by_role) and any(tier != "standard" for _, tier in matches):
+    # The uploader may only be told about people they could see. This mirrors the candidates policy. A row matching a
+    # restricted candidate and someone else is restricted_match for anyone: its review row (contacts, reason) is listed
+    # to the whole uploading pod, which may hold roles that can't see that candidate (B-35).
+    restricted = any(tier != "standard" for _, tier in matches)
+    if restricted and (not sees_restricted(job.uploaded_by_role) or len(matches) >= 2):
         return _review(conn, job, row, "restricted_match", fix_of)
     if len(matches) >= 2:
         return _review(conn, job, row, "matches_two_candidates", fix_of)

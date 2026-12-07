@@ -33,6 +33,7 @@ from conftest import (
     l9_probe_csv,
     login,
     make_people,
+    review_rows,
     run_worker,
     set_persona,
     topdev_csv,
@@ -462,6 +463,108 @@ def test_fix_by_hr_into_a_hidden_candidate_reads_as_held_in_the_recruiters_conso
 
 def of_hr(shown: list[dict], row_id: str) -> dict:
     return next(e["properties"] for e in shown if e["properties"].get("row_id") == row_id)
+
+
+# B-35: an HR exec's row matching the hidden L9 candidate and someone else ---------------------------------------------
+
+
+def _job_page_shape(client, job_id: str) -> str:
+    """The recruiter's job page without what differs between any two jobs: the job id and the upload time."""
+    page = client.get(f"/imports/{job_id}").text.replace(job_id, "JOB")
+    return re.sub(r'· <span class="muted">[^<]*</span>', "· TIME", page, count=1)
+
+
+def test_b35_hr_upload_matching_l9_and_another_reads_held_to_the_recruiter(fresh_db, client, admin_conn):
+    """Audit Case B (B-35): the HR exec uploads a row with an ordinary candidate's email and the L9 person's phone. The
+    recruiter (same pod) sees that job exactly as a job whose row was held for HR: same page, same counts, same console
+    figures; no reason code, no typed value. HR sees the row as restricted_match. /impact counts it as a held row."""
+    from app.core import impact
+    from app.db.session import tenant_tx
+    from app.web.auth import Persona
+    from test_event_console import console
+
+    _, _, l9_phone = l9_record(admin_conn)
+    ((_, a_email, _),) = standard_cb_people(admin_conn, 1)
+    recruiter = Persona("cb_recruiter", *PERSONAS["cb_recruiter"])
+    with tenant_tx(recruiter) as conn:
+        figures_before = impact.import_figures(conn)
+    name = f"Probe Two Hidden {next(_next):04d}"
+
+    hr_job = upload_review_job(client, "cb_hr_exec", [{"name": name, "email": a_email, "phone": l9_phone}])
+    held_job = upload_review_job(client, "cb_recruiter", [{"name": f"Probe Held {next(_next):04d}", "email": "",
+                                                           "phone": l9_phone}])
+
+    assert review_rows(admin_conn, hr_job) == [("needs_review", "restricted_match")]
+    assert counts(admin_conn, hr_job) == counts(admin_conn, held_job) == (1, 0, 0, 0, 1)
+
+    login(client, "cb_recruiter")
+    hr_page = client.get(f"/imports/{hr_job}").text
+    for hint in (name, a_email, l9_phone, "matches_two_candidates", "restricted"):
+        assert hint not in hr_page, hint
+    assert _job_page_shape(client, hr_job) == _job_page_shape(client, held_job), "byte for byte a held job"
+
+    _, shown = console(client)
+    done = {e["properties"]["job_id"]: e["properties"] for e in shown if "held_for_hr" in e["properties"]}
+    figures = [{k: v for k, v in done[j].items() if k not in ("job_id", "duration_sec")} for j in (hr_job, held_job)]
+    assert figures[0] == figures[1], "the console's import_completed reads as the held job's"
+
+    with tenant_tx(recruiter) as conn:
+        after = impact.import_figures(conn)
+    before = figures_before or {"jobs": 0, "rows": 0, "merged": 0, "needs_review": 0}
+    assert after == {**before, "jobs": before["jobs"] + 2, "rows": before["rows"] + 2}, "/impact: two held rows"
+
+    login(client, "cb_hr_exec")  # control: HR sees the real row
+    hr_view = text_of(client.get(f"/imports/{hr_job}"))
+    assert "restricted_match" in hr_view and name in hr_view
+
+
+def test_b35_hr_fix_matching_l9_and_another_reads_held_to_the_recruiter(fresh_db, client, admin_conn):
+    """B-35, the fix path: the recruiter uploads; the HR exec fixes a row with an ordinary candidate's email and the L9
+    phone. The recruiter sees it exactly as a row held for HR (its poll is byte-identical to a truly held row's, the
+    page lists neither), the console shows held_for_hr with row_id hidden, HR sees the row and its true outcome, and
+    /impact doesn't move."""
+    from app.core import impact
+    from app.db.session import tenant_tx
+    from app.web.auth import Persona
+    from test_event_console import console
+
+    _, _, l9_phone = l9_record(admin_conn)
+    ((a_id, a_email, _),) = standard_cb_people(admin_conn, 1)
+    a_before = snapshot(admin_conn, a_id)
+    job_id = upload_review_job(client, "cb_recruiter", [blank_row(), blank_row()])
+    two_row, held_row = row_id_of(admin_conn, job_id, 1), row_id_of(admin_conn, job_id, 2)
+    recruiter = Persona("cb_recruiter", *PERSONAS["cb_recruiter"])
+    with tenant_tx(recruiter) as conn:
+        figures_before = impact.import_figures(conn)
+    typed = {"full_name": f"Fix Probe Two {next(_next):04d}", "email": a_email, "phone": l9_phone, "skills": ""}
+
+    login(client, "cb_hr_exec")
+    assert post_fix(client, job_id, two_row, typed).status_code == 200
+    run_worker()
+    login(client, "cb_recruiter")
+    assert post_fix(client, job_id, held_row, {"full_name": f"Fix Probe Held {next(_next):04d}", "email": "",
+                                               "phone": l9_phone, "skills": ""}).status_code == 200
+    run_worker()
+
+    state = row_state(admin_conn, two_row)
+    assert (state["status"], state["reason"], state["candidate_id"]) == ("needs_review", "restricted_match", None)
+    assert snapshot(admin_conn, a_id) == a_before, "never merged"
+    assert client.get(status_url(job_id, two_row)).text == client.get(status_url(job_id, held_row)).text
+    page = client.get(f"/imports/{job_id}").text
+    for hint in (typed["full_name"], a_email, two_row, "matches_two_candidates"):
+        assert hint not in page, hint
+    assert "Fixed later: 0 (2 held for HR review)" in text_of(client.get(f"/imports/{job_id}"))
+
+    page, shown = console(client)
+    fixed = [e for e in shown if e["properties"].get("job_id") == job_id and "outcome" in e["properties"]]
+    assert len(fixed) == 2 and fixed[0] == fixed[1]
+    assert fixed[0]["properties"] == {"job_id": job_id, "row_id": "hidden", "outcome": "held_for_hr"}
+    with tenant_tx(recruiter) as conn:
+        assert impact.import_figures(conn) == figures_before, "/impact's figures don't move"
+
+    login(client, "cb_hr_exec")  # control: HR sees the row and its true outcome
+    assert of_hr(console(client)[1], two_row) == {"job_id": job_id, "row_id": two_row, "outcome": "held_for_hr"}
+    assert "restricted_match" in client.get(f"/imports/{job_id}").text
 
 
 def test_fix_held_for_hr_the_hr_exec_still_sees_the_full_restricted_row(fresh_db, client, admin_conn):

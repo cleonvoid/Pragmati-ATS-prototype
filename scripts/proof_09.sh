@@ -130,7 +130,7 @@ PA_ITEM=$(sql "select id from shortlist_items where shortlist_id = '$PA_SL' orde
 for kase in "Pod A's item ref:$PA_REF" "its own internal item id:$CB_ITEM" "another tenant's internal item id:$PA_ITEM" "not an id:nope"; do
   g ga "/guest/items/${kase#*:}"; check "Carbon Bank's guest asks for ${kase%%:*}: 404" 404 "$GC"
 done
-check "the two guests' pages share no item ref" 0 "$(grep -c "$PA_REF" "$J/guest_list")"
+check "the two guests' pages share no item ref" 0 "$(grep -cF -- "$PA_REF" "$J/guest_list")"
 check "the sharer removes item 3: 303" 303 "$(code -b "$J/hr" -X POST "$BASE/shortlists/$CB_SL/items/$(sql "select id from shortlist_items where shortlist_id = '$CB_SL' order by position offset 2 limit 1")/remove")"
 g ga "/guest/items/${CB_REFS[2]}"; check "the removed item's ref: 404" 404 "$GC"
 g ga /guest; check "/guest now lists 2" 2 "$(refs | wc -l | tr -d ' ')"
