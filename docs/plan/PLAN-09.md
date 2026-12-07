@@ -1,0 +1,129 @@
+# PLAN-09: Guest review links
+
+**Status:** Draft (awaiting Hoang's OK at the PLAN STOP)  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
+**Spec:** [SPEC-09](../spec/SPEC-09.md) (approved Dec 7) · **Branch:** `feat/09-guest-links` (off `full-app`) · **Mode:** fast lane, Opus
+**Estimate:** about 10 h (C-001 120 m, C-002 90 m, C-003 75 m, C-004 90 m, C-005 75 m, C-006 75 m, C-007 + reruns 90 m). Cut: Dec 14 EOD (ICT).
+**Migration:** `db/migrations/012_guest_links.sql`. `docker-compose.yml` sets `MIGRATIONS_MAX: "011"` in the shared environment
+from C-09-002 until PROOF-09, whose step deletes the line (CLAUDE.md Rules). The test DB always has 012 (`tests/conftest.py`).
+
+**Written with Docker off-limits (Dec 7):** no `docker compose`, no pytest, nothing run. Every fact below comes from reading
+the code and migrations 001–011. Four things are marked **checked against the running code at C-09-001** (listed under
+Order and risks, step 1); any difference is a STOP.
+
+## Files that change
+- `db/migrations/012_guest_links.sql` (new): the four tables, their app policies (tenant and pod), the `pragmati_guest`
+  grants and restrictive `guest_*` policies, the own-row permissive policy on `guest_links`, the `events` guest policy (SPEC-09 Data).
+- `app/db/migrate.py`: `ensure_roles` creates `pragmati_guest`; `grant usage on schema public` includes it.
+- `app/settings.py`: `guest_dsn()`, `guest_db_password()`, `guest_jwt_secret()`.
+- `app/db/session.py`: `guest_tx(tenant_id, link_id)` (connects as `pragmati_guest`; sets tenant, link id, role `guest`;
+  the pod is set after the link row is read).
+- `docker-compose.yml` (`GUEST_DB_PASSWORD`, `GUEST_JWT_SECRET` defaults; `MIGRATIONS_MAX: "011"` until PROOF-09), `.env.example`.
+- `app/core/events.py`: the eleven FR-09-10 events, their codes and ui_triggers in `ALLOWED`; `emit()` adds
+  `guest_link_id` to `tenant_context` only when `app.guest_link_id` is set.
+- `app/core/shortlists.py` (new, client-neutral): shortlists, items, links, revoke (sharer); link check, rate limit, guest
+  list, guest item, decisions (guest). The core never sees a secret or a token, only its SHA-256.
+- `app/web/guest_auth.py` (new): mint and verify the guest JWT (HS256 pinned, `typ`, required claims, `verify_exp` off).
+- `app/web/guest.py` (new): `GET /g/{token}`, `GET /guest`, `GET /guest/items/{item_id}`, `POST /v1/shortlists/{id}/approve`,
+  the guest headers (a small middleware on the guest paths, so error responses get them too), fixed error pages.
+- `app/web/shortlists.py` (new): the sharer routes of the API contract. `app/main.py`: two `include_router` lines.
+- Templates (new): `guest_base.html`, `guest_list.html`, `guest_item.html`, `guest_error.html`, `shortlists.html`,
+  `shortlist.html`, `link_created.html`. Changed: `candidate.html` (an "Add to shortlist" link), `base.html` (a nav link).
+- Tests (new): `tests/test_guest_links.py`, `tests/test_guest_role.py`, `tests/test_shortlists.py`. Changed:
+  `tests/test_cv_text_paths.py` (route classes, sample params, guest crawl), `tests/test_tenant_guard.py` (`INSERTS`),
+  `tests/test_pod_guard.py` (`POD_TABLES`), `tests/conftest.py` (`guest_dsn`, a `shortlist_with_link` helper).
+- `scripts/proof_09.sh` (new); `scripts/run_proofs.sh` (default list gains 09).
+- `CLAUDE.md`: the lock-order line for the shortlist and link rows (C-09-003, shown at its STOP).
+- Not changed: `app/core/masking.py` (`"guest"` is already in `MASK_PURPOSES`), `app/config/tenants.py` (`masking_profile()`
+  exists; no client wording is needed), every outbound adapter, the worker.
+
+## Order and risks
+1. **C-09-001 tests fail first** — risks: the every-table test (AC-09-16) is only as good as its fixture, so it first
+   asserts, as the owner, that out-of-scope rows exist in every granted table; the race tests need two real connections
+   and `pg_blocking_pids`. **Checked against the running code here** (Docker was off-limits while planning): (i) whether
+   `pragmati_guest` needs column grants for its tables' own policy columns, or only for the policies' subqueries
+   (`candidates.id`), SPEC-09 Data; (ii) that FastAPI's default `422` body echoes input, so guest routes need their own;
+   (iii) the route walk sees the new routes; (iv) the access log writes `/g/{token}` as the template. A difference is a STOP.
+2. **C-09-002 migration, role, `guest_tx`** — risks: a restrictive policy that reads a table whose policy reads back
+   (infinite recursion): the chain is candidates → shortlist_items → guest_links, none reads candidates; `test_tenant_guard`
+   and `test_pod_guard` need every new policy to use `nullif(current_setting(…), '')`. **The ceiling:** with
+   `MIGRATIONS_MAX: "011"` the demo DB has no new tables, so no page proofs 01–08 open may query them: the candidate page
+   gets a plain link (`/shortlists?add=<id>`), not a shortlist picker, and the nav link needs no query.
+3. **C-09-003 core, sharer side** — risks: the caps under two sharers at once (the shortlist row lock, shown waiting in a
+   race test); `emit()` tenant_context must stay byte-identical for every existing event (test).
+4. **C-09-004 token and guest core** — risks: constant-time hash compare (`hmac.compare_digest`); the rate-limit window
+   in one SQL update; a decision waiting on an uncommitted revoke must re-read the row and get `410` (READ COMMITTED
+   re-checks the `where` on the new row version), proven by the interleaved test in both orders.
+5. **C-09-005 guest routes and pages** — risks: headers on error responses (middleware, not per route); a `500` must not
+   print the path (the token) anywhere; no htmx on guest pages (plain forms and `303`), so htmx 4's error swapping
+   doesn't apply; the cookie can't be `Secure` without TLS (no hosting in scope; noted, not built).
+6. **C-09-006 sharer routes and pages** — risk: template change, so every proof reruns at C-09-007.
+7. **C-09-007 `proof_09.sh` and the reruns** — risks: ageing a link in the demo DB (owner update between the proof's own
+   resets, as SPEC-09 says); scanning `docker compose -p ats-fullapp logs` for every token the proof made. PROOF deletes
+   the `MIGRATIONS_MAX` line right before the browser checks.
+
+## Cards
+| Card | Job | ACs | Done-check | Status | Model |
+| --- | --- | --- | --- | --- | --- |
+| C-09-001 | Acceptance tests from SPEC-09 (fail first), incl. Hoang's three Done-when tests and the race tests | all | Tests run and fail for the right reason (missing relation, role or route); every existing test passes; the four running-code checks reported | todo | opus |
+| C-09-002 | Migration 012, role `pragmati_guest`, `guest_tx`, settings, compose and `.env.example`, `MIGRATIONS_MAX: "011"`, `emit()` `guest_link_id` | 05, 07, 16 | `test_guest_role.py` (grants, policies, every table), `test_tenant_guard.py`, `test_pod_guard.py`, `test_migration_*` pass | todo | opus |
+| C-09-003 | `app/core/shortlists.py` sharer side (create, add with its checks, remove, create link, revoke), events allowlist, shortlist row lock, CLAUDE.md lock-order line | 01, 02, 09, 11 | Core tests in `test_shortlists.py` pass, incl. the caps race; `test_no_core_branching.py` passes | todo | opus |
+| C-09-004 | `app/web/guest_auth.py` (mint, verify) and the guest core (link check, rate limit, list, item via `mask(purpose="guest")`, decisions) | 02, 03, 04, 05, 06, 08, 10, 11, 18 | Token, scope, decision, rate-limit and revoke-race tests pass | todo | opus |
+| C-09-005 | Guest routes, guest templates, headers middleware, fixed error pages, cookie; route classes | 03, 04, 05, 06, 12, 13, 14, 17 | All of `test_guest_links.py` and `test_cv_text_paths.py` pass; full suite `0 failed` | todo | opus |
+| C-09-006 | Sharer routes and pages (shortlists, add link on the candidate page, link-created page, revoke, decisions with escaped comments) | 01, 02, 09, 12, 18 | `test_shortlists.py` passes; full suite `0 failed` | todo | sonnet |
+| C-09-007 | `proof_09.sh`, `run_proofs.sh` gains 09, reruns of proofs 01–08, full suite; at PROOF delete `MIGRATIONS_MAX` | 15, 17 (and every AC live) | `PROOF-09: N PASS / 0 FAIL`; each `PROOF-0N` 0 FAIL; pytest `0 failed, M passed` | todo | opus |
+
+## Trace check
+- [x] Every AC has at least one card (AC-09-01…18): 01 (003, 006), 02 (003, 004, 006), 03 (004, 005), 04 (004, 005),
+      05 (002, 004, 005), 06 (004, 005), 07 (002), 08 (004), 09 (003, 006), 10 (004), 11 (003, 004), 12 (005, 006),
+      13 (005), 14 (005), 15 (007), 16 (002), 17 (005, 007), 18 (004, 006); all in C-09-001.
+- [x] Every card names its ACs.
+- [x] C-09-001 is the acceptance tests.
+- [x] The plan follows the Stack, Architecture and Rules in CLAUDE.md: no new dependency or service (PyJWT, psycopg,
+      Jinja2 already pinned); one new DB role like `pragmati_integration`; migration 012 new, under the ceiling until
+      PROOF; lock order: the shortlist and link rows are each locked alone, no new lock on candidates, hires or import rows;
+      events through the allowlist; route classes in `tests/test_cv_text_paths.py`; every proof reruns (templates change);
+      every compose command names `-p ats-fullapp`.
+- [x] No tenant names in `app/core/` (`tests/test_no_core_branching.py` runs in every card's suite).
+
+## Human checks
+### C-09-005 Guest pages (steps: `docs/plan/cards/C-09-005.md`, "Human checks")
+- **H-09-005-1** Open a link in a private window: "Candidate 1…N", masked CV, no persona picker, no event console, no pod
+  name; the address bar shows `/guest`, not the token. ACs: AC-09-05, AC-09-06, AC-09-13.
+  Result:
+- **H-09-005-2** Approve with a reason, then change to reject with the comment `<script>alert("x")</script><b>bold</b>`: no
+  alert, no bold; the guest page shows the latest decision and no comment. ACs: AC-09-08, AC-09-18.
+  Result:
+- **H-09-005-3** DevTools, Network, on `/guest` and an item page: `Referrer-Policy: no-referrer` and `Cache-Control: no-store`. ACs: AC-09-12.
+  Result:
+### C-09-006 Sharer pages (steps: `docs/plan/cards/C-09-006.md`, "Human checks")
+- **H-09-006-1** As the Carbon Bank HR exec, add three candidates and then the `exec_band_L9` one: the L9 one is refused
+  with its reason. Create a link (only 24 h and 72 h offered, 72 h selected): the URL shows once and not after a reload.
+  ACs: AC-09-01, AC-09-02.
+  Result:
+- **H-09-006-2** After H-09-005-2: the sharer page shows both decisions (history), the comment as literal text, no alert.
+  Revoke; the guest window's next click shows "This link has expired or was withdrawn". As Pod B, Pod A's shortlist URL → not found. ACs: AC-09-04, AC-09-09, AC-09-18.
+  Result:
+
+## PROOF log
+(Results of the Human checks are copied in here with their dates: evidence "human checked: H-09-00X-N, <date>: <what was seen>".)
+
+| AC | Pass / fail | Evidence |
+| --- | --- | --- |
+| AC-09-01 | | |
+| AC-09-02 | | |
+| AC-09-03 | | |
+| AC-09-04 | | |
+| AC-09-05 | | |
+| AC-09-06 | | |
+| AC-09-07 | | |
+| AC-09-08 | | |
+| AC-09-09 | | |
+| AC-09-10 | | |
+| AC-09-11 | | |
+| AC-09-12 | | |
+| AC-09-13 | | |
+| AC-09-14 | | |
+| AC-09-15 | | |
+| AC-09-16 | | |
+| AC-09-17 | | |
+| AC-09-18 | | |
