@@ -8,8 +8,8 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from app.config.tenants import PERSONAS, TENANTS, withdrawn_banner_days, withdrawn_row_text
-from app.core import placements, pool
+from app.config.tenants import PERSONAS, TENANTS, masking_profile, withdrawn_banner_days, withdrawn_row_text
+from app.core import masking, placements, pool
 from app.core.events import emit
 from app.db.session import tenant_tx
 from app.web.auth import Persona
@@ -129,6 +129,36 @@ def profile_page(request: Request, candidate_id: str, persona: Annotated[Persona
         request, "candidate.html",
         {"persona": persona, "personas": PERSONAS, "p": found, "offer": offer, "journey": journey, "tab": tab,
          "multi_pod": len(TENANTS[persona.tenant_id]["pods"]) > 1},
+    )
+
+
+@router.get(
+    "/candidates/{candidate_id}/blind",
+    response_class=HTMLResponse,
+    summary="Blind CV: what a guest will see (row 08, the guest view stub); masked text or the withheld message",
+    responses={
+        200: {"description": "Masked CV, or the withheld message (data-mask tells which)"},
+        **UNAUTH,
+        404: {"description": "Exactly when the CV tab gives 404"},
+    },
+)
+def blind_cv(request: Request, candidate_id: str, persona: Annotated[Persona, Depends(current_persona)]):
+    cid = as_uuid(candidate_id)
+    if cid is None:
+        return missing_page(request, persona)
+    with tenant_tx(persona) as conn:
+        # The CV tab's read check first (option (a)), so both routes answer 404 for exactly the same candidates.
+        if pool.get_profile(conn, cid, persona.pod_id) is None:
+            return missing_page(request, persona)
+        try:
+            # The profile comes from the session's tenant, never from the request (Hoang, Dec 7).
+            result = masking.mask(conn, str(cid), purpose="preview", profile=masking_profile(persona.tenant_id))
+        except masking.CandidateNotVisible:
+            return missing_page(request, persona)
+    return templates.TemplateResponse(
+        request, "blind_cv.html",
+        {"persona": persona, "personas": PERSONAS, "candidate_id": cid, "result": result,
+         "masked": isinstance(result, masking.Masked)},
     )
 
 

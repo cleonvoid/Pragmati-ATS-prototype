@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Demo activity for the impact panel (row 07, SPEC-07 FR-07-10). Run on the host, after the proof scripts:
-#   docker compose up --build -d
+#   scripts/fullapp_up.sh
 #   scripts/demo_activity.sh
 # then open http://localhost:8000/impact as any persona.
 #
@@ -20,6 +20,7 @@
 # It prints status codes, counts and figures only, never a name, contact or national ID.
 set -uo pipefail
 cd "$(dirname "$0")/.."
+source scripts/fullapp_env.sh  # the ats-fullapp project, explicitly; refuses if main's stack runs
 
 BASE=http://localhost:8000
 SIM=http://localhost:8001/sim/peoplecore
@@ -35,7 +36,7 @@ step()  { echo "  $1"; }
 fail()  { echo "demo_activity: $1" >&2; exit 1; }
 refuse() {
   echo "demo_activity: $1" >&2
-  echo "Already run on this database: reset with \`python -m app.seed --reset\`, then run this again (from the host: \`docker compose exec app python -m app.seed --reset\`)." >&2
+  echo "Already run on this database: reset with \`python -m app.seed --reset\`, then run this again (from the host: \`docker compose -p ats-fullapp exec app python -m app.seed --reset\`)." >&2
   exit 1
 }
 wait_sql() { # wait_sql <expected> <seconds> <sql>: poll until the query returns <expected>; prints what it last got
@@ -45,7 +46,7 @@ wait_sql() { # wait_sql <expected> <seconds> <sql>: poll until the query returns
 }
 
 echo "== Checks before anything changes"
-[ "$(code "$BASE/healthz")" == 200 ] || fail "the app is not answering on $BASE: run docker compose up --build -d first"
+[ "$(code "$BASE/healthz")" == 200 ] || fail "the app is not answering on $BASE: run scripts/fullapp_up.sh first"
 [ "$(sql "select count(*) from import_jobs where idempotency_key like '$KEY-%'")" == 0 ] || refuse "this database already has its imports."
 [ "$(sql "select availability from candidates c join candidate_sources s on s.candidate_id = c.id where s.external_ref = '$ROLLOFF'")" == assigned ] \
   || refuse "$ROLLOFF is no longer assigned (already rolled off)."

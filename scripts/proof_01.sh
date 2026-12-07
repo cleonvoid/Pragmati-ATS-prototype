@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # PROOF-01: real calls against the running stack (app + worker + db), for the PLAN-01 PROOF log.
-# Run on the host after `docker compose up --build -d`:   scripts/proof_01.sh
+# Run on the host after `scripts/fullapp_up.sh`:   scripts/proof_01.sh
 #
 # It RESETS the demo database before and after (`app.seed --reset`), as PLAN-01 "Verification plan" decided on Dec 4:
 # every live check that writes runs between two resets. Do not run it while someone is using the demo data.
 # It prints counts, ids and status codes only, never a name, email, phone or national ID.
 set -uo pipefail
 cd "$(dirname "$0")/.."
+source scripts/fullapp_env.sh  # the ats-fullapp project, explicitly; refuses if main's stack runs
 
 BASE=http://localhost:8000
 J=$(mktemp -d)

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # PROOF-07: real calls against the running stack for row 07 (the impact panel, GET /impact), for the PLAN-07 PROOF log.
-# Run on the host after `docker compose up --build -d`:   scripts/proof_07.sh
+# Run on the host after `scripts/fullapp_up.sh`:   scripts/proof_07.sh
 #
 # It RESETS the demo database before and after (`app.seed --reset`), like proof_01/03/05/06: every live check that writes
 # runs between two resets. Do not run it while someone is using the demo data. It leaves the stack freshly seeded, so
@@ -13,6 +13,7 @@
 # 09 (and no new migration), 12 (the access log and page scans), 13, 14, 15 (demo_activity.sh and the showcase cases).
 set -uo pipefail
 cd "$(dirname "$0")/.."
+source scripts/fullapp_env.sh  # the ats-fullapp project, explicitly; refuses if main's stack runs
 
 BASE=http://localhost:8000
 SIM=http://localhost:8001/sim/peoplecore

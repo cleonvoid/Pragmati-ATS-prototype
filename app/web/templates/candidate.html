@@ -84,6 +84,7 @@
   </section>
 
   <section id="tab-cv" {% if tab != "cv" %}hidden{% endif %}>
+    <p><a href="/candidates/{{ p.id }}/blind" data-action="blind-cv">Blind CV (what a guest will see)</a></p>
     {% if p.cv_text %}<div class="cv">{{ p.cv_text }}</div>{% else %}<p class="muted">No CV text.</p>{% endif %}
   </section>
 

@@ -42,6 +42,17 @@ BOARDS = {"itviec", "topdev", "linkedin"}
 # What became of a fixed review row (row 05, SPEC-05 FR-05-09). fix_failed: the worker gave up after 3 attempts.
 FIX_OUTCOMES = {"created", "merged", "still_needs_review", "matches_two_candidates", "held_for_hr", "fix_failed"}
 POD_IDS = {pod for cfg in TENANTS.values() for pod in cfg["pods"]}
+# Row 08 (SPEC-08 FR-08-11): why a CV is masked, which rule set did it, and why one was withheld.
+MASK_PURPOSES = {"preview", "guest", "model"}  # preview: the guest view stub (row 08); guest and model: rows 09 and 15
+MASK_RULES_VERSIONS = {"m1"}
+LEFTOVER_CODES = {  # app/core/leftover_check.py ORDER; a test keeps the two equal
+    "leftover_name_part", "leftover_email", "leftover_digits", "leftover_url", "leftover_money", "leftover_label",
+}
+WITHHELD_REASONS = LEFTOVER_CODES | {"mask_error"}  # mask_error: the masker or the check raised, so nothing is shown
+PLACEHOLDER_KINDS = (
+    "name", "email", "phone", "national_id", "url", "address", "employer", "salary", "birth_date", "age", "gender",
+    "ethnicity", "religion", "marital_status", "referee",
+)
 
 
 def _id(value) -> bool:
@@ -114,6 +125,15 @@ ALLOWED = {
     "webhook_alert": {"hire_id": ID, "outbox_id": ID, "attempts": COUNT, "reason": REASON},
     "submittal_withdrawn": {"submittal_id": ID, "candidate_id": ID, "pod_id": POD},
     "submittal_collision_blocked": {"candidate_id": ID, "pod_id": POD},
+    # Row 08: one per masking call. Ids, codes and counts only; the masked text is never stored.
+    "cv_masked": {
+        "candidate_id": ID, "purpose": _code(MASK_PURPOSES), "rules_version": _code(MASK_RULES_VERSIONS),
+        "latency_ms": LATENCY_MS, **{f"n_{kind}": COUNT for kind in PLACEHOLDER_KINDS},
+    },
+    "cv_mask_withheld": {
+        "candidate_id": ID, "purpose": _code(MASK_PURPOSES), "rules_version": _code(MASK_RULES_VERSIONS),
+        "reason": _code(WITHHELD_REASONS), "hits": COUNT, "latency_ms": LATENCY_MS,
+    },
 }
 
 UI_TRIGGER = re.compile(r"[a-z][a-z0-9_]{0,47}")

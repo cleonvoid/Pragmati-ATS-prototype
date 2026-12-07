@@ -52,6 +52,7 @@ TENANTS = {
         "impact_static": {"handoff": "After the lock lifts, sent within 5 s — measured in proof_02 (AC-02-21)."},
         "impact_labels": {},
         "impact_empty_notes": {},
+        "masking": {"salary": True, "employers": False},  # row 08 (D1): what a guest's blind CV hides beyond PII
         "handoff_system_name": "PeopleCore",  # what messages call the client's system; the core never names it
         "held_message": "Waiting for the payroll lock to lift",  # what a held hire says; the core holds no client word
         "adapters": {
@@ -86,6 +87,7 @@ TENANTS = {
         },
         "availability_source": "bench_erp",
         "erp_events_secret_env": "BENCH_ERP_EVENTS_SECRET",
+        "masking": {"salary": False, "employers": True},
         "handoff_system_name": "Bench ERP",
         "held_message": "Waiting for the Bench ERP to accept hand-offs again",
         "adapters": {
@@ -135,6 +137,11 @@ def handoff_events(tenant_id: str) -> dict:
 def hire_ui(tenant_id: str) -> dict:
     """The hires pages' words and fields for this tenant: {"nav", "form_title", "submit", "fields"}."""
     return TENANTS[tenant_id]["hire_ui"]
+
+
+def masking_profile(tenant_id: str) -> dict:
+    """What a blind CV hides beyond personal data (row 08, D1): {"salary": bool, "employers": bool}."""
+    return dict(TENANTS[tenant_id]["masking"])
 
 
 def locks_candidate(tenant_id: str) -> bool:

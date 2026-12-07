@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Runs every proof script against the ats-fullapp stack and prints each one's totals line. Each proof resets the demo DB.
+# Refuses while main's stack is running (scripts/fullapp_env.sh). Full output: one log per proof in the folder it names.
+#   scripts/run_proofs.sh [01 02 ...]     # default: all of them
+set -uo pipefail
+cd "$(dirname "$0")/.."
+source scripts/fullapp_env.sh
+LOGS=$(mktemp -d); STATUS=0
+for n in ${@:-01 02 03 05 06 07 08}; do
+  scripts/proof_$n.sh > "$LOGS/proof_$n.log" 2>&1 || STATUS=1
+  # proofs 01-05 end with "PROOF-0N live checks: ..." only; 06 on also print "PROOF-0N: N PASS / M FAIL"
+  grep -E "^PROOF-$n(:| live checks:) " "$LOGS/proof_$n.log" || { echo "PROOF-$n: no totals line"; STATUS=1; }
+  echo "  (counted in its log: $(grep -c '^  PASS ' "$LOGS/proof_$n.log") PASS lines, $(grep -c '^  FAIL ' "$LOGS/proof_$n.log") FAIL lines)"
+done
+echo "logs: $LOGS"
+docker compose ls --filter name=ats-fullapp
+exit $STATUS

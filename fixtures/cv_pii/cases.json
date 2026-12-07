@@ -1,0 +1,623 @@
+{
+ "about": "SPEC-08 FR-08-13: CVs with planted personal data for row 08. All values are fake (example.vn, 0977 000 1NN). absent = planted values that must not appear in the masked text; placeholders = minimum count per kind; kept_under = the same text under the other tenant keeps these (D1). Do not edit the 121 fixture CVs elsewhere in fixtures/.",
+ "cases": [
+  {
+   "case_id": "CV-PII-01",
+   "tenant": "carbon_bank",
+   "name": "Lý Minh Bình",
+   "email": "test.cvpii.ly.minh.binh@example.vn",
+   "phone": "0977000101",
+   "cv_text": "--- Trang 1 / Page 1 ---\nHọ tên / Name: Lý Minh Bình\nKỹ năng / Skills: Go, SQL\nBình dẫn dắt nhóm 5 người. Bình led a team of 5.\n",
+   "expect": "masked",
+   "absent": [
+    "Lý Minh Bình",
+    "Bình"
+   ],
+   "placeholders": {
+    "NAME": 3
+   },
+   "note": "diacritics; lone given name in the body"
+  },
+  {
+   "case_id": "CV-PII-02",
+   "tenant": "carbon_bank",
+   "name": "Trần Thị Hoà",
+   "email": "test.cvpii.tran.thi.hoa@example.vn",
+   "phone": "0977000102",
+   "cv_text": "--- Trang 1 / Page 1 ---\nHọ tên / Name: Tran Thi Hoa\nKỹ năng / Skills: Go, SQL\nTRAN THI HOA, liên hệ / contact: Hòa.\n",
+   "expect": "masked",
+   "absent": [
+    "Tran Thi Hoa",
+    "TRAN THI HOA",
+    "Hòa"
+   ],
+   "placeholders": {
+    "NAME": 3
+   },
+   "note": "no diacritics; ALL CAPS; new-style tone mark for an old-style name"
+  },
+  {
+   "case_id": "CV-PII-03",
+   "tenant": "carbon_bank",
+   "name": "Nguyễn Văn Thuý",
+   "email": "test.cvpii.nguyen.van.thuy@example.vn",
+   "phone": "0977000103",
+   "cv_text": "--- Trang 1 / Page 1 ---\nHọ tên / Name: Thúy Nguyễn Văn\nKỹ năng / Skills: Go, SQL\nAlso known as Văn Thuý Nguyễn.\n",
+   "expect": "masked",
+   "absent": [
+    "Thúy Nguyễn Văn",
+    "Văn Thuý Nguyễn"
+   ],
+   "placeholders": {
+    "NAME": 2
+   },
+   "note": "given-first and middle+given-first orders; old and new tone style"
+  },
+  {
+   "case_id": "CV-PII-04",
+   "tenant": "carbon_bank",
+   "name": "Phạm Quốc Huy",
+   "email": "test.cvpii.pham.quoc.huy@example.vn",
+   "phone": "0977000104",
+   "cv_text": "--- Trang 1 / Page 1 ---\nHọ tên / Name: Phạm Quốc Huy\nKỹ năng / Skills: Go, SQL\nEmail: test.cvpii.pham.quoc.huy@example.vn\nSkype: phamquochuy\n",
+   "expect": "masked",
+   "absent": [
+    "test.cvpii.pham.quoc.huy@example.vn",
+    "phamquochuy"
+   ],
+   "placeholders": {
+    "EMAIL": 1,
+    "NAME": 2
+   },
+   "note": "email; the name parts joined as a handle"
+  },
+  {
+   "case_id": "CV-PII-05",
+   "tenant": "carbon_bank",
+   "name": "Đỗ Hải Long",
+   "email": "test.cvpii.do.hai.long@example.vn",
+   "phone": "0977000105",
+   "cv_text": "--- Trang 1 / Page 1 ---\nHọ tên / Name: Đỗ Hải Long\nKỹ năng / Skills: Go, SQL\nĐiện thoại / Phone: 0977000105\n",
+   "expect": "masked",
+   "absent": [
+    "0977000105"
+   ],
+   "placeholders": {
+    "PHONE": 1
+   },
+   "note": "phone, local form"
+  },
+  {
+   "case_id": "CV-PII-06",
+   "tenant": "carbon_bank",
+   "name": "Bùi Thu Hằng",
+   "email": "test.cvpii.bui.thu.hang@example.vn",
+   "phone": "+84977000106",
+   "cv_text": "--- Trang 1 / Page 1 ---\nHọ tên / Name: Bùi Thu Hằng\nKỹ năng / Skills: Go, SQL\nPhone: +84977000106\n",
+   "expect": "masked",
+   "absent": [
+    "+84977000106",
+    "977000106"
+   ],
+   "placeholders": {
+    "PHONE": 1
+   },
+   "note": "phone, E.164"
+  },
+  {
+   "case_id": "CV-PII-07",
+   "tenant": "carbon_bank",
+   "name": "Võ Thanh Tâm",
+   "email": "test.cvpii.vo.thanh.tam@example.vn",
+   "phone": "0977 000 107",
+   "cv_text": "--- Trang 1 / Page 1 ---\nHọ tên / Name: Võ Thanh Tâm\nKỹ năng / Skills: Go, SQL\nITviec: 0977 000 107 / LinkedIn: 84-977-000-107\n",
+   "expect": "masked",
+   "absent": [
+    "0977 000 107",
+    "84-977-000-107"
+   ],
+   "placeholders": {
+    "PHONE": 2
+   },
+   "note": "phone, board forms"
+  },
+  {
+   "case_id": "CV-PII-08",
+   "tenant": "carbon_bank",
+   "name": "Hồ Minh Khoa",
+   "email": "test.cvpii.ho.minh.khoa@example.vn",
+   "phone": "0977000108",
+   "cv_text": "--- Trang 1 / Page 1 ---\nHọ tên / Name: Hồ Minh Khoa\nKỹ năng / Skills: Go, SQL\nCCCD: 001299000108\nSố CCCD 001299000108 cấp năm 2021.\n",
+   "expect": "masked",
+   "absent": [
+    "001299000108"
+   ],
+   "placeholders": {
+    "NATIONAL_ID": 2
+   },
+   "note": "12-digit national ID, labelled and in running text"
+  },
+  {
+   "case_id": "CV-PII-09",
+   "tenant": "silico",
+   "name": "Lê Gia Bảo",
+   "email": "test.cvpii.le.gia.bao@example.vn",
+   "phone": "0977000109",
+   "cv_text": "--- Trang 1 / Page 1 ---\nHọ tên / Name: Lê Gia Bảo\nKỹ năng / Skills: Go, SQL\nhttps://github.com/test-cvpii-dev09\nlinkedin.com/in/test-cvpii-09\nwww.test-cvpii-09.example.vn\n",
+   "expect": "masked",
+   "absent": [
+    "github.com/test-cvpii-dev09",
+    "linkedin.com/in/test-cvpii-09",
+    "www.test-cvpii-09.example.vn"
+   ],
+   "placeholders": {
+    "URL": 3
+   },
+   "note": "profile URLs with and without https://"
+  },
+  {
+   "case_id": "CV-PII-10",
+   "tenant": "carbon_bank",
+   "name": "Đặng Kim Ngân",
+   "email": "test.cvpii.dang.kim.ngan@example.vn",
+   "phone": "0977000110",
+   "cv_text": "--- Trang 1 / Page 1 ---\nHọ tên / Name: Đặng Kim Ngân\nKỹ năng / Skills: Go, SQL\nĐịa chỉ / Address: 12 Đường Thử Nghiệm, Phường 3, Quận 5, TP. HCM\nQuê quán / Hometown: Tỉnh Thử Nghiệm\n",
+   "expect": "masked",
+   "absent": [
+    "12 Đường Thử Nghiệm",
+    "Quận 5",
+    "Tỉnh Thử Nghiệm"
+   ],
+   "placeholders": {
+    "ADDRESS": 2
+   },
+   "note": "address and hometown, city included (D3)"
+  },
+  {
+   "case_id": "CV-PII-11",
+   "tenant": "silico",
+   "name": "Trịnh Minh Đức",
+   "email": "test.cvpii.trinh.minh.duc@example.vn",
+   "phone": "0977000111",
+   "cv_text": "--- Trang 1 / Page 1 ---\nHọ tên / Name: Trịnh Minh Đức\nKỹ năng / Skills: Go, SQL\nNăm sinh / Birth year: 1995\nGiới tính / Gender: Nam\nỨng viên 29 tuổi. Anh Đức phù hợp.\n",
+   "expect": "masked",
+   "absent": [
+    "1995",
+    "Gender: Nam",
+    "29 tuổi",
+    "Anh Đức"
+   ],
+   "placeholders": {
+    "BIRTH_DATE": 1,
+    "GENDER": 1,
+    "AGE": 1,
+    "NAME": 2
+   },
+   "note": "birth year, gender, age, honorific before the name"
+  },
+  {
+   "case_id": "CV-PII-12",
+   "tenant": "carbon_bank",
+   "name": "Mai Thu Trang",
+   "email": "test.cvpii.mai.thu.trang@example.vn",
+   "phone": "0977000112",
+   "cv_text": "--- Trang 1 / Page 1 ---\nHọ tên / Name: Mai Thu Trang\nKỹ năng / Skills: Go, SQL\nDân tộc / Ethnicity: Kinh\nTôn giáo / Religion: Không\nTình trạng hôn nhân / Marital status: Độc thân\nNgười tham chiếu / Referee: Ông Test Referee\n",
+   "expect": "masked",
+   "absent": [
+    "Ethnicity: Kinh",
+    "Religion: Không",
+    "Độc thân",
+    "Test Referee"
+   ],
+   "placeholders": {
+    "ETHNICITY": 1,
+    "RELIGION": 1,
+    "MARITAL_STATUS": 1,
+    "REFEREE": 1
+   },
+   "note": "labelled ethnicity, religion, marital status, referee"
+  },
+  {
+   "case_id": "CV-PII-13",
+   "tenant": "carbon_bank",
+   "name": "Phan Đức Mạnh",
+   "email": "test.cvpii.phan.duc.manh@example.vn",
+   "phone": "0977000113",
+   "cv_text": "--- Trang 1 / Page 1 ---\nHọ tên / Name: Phan Đức Mạnh\nKỹ năng / Skills: Go, SQL\nLương mong muốn / Expected salary: 45.000.000 VND\n",
+   "expect": "masked",
+   "absent": [
+    "45.000.000 VND"
+   ],
+   "placeholders": {
+    "SALARY": 1
+   },
+   "note": "salary: masked for Carbon Bank, kept for Silico (D1)",
+   "kept_under": {
+    "tenant": "silico",
+    "kept": [
+     "45.000.000 VND"
+    ]
+   }
+  },
+  {
+   "case_id": "CV-PII-14",
+   "tenant": "silico",
+   "name": "Tạ Quang Vinh",
+   "email": "test.cvpii.ta.quang.vinh@example.vn",
+   "phone": "0977000114",
+   "cv_text": "--- Trang 1 / Page 1 ---\nHọ tên / Name: Tạ Quang Vinh\nKỹ năng / Skills: Go, SQL\nKinh nghiệm làm việc / Work Experience\nCông ty TNHH Thử Nghiệm Số 7 / Test Co. No. 7 (2019–nay / present)\n- Built services. (Test data.)\nPage 2 of 3\n",
+   "expect": "masked",
+   "absent": [
+    "Công ty TNHH Thử Nghiệm Số 7",
+    "Test Co. No. 7",
+    "Page 2 of 3"
+   ],
+   "placeholders": {
+    "EMPLOYER": 1
+   },
+   "note": "employers: masked for Silico, kept for Carbon Bank (D1); a \"Page N of M\" footer",
+   "kept_under": {
+    "tenant": "carbon_bank",
+    "kept": [
+     "Test Co. No. 7"
+    ]
+   }
+  },
+  {
+   "case_id": "CV-PII-15",
+   "tenant": "carbon_bank",
+   "name": "Dương Ngọc Lan",
+   "email": "test.cvpii.duong.ngoc.lan@example.vn",
+   "phone": "0977000115",
+   "cv_text": "--- Trang 1 / Page 1 ---\nHọ tên / Name: Dương Ngọc Lan\nKỹ năng / Skills: Go, SQL\nĐược giới thiệu bởi gia đình Dương.\n",
+   "expect": "masked",
+   "absent": [
+    "Dương Ngọc Lan"
+   ],
+   "placeholders": {
+    "NAME": 1
+   },
+   "note": "A lone family name: never masked (Q3) and, since Dec 7 (Hoang), never flagged by the check either. Masked, the family name kept",
+   "kept": [
+    "gia đình Dương"
+   ]
+  },
+  {
+   "case_id": "CV-PII-16",
+   "tenant": "silico",
+   "name": "Lâm Hữu Phúc",
+   "email": "test.cvpii.lam.huu.phuc@example.vn",
+   "phone": "0977000116",
+   "cv_text": "--- Trang 1 / Page 1 ---\nHọ tên / Name: Lâm Hữu Phúc\nKỹ năng / Skills: Go, SQL\nSĐT0977000116\n",
+   "expect": "withheld",
+   "absent": [
+    "0977000116"
+   ],
+   "placeholders": {},
+   "note": "MASKER MISS ON PURPOSE: a phone glued to a label, no word boundary (FR-08-04); the check withholds it",
+   "reason": "leftover_digits"
+  },
+  {
+   "case_id": "CV-PII-17",
+   "tenant": "carbon_bank",
+   "name": "Kha Minh Tú",
+   "email": "test.cvpii.kha.minh.tu@example.vn",
+   "phone": "0977000117",
+   "cv_text": "--- Trang 1 / Page 1 ---\nHọ tên / Name: Kha Minh Tú\nKỹ năng / Skills: Go, SQL\nKinh nghiệm / Experience: quản lý 50 tỷ dư nợ tại chi nhánh.\nĐạt doanh số 2.000.000.000 VND năm 2023.\n",
+   "expect": "masked",
+   "absent": [
+    "Kha Minh Tú"
+   ],
+   "placeholders": {
+    "NAME": 1
+   },
+   "note": "bank-style business amounts, no salary cue anywhere: must be shown (Masked), amounts kept",
+   "kept": [
+    "quản lý 50 tỷ dư nợ",
+    "doanh số 2.000.000.000 VND"
+   ]
+  },
+  {
+   "case_id": "CV-PII-18",
+   "tenant": "carbon_bank",
+   "name": "Lưu Thị Yến",
+   "email": "test.cvpii.luu.thi.yen@example.vn",
+   "phone": "0977000118",
+   "cv_text": "--- Trang 1 / Page 1 ---\nHọ tên / Name: Lưu Thị Yến\nKỹ năng / Skills: Go, SQL\nHiện nhận 35 triệu/tháng, muốn đổi môi trường.\n",
+   "expect": "withheld",
+   "absent": [
+    "35 triệu/tháng"
+   ],
+   "placeholders": {},
+   "note": "MASKER MISS ON PURPOSE: salary in prose with no label (the masker masks labelled lines only); the money check withholds it",
+   "reason": "leftover_money"
+  },
+  {
+   "case_id": "CV-PII-19",
+   "tenant": "carbon_bank",
+   "name": "Ly Minh Binh",
+   "email": "test.cvpii.c19.ly.minh.binh@example.vn",
+   "phone": "0977000119",
+   "cv_text": "--- Trang 1 / Page 1 ---\nHọ tên / Name: Ly Minh Binh\nKỹ năng / Skills: Go, SQL\nLý Minh Bình, Bình làm backend.\n",
+   "expect": "masked",
+   "absent": [
+    "Lý Minh Bình",
+    "Bình"
+   ],
+   "placeholders": {
+    "NAME": 3
+   },
+   "note": "C-08-003b review 1: the name is stored without diacritics, the CV writes it with them"
+  },
+  {
+   "case_id": "CV-PII-20",
+   "tenant": "silico",
+   "name": "Lâm Gia Huy",
+   "email": "test.cvpii.lam.gia.huy@example.vn",
+   "phone": "0977000120",
+   "cv_text": "--- Trang 1 / Page 1 ---\nHọ tên / Name: Lâm Gia Huy\nKỹ năng / Skills: Go, SQL\nSkype: huy.lam\nTelegram: @lamgiahuy\nPortfolio: lamgiahuy.dev\nZalo ID: lamgiahuy98\n",
+   "expect": "masked",
+   "absent": [
+    "huy.lam",
+    "@lamgiahuy",
+    "lamgiahuy.dev",
+    "lamgiahuy98"
+   ],
+   "placeholders": {
+    "NAME": 5
+   },
+   "note": "C-08-003b review 2: handles (given + family, after @, before a domain, with digits)"
+  },
+  {
+   "case_id": "CV-PII-21",
+   "tenant": "carbon_bank",
+   "name": "Tôn Nữ Quỳnh",
+   "email": "test.cvpii.ton.nu.quynh@example.vn",
+   "phone": "0977000121",
+   "cv_text": "--- Trang 1 / Page 1 ---\nHọ tên / Name: Tôn Nữ Quỳnh\nKỹ năng / Skills: Go, SQL\nĐT: (0977) 000 121\nTel: (024) 3826 1234\nZalo: 0977 000 121\nViber: 0977​000​121\n",
+   "expect": "masked",
+   "absent": [
+    "(0977) 000 121",
+    "(024) 3826 1234",
+    "3826 1234",
+    "0977 000 121",
+    "0977000121"
+   ],
+   "placeholders": {
+    "PHONE": 4
+   },
+   "note": "C-08-003b review 3: a phone in brackets, a landline in brackets, non-breaking spaces, zero-width spaces"
+  },
+  {
+   "case_id": "CV-PII-22",
+   "tenant": "carbon_bank",
+   "name": "Hà Thanh Tùng",
+   "email": "test.cvpii.ha.thanh.tung@example.vn",
+   "phone": "0977000122",
+   "cv_text": "--- Trang 1 / Page 1 ---\nHọ tên / Name: Hà Thanh Tùng\nKỹ năng / Skills: Go, SQL\nNgày sinh 01/02/1998\nSinh ngày 01/02/1998\nBirthday: 01/02/1998\nĐịa chỉ:\n12 Lê Lợi, Quận 1\n",
+   "expect": "masked",
+   "absent": [
+    "01/02/1998",
+    "12 Lê Lợi",
+    "Quận 1"
+   ],
+   "placeholders": {
+    "BIRTH_DATE": 3,
+    "ADDRESS": 1
+   },
+   "note": "C-08-003b review 4: a birth date right after the label, labels Sinh ngày and Birthday, an address on the next line"
+  },
+  {
+   "case_id": "CV-PII-23",
+   "tenant": "carbon_bank",
+   "name": "Phí Hoàng Long",
+   "email": "test.cvpii.phi.hoang.long@example.vn",
+   "phone": "0977000123",
+   "cv_text": "--- Trang 1 / Page 1 ---\nHọ tên / Name: Phí Hoàng Long\nKỹ năng / Skills: Go, SQL\nAddress-space layout randomization (ASLR) hardening.\nReference-counted cache in Rust.\nQuản lý 84.000.000.000 VND tài sản.\n",
+   "expect": "masked",
+   "absent": [],
+   "placeholders": {},
+   "kept": [
+    "Address-space layout randomization (ASLR) hardening.",
+    "Reference-counted cache in Rust.",
+    "Quản lý 84.000.000.000 VND tài sản."
+   ],
+   "note": "C-08-003b review 5: must not mask (a label word glued by a dash; a business amount that looks like a phone)"
+  },
+  {
+   "case_id": "CV-PII-24",
+   "tenant": "carbon_bank",
+   "name": "Kiều Bảo Ngọc",
+   "email": "test@example.vn",
+   "phone": "0977000124",
+   "cv_text": "--- Trang 1 / Page 1 ---\nHọ tên / Name: Kiều Bảo Ngọc\nKỹ năng / Skills: Go, SQL\nEmail: test@example.vn\nWrote a test plan. Test coverage 90%.\n",
+   "expect": "masked",
+   "absent": [
+    "test@example.vn"
+   ],
+   "placeholders": {
+    "EMAIL": 1
+   },
+   "kept": [
+    "Wrote a test plan. Test coverage 90%."
+   ],
+   "note": "C-08-003b review 6: the part before @ is a common word, so only the full email is masked"
+  },
+  {
+   "case_id": "CV-PII-25",
+   "tenant": "silico",
+   "name": "Mạc Thị Hạnh",
+   "email": "data@example.vn",
+   "phone": "0977000125",
+   "cv_text": "--- Trang 1 / Page 1 ---\nHọ tên / Name: Mạc Thị Hạnh\nKỹ năng / Skills: Go, SQL\nEmail: data@example.vn\nPhân tích data khách hàng. Data pipeline với Airflow.\n",
+   "expect": "masked",
+   "absent": [
+    "data@example.vn"
+   ],
+   "placeholders": {
+    "EMAIL": 1
+   },
+   "kept": [
+    "Phân tích data khách hàng. Data pipeline với Airflow."
+   ],
+   "note": "C-08-003b review 6: the part before @ is a common word, so only the full email is masked"
+  },
+  {
+   "case_id": "CV-PII-26",
+   "tenant": "silico",
+   "name": "Âu Minh Khang",
+   "email": "test.cvpii.au.minh.khang@example.vn",
+   "phone": "0977000126",
+   "cv_text": "--- Trang 1 / Page 1 ---\nHọ tên / Name: Âu Minh Khang\nKỹ năng / Skills: Go, SQL\nKinh nghiệm làm việc / Work Experience\nCông ty TNHH Thử Nghiệm Số 8 / Test Co. No. 8 (2019–nay / present)\n- Migrated billing to Kubernetes (2021-2022)\nHọc vấn / Education\nĐại học Bách Khoa Hà Nội (2012-2016)\n",
+   "expect": "masked",
+   "absent": [
+    "Công ty TNHH Thử Nghiệm Số 8",
+    "Test Co. No. 8"
+   ],
+   "placeholders": {
+    "EMPLOYER": 2
+   },
+   "kept": [
+    "- Migrated billing to Kubernetes (2021-2022)",
+    "Đại học Bách Khoa Hà Nội (2012-2016)"
+   ],
+   "note": "C-08-003b review 7: employers only under a work-experience heading, never a bullet; a school with years is kept"
+  },
+  {
+   "case_id": "CV-PII-27",
+   "tenant": "silico",
+   "name": "Kim Bảo Trâm",
+   "email": "test.cvpii.kim.bao.tram@example.vn",
+   "phone": "0977000127",
+   "cv_text": "--- Trang 1 / Page 1 ---\nHọ tên / Name: Kim Bảo Trâm\nKỹ năng / Skills: Go, SQL\nII. QUÁ TRÌNH CÔNG TÁC:\nCông ty Cổ phần Thử Nghiệm Alpha / Alpha Test JSC (2018–2021)\n- Built the payment service.\nIII. HỌC VẤN:\nĐại học Thử Nghiệm (2014–2018)\n",
+   "expect": "masked",
+   "absent": [
+    "Công ty Cổ phần Thử Nghiệm Alpha",
+    "Alpha Test JSC"
+   ],
+   "placeholders": {
+    "EMPLOYER": 2
+   },
+   "kept": [
+    "Đại học Thử Nghiệm (2014–2018)"
+   ],
+   "note": "C-08-003b A: a numbered, upper-case Vietnamese heading with a colon (Quá trình công tác)"
+  },
+  {
+   "case_id": "CV-PII-28",
+   "tenant": "silico",
+   "name": "Nghiêm Đức Tài",
+   "email": "test.cvpii.nghiem.duc.tai@example.vn",
+   "phone": "0977000128",
+   "cv_text": "--- Trang 1 / Page 1 ---\nHọ tên / Name: Nghiêm Đức Tài\nKỹ năng / Skills: Go, SQL\nEmployment History\nBeta Test Software Ltd (2020–2023)\n- Led the data team.\nEducation\nTest University of Technology (2016–2020)\n",
+   "expect": "masked",
+   "absent": [
+    "Beta Test Software Ltd"
+   ],
+   "placeholders": {
+    "EMPLOYER": 1
+   },
+   "kept": [
+    "Test University of Technology (2016–2020)"
+   ],
+   "note": "C-08-003b A: an English heading that doesn't start with Experience (Employment History)"
+  },
+  {
+   "case_id": "CV-PII-29",
+   "tenant": "carbon_bank",
+   "name": "Nguyen Thanh Long",
+   "email": "test.cvpii.nguyen.thanh.long@example.vn",
+   "phone": "0977000129",
+   "cv_text": "--- Trang 1 / Page 1 ---\nHọ tên / Name: Nguyễn Thành Long\nThành tích / Achievements\nNăm 2020: Long dẫn dắt team 5 người.\n",
+   "expect": "masked",
+   "absent": [
+    "Nguyễn Thành Long",
+    "Long dẫn"
+   ],
+   "placeholders": {
+    "NAME": 2
+   },
+   "kept": [
+    "Năm 2020",
+    "Thành tích / Achievements"
+   ],
+   "note": "C-08-003b accents: stored without diacritics; the CV's accented full name is recovered and used as the name. A lone middle name (Thành) is never masked (Hoang, Dec 7), so 'Thành tích' is kept"
+  },
+  {
+   "case_id": "CV-PII-30",
+   "tenant": "carbon_bank",
+   "name": "Nguyen Van Nam",
+   "email": "test.cvpii.nguyen.van.nam@example.vn",
+   "phone": "0977000130",
+   "cv_text": "--- Trang 1 / Page 1 ---\nKỹ năng / Skills: Go, SQL\nNăm 2020 tham gia dự án thanh toán.\nNam phụ trách backend.\n",
+   "expect": "withheld",
+   "reason": "leftover_name_part",
+   "absent": [
+    "Năm"
+   ],
+   "placeholders": {},
+   "note": "C-08-003b accents: stored without diacritics and the full name never written. The masker keeps 'Năm' (an accented word is never folded) and masks 'Nam'; the check folds, so 'Năm' holds the CV back (SPEC-08 known limit)"
+  },
+  {
+   "case_id": "CV-PII-31",
+   "tenant": "carbon_bank",
+   "name": "Tôn Thị Mai",
+   "email": "test.cvpii.ton.thi.mai@example.vn",
+   "phone": "0977000131",
+   "cv_text": "--- Trang 1 / Page 1 ---\nHọ tên / Name: Tôn Thị Mai\nKỹ năng / Skills: Go, SQL\nHọc vấn / Education\nĐại học Tôn Đức Thắng (2015-2019)\n",
+   "expect": "masked",
+   "absent": [
+    "Tôn Thị Mai"
+   ],
+   "placeholders": {
+    "NAME": 1
+   },
+   "kept": [
+    "Đại học Tôn Đức Thắng (2015-2019)"
+   ],
+   "note": "A school named after someone with the candidate's family name: kept, not withheld (Dec 7)"
+  },
+  {
+   "case_id": "CV-PII-32",
+   "tenant": "carbon_bank",
+   "name": "Trần Văn Khoa",
+   "email": "test.cvpii.tran.van.khoa@example.vn",
+   "phone": "0977000132",
+   "cv_text": "--- Trang 1 / Page 1 ---\nHọ tên / Name: Trần Văn Khoa\nKỹ năng / Skills: Go, SQL\nHọc vấn / Education\nTHPT Trần Phú (2008-2011)\nĐịa chỉ / Address: 45 Đường Trần Hưng Đạo, Quận 1\nThực tập tại chi nhánh Trần Hưng Đạo.\n",
+   "expect": "masked",
+   "absent": [
+    "Trần Văn Khoa",
+    "45 Đường Trần Hưng Đạo"
+   ],
+   "placeholders": {
+    "NAME": 1,
+    "ADDRESS": 1
+   },
+   "kept": [
+    "THPT Trần Phú (2008-2011)",
+    "chi nhánh Trần Hưng Đạo"
+   ],
+   "note": "The family name in a school and a street: the place is kept in prose; the candidate's own address line is masked as [ADDRESS] (it is personal data)"
+  },
+  {
+   "case_id": "CV-PII-33",
+   "tenant": "carbon_bank",
+   "name": "Nguyễn Minh Huệ",
+   "email": "test.cvpii.nguyen.minh.hue@example.vn",
+   "phone": "0977000133",
+   "cv_text": "--- Trang 1 / Page 1 ---\nHọ tên / Name: Nguyễn Minh Huệ\nKỹ năng / Skills: Go, SQL\nVăn phòng trên đường Nguyễn Huệ, Quận 1.\n",
+   "expect": "masked",
+   "absent": [
+    "Nguyễn Minh Huệ",
+    "Nguyễn Huệ"
+   ],
+   "placeholders": {
+    "NAME": 2
+   },
+   "kept": [
+    "đường Nguyễn [NAME]"
+   ],
+   "note": "A street named like the candidate (family + given): 'Huệ' is masked as a lone given name, so 'đường Nguyễn [NAME]' (accepted over-masking)"
+  }
+ ]
+}

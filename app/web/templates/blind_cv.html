@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Blind CV · Pragmati ATS{% endblock %}
+{% block content %}
+  {# Row 08: what a guest will see. This page gets only mask()'s result and the candidate id, nothing else from the
+     record, so no name, contact or raw CV text can reach it. Withheld has no text, so it can only show the message. #}
+  <p class="crumbs"><a href="/candidates/{{ candidate_id }}?tab=cv">Back to the profile</a></p>
+  <h1>Blind CV</h1>
+  {% if masked %}
+    <p class="muted">What a guest will see. Personal details are replaced by placeholders such as [NAME].</p>
+    <div class="cv" data-mask="masked" data-mask-version="{{ result.rule_version }}"
+         data-placeholders="{% for kind, n in result.counts | dictsort %}{{ kind }}:{{ n }}{% if not loop.last %} {% endif %}{% endfor %}">{{ result.text }}</div>
+  {% else %}
+    <p data-mask="withheld" data-withheld-reason="{{ result.reason_code }}">This CV couldn't be masked safely, so it isn't shown. Nothing was shared.</p>
+  {% endif %}
+{% endblock %}

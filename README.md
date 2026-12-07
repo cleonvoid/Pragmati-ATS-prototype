@@ -16,19 +16,19 @@ Rules: `CLAUDE.md`. How we work: `docs/WORKFLOW.md`.
 - **No `.env` needed for the demo.** Every setting has a dummy default in `docker-compose.yml`. `.env.example` only lists the names, so copy it
   to `.env` only if you want to change a value. The real `.env` stays out of git.
 - **First build:** about 10 s on a machine that already has the two base images (`python:3.15.2-slim`, `postgres:18.6-alpine3.24`);
-  measured with `docker compose build --no-cache --pull`. On a clean machine add the time to download them (not measured).
+  measured with `docker compose -p ats-fullapp build --no-cache --pull`. On a clean machine add the time to download them (not measured).
 
 ## Run it
 
 ```bash
 git clone https://github.com/cleonvoid/Pragmati-ATS-prototype && cd Pragmati-ATS-prototype
-docker compose up --build -d       # db → init (migrate + seed if empty) → app on :8000, sims on :8001, worker
+scripts/fullapp_up.sh             # = docker compose -p ats-fullapp up --build -d; db → init (migrate + seed if empty) → app on :8000, sims on :8001, worker
 ```
 
 `-d` runs it in the background, so the same terminal stays free for every command below.
 
 **Ready when** `curl -s http://localhost:8000/healthz` answers `{"ok":true}` (about 5 s after `up` returns) and
-`docker compose ps -a` shows `init` as `Exited (0)` and `app`, `sims`, `worker` and `db` as `Up`.
+`docker compose -p ats-fullapp ps -a` shows `init` as `Exited (0)` and `app`, `sims`, `worker` and `db` as `Up`.
 
 Then open http://localhost:8000 and pick a persona in the header. **Before you pick one, the page is HTTP `401` with the persona picker:
 that is expected** (no persona, no tenant; there is never a default). The simulators' root, http://localhost:8001, is a plain `404`; their pages are under `/sim/…`.
@@ -38,17 +38,17 @@ The seed loads when the DB is empty, so **a fresh `up` needs no `--reset`**. Use
 
 | Command | What it does |
 | --- | --- |
-| `docker compose up --build -d` | Starts everything. `init` applies migrations and seeds **only an empty DB**, so a restart never wipes data. |
-| `docker compose exec app python -m app.seed --reset` | Wipes the schema and reloads the seed. Deliberate only. |
-| `docker compose exec app python -m app.seed --reset-hires` | Clears only Carbon Bank's hand-off data (see "Hand-off", below); never Silico's placements. Safe between clinic participants: imports survive. |
-| `docker compose exec app pytest` | Runs the tests against a separate database, `pragmati_test`, so the demo data is untouched. Expect **768 passed in about 2 minutes**. |
+| `docker compose -p ats-fullapp up --build -d` | Starts everything. `init` applies migrations and seeds **only an empty DB**, so a restart never wipes data. |
+| `docker compose -p ats-fullapp exec app python -m app.seed --reset` | Wipes the schema and reloads the seed. Deliberate only. |
+| `docker compose -p ats-fullapp exec app python -m app.seed --reset-hires` | Clears only Carbon Bank's hand-off data (see "Hand-off", below); never Silico's placements. Safe between clinic participants: imports survive. |
+| `docker compose -p ats-fullapp exec app pytest` | Runs the tests against a separate database, `pragmati_test`, so the demo data is untouched. Expect **768 passed in about 2 minutes**. |
 | `scripts/smoke_00.sh` | From the host, after `up`: checks health, the services, the worker heartbeat and the seed. Ends with `PASS: AC-00-01`. |
-| `docker compose logs --no-color app sims worker \| docker compose exec -T app python tests/scan_logs.py` | Checks the container logs for any name, email, phone or national ID in the demo DB (counts only; exit 0 = clean). |
-| `docker compose exec app python scripts/make_fixtures.py` | Regenerates every fixture (deterministic; the output is committed, so `git status` stays clean). |
+| `docker compose -p ats-fullapp logs --no-color app sims worker \| docker compose -p ats-fullapp exec -T app python tests/scan_logs.py` | Checks the container logs for any name, email, phone or national ID in the demo DB (counts only; exit 0 = clean). |
+| `docker compose -p ats-fullapp exec app python scripts/make_fixtures.py` | Regenerates every fixture (deterministic; the output is committed, so `git status` stays clean). |
 
 ### Proof scripts
 
-Run them from the repo root, on the host, after `docker compose up --build -d`. Each prints PASS/FAIL lines, counts and codes only, never personal data,
+Run them from the repo root, on the host, after `docker compose -p ats-fullapp up --build -d`. Each prints PASS/FAIL lines, counts and codes only, never personal data,
 and ends with `ALL PASS` (exit 0). **Every one except `proof_02.sh` runs `--reset` before and after, so it wipes the demo DB** and leaves it freshly seeded:
 don't run them while someone is using the demo. `proof_02.sh` runs `--reset-hires` instead.
 
@@ -71,7 +71,7 @@ Services: `db` (Postgres 18.6), `init` (one-shot), `app` (FastAPI + uvicorn, :80
 
 ## Stack won't start
 
-`app`, `sims` and `worker` wait for `init`. If `init` fails, nothing else starts. See why with `docker compose logs init`.
+`app`, `sims` and `worker` wait for `init`. If `init` fails, nothing else starts. See why with `docker compose -p ats-fullapp logs init`.
 
 **`MigrationChanged: migration … was changed after it was applied (checksum mismatch)`** (or `… was applied but its file is
 gone`). When the runner applies a migration it stores the file's SHA-256 in `schema_migrations.checksum`. Before it applies
@@ -83,7 +83,7 @@ deleted) after it ran on this database, so the database no longer matches its ow
 3. Put the edited file back: `git restore db/migrations/<file>`. (If `git diff` shows nothing, the edit was already committed:
    `git log -p -- db/migrations/<file>` finds the commit; take the file back from before it with
    `git show <commit>^:db/migrations/<file> > db/migrations/<file>`.)
-4. `docker compose up -d` again.
+4. `docker compose -p ats-fullapp up -d` again.
 
 **Never update the stored checksum to match the edited file.** The check exists to stop exactly that: an applied migration
 must stay as it ran, and changes go in a new one (CLAUDE.md Rules). Migration files keep LF line endings (`.gitattributes`),
@@ -132,7 +132,7 @@ The header says how many events the figures come from and since when. On the dem
 **To see figures at hand-in:**
 
 ```bash
-docker compose up --build -d
+docker compose -p ats-fullapp up --build -d
 scripts/demo_activity.sh      # then open http://localhost:8000/impact
 ```
 
@@ -245,7 +245,7 @@ Import jobs go through **Postgres as the queue**: the `outbox` table, claimed wi
 ### Logs
 
 uvicorn's own access log is off (`--no-access-log`): it prints the full URL, and "name contains" is a GET, so a name would land in
-`docker compose logs`. `app/web/access_log.py` writes one line per request instead, `method=GET route=/pool/results status=200
+`docker compose -p ats-fullapp logs`. `app/web/access_log.py` writes one line per request instead, `method=GET route=/pool/results status=200
 latency_ms=7`: the route **template**, never the query string or the raw path. A request no route matched shows `route=unmatched`.
 
 ### Known limits
@@ -416,7 +416,7 @@ When another pod's placement withdraws your pod's submittal, the **Pool page** s
 The window is the tenant setting `withdrawn_banner_days` in `app/config/tenants.py` (14 for both clients; nothing in a request can change it), and the banner is drawn when the page loads: no polling, and no seen or dismiss state.
 It never names the pod that placed the engineer, and a pod sees only its own withdrawals. Carbon Bank never has any, so it never sees the banner.
 **Known limit (CL-10):** if the placing pod later cancels, your submittal stays withdrawn and still counts. Nothing restores a withdrawn submittal yet; Silico's leadership hasn't decided whether a contact should hold a candidate.
-`scripts/proof_06.sh` (after `docker compose up --build -d`; about 20 s) has Pod A place the collision engineer through the app and checks what each persona sees. Like the other proof scripts it runs `--reset` before and after, so it wipes the demo DB.
+`scripts/proof_06.sh` (after `docker compose -p ats-fullapp up --build -d`; about 20 s) has Pod A place the collision engineer through the app and checks what each persona sees. Like the other proof scripts it runs `--reset` before and after, so it wipes the demo DB.
 
 ### Settings and the flag
 
@@ -442,10 +442,10 @@ A new client is a new adapter plus a `tenants` row and an entry here, never a ch
 
 ### Proof script
 
-`scripts/proof_03.sh` (after `docker compose up --build -d`; about a minute) runs `proof_02.sh`, then SPEC-03's seven flows over real HTTP, the full bench cycle
+`scripts/proof_03.sh` (after `docker compose -p ats-fullapp up --build -d`; about a minute) runs `proof_02.sh`, then SPEC-03's seven flows over real HTTP, the full bench cycle
 (roll off → search shows *Available from* → Pod A places → Pod B sees *Placed by another pod* → roll off again → available again), and a loop of **20 placements, each followed by a roll-off**.
 It then prints, as `n / min / median / p95 / max` (nearest-rank percentiles): the ATS's `202` reply time to a roll-off, as the ERP simulator measured it (every reply must be under 500 ms), and the webhook `latency_ms` from the worker's log.
-Then the signature by hand with `openssl`, the break-it checks, and the personal-data scans: events, outbox and the simulator's log, `docker compose logs`, the simulator page and the consoles.
+Then the signature by hand with `openssl`, the break-it checks, and the personal-data scans: events, outbox and the simulator's log, `docker compose -p ats-fullapp logs`, the simulator page and the consoles.
 **It runs `--reset` before and after** (the Silico reset is parked, so `--reset-hires` is not enough), which wipes the demo database and leaves it freshly seeded. Don't run it while someone is using the demo.
 
 ## Mock services
