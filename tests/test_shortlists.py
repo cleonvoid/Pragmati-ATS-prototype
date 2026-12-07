@@ -118,12 +118,12 @@ def test_core_placed_and_withheld_are_refused(fresh_db, admin_conn, client):
 def test_core_twenty_items_at_most_and_remove_frees_a_slot(fresh_db, admin_conn):
     from app.core import shortlists
 
-    people = standard_candidates(admin_conn, "carbon_bank", 21)
-    sl = make_shortlist(admin_conn, "carbon_bank", "cb-ta", people[:20])
-    with as_persona("cb_recruiter") as conn:
-        assert refused_code(lambda: shortlists.add_item(conn, sl["shortlist_id"], people[20], profile=profile("carbon_bank"))) == "full"
+    people = standard_candidates(admin_conn, "silico", 21)  # Silico: the seed has only 15 standard Carbon Bank candidates
+    sl = make_shortlist(admin_conn, "silico", "pod-a", people[:20])
+    with as_persona("silico_pod_a") as conn:
+        assert refused_code(lambda: shortlists.add_item(conn, sl["shortlist_id"], people[20], profile=profile("silico"))) == "full"
         assert shortlists.remove_item(conn, sl["shortlist_id"], sl["item_ids"][0]) is True
-        assert shortlists.add_item(conn, sl["shortlist_id"], people[20], profile=profile("carbon_bank"))
+        assert shortlists.add_item(conn, sl["shortlist_id"], people[20], profile=profile("silico"))
     assert len(events_named(admin_conn, "shortlist_item_removed", shortlist_id=sl["shortlist_id"])) == 1
 
 
@@ -181,12 +181,62 @@ def test_core_other_pod_and_tenant_get_not_found(fresh_db, admin_conn):
     assert admin_conn.execute("select revoked_at from guest_links where id = %s", (link["link_id"],)).fetchone()[0] is None
 
 
+def test_core_carbon_bank_add_item_and_create_link(fresh_db, admin_conn):
+    """Hoang, C-09-003 approval: the seed keeps its 15 standard Carbon Bank candidates, so the Carbon Bank path gets its own
+    small test (3 candidates). Rows carry the sharer's pod, never an empty one; an empty pod setting fails closed."""
+    from app.core import shortlists
+    from app.db.session import tenant_tx
+    from app.web.auth import Persona
+
+    a, b, c = standard_candidates(admin_conn, "carbon_bank", 3)
+    lid = str(uuid.uuid4())
+    with as_persona("cb_recruiter") as conn:
+        sid = shortlists.create_shortlist(conn, "Branch tellers")
+        items = [shortlists.add_item(conn, sid, cid, profile=profile("carbon_bank")) for cid in (a, b)]
+        shortlists.create_link(conn, sid, link_id=lid, token_sha256=hashlib.sha256(lid.encode()).digest(),
+                               reviewer_label="Branch manager", hours=24)
+    pods = admin_conn.execute(
+        "select (select pod_id from shortlists where id = %(s)s), array(select distinct pod_id from shortlist_items "
+        "where shortlist_id = %(s)s), (select pod_id from guest_links where id = %(l)s)", {"s": sid, "l": lid}).fetchone()
+    assert pods == ("cb-ta", ["cb-ta"], "cb-ta")
+    assert len(items) == 2 and [e["expires_in_hours"] for e in events_named(admin_conn, "guest_link_created", link_id=lid)] == [24]
+    no_pod = Persona("cb_recruiter", "carbon_bank", "", "recruiter")
+    with pytest.raises(psycopg.Error), tenant_tx(no_pod) as conn:
+        shortlists.create_shortlist(conn, "No pod")
+    with tenant_tx(no_pod) as conn:
+        with pytest.raises(shortlists.NotFound):
+            shortlists.add_item(conn, sid, c, profile=profile("carbon_bank"))
+        with pytest.raises(shortlists.NotFound):
+            shortlists.create_link(conn, sid, link_id=str(uuid.uuid4()), token_sha256=b"n" * 32,
+                                   reviewer_label="No pod", hours=72)
+    assert admin_conn.execute("select count(*) from shortlists where pod_id is null or pod_id = ''").fetchone()[0] == 0
+
+
+LINK_FIELDS = {"link_id", "reviewer_label", "state", "created_at", "expires_at", "revoked_at", "last_opened", "decisions"}
+
+
+def test_core_view_shows_last_opened_and_nothing_else_about_the_reviewer(fresh_db, admin_conn):
+    """Hoang, C-09-003: the sharer sees when a link was last used (guest_links.last_used_at) as a timestamp, nothing more."""
+    from app.core import shortlists
+
+    sl = make_shortlist(admin_conn, "carbon_bank", "cb-ta", standard_candidates(admin_conn, "carbon_bank", 1))
+    opened, never = make_link(admin_conn, sl, mint=False), make_link(admin_conn, sl, mint=False)
+    at = admin_conn.execute("update guest_links set last_used_at = now() - interval '5 minutes' where id = %s "
+                            "returning last_used_at", (opened["link_id"],)).fetchone()[0]
+    with as_persona("cb_recruiter") as conn:
+        view = shortlists.shortlist_view(conn, sl["shortlist_id"])
+    links = {link["link_id"]: link for link in view["links"]}
+    assert all(set(link) == LINK_FIELDS for link in links.values()), [sorted(link) for link in links.values()]
+    assert links[opened["link_id"]]["last_opened"] == at and links[never["link_id"]]["last_opened"] is None
+    assert {link["state"] for link in links.values()} == {"active"}
+
+
 def _add(sid: str, cid: str, out: dict):
     from app.core import shortlists
 
     try:
-        with as_persona("cb_recruiter") as conn:
-            out["item"] = shortlists.add_item(conn, sid, cid, profile=profile("carbon_bank"))
+        with as_persona("silico_pod_a") as conn:
+            out["item"] = shortlists.add_item(conn, sid, cid, profile=profile("silico"))
     except shortlists.Refused as exc:
         out["refused"] = exc.code
     except Exception as exc:
@@ -200,12 +250,12 @@ def test_two_adds_on_a_19_item_shortlist_one_wins(fresh_db, admin_conn, monkeypa
     from app.web.auth import Persona
 
     monkeypatch.setenv("PGOPTIONS", f"-c lock_timeout={LOCK_TIMEOUT}")
-    people = standard_candidates(admin_conn, "carbon_bank", 21)
-    sl = make_shortlist(admin_conn, "carbon_bank", "cb-ta", people[:19])
-    tx = tenant_tx(Persona("cb_hr_exec", "carbon_bank", "cb-ta", "hr_exec"))
+    people = standard_candidates(admin_conn, "silico", 21)  # Silico: the seed has only 15 standard Carbon Bank candidates
+    sl = make_shortlist(admin_conn, "silico", "pod-a", people[:19])
+    tx = tenant_tx(Persona("silico_pod_a", "silico", "pod-a", "recruiter"))
     conn = tx.__enter__()
     try:
-        assert shortlists.add_item(conn, sl["shortlist_id"], people[19], profile=profile("carbon_bank"))
+        assert shortlists.add_item(conn, sl["shortlist_id"], people[19], profile=profile("silico"))
         out = {}
         t = threading.Thread(target=_add, args=(sl["shortlist_id"], people[20], out))
         t.start()
@@ -354,3 +404,13 @@ def test_sharer_page_shows_decisions_history_and_escapes_comments(fresh_db, clie
     assert r.text.count("data-decision-id=") == 2, "the latest and the history"
     assert "&lt;script&gt;" in r.text and '<script>alert' not in r.text and "<b>bold" not in r.text
     assert "Committee member 1" in r.text and f'data-link-id="{link["link_id"]}"' in r.text and 'data-link-state="active"' in r.text
+
+
+def test_sharer_page_shows_last_opened_only_for_an_opened_link(fresh_db, client, admin_conn):
+    """Hoang, C-09-003: "last opened" is a timestamp (data-last-opened), shown only once a guest has used the link."""
+    sl = make_shortlist(admin_conn, "carbon_bank", "cb-ta", standard_candidates(admin_conn, "carbon_bank", 1))
+    opened, _never = make_link(admin_conn, sl, mint=False), make_link(admin_conn, sl, mint=False)
+    admin_conn.execute("update guest_links set last_used_at = now() where id = %s", (opened["link_id"],))
+    login(client, "cb_recruiter")
+    r = client.get(f"/shortlists/{sl['shortlist_id']}")
+    assert r.status_code == 200 and r.text.count("data-last-opened=") == 1

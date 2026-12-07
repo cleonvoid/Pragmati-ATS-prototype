@@ -19,7 +19,9 @@ import uuid
 from pathlib import Path
 from types import SimpleNamespace
 
-from conftest import engineer_id, events_named, hire, login, place
+import pytest
+
+from conftest import engineer_id, events_named, hire, login, make_link, make_shortlist, place, set_persona, standard_candidates
 from test_placement_lock import LOCK_TIMEOUT, assert_waits_on, web_in_thread
 
 APP = Path(__file__).resolve().parent.parent / "app"
@@ -106,6 +108,80 @@ def test_lock_order_scan_catches_planted_locks(tmp_path):
         ("planted.py", 9), ("planted.py", 10)]
 
 
+# 1b. Row 09 (Hoang, C-09-001 STOP): no path takes the link row and then the shortlist row ------------------------------
+
+KIND_OF_KEYWORD = {"shortlist_id": "shortlist", "link_id": "link"}  # lock_for_update takes them in this order in one call
+KIND_OF_TABLE = {"shortlists": "shortlist", "guest_links": "link"}
+
+
+def _is_helper_call(node) -> bool:
+    return isinstance(node, ast.Call) and HELPER in (getattr(node.func, "id", None), getattr(node.func, "attr", None))
+
+
+def find_link_then_shortlist(folder: Path) -> list[tuple[str, int, str]]:
+    """(file, line, function) of every function that locks a guest link row and later a shortlist row: a lock_for_update
+    call with link_id= before one with shortlist_id=, or a lock clause on guest_links before one on shortlists (as in the
+    helper itself). One call with both keywords is in order: the helper takes the shortlist first.
+    shortcut: per function, in source order; a path that spreads the two locks over two functions is covered by the
+    database (the guest role can't lock a shortlist row, test_guest_role.py) and the per-path table at C-09-003's STOP."""
+    hits = []
+    for path in sorted(folder.rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        docs = _docstrings(tree)
+        for fn in ast.walk(tree):
+            if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            seq = []  # (line, column, order within one call, kind)
+            for node in ast.walk(fn):
+                if _is_helper_call(node):
+                    given = {k.arg for k in node.keywords}
+                    seq += [(node.lineno, node.col_offset, n, kind) for n, (kw, kind) in enumerate(KIND_OF_KEYWORD.items())
+                            if kw in given]
+            for node, text in _strings(fn):
+                if id(node) in docs or not ROW_LOCK.search(text):
+                    continue
+                seq += [(node.lineno, node.col_offset, 0, kind) for table, kind in KIND_OF_TABLE.items()
+                        if re.search(rf"\b{table}\b", text)]
+            kinds = [kind for *_, kind in sorted(seq)]
+            if "link" in kinds and "shortlist" in kinds[kinds.index("link"):]:
+                hits.append((str(path.relative_to(folder)), fn.lineno, fn.name))
+    return sorted(set(hits))
+
+
+def test_no_function_locks_a_link_then_its_shortlist():
+    assert find_link_then_shortlist(APP) == []
+
+
+def test_link_then_shortlist_scan_catches_planted_sequences(tmp_path):
+    """The check isn't vacuous: each way of taking the link row before the shortlist row is found; the right orders aren't."""
+    (tmp_path / "planted.py").write_text(
+        "from app.core import locks\n"
+        "from app.core.locks import lock_for_update\n"
+        "def revoke_backwards(conn, s, l):\n"  # line 3: two helper calls, link first
+        "    lock_for_update(conn, link_id=l)\n"
+        "    lock_for_update(conn, shortlist_id=s)\n"
+        "def decide_then_touch(conn, s, l):\n"  # line 6: the module-qualified form, link then shortlist (and link)
+        "    locks.lock_for_update(conn, link_id=l)\n"
+        "    locks.lock_for_update(conn, shortlist_id=s, link_id=l)\n"
+        "def helper_backwards(conn, s, l):\n"  # line 9: raw lock clauses in the wrong order
+        "    conn.execute('select 1 from guest_links where id = %s for update', (l,))\n"
+        "    conn.execute('select 1 from shortlists where id = %s for update', (s,))\n"
+        "def revoke_right(conn, s, l):\n"  # allowed: one call, the helper orders it
+        "    lock_for_update(conn, shortlist_id=s, link_id=l)\n"
+        "def two_calls_right(conn, s, l):\n"  # allowed: shortlist, then link
+        "    lock_for_update(conn, shortlist_id=s)\n"
+        "    lock_for_update(conn, link_id=l)\n"
+        "def guest_only(conn, l):\n"  # allowed: the link alone
+        "    lock_for_update(conn, link_id=l)\n"
+        "    conn.execute('select id from shortlists where id = %s', (l,))\n"  # a plain read is no lock
+        "def helper_right(conn, s, l):\n"  # allowed: the helper's own order
+        "    conn.execute('select 1 from shortlists where id = %s for update', (s,))\n"
+        "    conn.execute('select 1 from guest_links where id = %s for update', (l,))\n"
+    )
+    assert find_link_then_shortlist(tmp_path) == [
+        ("planted.py", 3, "revoke_backwards"), ("planted.py", 6, "decide_then_touch"), ("planted.py", 9, "helper_backwards")]
+
+
 class _Recorder:
     """A stand-in connection: records each statement lock_for_update runs and answers like a found row."""
 
@@ -128,13 +204,100 @@ def test_lock_helper_takes_shortlist_link_import_candidate_hire_in_that_order():
     ids = {k: str(uuid.uuid4()) for k in ("shortlist", "link", "row", "candidate", "hire")}
     locks.lock_for_update(conn, ids["candidate"], ids["hire"], import_row_id=ids["row"],
                           shortlist_id=ids["shortlist"], link_id=ids["link"])
+    taken = [s for s in conn.sql if ROW_LOCK.search(s)]  # the other statement reads the transaction id (runtime check)
     tables = [next(t for t in ("shortlists", "guest_links", "import_rows", "candidates", "hires") if re.search(rf"\bfrom {t}\b", s))
-              for s in conn.sql]
+              for s in taken]
     assert tables == ["shortlists", "guest_links", "import_rows", "candidates", "hires"], conn.sql
-    assert all(ROW_LOCK.search(s) for s in conn.sql), conn.sql
+    assert len(conn.sql) == len(taken) + 1, conn.sql
     only_link = _Recorder()
     assert locks.lock_for_update(only_link, link_id=ids["link"]) is None
-    assert len(only_link.sql) == 1 and "guest_links" in only_link.sql[0]
+    assert [s for s in only_link.sql if ROW_LOCK.search(s)] == ["select 1 from guest_links where id = %s for update"]
+
+
+# 1c. The runtime check (Hoang, C-09-003 approval): lock_for_update remembers the highest rank it has locked in the current
+# transaction and raises LockOrderViolation, before locking, when a lower-ranked lock follows. It sees what the source scan
+# can't: a path that spreads its locks over two functions.
+
+
+def _one_link(admin):
+    return make_link(admin, make_shortlist(admin, "carbon_bank", "cb-ta", standard_candidates(admin, "carbon_bank", 1)), mint=False)
+
+
+def _as_cb_exec(conn):
+    set_persona(conn, "carbon_bank", "cb-ta", "hr_exec")
+
+
+def test_runtime_check_catches_link_then_shortlist_split_over_two_functions(fresh_db, admin_conn, app_conn):
+    from app.core import locks
+
+    link = _one_link(admin_conn)
+
+    def f2(conn):
+        locks.lock_for_update(conn, shortlist_id=link["shortlist_id"])
+
+    def f1(conn):
+        locks.lock_for_update(conn, link_id=link["link_id"])
+        f2(conn)
+
+    assert not [h for h in find_link_then_shortlist(Path(__file__).parent) if h[2] in ("f1", "f2")], \
+        "the source scan can't see it: one lock per function"
+    with app_conn.transaction():
+        _as_cb_exec(app_conn)
+        with pytest.raises(locks.LockOrderViolation) as exc:
+            f1(app_conn)
+    assert "shortlist" in str(exc.value) and "guest link" in str(exc.value)
+
+
+def test_runtime_check_allows_the_right_order_split_over_two_functions(fresh_db, admin_conn, app_conn):
+    from app.core import locks
+
+    link = _one_link(admin_conn)
+    with app_conn.transaction():
+        _as_cb_exec(app_conn)
+        locks.lock_for_update(app_conn, shortlist_id=link["shortlist_id"])
+        locks.lock_for_update(app_conn, link_id=link["link_id"])
+        locks.lock_for_update(app_conn, link_id=link["link_id"])  # the same rank again is fine
+
+
+def test_runtime_check_allows_a_row_already_held_but_not_another(fresh_db, admin_conn, app_conn):
+    """Re-locking a row the transaction holds never waits (revoke twice, then create a link, in one transaction); a
+    different shortlist after a link would."""
+    from app.core import locks
+
+    link = _one_link(admin_conn)
+    other = make_shortlist(admin_conn, "carbon_bank", "cb-ta", [])["shortlist_id"]
+    with app_conn.transaction():
+        _as_cb_exec(app_conn)
+        locks.lock_for_update(app_conn, shortlist_id=link["shortlist_id"], link_id=link["link_id"])
+        locks.lock_for_update(app_conn, shortlist_id=link["shortlist_id"], link_id=link["link_id"])
+        locks.lock_for_update(app_conn, shortlist_id=link["shortlist_id"])
+        with pytest.raises(locks.LockOrderViolation):
+            locks.lock_for_update(app_conn, shortlist_id=other)
+
+
+def test_runtime_check_starts_again_in_each_transaction(fresh_db, admin_conn, app_conn):
+    """Ranks are kept per transaction: a connection that locked a link, committed, then locks a shortlist is in order."""
+    from app.core import locks
+
+    link = _one_link(admin_conn)
+    with app_conn.transaction():
+        _as_cb_exec(app_conn)
+        locks.lock_for_update(app_conn, link_id=link["link_id"])
+    with app_conn.transaction():
+        _as_cb_exec(app_conn)
+        locks.lock_for_update(app_conn, shortlist_id=link["shortlist_id"])
+
+
+def test_runtime_check_catches_the_older_kinds_too(fresh_db, admin_conn, app_conn):
+    """A candidate after a hire's lock (candidate → hire is the rule), across two calls."""
+    from app.core import locks
+
+    cid = standard_candidates(admin_conn, "carbon_bank", 1)[0]
+    with app_conn.transaction():
+        _as_cb_exec(app_conn)
+        locks.lock_for_update(app_conn, cid)
+        with pytest.raises(locks.LockOrderViolation):
+            locks.lock_for_update(app_conn, shortlist_id=str(uuid.uuid4()))
 
 
 # 2. One true interleaving: Retry vs the worker ----------------------------------------------------------------------

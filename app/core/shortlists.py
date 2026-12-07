@@ -1,0 +1,194 @@
+"""Shortlists and guest review links (row 09, SPEC-09). Client-neutral: no tenant or client system is named here.
+
+Sharer side (C-09-003): create a shortlist, add and remove items, create and revoke guest links, and the shortlist page's
+view. Every function runs in the caller's transaction (the web layer's `tenant_tx`), so RLS keeps it to the sharer's
+tenant and pod: another pod's shortlist, item or link is simply not found. Nothing here commits.
+
+Locks (CLAUDE.md Rules, one lock order): every change takes the shortlist row first, through `lock_for_update`, so the
+20-item and 10-link caps hold with two sharers at once. Revoke takes the shortlist and then the link in one call. The
+guest side (C-09-004) takes only its link row.
+
+The core never sees a guest token, only its SHA-256. A refusal is a code (`Refused.code`, one of SHORTLIST_REFUSALS or
+"links_full"), never text a person typed.
+"""
+
+import uuid
+
+from app.core import masking, placements
+from app.core.events import LINK_LIFETIMES_HOURS, emit
+from app.core.locks import lock_for_update
+
+MAX_ITEMS = 20
+MAX_LINKS = 10  # unrevoked and unexpired, per shortlist
+TITLE_MAX, LABEL_MAX = 80, 60  # the checks in migration 012
+STANDARD_TIER = "standard"
+
+
+class NotFound(Exception):
+    """The shortlist, item, link or candidate doesn't exist or isn't visible to this sharer (the two look the same)."""
+
+
+class Refused(Exception):
+    def __init__(self, code: str):
+        super().__init__(code)
+        self.code = code
+
+
+def _uuid(value) -> str:
+    try:
+        return str(uuid.UUID(str(value)))
+    except ValueError:
+        raise NotFound() from None
+
+
+def _visible(conn, sid: str) -> None:
+    """Called right after the lock (each path calls lock_for_update itself, so tests/test_lock_order.py sees the order)."""
+    if conn.execute("select 1 from shortlists where id = %s", (sid,)).fetchone() is None:
+        raise NotFound()
+
+
+def _touch(conn, sid: str) -> None:
+    conn.execute("update shortlists set updated_at = now() where id = %s", (sid,))
+
+
+def create_shortlist(conn, title: str, ui_trigger: str = "shortlist_create") -> str:
+    title = (title or "").strip()
+    if not 1 <= len(title) <= TITLE_MAX:
+        raise ValueError(f"title must be 1 to {TITLE_MAX} characters")
+    sid = conn.execute(
+        "insert into shortlists (tenant_id, pod_id, title) values (nullif(current_setting('app.tenant_id', true), ''), "
+        "nullif(current_setting('app.pod_id', true), ''), %s) returning id::text", (title,)
+    ).fetchone()[0]
+    emit(conn, "shortlist_created", ui_trigger, {"shortlist_id": sid})
+    return sid
+
+
+def _refuse(conn, sid: str, code: str, ui_trigger: str):
+    emit(conn, "shortlist_item_refused", ui_trigger, {"shortlist_id": sid, "reason": code})
+    raise Refused(code)
+
+
+def add_item(conn, shortlist_id, candidate_id, *, profile: dict, ui_trigger: str = "shortlist_add_item") -> str:
+    """Add a candidate the sharer can see, if it is standard tier, not placed, not already on, the shortlist isn't full and
+    its CV masks safely (FR-09-01). Returns the new item id; Refused(code) writes shortlist_item_refused first."""
+    sid = _uuid(shortlist_id)
+    lock_for_update(conn, shortlist_id=sid)
+    _visible(conn, sid)
+    cid = _uuid(candidate_id)
+    row = conn.execute("select confidentiality_tier, availability from candidates where id = %s", (cid,)).fetchone()
+    if row is None:
+        raise NotFound()
+    tier, availability = row
+    if tier != STANDARD_TIER:
+        _refuse(conn, sid, "restricted", ui_trigger)
+    if placements.is_placed(availability):
+        _refuse(conn, sid, "placed", ui_trigger)
+    active = conn.execute(
+        "select count(*), count(*) filter (where candidate_id = %s) from shortlist_items "
+        "where shortlist_id = %s and removed_at is null", (cid, sid)
+    ).fetchone()
+    if active[1]:
+        _refuse(conn, sid, "duplicate", ui_trigger)
+    if active[0] >= MAX_ITEMS:
+        _refuse(conn, sid, "full", ui_trigger)
+    if isinstance(masking.mask(conn, cid, purpose="preview", profile=profile), masking.Withheld):
+        _refuse(conn, sid, "withheld", ui_trigger)
+    item_id = conn.execute(
+        "insert into shortlist_items (tenant_id, pod_id, shortlist_id, candidate_id, position) "
+        "select s.tenant_id, s.pod_id, s.id, %s, coalesce((select max(position) from shortlist_items where shortlist_id = s.id), 0) + 1 "
+        "from shortlists s where s.id = %s returning id::text", (cid, sid)
+    ).fetchone()[0]
+    _touch(conn, sid)
+    emit(conn, "shortlist_item_added", ui_trigger, {"shortlist_id": sid, "candidate_id": cid})
+    return item_id
+
+
+def remove_item(conn, shortlist_id, item_id, ui_trigger: str = "shortlist_remove_item") -> bool:
+    """True if the item was removed now, False if it was already removed; NotFound if it isn't on this shortlist."""
+    sid = _uuid(shortlist_id)
+    lock_for_update(conn, shortlist_id=sid)
+    _visible(conn, sid)
+    iid = _uuid(item_id)
+    row = conn.execute(
+        "update shortlist_items set removed_at = now() where id = %s and shortlist_id = %s and removed_at is null "
+        "returning candidate_id::text", (iid, sid)
+    ).fetchone()
+    if row is None:
+        if conn.execute("select 1 from shortlist_items where id = %s and shortlist_id = %s", (iid, sid)).fetchone() is None:
+            raise NotFound()
+        return False
+    _touch(conn, sid)
+    emit(conn, "shortlist_item_removed", ui_trigger, {"shortlist_id": sid, "candidate_id": row[0]})
+    return True
+
+
+def create_link(conn, shortlist_id, *, link_id: str, token_sha256: bytes, reviewer_label: str, hours: int,
+                ui_trigger: str = "guest_link_create") -> None:
+    """Store a guest link for one reviewer (FR-09-02). The web layer mints the token for `link_id` and passes only its
+    SHA-256. A lifetime other than 24 h or 72 h, an empty or long label, or a bad hash is a ValueError (the web's 422)."""
+    if hours not in LINK_LIFETIMES_HOURS or isinstance(hours, bool):
+        raise ValueError("lifetime must be 24 or 72 hours")
+    label = (reviewer_label or "").strip()
+    if not 1 <= len(label) <= LABEL_MAX:
+        raise ValueError(f"reviewer label must be 1 to {LABEL_MAX} characters")
+    if not isinstance(token_sha256, bytes) or len(token_sha256) != 32:
+        raise ValueError("token_sha256 must be 32 bytes")
+    lid, sid = _uuid(link_id), _uuid(shortlist_id)
+    lock_for_update(conn, shortlist_id=sid)
+    _visible(conn, sid)
+    live = conn.execute(
+        "select count(*) from guest_links where shortlist_id = %s and revoked_at is null and expires_at > now()", (sid,)
+    ).fetchone()[0]
+    if live >= MAX_LINKS:
+        raise Refused("links_full")
+    conn.execute(
+        "insert into guest_links (id, tenant_id, pod_id, shortlist_id, token_sha256, reviewer_label, expires_at) "
+        "select %s, s.tenant_id, s.pod_id, s.id, %s, %s, now() + make_interval(hours => %s) from shortlists s where s.id = %s",
+        (lid, token_sha256, label, hours, sid),
+    )
+    _touch(conn, sid)
+    emit(conn, "guest_link_created", ui_trigger, {"shortlist_id": sid, "link_id": lid, "expires_in_hours": hours})
+
+
+def revoke_link(conn, shortlist_id, link_id, ui_trigger: str = "guest_link_revoke") -> bool:
+    """End a link at once (FR-09-08): one conditional update. True if revoked now, False if it already was (a no-op)."""
+    lid, sid = _uuid(link_id), _uuid(shortlist_id)
+    lock_for_update(conn, shortlist_id=sid, link_id=lid)  # shortlist, then link (one call): never the other way round
+    _visible(conn, sid)
+    if conn.execute("select 1 from guest_links where id = %s and shortlist_id = %s", (lid, sid)).fetchone() is None:
+        raise NotFound()
+    if conn.execute("update guest_links set revoked_at = now() where id = %s and revoked_at is null", (lid,)).rowcount == 0:
+        return False
+    _touch(conn, sid)
+    emit(conn, "guest_link_revoked", ui_trigger, {"shortlist_id": sid, "link_id": lid})
+    return True
+
+
+def shortlist_view(conn, shortlist_id) -> dict:
+    """The sharer's page (FR-09-08): the shortlist, its active items, and each link with its state, "last opened" (a
+    timestamp only) and its decisions per item, newest first (the first is the latest). No lock: a read."""
+    sid = _uuid(shortlist_id)
+    row = conn.execute("select id::text, title, created_at, updated_at from shortlists where id = %s", (sid,)).fetchone()
+    if row is None:
+        raise NotFound()
+    items = [dict(zip(("item_id", "candidate_id", "position", "full_name", "availability", "added_at"), r)) for r in conn.execute(
+        "select i.id::text, i.candidate_id::text, i.position, c.full_name, c.availability, i.added_at "
+        "from shortlist_items i left join candidates c on c.id = i.candidate_id "
+        "where i.shortlist_id = %s and i.removed_at is null order by i.position", (sid,))]
+    links = {}
+    for r in conn.execute(
+        "select id::text, reviewer_label, case when revoked_at is not null then 'revoked' when expires_at <= now() "
+        "then 'expired' else 'active' end, created_at, expires_at, revoked_at, last_used_at "
+        "from guest_links where shortlist_id = %s order by created_at, id", (sid,)
+    ):
+        links[r[0]] = dict(zip(("link_id", "reviewer_label", "state", "created_at", "expires_at", "revoked_at", "last_opened"), r))
+        links[r[0]]["decisions"] = {}
+    for link_id, item_id, *decision in conn.execute(
+        "select d.link_id::text, d.item_id::text, d.id::text, d.decision, d.reason, d.comment, d.decided_at "
+        "from shortlist_decisions d join guest_links l on l.id = d.link_id where l.shortlist_id = %s "
+        "order by d.decided_at desc, d.id desc", (sid,)
+    ):
+        links[link_id]["decisions"].setdefault(item_id, []).append(
+            dict(zip(("decision_id", "decision", "reason", "comment", "decided_at"), decision)))
+    return {"shortlist_id": row[0], "title": row[1], "created_at": row[2], "updated_at": row[3], "items": items,
+            "links": list(links.values())}

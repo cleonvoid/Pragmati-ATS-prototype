@@ -47,6 +47,7 @@ create table guest_links (
     revoked_at     timestamptz,
     window_start   timestamptz not null default now(),  -- the rate limit: requests counted since window_start
     window_count   int not null default 0,
+    last_used_at   timestamptz,  -- set by the guest's rate-limit update on each accepted request; the sharer sees "last opened"
     constraint guest_links_lifetime check (expires_at - created_at in (interval '24 hours', interval '72 hours')),
     constraint guest_links_pod_fk foreign key (tenant_id, pod_id) references pods (tenant_id, pod_id)
 );
@@ -105,7 +106,9 @@ grant select on shortlist_decisions to pragmati_app;
 -- pragmati_guest ------------------------------------------------------------------------------------------------------
 
 grant select on guest_links, shortlists, shortlist_items to pragmati_guest;
-grant update (window_start, window_count) on guest_links to pragmati_guest;  -- the rate limit (it also takes the row lock)
+-- The rate limit and "last opened", all set in the one rate-limit statement; this grant is also what lets the guest lock its
+-- own link row (FOR UPDATE needs an UPDATE grant on some column). Never revoked_at, expires_at or token_sha256 (C-09-003).
+grant update (window_start, window_count, last_used_at) on guest_links to pragmati_guest;
 grant insert on shortlist_decisions to pragmati_guest;
 grant select (id, tenant_id, pod_id, link_id, item_id, decision, reason, decided_at) on shortlist_decisions
     to pragmati_guest;  -- every column but comment (Q1: a guest never reads a comment back)

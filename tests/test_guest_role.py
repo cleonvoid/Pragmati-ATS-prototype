@@ -270,8 +270,49 @@ def test_guest_role_grants_are_exactly_these(admin_conn):
     assert "comment" in decision_cols
     assert columns == sorted(
         [("candidates", "id", "SELECT"), ("events", "id", "SELECT"),
-         ("guest_links", "window_count", "UPDATE"), ("guest_links", "window_start", "UPDATE")]
+         ("guest_links", "last_used_at", "UPDATE"), ("guest_links", "window_count", "UPDATE"),
+         ("guest_links", "window_start", "UPDATE")]
         + [("shortlist_decisions", c, "SELECT") for c in decision_cols if c != "comment"])
+
+
+# Hoang, C-09-003: the guest's UPDATE grant on guest_links is exactly window_start, window_count and last_used_at, all set in
+# the one rate-limit statement; it is what lets the guest lock its own link row. It can't lock or change another link's
+# row, can't change its own revocation, expiry or hash, and can't lock a shortlist row at all: the guest only ever takes
+# the link lock, so no guest path can take link then shortlist.
+
+
+def test_guest_locks_and_stamps_only_its_own_link(fresh_db, admin_conn):
+    sl = make_shortlist(admin_conn, "silico", "pod-a", standard_candidates(admin_conn, "silico", 1))
+    own, other = make_link(admin_conn, sl, mint=False), make_link(admin_conn, sl, mint=False)
+    with guest_conn_for(own) as guest:
+        assert ids(guest, "select id from guest_links where id = %s for update", (own["link_id"],)) == {own["link_id"]}
+        with pytest.raises(errors.LockNotAvailable), admin_conn.transaction():
+            admin_conn.execute("select 1 from guest_links where id = %s for update nowait", (own["link_id"],))
+        assert guest.execute("update guest_links set last_used_at = now(), window_count = window_count + 1 where id = %s",
+                             (own["link_id"],)).rowcount == 1
+        assert ids(guest, "select id from guest_links where id = %s for update", (other["link_id"],)) == set()
+        assert guest.execute("update guest_links set last_used_at = now() where id = %s", (other["link_id"],)).rowcount == 0
+    stamped = {str(i): t for i, t in admin_conn.execute(
+        "select id, last_used_at from guest_links where shortlist_id = %s", (sl["shortlist_id"],))}
+    assert stamped[own["link_id"]] is not None and stamped[other["link_id"]] is None
+
+
+@pytest.mark.parametrize("column", ["revoked_at", "expires_at", "token_sha256"])
+def test_guest_cannot_change_its_links_revocation_expiry_or_hash(fresh_db, admin_conn, column):
+    link = make_link(admin_conn, make_shortlist(admin_conn, "silico", "pod-a", standard_candidates(admin_conn, "silico", 1)),
+                     mint=False)
+    with guest_conn_for(link) as guest:
+        assert not denied(guest, "update guest_links set last_used_at = now() where id = %s", (link["link_id"],)), "control"
+        assert denied(guest, f"update guest_links set {column} = {column} where id = %s", (link["link_id"],))
+
+
+@pytest.mark.parametrize("mode", ["update", "no key update", "share", "key share"])
+def test_guest_cannot_lock_a_shortlist_row(fresh_db, admin_conn, mode):
+    link = make_link(admin_conn, make_shortlist(admin_conn, "silico", "pod-a", standard_candidates(admin_conn, "silico", 1)),
+                     mint=False)
+    with guest_conn_for(link) as guest:
+        assert ids(guest, "select id from shortlists") == {link["shortlist_id"]}, "control: it reads its own shortlist"
+        assert denied(guest, f"select id from shortlists where id = %s for {mode}", (link["shortlist_id"],))
 
 
 def test_masker_role_grants_are_exactly_these(admin_conn):

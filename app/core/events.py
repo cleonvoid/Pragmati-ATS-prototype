@@ -49,6 +49,14 @@ LEFTOVER_CODES = {  # app/core/leftover_check.py ORDER; a test keeps the two equ
     "leftover_name_part", "leftover_email", "leftover_digits", "leftover_url", "leftover_money", "leftover_label",
 }
 WITHHELD_REASONS = LEFTOVER_CODES | {"mask_error"}  # mask_error: the masker or the check raised, so nothing is shown
+# Row 09 (SPEC-09 FR-09-10): shortlists and guest links. Codes only; never a token, its hash, a label, a title or a comment.
+SHORTLIST_REFUSALS = {"restricted", "placed", "duplicate", "full", "withheld"}  # why a candidate can't go on a shortlist
+GUEST_LINK_REFUSALS = {"expired", "revoked", "token_mismatch"}
+DECISION_REASONS = {  # the shortlist_decisions check in migration 012 repeats these
+    "approve": {"strong_match", "good_match", "no_reason"},
+    "reject": {"skills_gap", "experience_level", "availability", "budget", "location", "other"},
+}
+LINK_LIFETIMES_HOURS = (24, 72)
 PLACEHOLDER_KINDS = (
     "name", "email", "phone", "national_id", "url", "address", "employer", "salary", "birth_date", "age", "gender",
     "ethnicity", "religion", "marital_status", "referee",
@@ -92,6 +100,8 @@ COUNT = _int_between(0, 1_000_000)
 LATENCY_MS = _number_between(0, 3_600_000)
 DURATION_SEC = _number_between(0, 86_400)
 REASON = _code(REASON_CODES)
+BOOL = lambda v: isinstance(v, bool)  # noqa: E731
+LIFETIME_HOURS = lambda v: isinstance(v, int) and not isinstance(v, bool) and v in LINK_LIFETIMES_HOURS  # noqa: E731
 BOARD = _code(BOARDS)
 POD = _code(POD_IDS)
 EXTERNAL_REF = _external_ref
@@ -134,6 +144,21 @@ ALLOWED = {
         "candidate_id": ID, "purpose": _code(MASK_PURPOSES), "rules_version": _code(MASK_RULES_VERSIONS),
         "reason": _code(WITHHELD_REASONS), "hits": COUNT, "latency_ms": LATENCY_MS,
     },
+    # Row 09 (SPEC-09 FR-09-10).
+    "shortlist_created": {"shortlist_id": ID},
+    "shortlist_item_added": {"shortlist_id": ID, "candidate_id": ID},
+    "shortlist_item_removed": {"shortlist_id": ID, "candidate_id": ID},
+    "shortlist_item_refused": {"shortlist_id": ID, "reason": _code(SHORTLIST_REFUSALS)},
+    "guest_link_created": {"shortlist_id": ID, "link_id": ID, "expires_in_hours": LIFETIME_HOURS},
+    "guest_link_revoked": {"shortlist_id": ID, "link_id": ID},
+    "guest_link_opened": {"shortlist_id": ID, "link_id": ID},
+    "guest_cv_viewed": {"shortlist_id": ID, "link_id": ID, "candidate_id": ID, "result": _code({"masked", "withheld"})},
+    "guest_decision_recorded": {
+        "shortlist_id": ID, "link_id": ID, "candidate_id": ID, "decision": _code(set(DECISION_REASONS)),
+        "reason": _code(set().union(*DECISION_REASONS.values())), "has_comment": BOOL,
+    },
+    "guest_link_refused": {"link_id": ID, "reason": _code(GUEST_LINK_REFUSALS)},
+    "guest_link_throttled": {"link_id": ID},
 }
 
 UI_TRIGGER = re.compile(r"[a-z][a-z0-9_]{0,47}")

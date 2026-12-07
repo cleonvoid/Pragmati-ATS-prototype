@@ -174,6 +174,32 @@ def test_core_check_link_outcomes(fresh_db, admin_conn):
     assert len(events_named(admin_conn, "guest_link_throttled", link_id=link["link_id"])) == 1
 
 
+def test_check_link_stamps_last_used_at_only_when_accepted(fresh_db, admin_conn):
+    """Hoang, C-09-003: the one rate-limit statement also sets last_used_at; a refused request leaves it as it was."""
+    from app.core import shortlists
+
+    link = setup_link(admin_conn, n=1)
+    stamp = lambda: admin_conn.execute("select last_used_at from guest_links where id = %s", (link["link_id"],)).fetchone()[0]  # noqa: E731
+    assert stamp() is None
+    with guest_session(link) as conn:
+        assert shortlists.check_link(conn, link["sha256"]) == "ok"
+    first = stamp()
+    assert first is not None
+    with guest_session(link) as conn:
+        assert shortlists.check_link(conn, link["sha256"]) == "ok"
+    second = stamp()
+    assert second > first
+    with guest_session(link) as conn:
+        assert shortlists.check_link(conn, b"\x00" * 32) == "mismatch"
+    admin_conn.execute("update guest_links set window_start = now(), window_count = 120 where id = %s", (link["link_id"],))
+    with guest_session(link) as conn:
+        assert shortlists.check_link(conn, link["sha256"]) == "throttled"
+    admin_conn.execute("update guest_links set revoked_at = now(), window_count = 0 where id = %s", (link["link_id"],))
+    with guest_session(link) as conn:
+        assert shortlists.check_link(conn, link["sha256"]) == "gone"
+    assert stamp() == second
+
+
 def test_core_guest_items_scope_and_decisions(fresh_db, admin_conn):
     from app.config.tenants import masking_profile
     from app.core import masking, shortlists
