@@ -191,5 +191,7 @@ def test_requisition_audit_seed_reset_still_empties_the_decisions(fresh_db, admi
         conn.commit()
     assert admin_conn.execute("select count(*) from requisition_decisions").fetchone()[0] >= 1
     fresh_db()  # seed.run(reset=True), as `python -m app.seed --reset`
-    assert admin_conn.execute("select count(*) from requisition_decisions").fetchone()[0] == 0
+    # the reset seed writes its own one decision (the branch approval on the second seeded requisition)
+    assert admin_conn.execute("select count(*) from requisition_decisions where requisition_id = %s", (rid,)).fetchone()[0] == 0
+    assert admin_conn.execute("select count(*) from requisition_decisions").fetchone()[0] == 1
     assert admin_conn.execute("select count(*) from requisitions where title = 'Audit test requisition'").fetchone()[0] == 0

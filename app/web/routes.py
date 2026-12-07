@@ -22,6 +22,10 @@ templates.env.globals["hire_nav"] = lambda persona: (
     TENANTS[persona.tenant_id]["hire_ui"]["nav"] if persona and TENANTS[persona.tenant_id]["hire_handoff"] else None)
 
 
+# base.html: an approver persona sees only the Requisitions link (row 10, FR-10-13).
+templates.env.globals["is_approver"] = lambda persona: bool(persona and approver_db_role(persona.role))
+
+
 class NotLoggedIn(Exception):
     """No valid persona cookie. Turned into a 401 picker page by app.main."""
 

@@ -53,6 +53,10 @@ TENANTS = {
         "impact_labels": {},
         "impact_empty_notes": {},
         "masking": {"salary": True, "employers": False},  # row 08 (D1): what a guest's blind CV hides beyond PII
+        # Row 10: the requisition pages. create_in_app: recruiters and HR execs start requisitions here (with a branch);
+        # step_labels: the words for each approval step (the core knows only the step codes).
+        "requisition_ui": {"create_in_app": True, "branch_field": True,
+                           "step_labels": {"branch": "Branch manager", "hq_risk": "HQ / Risk"}},
         "handoff_system_name": "PeopleCore",  # what messages call the client's system; the core never names it
         "held_message": "Waiting for the payroll lock to lift",  # what a held hire says; the core holds no client word
         "adapters": {
@@ -88,6 +92,7 @@ TENANTS = {
         "availability_source": "bench_erp",
         "erp_events_secret_env": "BENCH_ERP_EVENTS_SECRET",
         "masking": {"salary": False, "employers": True},
+        "requisition_ui": {"create_in_app": False, "branch_field": False, "step_labels": {}},  # seats come from the ERP
         "handoff_system_name": "Bench ERP",
         "held_message": "Waiting for the Bench ERP to accept hand-offs again",
         "adapters": {
@@ -149,6 +154,11 @@ def handoff_events(tenant_id: str) -> dict:
 def hire_ui(tenant_id: str) -> dict:
     """The hires pages' words and fields for this tenant: {"nav", "form_title", "submit", "fields"}."""
     return TENANTS[tenant_id]["hire_ui"]
+
+
+def requisition_ui(tenant_id: str) -> dict:
+    """The requisition pages' words and fields for this tenant (row 10): {"create_in_app", "branch_field", "step_labels"}."""
+    return dict(TENANTS[tenant_id]["requisition_ui"])
 
 
 def masking_profile(tenant_id: str) -> dict:

@@ -141,6 +141,23 @@ def decide(conn, approval, requisition_id: str, *, role: str, decision: str, rea
     return "open"
 
 
+def load(conn, approval, requisition_id: str | None = None) -> list[dict]:
+    """The viewer's requisitions, newest first (RLS: their tenant and pod), or just `requisition_id`. Each has `steps`:
+    one entry per step the tenant's approval needs, with the decision, its reason code and the database's time (or None
+    while that step waits). No person: a decision records a login role, which these pages never show."""
+    where, params = ("where id = %s", (str(requisition_id),)) if requisition_id else ("", ())
+    rows = conn.execute(
+        "select id::text, title, headcount, branch_code, source, status, created_at, opened_at from requisitions "
+        f"{where} order by created_at desc, id", params).fetchall()
+    decided = {(rid, step): (decision, reason, at) for rid, step, decision, reason, at in conn.execute(
+        "select requisition_id::text, step, decision, reason, decided_at from requisition_decisions"
+        " where requisition_id::text = any(%s)", ([r[0] for r in rows],))}
+    keys = ("id", "title", "headcount", "branch_code", "source", "status", "created_at", "opened_at")
+    return [{**dict(zip(keys, r)), "steps": [
+        dict(zip(("step", "decision", "reason", "decided_at"), (step, *decided.get((r[0], step), (None, None, None)))))
+        for step in approval.steps()]} for r in rows]
+
+
 # Seats from the client's ERP (SPEC-10 FR-10-09…11): the client opened the seat in its own system, so it opens at once.
 
 SEAT_KIND = "requisition.seat_opened"

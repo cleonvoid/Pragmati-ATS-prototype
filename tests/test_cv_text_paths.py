@@ -50,6 +50,9 @@ ROUTE_CLASS = {
     ("GET", "/shortlists"): NONE, ("POST", "/shortlists"): NONE, ("GET", "/shortlists/{shortlist_id}"): NONE,
     ("POST", "/shortlists/{shortlist_id}/items"): NONE, ("POST", "/shortlists/{shortlist_id}/items/{item_id}/remove"): NONE,
     ("POST", "/shortlists/{shortlist_id}/links"): NONE, ("POST", "/shortlists/{shortlist_id}/links/{link_id}/revoke"): NONE,
+    # row 10: requisitions carry no CV text
+    ("GET", "/requisitions"): NONE, ("POST", "/requisitions"): NONE, ("GET", "/requisitions/{requisition_id}"): NONE,
+    ("POST", "/requisitions/{requisition_id}/decisions"): NONE,
 }
 GUEST_ROUTES = {(m, p) for m, p in ROUTE_CLASS if p.startswith(("/g/", "/guest", "/v1/shortlists/"))}  # the guest cookie's
 SIMS_CLASS = {
@@ -83,6 +86,8 @@ SAMPLE_FORMS = {
     "/sim/peoplecore/api/directory/check": lambda p: {},
     "/sim/peoplecore/api/hires": lambda p: {},
     "/v1/shortlists/{shortlist_id}/approve": lambda p: {"item_id": str(uuid.uuid4()), "decision": "approve", "reason": "no_reason"},
+    "/requisitions": lambda p: {"title": "Crawl requisition", "headcount": "1", "branch_code": "CB-HN-01"},
+    "/requisitions/{requisition_id}/decisions": lambda p: {"decision": "approve"},
     "/shortlists": lambda p: {"title": "Crawl shortlist"},
     "/shortlists/{shortlist_id}/items": lambda p: {"candidate_id": str(uuid.uuid4())},
     "/shortlists/{shortlist_id}/items/{item_id}/remove": lambda p: {},
@@ -169,7 +174,7 @@ def planted(fresh_db, client, sims_server, ats_server):
         # Row 09's path parameters: ids no one owns and a token that isn't one, so the persona crawl gets 401/404 there; the
         # guest crawl (below) builds a real link.
         params[tenant] = {"candidate_id": cid, "job_id": job, "row_id": row, "hire_id": hire, "erp_id": "ERP-ENG-137", "seat_id": "ERP-SEAT-0001",
-                          "shortlist_id": str(uuid.uuid4()), "item_id": str(uuid.uuid4()), "link_id": str(uuid.uuid4()),
+                          "requisition_id": str(uuid.uuid4()), "shortlist_id": str(uuid.uuid4()), "item_id": str(uuid.uuid4()), "link_id": str(uuid.uuid4()),
                           "token": "not-a-guest-token"}
     return params
 

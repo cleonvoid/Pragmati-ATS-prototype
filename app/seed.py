@@ -178,6 +178,38 @@ def seed_sim_seats(conn) -> None:
                      " values (%s, %s, %s, %s, gen_random_uuid())", (seat_id, pod_id, title, headcount))
 
 
+SEED_REQUISITIONS = [  # row 10: (title, headcount, branch, steps already approved), Carbon Bank's two
+    ("Teller, Hai Phong branch", 2, "CB-HN-01", []),
+    ("Relationship manager, SME", 1, "CB-HN-01", ["branch"]),
+]
+APPROVER_LOGINS = {"branch": "pragmati_branch_approver", "hq_risk": "pragmati_risk_approver"}
+
+
+def seed_requisitions(conn) -> None:
+    """Two Carbon Bank requisitions, written as the real roles (the actor triggers set the requester and decider from the
+    login role, and refuse the superuser deciding on a requisition it made): the app role creates, the branch role approves."""
+    if conn.execute("select to_regclass('requisitions')").fetchone()[0] is None:
+        return  # under the migration ceiling (013 not applied yet)
+
+    def as_role(role, app_role):
+        conn.execute(f"set local role {role}")
+        conn.execute("select set_config('app.tenant_id', 'carbon_bank', true)")
+        conn.execute("select set_config('app.pod_id', 'cb-ta', true)")
+        conn.execute("select set_config('app.role', %s, true)", (app_role,))
+
+    for title, headcount, branch, approved in SEED_REQUISITIONS:
+        as_role("pragmati_app", "recruiter")
+        rid = conn.execute(
+            "insert into requisitions (tenant_id, pod_id, title, headcount, branch_code, source, status)"
+            " values ('carbon_bank', 'cb-ta', %s, %s, %s, 'app', 'pending_approval') returning id", (title, headcount, branch),
+        ).fetchone()[0]
+        for step in approved:
+            as_role(APPROVER_LOGINS[step], step)
+            conn.execute("insert into requisition_decisions (tenant_id, pod_id, requisition_id, step, decision)"
+                         " values ('carbon_bank', 'cb-ta', %s, %s, 'approve')", (rid, step))
+    conn.execute("reset role")
+
+
 def seed_pod_notes(conn) -> None:
     for tenant_id, pod_id, body in POD_NOTES:
         conn.execute(
@@ -196,6 +228,7 @@ def run(reset: bool = False) -> None:
             seed_carbon_bank(conn)
             seed_silico(conn)
             seed_sim_seats(conn)
+            seed_requisitions(conn)
             seed_pod_notes(conn)
         counts = {
             t: conn.execute(f"select count(*) from {t}").fetchone()[0]
