@@ -870,3 +870,36 @@ def test_refs_and_tokens_never_stand_in_for_each_other(fresh_db, admin_conn):
             assert g.post(approve_url(link), data={"item_id": v, "decision": "approve", "reason": "no_reason"},
                           follow_redirects=False).status_code == 404
     assert decisions(admin_conn, lid) == []
+
+
+def test_a_decision_waiting_on_its_link_does_not_stall_other_requests(fresh_db, admin_conn):
+    """C-09-007 review: approve is async (it reads the body), so its guest transaction must run off the event loop. With
+    the link row held FOR UPDATE, a decision waits on it; meanwhile /healthz on the same app must still answer at once."""
+    from app.settings import admin_dsn
+
+    link = setup_link(admin_conn, n=1)
+    out, threads = {}, []
+    g = guest_client(link["token"])
+    holder = psycopg.connect(admin_dsn())
+    try:
+        holder.execute("select 1 from guest_links where id = %s for update", (link["link_id"],))
+        decide = threading.Thread(target=lambda: out.update(decision=g.post(
+            approve_url(link), data={"item_id": gref(link, link["item_ids"][0]), "decision": "approve", "reason": "good_match"},
+            follow_redirects=False).status_code))
+        threads.append(decide)
+        decide.start()
+        assert_waits_on(admin_conn, SimpleNamespace(pid=holder.info.backend_pid))  # the decision is waiting on the row
+        health = threading.Thread(target=lambda: out.update(health=g.get("/healthz").status_code))
+        threads.append(health)
+        started = time.monotonic()
+        health.start()
+        health.join(timeout=0.5)
+        waited = time.monotonic() - started
+    finally:
+        holder.rollback()
+        holder.close()
+        for t in threads:
+            t.join(timeout=10)
+        g.__exit__(None, None, None)
+    assert out.get("health") == 200 and waited < 0.5, f"/healthz waited {waited:.2f} s behind a decision on a held link"
+    assert out.get("decision") == 303, "the decision went through once the row was free"

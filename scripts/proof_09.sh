@@ -6,7 +6,7 @@
 # Everything goes through HTTP (curl). The SQL is read-only and runs as postgres, except two things the proof sets up on
 # links it made itself: the revoke races hold such a link row (select ... for update, then commit), and the expiry step
 # ages one such link (set role pragmati_owner, with that link's tenant and pod, exactly 1 row or the proof stops). Never a
-# seeded row. It prints status codes, counts and PASS/FAIL only, never a token, a name or a contact.
+# seeded row. Step 2 also tries one insert that the database must refuse (a 7-day link, the lifetime check). It prints status codes, counts and PASS/FAIL only, never a token, a name or a contact.
 #
 # Bash 3.2 (macOS) compatible: no mapfile, no sed I flag.
 # Covers AC-09-01 to 26 (SPEC-09 "Done when: proof_09"). AC-07, 14, 16, 20-25 are about roles and code paths, so step 13

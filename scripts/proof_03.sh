@@ -368,10 +368,11 @@ scan_page() { # scan_page <label> <expected: clean|names>  (the page text on std
   echo "  $1: $out"
   if [ "$2" == clean ]; then check "$1 holds no personal data" 0 "$st"; else check "$1 does show names, and the scan sees them (the control)" 1 "$st"; fi
 }
-curl -s -b "$J/a" "$ERP" | scan_page "the ERP simulator page" clean
-curl -s -b "$J/b" "$BASE/events/recent?all=1" | scan_page "Pod B's event console" clean
-curl -s -b "$J/a" "$BASE/events/recent?all=1" | scan_page "Pod A's event console" clean
-curl -s -b "$J/a" "$BASE/hires" | scan_page "Pod A's Placements page" names
+# Not "curl | scan_page": the last part of a pipeline runs in a subshell, so a FAIL there never reached FAILS (B-29).
+scan_page "the ERP simulator page" clean < <(curl -s -b "$J/a" "$ERP")
+scan_page "Pod B's event console" clean < <(curl -s -b "$J/b" "$BASE/events/recent?all=1")
+scan_page "Pod A's event console" clean < <(curl -s -b "$J/a" "$BASE/events/recent?all=1")
+scan_page "Pod A's Placements page" names < <(curl -s -b "$J/a" "$BASE/hires")
 
 echo "== 11. reset after: the stack is left freshly seeded"
 reset
