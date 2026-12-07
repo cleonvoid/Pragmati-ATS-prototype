@@ -517,6 +517,41 @@
     "Test University of Technology (2016–2020)"
    ],
    "note": "C-08-003b A: an English heading that doesn't start with Experience (Employment History)"
+  },
+  {
+   "case_id": "CV-PII-29",
+   "tenant": "carbon_bank",
+   "name": "Nguyen Thanh Long",
+   "email": "test.cvpii.nguyen.thanh.long@example.vn",
+   "phone": "0977000129",
+   "cv_text": "--- Trang 1 / Page 1 ---\nHọ tên / Name: Nguyễn Thành Long\nThành tích / Achievements\nNăm 2020: Long dẫn dắt team 5 người.\n",
+   "expect": "masked",
+   "absent": [
+    "Nguyễn Thành Long",
+    "Long dẫn"
+   ],
+   "placeholders": {
+    "NAME": 2
+   },
+   "kept": [
+    "Năm 2020"
+   ],
+   "note": "C-08-003b accents: stored without diacritics; the CV's accented full name is recovered and used as the name"
+  },
+  {
+   "case_id": "CV-PII-30",
+   "tenant": "carbon_bank",
+   "name": "Nguyen Van Nam",
+   "email": "test.cvpii.nguyen.van.nam@example.vn",
+   "phone": "0977000130",
+   "cv_text": "--- Trang 1 / Page 1 ---\nKỹ năng / Skills: Go, SQL\nNăm 2020 tham gia dự án thanh toán.\nNam phụ trách backend.\n",
+   "expect": "withheld",
+   "reason": "leftover_name_part",
+   "absent": [
+    "Năm"
+   ],
+   "placeholders": {},
+   "note": "C-08-003b accents: stored without diacritics and the full name never written. The masker keeps 'Năm' (an accented word is never folded) and masks 'Nam'; the check folds, so 'Năm' holds the CV back (SPEC-08 known limit)"
   }
  ]
 }

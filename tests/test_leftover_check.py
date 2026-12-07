@@ -154,7 +154,15 @@ def test_check_alone_on_planted_items():
         if not find_leftovers(text, case["name"].split(), check_money=MONEY[case["tenant"]]):
             missed.add(case["case_id"])
     expected = {"CV-PII-14", "CV-PII-17", "CV-PII-20", "CV-PII-23", "CV-PII-26", "CV-PII-27", "CV-PII-28"}
-    assert len(CASES) == 28 and missed == expected, f"not caught by the check alone: {sorted(missed)}"
+    assert len(CASES) == 30 and missed == expected, f"not caught by the check alone: {sorted(missed)}"
+
+
+def test_leftover_codes_match_the_event_allowlist():
+    """The codes find_leftovers returns are exactly the ones cv_mask_withheld may carry (besides mask_error)."""
+    from app.core.events import LEFTOVER_CODES
+    from app.core.leftover_check import ORDER
+
+    assert set(ORDER) == LEFTOVER_CODES
 
 
 def _imports(path: Path) -> list[tuple[str, list[str]]]:

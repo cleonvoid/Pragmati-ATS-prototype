@@ -199,6 +199,7 @@ def test_responses_carry_cv_text_only_as_classified(planted, client):
 def test_masked_routes_return_mask_output(planted, client):
     from markupsafe import escape
 
+    from app.config.tenants import masking_profile
     from app.core import masking
     from app.db.session import tenant_tx
     from app.web.auth import Persona
@@ -208,7 +209,7 @@ def test_masked_routes_return_mask_output(planted, client):
         cid = planted[tenant]["candidate_id"]
         tenant_id, pod_id, role = PERSONAS[persona]
         with tenant_tx(Persona(key=persona, tenant_id=tenant_id, pod_id=pod_id, role=role)) as conn:
-            expected = masking.mask(conn, cid, purpose="preview")
+            expected = masking.mask(conn, cid, purpose="preview", profile=masking_profile(tenant))
         assert isinstance(expected, masking.Masked)
         for (method, path), cls in ROUTE_CLASS.items():
             if cls == MASKED:

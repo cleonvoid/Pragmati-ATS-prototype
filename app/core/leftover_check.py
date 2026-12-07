@@ -66,6 +66,25 @@ def _same_name(word: str, part: str, plain_name: bool) -> bool:
     return word.casefold() == _fold(part)
 
 
+def _accented_name(text: str, name_parts: list[str]) -> list[str] | None:
+    """For a name stored without diacritics: the CV's accented writing of the full name (as stored, or given name
+    first), as parts in stored order; None if the CV never writes it with diacritics."""
+    words = [(m.start(), m.end(), m.group()) for m in re.finditer(r"\w+", text)]
+    n = len(name_parts)
+    for order in ([*range(n)], [n - 1, *range(n - 1)]):
+        for i in range(len(words) - n + 1):
+            run = words[i : i + n]
+            if any(text[a[1] : b[0]].strip() for a, b in zip(run, run[1:])):
+                continue
+            accented = any(_fold(w) != w.casefold() for _, _, w in run)
+            if accented and all(_fold(w) == _fold(name_parts[k]) for (_, _, w), k in zip(run, order)):
+                found = [""] * n
+                for (_, _, w), k in zip(run, order):
+                    found[k] = w
+                return found
+    return None
+
+
 def _title_or_caps(word: str) -> bool:
     return word[:1].isupper() and (word[1:].islower() or word.isupper())
 
@@ -97,11 +116,16 @@ def _is_amount(text: str, start: int, end: int) -> bool:
     return text[max(0, start - 2) : start].rstrip().endswith("$") or bool(re.match(r"\s*" + CURRENCY, text[end:], re.I))
 
 
-def find_leftovers(text: str, name_parts: list[str], *, check_money: bool) -> list[str]:
-    """One code per hit, in ORDER. Empty means nothing personal was found."""
+def find_leftovers(text: str, name_parts: list[str], *, check_money: bool, source_text: str | None = None) -> list[str]:
+    """One code per hit, in ORDER. Empty means nothing personal was found.
+    source_text: the CV before masking. For a name stored without diacritics, the check looks there (its own search) for
+    the CV's accented writing of the full name, because in `text` the masker has already replaced it."""
     text = unicodedata.normalize("NFC", text)
-    plain_name = all(_fold(p) == p.casefold() for p in name_parts)
-    parts = [unicodedata.normalize("NFC", p) for p in name_parts if len(_fold(p)) >= 3]
+    name_parts = [unicodedata.normalize("NFC", p) for p in name_parts]
+    plain_name = bool(name_parts) and all(_fold(p) == p.casefold() for p in name_parts)
+    if plain_name and (accented := _accented_name(unicodedata.normalize("NFC", source_text or text), name_parts)):
+        name_parts, plain_name = accented, False
+    parts = [p for p in name_parts if len(_fold(p)) >= 3]
     hits = []
     for word in re.findall(r"\w+", text):
         if _title_or_caps(word) and any(_same_name(word, p, plain_name) for p in parts):  # A2: lowercase lone parts are left

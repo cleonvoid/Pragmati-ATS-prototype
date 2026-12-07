@@ -139,6 +139,11 @@ def hire_ui(tenant_id: str) -> dict:
     return TENANTS[tenant_id]["hire_ui"]
 
 
+def masking_profile(tenant_id: str) -> dict:
+    """What a blind CV hides beyond personal data (row 08, D1): {"salary": bool, "employers": bool}."""
+    return dict(TENANTS[tenant_id]["masking"])
+
+
 def locks_candidate(tenant_id: str) -> bool:
     """Whether confirming a hire places the candidate (the multi-pod lock). The web layer passes it to the core."""
     return bool(TENANTS[tenant_id].get("placement_locks_candidate", False))

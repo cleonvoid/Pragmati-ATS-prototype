@@ -1,19 +1,51 @@
 """Masking CVs for guests and model calls (SPEC-08).
 
-C-08-003: the rules. Private: _strip_boilerplate, _mask_text and KnownValues; only mask() (C-08-004) and tests use them.
-The rules are this module's own: nothing but find_leftovers is taken from leftover_check, and no list is shared with it,
-so a blind spot here isn't a blind spot there. The tenant's profile ({"salary": bool, "employers": bool}, from
-app/config/tenants.py) is passed in; no tenant is named here.
+One entry point: mask(conn, candidate_id, *, purpose) -> Masked | Withheld. It reads the candidate through the caller's
+connection (the caller's RLS; this module opens none), masks, runs the leftover check on the final text, writes one event
+and returns. No caller ever gets a bare string, and Withheld has no text at all.
+The rules (_normalise, _strip_boilerplate, _mask_text, KnownValues) are private to this module and its tests. They are
+this module's own: nothing but find_leftovers is taken from leftover_check, and no list is shared with it, so a blind spot
+here isn't a blind spot there. The tenant's profile ({"salary": bool, "employers": bool}) is passed in by the web layer
+(app/config/tenants.py masking_profile); app/core/ never reads the config, and no tenant is named here.
 """
 
+import hashlib
 import re
+import time
 import unicodedata
+import uuid
 from collections import Counter
 from dataclasses import dataclass
 
-from app.core.leftover_check import find_leftovers  # noqa: F401  (used by mask(), C-08-004)
+import psycopg
+
+from app.core.events import PLACEHOLDER_KINDS, emit
+from app.core.leftover_check import find_leftovers
 
 MASK_RULES_VERSION = "m1"
+
+
+class CandidateNotVisible(Exception):
+    """The caller can't read this candidate: unknown, another tenant's, or hidden from their role (exec_band_L9)."""
+
+
+@dataclass(frozen=True)
+class Masked:
+    text: str
+    counts: dict  # placeholder kind ("name", "email" …) -> how many
+    rule_version: str
+
+    @property
+    def sha256(self) -> str:
+        """For row 15's cache and row 09's audit: the masked text's hash."""
+        return hashlib.sha256(self.text.encode("utf-8")).hexdigest()
+
+
+@dataclass(frozen=True)
+class Withheld:
+    """Nothing is shown. Deliberately no text field, so no code path can render a half-masked CV."""
+
+    reason_code: str
 
 
 @dataclass(frozen=True)
@@ -135,11 +167,13 @@ def _tone_free(word: str) -> str:
     return ("".join(c for c in parts if c not in _TONES) + "".join(c for c in parts if c in _TONES)[:1]).casefold()
 
 
-def _is_name(word: str, part: str, plain_name: bool = False) -> bool:
-    """A1: a word with diacritics matches the part as written; a word without them matches the plain part. A name
-    stored without any diacritics ("Ly Minh Binh", plain_name) matches the word without its diacritics too ("Bình")."""
+def _is_name(word: str, part: str, plain_name: bool = False, lone: bool = False) -> bool:
+    """A1: a word with diacritics matches the part as written; a word without them matches the plain part.
+    plain_name (stored without diacritics, none recovered from the CV): in a full sequence any word matches folded; a
+    lone word matches only if it has no diacritics itself ("Nam" yes, "Năm" never)."""
     if plain_name:
-        return _plain(word) == part.casefold()
+        has_marks = _plain(word) != word.casefold()
+        return not (lone and has_marks) and _plain(word) == part.casefold()
     if _plain(word) != word.casefold():
         return _tone_free(word) == _tone_free(part)
     return word.casefold() == _plain(part)
@@ -218,6 +252,25 @@ def _known(text: str, known: KnownValues, counts: Counter) -> str:
     return text
 
 
+def _recover_accents(words: list, text: str, parts: list) -> list | None:
+    """A name stored without diacritics ("Nguyen Thanh Long"): the CV's own accented writing of the full name
+    ("Nguyễn Thành Long", in any of the three orders), as parts in stored order; None if the CV never writes it so."""
+    n = len(parts)
+    orders = [list(range(n))] + ([[n - 1, *range(n - 1)], [*range(1, n), 0]] if n > 1 else [])
+    for i in range(len(words) - n + 1):
+        run = words[i : i + n]
+        if any(text[a[1] : b[0]].strip() for a, b in zip(run, run[1:])):
+            continue
+        if any(_plain(w[2]) != w[2].casefold() for w in run):  # at least one word written with diacritics
+            for order in orders:
+                if all(_plain(w[2]) == _plain(parts[k]) for w, k in zip(run, order)):
+                    recovered = [""] * n
+                    for w, k in zip(run, order):
+                        recovered[k] = w[2]
+                    return recovered
+    return None
+
+
 def _names(text: str, full_name: str, emails: tuple, counts: Counter) -> str:
     """FR-08-03: the full name in three orders (any case), a lone given or middle name (Title-case or ALL CAPS),
     handles made of the name parts or the email local part; an honorific just before a masked name goes with it."""
@@ -225,6 +278,10 @@ def _names(text: str, full_name: str, emails: tuple, counts: Counter) -> str:
     if not parts:
         return text
     plain_name = all(_plain(p) == p.casefold() for p in parts)
+    if plain_name:  # use the CV's accented writing of the name if it has one, then match as for an accented name
+        recovered = _recover_accents([(m.start(), m.end(), m.group()) for m in re.finditer(r"\w+", text)], text, parts)
+        if recovered:
+            parts, plain_name = recovered, False
     orders = [parts]
     if len(parts) > 1:
         orders += [[parts[-1], *parts[:-1]], [*parts[1:], parts[0]]]
@@ -253,7 +310,7 @@ def _names(text: str, full_name: str, emails: tuple, counts: Counter) -> str:
             taken |= set(range(i, i + n))
     lone = parts[1:] if n > 1 else parts  # a lone family name is never masked (Q3)
     for i, (start, end, word) in enumerate(words):
-        if i not in taken and _capitalised(word) and any(_is_name(word, p, plain_name) for p in lone):
+        if i not in taken and _capitalised(word) and any(_is_name(word, p, plain_name, lone=True) for p in lone):
             spans.append([start, end])
     for span in spans:  # fold "Anh", "Mr." … into the [NAME] right after it (only the 12 characters before it are read)
         start = max(0, span[0] - 12)
@@ -319,3 +376,58 @@ def _mask_text(text: str, known: KnownValues, profile: dict) -> tuple[str, dict]
     if profile["employers"]:
         text = _employers(text, counts)
     return text, dict(sorted(counts.items()))
+
+
+def _known_values(conn: psycopg.Connection, candidate_id: str) -> tuple[str, KnownValues] | None:
+    """(cv_text, the candidate's own values), read through the caller's connection, so RLS decides; None if not visible.
+    Every email and phone ever recorded (each board row's, in candidate_sources) counts, not only the displayed ones."""
+    try:
+        candidate_id = str(uuid.UUID(candidate_id))
+    except ValueError:
+        return None
+    row = conn.execute(
+        "select full_name, email, phone, email_norm, phone_norm, cv_text from candidates where id = %s", (candidate_id,)
+    ).fetchone()
+    if row is None:
+        return None
+    full_name, *contacts, cv_text = row
+    emails, phones = {contacts[0], contacts[2]}, {contacts[1], contacts[3]}
+    for email, phone, email_norm, phone_norm in conn.execute(
+        "select email, phone, email_norm, phone_norm from candidate_sources where candidate_id = %s", (candidate_id,)
+    ):
+        emails |= {email, email_norm}
+        phones |= {phone, phone_norm}
+    national_ids = {r[0] for r in conn.execute(
+        "select national_id from hires where candidate_id = %s and national_id is not null", (candidate_id,)
+    )}
+    clean = lambda values: tuple(sorted(v for v in values if v))  # noqa: E731
+    return cv_text or "", KnownValues(
+        names=clean({full_name}), emails=clean(emails), phones=clean(phones), national_ids=clean(national_ids)
+    )
+
+
+def mask(conn: psycopg.Connection, candidate_id: str, *, purpose: str, profile: dict) -> Masked | Withheld:
+    """The only way to get a CV's masked text (FR-08-01). Raises CandidateNotVisible (and writes no event) when the caller
+    can't read the candidate. Otherwise one event: cv_masked or cv_mask_withheld, ids, codes and counts only."""
+    found = _known_values(conn, candidate_id)
+    if found is None:
+        raise CandidateNotVisible()
+    cv_text, known = found
+    ids = {"candidate_id": str(uuid.UUID(candidate_id)), "purpose": purpose, "rules_version": MASK_RULES_VERSION}
+    started = time.perf_counter()
+    try:  # fail closed: if the masker or the check breaks, nothing is shown
+        source = _strip_boilerplate(_normalise(cv_text))
+        text, counts = _mask_text(source, known, profile)
+        name_parts = known.names[0].split() if known.names else []
+        leftovers = find_leftovers(text, name_parts, check_money=profile["salary"], source_text=source)
+    except Exception:
+        text, counts, leftovers = None, {}, ["mask_error"]
+    latency_ms = round((time.perf_counter() - started) * 1000, 2)
+    if leftovers:
+        emit(conn, "cv_mask_withheld", f"mask_{purpose}",
+             {**ids, "reason": leftovers[0], "hits": len(leftovers) if text is not None else 0, "latency_ms": latency_ms})
+        return Withheld(reason_code=leftovers[0])
+    counts = {kind.lower(): n for kind, n in counts.items()}
+    emit(conn, "cv_masked", f"mask_{purpose}",
+         {**ids, "latency_ms": latency_ms, **{f"n_{kind}": counts.get(kind, 0) for kind in PLACEHOLDER_KINDS}})
+    return Masked(text=text, counts=counts, rule_version=MASK_RULES_VERSION)
