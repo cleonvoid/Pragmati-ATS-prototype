@@ -157,6 +157,24 @@ def test_check_alone_on_planted_items():
     assert len(CASES) == 30 and missed == expected, f"not caught by the check alone: {sorted(missed)}"
 
 
+def test_source_text_only_recovers_the_name():
+    """source_text (the pre-mask CV) is read only to recover an accented name; every flag comes from the masked text."""
+    name = ["Ly", "Minh", "Binh"]
+    source = "Lý Minh Bình dẫn dắt. Gọi 0977 000 105, test.cvpii.x@example.vn, https://github.com/x, Lương 45 triệu"
+    masked = "[NAME] dẫn dắt. Gọi [PHONE], [EMAIL], [URL], [SALARY]"
+    assert find_leftovers(masked, name, check_money=True, source_text=source) == [], "values only in source_text"
+    left = "Gọi 0977000105. Bình làm backend."
+    found = find_leftovers(left, name, check_money=True, source_text="Unrelated text, nothing personal.")
+    assert {"leftover_digits", "leftover_name_part"} <= set(found), found
+
+
+def test_lone_middle_name_is_not_flagged():
+    """A middle name is personal only inside a name sequence (Hoang, Dec 7); the given and family names still are."""
+    assert find_leftovers("Thành tích / Achievements", ["Nguyễn", "Thành", "Long"], check_money=False) == []
+    assert find_leftovers("Long dẫn dắt team.", ["Nguyễn", "Thành", "Long"], check_money=False) == ["leftover_name_part"]
+    assert find_leftovers("Gia đình Nguyễn.", ["Nguyễn", "Thành", "Long"], check_money=False) == ["leftover_name_part"]
+
+
 def test_leftover_codes_match_the_event_allowlist():
     """The codes find_leftovers returns are exactly the ones cv_mask_withheld may carry (besides mask_error)."""
     from app.core.events import LEFTOVER_CODES

@@ -194,6 +194,16 @@ def test_fixture_rates_with_plain_stored_names():
     assert above == {}, f"over-masked above the limit: {above} (limits {PLAIN_NAME_OVER_MASK_LIMITS})"
 
 
+def test_middle_name_only_in_a_sequence():
+    """FR-08-03 (Hoang, Dec 7): a lone middle name is never masked; inside middle + given (either order) or the full name
+    it is."""
+    m = masking()
+    kv = m.KnownValues(names=("Nguyễn Thành Long",), emails=(), phones=(), national_ids=())
+    out = m._mask_text("Thành tích. Long dẫn dắt. Thành Long ký. Long Thành ký. Nguyễn Thành Long.", kv,
+                       profile("carbon_bank"))[0]
+    assert out == "Thành tích. [NAME] dẫn dắt. [NAME] ký. [NAME] ký. [NAME].", out
+
+
 def test_plain_stored_name_rules():
     """C-08-003b (Hoang, Dec 7). A name stored without diacritics: the CV's accented full name is recovered and used;
     without it, the full sequence matches folded but a lone part matches only an unaccented word. The check recovers the

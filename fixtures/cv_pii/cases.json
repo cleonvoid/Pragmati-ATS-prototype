@@ -534,9 +534,10 @@
     "NAME": 2
    },
    "kept": [
-    "Năm 2020"
+    "Năm 2020",
+    "Thành tích / Achievements"
    ],
-   "note": "C-08-003b accents: stored without diacritics; the CV's accented full name is recovered and used as the name"
+   "note": "C-08-003b accents: stored without diacritics; the CV's accented full name is recovered and used as the name. A lone middle name (Thành) is never masked (Hoang, Dec 7), so 'Thành tích' is kept"
   },
   {
    "case_id": "CV-PII-30",

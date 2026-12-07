@@ -301,14 +301,18 @@ def _names(text: str, full_name: str, emails: tuple, counts: Counter) -> str:
         text = _replace(text, handle_rule, "NAME", counts)
     words = [(m.start(), m.end(), m.group()) for m in re.finditer(r"\w+", text)]
     spans, taken, n = [], set(), len(parts)
-    for i in range(len(words) - n + 1):  # full sequences first (longest form)
-        run = words[i : i + n]
-        if any(text[a[1] : b[0]].strip() for a, b in zip(run, run[1:])):
-            continue  # only whitespace may sit between the parts
-        if any(all(_is_name(w[2], p, plain_name) for w, p in zip(run, order)) for order in orders):
-            spans.append([run[0][0], run[-1][1]])
-            taken |= set(range(i, i + n))
-    lone = parts[1:] if n > 1 else parts  # a lone family name is never masked (Q3)
+    sequences = list(orders)
+    if n > 2:  # middle + given, either order: a middle name is masked only inside a sequence (Hoang, Dec 7)
+        sequences += [[*parts[1:]], [parts[-1], *parts[1:-1]]]
+    for seq in sequences:  # longest first: the full name, then middle + given
+        for i in range(len(words) - len(seq) + 1):
+            run = words[i : i + len(seq)]
+            if taken & set(range(i, i + len(seq))) or any(text[a[1] : b[0]].strip() for a, b in zip(run, run[1:])):
+                continue  # only whitespace may sit between the parts
+            if all(_is_name(w[2], p, plain_name) for w, p in zip(run, seq)):
+                spans.append([run[0][0], run[-1][1]])
+                taken |= set(range(i, i + len(seq)))
+    lone = parts[-1:]  # alone, only the given name: never the family name (Q3) or a middle name (Hoang, Dec 7)
     for i, (start, end, word) in enumerate(words):
         if i not in taken and _capitalised(word) and any(_is_name(word, p, plain_name, lone=True) for p in lone):
             spans.append([start, end])

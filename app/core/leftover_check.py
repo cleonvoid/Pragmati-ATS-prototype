@@ -125,7 +125,8 @@ def find_leftovers(text: str, name_parts: list[str], *, check_money: bool, sourc
     plain_name = bool(name_parts) and all(_fold(p) == p.casefold() for p in name_parts)
     if plain_name and (accented := _accented_name(unicodedata.normalize("NFC", source_text or text), name_parts)):
         name_parts, plain_name = accented, False
-    parts = [p for p in name_parts if len(_fold(p)) >= 3]
+    # A lone middle name is not personal on its own (Hoang, Dec 7): only the family and given names are looked for.
+    parts = [p for p in (name_parts[:1] + name_parts[-1:] if len(name_parts) > 2 else name_parts) if len(_fold(p)) >= 3]
     hits = []
     for word in re.findall(r"\w+", text):
         if _title_or_caps(word) and any(_same_name(word, p, plain_name) for p in parts):  # A2: lowercase lone parts are left

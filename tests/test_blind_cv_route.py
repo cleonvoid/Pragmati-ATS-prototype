@@ -53,6 +53,21 @@ def test_other_tenant_gets_404(client, admin_conn):
     assert client.get(f"/candidates/{cb}/blind").status_code == 404
 
 
+def test_profile_comes_from_the_tenant_not_the_request(client, seeded_db):
+    """The masking profile is derived on the server from the candidate's tenant (Hoang, Dec 7). A request that tries to
+    supply one (query, header, cookie) still gets its tenant's: salary masked for Carbon Bank, employers for Silico."""
+    ids = ensure_cv_pii(client)
+    tries = {"params": {"profile": "silico", "salary": "false", "employers": "false", "tenant": "silico"},
+             "headers": {"X-Masking-Profile": '{"salary": false, "employers": false}', "X-Tenant": "silico"}}
+    for persona, case_id, must, gone in (("cb_recruiter", "CV-PII-13", "[SALARY]", "45.000.000 VND"),
+                                         ("silico_pod_a", "CV-PII-14", "[EMPLOYER]", "Test Co. No. 7")):
+        login(client, persona)
+        client.cookies.set("masking", "salary=false;employers=false")
+        r = client.get(f"/candidates/{ids[case_id]}/blind", **tries)
+        client.cookies.delete("masking")
+        assert r.status_code == 200 and must in r.text and gone not in r.text, f"{persona}: the request chose the profile"
+
+
 def test_blind_requires_a_session(client, admin_conn):
     client.cookies.clear()
     assert client.get(f"/candidates/{_cb_standard(admin_conn)}/blind").status_code == 401
