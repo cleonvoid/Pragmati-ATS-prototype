@@ -29,6 +29,7 @@ larger is a ROADMAP row and goes to ROADMAP-02 *Parked* instead. Each item has i
 | 15 | [B-33](B-33.md) Import idempotency keys shared by every pod | S | sonnet | small change | Two pods, one key: a 409 that tells Pod B another pod uploaded (audit, Dec 7) | API only; the form makes a new key | queued |
 | 16 | [B-34](B-34.md) The sims container holds every database password | S | sonnet | small change | The sim_role boundary rests on one call (audit, Dec 7) | Hardening; no leak today | queued |
 | – | [B-32](B-32.md) Cancel after a timed-out hand-off | S | opus | small change | Cancel leaves the hire recorded in PeopleCore or the Bench ERP (audit, Dec 7) | Changes a decided rule | **pending decision (Hoang)** |
+| – | [B-35](B-35.md) An HR upload's matches_two_candidates row shows a hidden candidate's contact to the recruiter | S | opus | small change | Audit Case B, left open by B-30 (Dec 7); options A–D, A recommended | Affects main: yes (rows 01/05); no name or id shown | **pending decision (Hoang)** |
 | 14 | [B-19](B-19.md) A permanent hand-off failure is saved in two transactions | S | opus | small change | Audit Dec 7, finding 10; affects main: yes; reproduced: no | P1 | queued |
 | 15 | [B-16](B-16.md) Retry waits vanish when a try is slow | S | opus | small change | Audit Dec 7, finding 7; affects main: yes; reproduced: no | P1 | queued |
 | 16 | [B-14](B-14.md) One non-text value in an ITviec JSON row fails the whole import | S | opus | small change | Audit Dec 7, finding 5; affects main: yes; reproduced: no | P2 | queued |
