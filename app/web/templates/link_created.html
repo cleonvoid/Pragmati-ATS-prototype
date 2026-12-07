@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block content %}
+  <h1>Link created</h1>
+  <p>Send this link to the reviewer. It is shown only once and works for {{ hours }} hours.</p>
+  <p><code data-guest-url="{{ url }}">{{ url }}</code></p>
+  <p><a href="/shortlists/{{ shortlist_id }}">Back to the shortlist</a></p>
+{% endblock %}

@@ -309,6 +309,8 @@ def test_routes_create_add_refuse(fresh_db, client, admin_conn):
         r = client.post(f"/shortlists/{sid}/items", data={"candidate_id": cid}, follow_redirects=False)
         assert r.status_code == 409 and f'data-refused="{code}"' in r.text, code
     assert client.post(f"/shortlists/{sid}/items", data={"candidate_id": str(uuid.uuid4())}, follow_redirects=False).status_code == 404
+    assert sorted(e["reason"] for e in events_named(admin_conn, "shortlist_item_refused", shortlist_id=sid)) == \
+        ["duplicate", "restricted"], "a refusal's event is committed, though the add was refused"
     item = admin_conn.execute("select id::text from shortlist_items where shortlist_id = %s", (sid,)).fetchone()[0]
     assert client.post(f"/shortlists/{sid}/items/{item}/remove", follow_redirects=False).status_code == 303
 

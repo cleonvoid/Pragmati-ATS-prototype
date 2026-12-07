@@ -1,6 +1,6 @@
 # PLAN-09: Guest review links
 
-**Status:** Building (C-09-006) — next: sharer routes and pages, "last opened", the link-created page headers (C-09-005 at its STOP: 10 failed / 1094 passed, all C-09-006)  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
+**Status:** Building (C-09-007) — next: proof_09.sh, run_proofs gains 09, reruns, delete MIGRATIONS_MAX at PROOF (C-09-006 at its STOP: 0 failed / 1107 passed)  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
 **Spec:** [SPEC-09](../spec/SPEC-09.md) (approved Dec 7) · **Branch:** `feat/09-guest-links` (off `full-app`) · **Mode:** fast lane, Opus
 **Approved:** Dec 7, Hoang, with changes (SPEC-09 "Decided by Hoang at the PLAN STOP": the masker role, the ageing rule,
 the five details, no event console, the lock helper). **Estimate:** about 11 h (C-001 120 m, C-002 150 m (+60 m: the masker), C-003 75 m, C-004 90 m, C-005 75 m, C-006 75 m, C-007 + reruns 90 m). Cut: Dec 14 EOD (ICT).
@@ -89,7 +89,7 @@ Order and risks, step 1); any difference is a STOP.
 | C-09-003 | `app/core/shortlists.py` sharer side (create, add with its checks, remove, create link, revoke), events allowlist, `lock_for_update` gains `shortlist_id=` / `link_id=` (shortlist row lock), CLAUDE.md lock-order line (order and position) | 01, 02, 09, 11 | Core tests in `test_shortlists.py` pass, incl. the caps race; `test_lock_order.py` (scan, planted lines incl. a **link → shortlist sequence that must fail**, helper order) and `test_no_core_branching.py` pass; **at the STOP, every path's lock sequence** (Hoang, C-09-001 STOP) | done (STOP) | opus |
 | C-09-004 | `app/web/guest_auth.py` (mint, verify) and the guest core (link check: link row through `lock_for_update`, then the rate limit; list, item via `mask(purpose="guest")`, decisions) | 02, 03, 04, 05, 06, 08, 10, 11, 18 | Token, scope, decision, rate-limit and revoke-race tests pass (core level) | done (STOP) | opus |
 | C-09-005 | Guest routes, guest templates (no event console), headers middleware, fixed error pages, cookie; route classes | 03, 04, 05, 06, 12, 13, 14, 17, 19 | All of `test_guest_links.py` and `test_cv_text_paths.py` pass; full suite `0 failed` except C-09-006's tests | done (STOP) | opus |
-| C-09-006 | Sharer routes and pages (shortlists, add link on the candidate page, link-created page, revoke, decisions with escaped comments) | 01, 02, 09, 12, 18 | `test_shortlists.py` passes; full suite `0 failed` | todo | sonnet |
+| C-09-006 | Sharer routes and pages (shortlists, add link on the candidate page, link-created page, revoke, decisions with escaped comments) | 01, 02, 09, 12, 18 | `test_shortlists.py` passes; full suite `0 failed` | done (STOP) | sonnet |
 | C-09-007 | `proof_09.sh` (ageing only a link it made, exactly 1 row; **the guest CV view's p95 on the long CV**, Hoang, C-09-002 STOP), `run_proofs.sh` gains 09, reruns of proofs 01–08, full suite; at PROOF delete `MIGRATIONS_MAX` | 15, 17, 26 (and every AC live) | `PROOF-09: N PASS / 0 FAIL` (incl. p95 ≤ 150 ms, n ≥ 20); each `PROOF-0N` 0 FAIL; pytest `0 failed, M passed` | todo | opus |
 
 ## Trace check

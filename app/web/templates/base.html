@@ -29,6 +29,7 @@
         <a href="/imports" {% if path.startswith("/imports") %}aria-current="page"{% endif %}>Import</a>
         {% set nav = hire_nav(persona) %}
         {% if nav %}<a href="/hires" data-nav="hires" {% if path.startswith("/hires") %}aria-current="page"{% endif %}>{{ nav }}</a>{% endif %}
+        <a href="/shortlists" data-nav="shortlists" {% if path.startswith("/shortlists") %}aria-current="page"{% endif %}>Shortlists</a>
         <a href="/" {% if path == "/" %}aria-current="page"{% endif %}>Overview</a>
         <a href="/impact" data-nav="impact" {% if path.startswith("/impact") %}aria-current="page"{% endif %}>Impact</a>
       </nav>
