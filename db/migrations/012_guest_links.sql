@@ -94,7 +94,10 @@ create policy tenant_and_pod on shortlist_decisions
            and pod_id = nullif(current_setting('app.pod_id', true), ''));
 
 -- The web app (the sharer). No delete anywhere: an item is removed and a link revoked by an update; decisions are read only.
-grant select, insert, update on shortlists, shortlist_items, guest_links to pragmati_app;
+-- Update only on the columns that change (Hoang, C-09-002 STOP): a link's expiry, hash or shortlist can't be rewritten.
+grant select, insert on shortlists, shortlist_items, guest_links to pragmati_app;
+grant update (revoked_at) on guest_links to pragmati_app;
+grant update (removed_at) on shortlist_items to pragmati_app;
 grant select on shortlist_decisions to pragmati_app;
 
 -- pragmati_guest ------------------------------------------------------------------------------------------------------
@@ -161,15 +164,16 @@ create policy guest_events_of_link on events as restrictive
 -- The candidate ids of the active items of the link named by app.guest_link_id, if that link is unrevoked and unexpired
 -- by the database clock. Security definer: it runs as its owner (pragmati_owner, not a superuser), so the masker needs no
 -- grant on guest_links or shortlist_items. FORCE RLS applies to the owner too, so their tenant-and-pod policies still
--- filter it: a wrong tenant or pod setting finds no link. Ids only, never raw text. A fixed search_path, so nobody can
--- put a look-alike table in front of these.
+-- filter it: a wrong tenant or pod setting finds no link. Ids only, never raw text. A fixed search_path with pg_temp
+-- last (left out, pg_temp is searched first) and schema-qualified tables, so a caller's temp table can't stand in for
+-- these (Hoang, C-09-002 STOP); only pragmati_owner may create in public.
 create function guest_link_candidates() returns setof uuid
     language sql stable security definer
-    set search_path = public
+    set search_path = public, pg_temp
 as $$
     select i.candidate_id
-      from guest_links l
-      join shortlist_items i on i.shortlist_id = l.shortlist_id and i.removed_at is null
+      from public.guest_links l
+      join public.shortlist_items i on i.shortlist_id = l.shortlist_id and i.removed_at is null
      where l.id = nullif(current_setting('app.guest_link_id', true), '')::uuid
        and l.revoked_at is null
        and l.expires_at > now()
