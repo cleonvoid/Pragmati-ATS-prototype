@@ -9,6 +9,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
 from app.config.tenants import PERSONAS, TENANTS
+from app.core import pool
 from app.core.events import redact_for_viewer
 from app.db.session import tenant_tx
 from app.web.auth import COOKIE_NAME, TOKEN_SECONDS, Persona, issue_token, read_token
@@ -162,7 +163,8 @@ def recent_events(request: Request, all: str = ""):
         )}
     events = []
     for event_id, ts, name, trigger, context, props in rows:
-        context, props = redact_for_viewer(context, props, persona.pod_id, visible, visible_hires, visible_rows)  # read time: stored events stay as they are
+        context, props = redact_for_viewer(context, props, persona.pod_id, visible, visible_hires, visible_rows,
+                                           sees_restricted=pool.sees_restricted(persona.role))  # read time: stored events stay as they are
         events.append(
             {
                 "id": event_id,

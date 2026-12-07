@@ -372,6 +372,20 @@ def test_ac_01_17_restricted_wins_when_the_row_also_matches_an_ordinary_candidat
     assert (snapshot(pool_conn, l9_id), snapshot(pool_conn, ordinary)) == before
 
 
+def test_b35_the_hr_execs_row_matching_l9_and_an_ordinary_candidate_is_restricted_match(pool_conn):
+    """B-35: the HR exec may see L9, but the recruiter shares the pod and sees its review rows. A row matching L9 and
+    someone else must be restricted_match (HR-only by RLS), never matches_two_candidates; a single L9 match still merges."""
+    l9_id, l9_email, _ = l9_record(pool_conn)
+    (p,) = make_people(1)
+    ordinary = pool().import_row(pool_conn, make_job(pool_conn), person_row(p)).candidate_id
+    before = (snapshot(pool_conn, l9_id), snapshot(pool_conn, ordinary))
+
+    result = pool().import_row(pool_conn, make_job(pool_conn, role="hr_exec"), make_row("Probe Both", l9_email, p["phone"]))
+
+    assert (result.status, result.reason, result.candidate_id) == ("needs_review", "restricted_match", None)
+    assert (snapshot(pool_conn, l9_id), snapshot(pool_conn, ordinary)) == before
+
+
 @pytest.mark.parametrize("kind", ["email", "phone"])
 def test_ac_01_21_a_row_with_only_an_old_contact_of_the_l9_record_is_held(pool_conn, kind):
     """The old contact lives only on the L9 record's candidate_sources, no longer on candidates."""

@@ -9,7 +9,7 @@ Client-neutral: `source` is whichever board the tenant's availability comes from
 """
 
 from app.core import outbox
-from app.core.locks import lock_for_update
+from app.core.locks import lock_for_update, note_locks
 from app.core.events import LATENCY_MS, emit
 
 OUTBOX_KIND = "availability.released"
@@ -31,6 +31,7 @@ def receive(conn, idempotency_key: str, payload: dict) -> str:
     The row is locked while it is checked, so two Resends at once requeue it once; the second sees it pending."""
     if outbox.enqueue(conn, OUTBOX_KIND, idempotency_key, payload) is not None:
         return ACCEPTED
+    note_locks(conn, ("outbox row", idempotency_key))
     row = conn.execute(
         "select id::text, status, payload from outbox where idempotency_key = %s and kind = %s for update",
         (idempotency_key, OUTBOX_KIND),
@@ -62,6 +63,7 @@ def run_release(conn, payload: dict, outbox_id: str) -> None:
         "update candidates set availability = 'available', available_from = %s, updated_at = now() where id = %s",
         (payload["release_date"], candidate_id),
     )
+    note_locks(conn, ("submittals", candidate_id))
     conn.execute(
         "update submittals set status = 'ended', updated_at = now() where candidate_id = %s and status = 'placed'",
         (candidate_id,),

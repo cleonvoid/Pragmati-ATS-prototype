@@ -195,6 +195,17 @@ def test_fixture_rates_with_plain_stored_names():
     assert above == {}, f"over-masked above the limit: {above} (limits {PLAIN_NAME_OVER_MASK_LIMITS})"
 
 
+@pytest.mark.parametrize("text", ["Phone: 0977 - 000 - 105", "0977  000  105", "0977/000/105", "ĐT: 0977 – 000 – 105",
+                                  "Mobile:\t0977\t000\t105", "+84 977 - 000 - 105"])
+def test_spaced_phone_separators_are_masked(text):
+    """Audit, Dec 7: runs of spaces or tabs around one separator (PDF-to-text layout), en dashes and slashes are still
+    a phone: the whole number becomes [PHONE], no digit is left."""
+    from collections import Counter
+
+    out = masking()._vn_phones(text, Counter())
+    assert "[PHONE]" in out and not re.search(r"\d", out), out
+
+
 def test_middle_name_only_in_a_sequence():
     """FR-08-03 (Hoang, Dec 7): a lone middle name is never masked; inside middle + given (either order) or the full name
     it is."""
@@ -452,8 +463,10 @@ def import_topdev(client, persona: str, rows: list[dict]) -> None:
 def test_mask_reads_through_the_callers_connection(cv_pii):
     """mask() and _known_values use only the connection they are given (the caller's RLS); masking.py opens none."""
     source = (ROOT / "app" / "core" / "masking.py").read_text(encoding="utf-8")
-    for forbidden in ("connect(", "settings", "admin_dsn", "worker_dsn", "integration", "app.db"):
+    for forbidden in ("connect(", "settings", "admin_dsn", "worker_dsn", "integration"):
         assert forbidden not in source, f"masking.py must not use {forbidden!r}: it reads through the caller's session"
+    # Row 09's one exception (FR-09-16, Hoang, PLAN STOP): purpose="guest" reads through its own pragmati_masker connection.
+    assert source.count("app.db") == 1 and "from app.db.session import masker_tx" in source
     cb_case = next(c for c in CASES if c["tenant"] == "carbon_bank")
     cid = cv_pii[cb_case["case_id"]]
     with psycopg.connect(admin_dsn(), autocommit=True) as admin:

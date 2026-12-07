@@ -111,9 +111,10 @@ scan_page() { # scan_page <label> <expected: clean|names>  (the page text on std
   echo "  $1: $out"
   if [ "$2" == clean ]; then check "$1 holds no personal data" 0 "$st"; else check "$1 does show the name, and the scan sees it (the control)" 1 "$st"; fi
 }
-curl -s -b "$J/pb" "$BASE/pool" | scan_page "Pod B's /pool (the banner: a count only)" clean
-curl -s -b "$J/pb" "$BASE/pool/withdrawn" | scan_page "Pod B's /pool/withdrawn (it names the engineer: its job)" names
-curl -s -b "$J/pc" "$BASE/pool/withdrawn" | scan_page "Pod C's /pool/withdrawn" clean
+# Not "curl | scan_page": the last part of a pipeline runs in a subshell, so its PASSES/FAILS were lost (34 counted of 37; B-29).
+scan_page "Pod B's /pool (the banner: a count only)" clean < <(curl -s -b "$J/pb" "$BASE/pool")
+scan_page "Pod B's /pool/withdrawn (it names the engineer: its job)" names < <(curl -s -b "$J/pb" "$BASE/pool/withdrawn")
+scan_page "Pod C's /pool/withdrawn" clean < <(curl -s -b "$J/pc" "$BASE/pool/withdrawn")
 
 echo "== Reset the demo database"
 reset

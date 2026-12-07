@@ -27,7 +27,9 @@ COUNTS_BEFORE=$(sql "select rows || ' ' || created || ' ' || merged || ' ' || ne
 check "the job page offers Edit and import on the row" 1 "$(curl -s -b "$J/cb" "$BASE/imports/$JOB" | grep -c "hx-post=\"/imports/$JOB/rows/$ROW/fix\"")"
 TYPED=(--data-urlencode "full_name=Proof Five Person" --data-urlencode "email=proof.five@example.vn" --data-urlencode "phone=0999000555" --data-urlencode "skills=Go;SQL")
 check "fix POST -> 200 and a polling fragment" "200 1" "$(code -b "$J/cb" "${TYPED[@]}" "$BASE/imports/$JOB/rows/$ROW/fix") $(grep -c 'hx-trigger="every 1s"' "$J/body")"
-check "the same fix again -> 409 Already being imported" "409 1" "$(code -b "$J/cb" "${TYPED[@]}" "$BASE/imports/$JOB/rows/$ROW/fix") $(grep -c 'Already being imported' "$J/body")"
+# Either 409 is right: "Already being imported." while the fix is queued, "Already imported." once the worker has done it
+# (it can finish between the two POSTs; B-28).
+check "the same fix again -> 409 Already (being) imported" "409 1" "$(code -b "$J/cb" "${TYPED[@]}" "$BASE/imports/$JOB/rows/$ROW/fix") $(grep -cE 'Already (being )?imported\.' "$J/body")"
 check "one outbox row for the fix" 1 "$(sql "select count(*) from outbox where kind = 'import.fix_row' and payload->>'row_id' = '$ROW'")"
 for _ in $(seq 1 20); do [ "$(sql "select status from import_row_status where row_id = '$ROW'")" = imported_after_edit ] && break; sleep 0.25; done
 check "status poll -> 200, Imported after edit, polling stopped" "200 1 0" "$(code -b "$J/cb" "$BASE/imports/$JOB/rows/$ROW/status") $(grep -c 'Imported after edit' "$J/body") $(grep -c 'hx-trigger' "$J/body")"

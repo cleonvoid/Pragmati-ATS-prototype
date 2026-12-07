@@ -49,6 +49,14 @@ LEFTOVER_CODES = {  # app/core/leftover_check.py ORDER; a test keeps the two equ
     "leftover_name_part", "leftover_email", "leftover_digits", "leftover_url", "leftover_money", "leftover_label",
 }
 WITHHELD_REASONS = LEFTOVER_CODES | {"mask_error"}  # mask_error: the masker or the check raised, so nothing is shown
+# Row 09 (SPEC-09 FR-09-10): shortlists and guest links. Codes only; never a token, its hash, a label, a title or a comment.
+SHORTLIST_REFUSALS = {"restricted", "placed", "duplicate", "full", "withheld"}  # why a candidate can't go on a shortlist
+GUEST_LINK_REFUSALS = {"expired", "revoked", "token_mismatch"}
+DECISION_REASONS = {  # the shortlist_decisions check in migration 012 repeats these
+    "approve": {"strong_match", "good_match", "no_reason"},
+    "reject": {"skills_gap", "experience_level", "availability", "budget", "location", "other"},
+}
+LINK_LIFETIMES_HOURS = (24, 72)
 PLACEHOLDER_KINDS = (
     "name", "email", "phone", "national_id", "url", "address", "employer", "salary", "birth_date", "age", "gender",
     "ethnicity", "religion", "marital_status", "referee",
@@ -92,6 +100,8 @@ COUNT = _int_between(0, 1_000_000)
 LATENCY_MS = _number_between(0, 3_600_000)
 DURATION_SEC = _number_between(0, 86_400)
 REASON = _code(REASON_CODES)
+BOOL = lambda v: isinstance(v, bool)  # noqa: E731
+LIFETIME_HOURS = lambda v: isinstance(v, int) and not isinstance(v, bool) and v in LINK_LIFETIMES_HOURS  # noqa: E731
 BOARD = _code(BOARDS)
 POD = _code(POD_IDS)
 EXTERNAL_REF = _external_ref
@@ -105,7 +115,7 @@ ALLOWED = {
     },
     "import_failed": {"job_id": ID, "reason": REASON},
     "import_row_discarded": {"job_id": ID, "row_id": ID},
-    "import_row_fixed": {"job_id": ID, "row_id": ID, "outcome": _code(FIX_OUTCOMES)},
+    "import_row_fixed": {"job_id": ID, "row_id": ID, "outcome": _code(FIX_OUTCOMES), "restricted": BOOL},
     "pod_note_added": {"candidate_id": ID},
     "contact_logged": {"candidate_id": ID, "pod_id": POD},
     "pool_search": {"latency_ms": LATENCY_MS, "pods_covered": COUNT, "results": COUNT},
@@ -134,6 +144,21 @@ ALLOWED = {
         "candidate_id": ID, "purpose": _code(MASK_PURPOSES), "rules_version": _code(MASK_RULES_VERSIONS),
         "reason": _code(WITHHELD_REASONS), "hits": COUNT, "latency_ms": LATENCY_MS,
     },
+    # Row 09 (SPEC-09 FR-09-10).
+    "shortlist_created": {"shortlist_id": ID},
+    "shortlist_item_added": {"shortlist_id": ID, "candidate_id": ID},
+    "shortlist_item_removed": {"shortlist_id": ID, "candidate_id": ID},
+    "shortlist_item_refused": {"shortlist_id": ID, "reason": _code(SHORTLIST_REFUSALS)},
+    "guest_link_created": {"shortlist_id": ID, "link_id": ID, "expires_in_hours": LIFETIME_HOURS},
+    "guest_link_revoked": {"shortlist_id": ID, "link_id": ID},
+    "guest_link_opened": {"shortlist_id": ID, "link_id": ID},
+    "guest_cv_viewed": {"shortlist_id": ID, "link_id": ID, "candidate_id": ID, "result": _code({"masked", "withheld"})},
+    "guest_decision_recorded": {
+        "shortlist_id": ID, "link_id": ID, "candidate_id": ID, "decision": _code(set(DECISION_REASONS)),
+        "reason": _code(set().union(*DECISION_REASONS.values())), "has_comment": BOOL,
+    },
+    "guest_link_refused": {"link_id": ID, "reason": _code(GUEST_LINK_REFUSALS)},
+    "guest_link_throttled": {"link_id": ID},
 }
 
 UI_TRIGGER = re.compile(r"[a-z][a-z0-9_]{0,47}")
@@ -165,6 +190,7 @@ def redact_for_viewer(
     visible_candidate_ids: set[str],
     visible_hire_ids: set[str] | None = None,
     visible_row_ids: set[str] | None = None,
+    sees_restricted: bool = True,
 ) -> tuple[dict, dict]:
     """What the event console may show a recruiter, worked out when the page is read (the stored event is untouched).
 
@@ -174,6 +200,9 @@ def redact_for_viewer(
     - the same for a `hire_id` (a hire of a candidate the viewer can't see), when `visible_hire_ids` is given;
     - the same for an import `row_id` (row 05, FR-05-15), when `visible_row_ids` is given: only the pod that uploaded the
       row's job sees it, so another pod can't link a fixed row's events to that row.
+    - an event marked `restricted` (an HR exec's fix merged into a candidate the uploader can't see, B-30) is shown to a
+      viewer who can't see restricted candidates exactly as a held row's event: outcome "held_for_hr", row_id "hidden",
+      no `restricted`.
     `visible_candidate_ids`, `visible_hire_ids` and `visible_row_ids` are lower-case ids the viewer may read.
     """
 
@@ -190,6 +219,11 @@ def redact_for_viewer(
             shown["hire_id"] = HIDDEN
         if visible_row_ids is not None and "row_id" in shown and str(shown["row_id"]).lower() not in visible_row_ids:
             shown["row_id"] = HIDDEN
+        if not sees_restricted and shown.get("restricted") is True:
+            del shown["restricted"]
+            shown["outcome"] = "held_for_hr"
+            if "row_id" in shown:  # a held row is hidden from this viewer by RLS, so its row_id shows as hidden too
+                shown["row_id"] = HIDDEN
         return shown
 
     return clean(context), clean(properties)
@@ -212,7 +246,10 @@ def emit(conn: psycopg.Connection, event_name: str, ui_trigger: str, properties:
                 'tenant_id', nullif(current_setting('app.tenant_id', true), ''),
                 'pod_id',    current_setting('app.pod_id', true),
                 'role',      current_setting('app.role', true)
-            ),
+            ) || case  -- a guest transaction (row 09) adds its link, so the guest role can read back its own events only
+                     when nullif(current_setting('app.guest_link_id', true), '') is null then '{}'::jsonb
+                     else jsonb_build_object('guest_link_id', current_setting('app.guest_link_id', true))
+                 end,
             %s
         )
         returning id

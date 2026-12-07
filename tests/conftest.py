@@ -761,3 +761,100 @@ def events_named(conn, name: str, **props) -> list[dict]:
 
 def seeded_engineer(erp_id: str) -> dict:
     return next(e for e in SILICO_SEED["engineers"] if e["erp_id"] == erp_id)
+
+
+
+# Guest review links (row 09) ------------------------------------------------------------------------------------------
+# Links are built here as the DB admin (the superuser skips RLS), so the role, scope and guest-route tests don't depend
+# on the sharer's core or routes (C-09-003, C-09-006). A token is minted with the app's own guest_auth.mint (C-09-004), so
+# until that module exists the tests that need one fail with ModuleNotFoundError: app.web.guest_auth, the right reason.
+
+GUEST_COOKIE = "pragmati_guest"
+REASONS = {"approve": ("strong_match", "good_match", "no_reason"),
+           "reject": ("skills_gap", "experience_level", "availability", "budget", "location", "other")}
+
+
+def guest_dsn():
+    # .get(): until C-09-002 creates the role this fails as "password authentication failed / role does not exist".
+    return _dsn("pragmati_guest", os.environ.get("GUEST_DB_PASSWORD", ""))
+
+
+def masker_dsn():
+    return _dsn("pragmati_masker", os.environ.get("MASKER_DB_PASSWORD", ""))
+
+
+def guest_settings(conn, tenant_id, link_id, pod_id=""):
+    """What guest_tx sets (inside a transaction): tenant, link id, role guest, then the pod read from the link row."""
+    conn.execute("select set_config('app.tenant_id', %s, true)", (tenant_id,))
+    conn.execute("select set_config('app.guest_link_id', %s, true)", (str(link_id),))
+    conn.execute("select set_config('app.role', 'guest', true)")
+    conn.execute("select set_config('app.pod_id', %s, true)", (pod_id,))
+
+
+def masker_settings(conn, tenant_id, pod_id, link_id):
+    """What masker_tx sets (inside a transaction)."""
+    conn.execute("select set_config('app.tenant_id', %s, true)", (tenant_id,))
+    conn.execute("select set_config('app.pod_id', %s, true)", (pod_id,))
+    conn.execute("select set_config('app.guest_link_id', %s, true)", (str(link_id) if link_id else "",))
+    conn.execute("select set_config('app.role', 'masker', true)")
+
+
+def make_shortlist(admin, tenant_id: str, pod_id: str, candidate_ids: list[str], title: str = "Test shortlist") -> dict:
+    """A shortlist with one active item per candidate (positions 1…N), as the DB admin. Returns ids."""
+    sid = str(admin.execute(
+        "insert into shortlists (tenant_id, pod_id, title) values (%s, %s, %s) returning id", (tenant_id, pod_id, title)
+    ).fetchone()[0])
+    items = [str(admin.execute(
+        "insert into shortlist_items (tenant_id, pod_id, shortlist_id, candidate_id, position) values (%s, %s, %s, %s, %s) "
+        "returning id", (tenant_id, pod_id, sid, cid, n)).fetchone()[0]) for n, cid in enumerate(candidate_ids, 1)]
+    return {"tenant_id": tenant_id, "pod_id": pod_id, "shortlist_id": sid, "item_ids": items, "candidate_ids": list(candidate_ids)}
+
+
+def make_link(admin, shortlist: dict, hours: int = 72, label: str = "Reviewer", mint: bool = True) -> dict:
+    """A guest link on the shortlist, as the DB admin. mint=True mints a real token with app.web.guest_auth.mint and stores
+    its SHA-256; mint=False stores a random hash (DB-level tests that never present a token)."""
+    link_id = str(uuid.uuid4())
+    token, sha = None, os.urandom(32)
+    if mint:
+        from app.web import guest_auth
+
+        token, sha = guest_auth.mint(shortlist["tenant_id"], link_id, hours)
+    admin.execute(
+        "insert into guest_links (id, tenant_id, pod_id, shortlist_id, token_sha256, reviewer_label, created_at, expires_at) "
+        "values (%s, %s, %s, %s, %s, %s, now(), now() + make_interval(hours => %s))",
+        (link_id, shortlist["tenant_id"], shortlist["pod_id"], shortlist["shortlist_id"], sha, label, hours),
+    )
+    return {**shortlist, "link_id": link_id, "token": token, "sha256": sha}
+
+
+def standard_candidates(admin, tenant_id: str, n: int) -> list[str]:
+    """n standard, unplaced candidates of a tenant, in a stable order (use admin_conn)."""
+    rows = admin.execute(
+        "select id::text from candidates where tenant_id = %s and confidentiality_tier = 'standard' "
+        "and availability is distinct from 'placed' order by full_name limit %s", (tenant_id, n)
+    ).fetchall()
+    assert len(rows) == n, f"not enough standard candidates in {tenant_id}"
+    return [r[0] for r in rows]
+
+
+def age_link(admin, link_id: str, hours: int = 73) -> None:
+    """Expire a link by the database clock: move created_at and expires_at back together (the lifetime check holds)."""
+    n = admin.execute(
+        "update guest_links set created_at = created_at - make_interval(hours => %s), "
+        "expires_at = expires_at - make_interval(hours => %s) where id = %s", (hours, hours, link_id)
+    ).rowcount
+    assert n == 1
+
+
+def guest_client(token: str):
+    """A TestClient that opened the link (GET /g/{token}) and holds the guest cookie. Caller closes it."""
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    c = TestClient(app)
+    c.__enter__()
+    r = c.get(f"/g/{token}", follow_redirects=False)
+    assert r.status_code == 303 and r.headers.get("location") == "/guest", (r.status_code, r.headers.get("location"))
+    assert c.cookies.get(GUEST_COOKIE), "opening the link sets the guest cookie"
+    return c

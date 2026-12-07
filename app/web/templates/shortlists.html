@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block content %}
+  <h1>Shortlists</h1>
+  {% if add %}<p class="muted" data-adding="{{ add }}">Pick the shortlist to add this candidate to.</p>{% endif %}
+  {% if error %}<p class="error" data-error>{{ error }}</p>{% endif %}
+  {% if shortlists %}
+    <table>
+      <thead><tr><th>Title</th><th>Candidates</th><th>Updated</th>{% if add %}<th></th>{% endif %}</tr></thead>
+      <tbody>
+        {% for sid, title, updated_at, n in shortlists %}
+          <tr data-shortlist-id="{{ sid }}">
+            <td><a href="/shortlists/{{ sid }}">{{ title }}</a></td>
+            <td>{{ n }}</td>
+            <td>{{ updated_at.strftime("%Y-%m-%d %H:%M") }}</td>
+            {% if add %}
+              <td><form method="post" action="/shortlists/{{ sid }}/items">
+                <input type="hidden" name="candidate_id" value="{{ add }}">
+                <button type="submit" class="btn" data-action="add-here">Add here</button>
+              </form></td>
+            {% endif %}
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p class="muted">Your pod has no shortlists yet.</p>
+  {% endif %}
+  <h2>New shortlist</h2>
+  <form method="post" action="/shortlists">
+    <label>Title (internal, never shown to a reviewer) <input name="title" maxlength="80" required></label>
+    <button type="submit" class="btn primary">Create</button>
+  </form>
+{% endblock %}

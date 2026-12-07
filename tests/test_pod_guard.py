@@ -34,6 +34,32 @@ POD_TABLES = {
         "insert into import_row_status (row_id, tenant_id, pod_id, job_id, status) "
         "select id, %s, %s, job_id, 'fix_queued' from r",
     ),
+    # row 09 (012): all four tables are pod-private. Parents (valid Silico Pod A rows) are made in the same statement.
+    "shortlists": ("pod_id", "insert into shortlists (tenant_id, pod_id, title) values (%s, %s, 't')"),
+    "shortlist_items": (
+        "pod_id",
+        "with s as (insert into shortlists (tenant_id, pod_id, title) values ('silico', 'pod-a', 't') returning id) "
+        "insert into shortlist_items (tenant_id, pod_id, shortlist_id, candidate_id, position) "
+        "select %s, %s, s.id, c.id, 1 from s, (select id from candidates where tenant_id = 'silico' limit 1) c",
+    ),
+    "guest_links": (
+        "pod_id",
+        "with s as (insert into shortlists (tenant_id, pod_id, title) values ('silico', 'pod-a', 't') returning id) "
+        "insert into guest_links (tenant_id, pod_id, shortlist_id, token_sha256, reviewer_label, created_at, expires_at) "
+        "select %s, %s, s.id, sha256(gen_random_uuid()::text::bytea), 'r', now(), now() + interval '72 hours' from s",
+    ),
+    "shortlist_decisions": (
+        "pod_id",
+        "with s as (insert into shortlists (tenant_id, pod_id, title) values ('silico', 'pod-a', 't') returning id), "
+        "     i as (insert into shortlist_items (tenant_id, pod_id, shortlist_id, candidate_id, position) "
+        "           select 'silico', 'pod-a', s.id, c.id, 1 from s, (select id from candidates where tenant_id = 'silico' limit 1) c "
+        "           returning id), "
+        "     l as (insert into guest_links (tenant_id, pod_id, shortlist_id, token_sha256, reviewer_label, created_at, expires_at) "
+        "           select 'silico', 'pod-a', s.id, sha256(gen_random_uuid()::text::bytea), 'r', now(), now() + interval '72 hours' from s "
+        "           returning id) "
+        "insert into shortlist_decisions (tenant_id, pod_id, link_id, item_id, decision, reason) "
+        "select %s, %s, l.id, i.id, 'approve', 'good_match' from l, i",
+    ),
 }
 
 

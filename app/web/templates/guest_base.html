@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+{# Row 09: the guest's own base. No persona picker, no event console, no htmx, no link to an internal page. #}
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>{% block title %}Candidate review{% endblock %}</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <main class="guest">
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

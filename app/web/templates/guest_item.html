@@ -1,0 +1,32 @@
+{% extends "guest_base.html" %}
+{% block content %}
+  {# mask()'s result only: a guest never sees raw CV text, a name or a contact. Withheld has no text to show. #}
+  <p><a href="/guest">All candidates</a></p>
+  <h1>Candidate{% if number %} {{ number }}{% endif %}</h1>
+  {% if masked %}
+    <div class="cv" data-mask="masked">{{ result.text }}</div>
+  {% else %}
+    <p data-mask="withheld">This CV couldn't be masked safely, so it isn't shown. Nothing was shared.</p>
+  {% endif %}
+  <form method="post" action="/v1/shortlists/{{ shortlist_ref }}/approve" class="guest-decision">
+    <input type="hidden" name="item_id" value="{{ item_ref }}">
+    <fieldset>
+      <legend>Your decision</legend>
+      <label><input type="radio" name="decision" value="approve" required> Approve</label>
+      <label><input type="radio" name="decision" value="reject"> Reject</label>
+    </fieldset>
+    <label>Reason
+      <select name="reason" required>
+        {% for decision, codes in reasons | dictsort %}
+          <optgroup label="{{ decision | capitalize }}">
+            {% for code in codes | sort %}<option value="{{ code }}">{{ code | replace('_', ' ') }}</option>{% endfor %}
+          </optgroup>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Comment (optional, at most 500 characters)
+      <textarea name="comment" maxlength="500" rows="3"></textarea>
+    </label>
+    <button type="submit">Send</button>
+  </form>
+{% endblock %}

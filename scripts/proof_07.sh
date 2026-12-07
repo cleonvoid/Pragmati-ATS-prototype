@@ -171,7 +171,10 @@ echo "== 6. Read-only (AC-07-09)"
 BEFORE=$(counts)
 for who in cb hr pa pb pc; do page $who; done
 check "events, outbox, hires, candidates unchanged by five page loads" "$BEFORE" "$(counts)"
-check "no migration added or changed on this branch" "" "$(git diff --name-only main -- db/migrations; git status --porcelain -- db/migrations)"
+# Row 07's own merge (cf26769, "Merge feat/07-impact-panel") against its first parent: what row 07 itself added. Later rows
+# add migrations of their own (row 09: 012), so diffing against main would fail on any of their branches.
+ROW07_MERGE=cf26769
+check "row 07's merge commit added no migration" "" "$(git diff --name-only "$ROW07_MERGE^1" "$ROW07_MERGE" -- db/migrations)"
 
 echo "== 7. No personal data in logs or pages (AC-07-12)"
 EMAIL=$(sql "select email from candidates where tenant_id = 'carbon_bank' and email is not null order by email limit 1")

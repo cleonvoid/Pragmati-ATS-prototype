@@ -10,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from app import settings
 from app.adapters.inbound import erp_events, rest_api
 from app.db.migrate import status_line
-from app.web import hires, impact, imports, pool, routes
+from app.web import guest, hires, impact, imports, pool, routes, shortlists
 from app.web.access_log import add_access_log
 
 @asynccontextmanager
@@ -21,6 +21,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Pragmati ATS prototype", version="0.1.0", lifespan=lifespan)
 add_access_log(app)
+guest.add_guest_headers(app)  # added after the access log, so it wraps it: a guest 500 is logged, then gets the fixed page
 app.include_router(routes.router)
 app.include_router(rest_api.router)
 app.include_router(erp_events.router)
@@ -28,6 +29,8 @@ app.include_router(imports.router)
 app.include_router(pool.router)
 app.include_router(hires.router)
 app.include_router(impact.router)
+app.include_router(guest.router)
+app.include_router(shortlists.router)
 app.mount("/static", StaticFiles(directory=Path(__file__).parent / "web" / "static"), name="static")
 
 

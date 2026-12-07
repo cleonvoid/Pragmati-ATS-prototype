@@ -33,6 +33,8 @@ import psycopg
 from psycopg import errors
 from psycopg.types.json import Jsonb
 
+from app.core.locks import note_locks
+
 # Wait before the next try, indexed by the attempt that just failed: fail → wait 1 s → fail → wait 2 s → fail → dead.
 # The 4 s step is unused while MAX_ATTEMPTS = 3 (CLAUDE.md Rules, decided Dec 3).
 BACKOFF = (1, 2, 4)
@@ -99,6 +101,7 @@ def claim(conn: psycopg.Connection, kinds: list[str]) -> Claimed | None:
     """Step 1. Take the oldest due row of a kind we can handle and lease it: its next try time moves out by the backoff
     for the tries used so far. The caller commits at once. attempts is not changed here.
     SKIP LOCKED: a row another worker is claiming or working on is passed over, not waited for."""
+    note_locks(conn, ("outbox row", None))  # which row isn't known yet; a claim is its own transaction
     row = conn.execute(
         """
         update outbox
@@ -140,6 +143,7 @@ def begin_attempt(conn: psycopg.Connection, outbox_id: str) -> int | None:
     The UPDATE takes the row's lock, so it waits for a rival's moment lock (see lock) but gives up after LOCK_TIMEOUT
     with LockBusy and counts nothing. Returns the new count, or None if the row is no longer pending (someone finished
     it first): nothing is counted then either."""
+    note_locks(conn, ("outbox row", outbox_id))
     row = _wait_for_row(
         conn,
         "update outbox set attempts = attempts + 1, updated_at = now() where id = %s and status in ('pending', 'held') returning attempts",
@@ -151,6 +155,7 @@ def begin_attempt(conn: psycopg.Connection, outbox_id: str) -> int | None:
 def release_attempt(conn: psycopg.Connection, outbox_id: str) -> None:
     """Give a counted try back, because the handler never ran (the work lock timed out, or the row was finished first).
     Takes the lock like begin_attempt, so it can raise LockBusy too: the worker then logs it and the count stays."""
+    note_locks(conn, ("outbox row", outbox_id))
     _wait_for_row(
         conn, "update outbox set attempts = greatest(attempts - 1, 0), updated_at = now() where id = %s returning 1", (outbox_id,)
     )
@@ -163,6 +168,7 @@ def lock(conn: psycopg.Connection, outbox_id: str) -> bool:
     rival worker's claim query, which looked at the row, found it no longer due and keeps a lock on it until its own
     transaction ends (a moment), or a worker that really took it. Skipping would have read the first as the second:
     the job would never run. After the wait, `status = 'pending'` is checked again."""
+    note_locks(conn, ("outbox row", outbox_id))
     return _wait_for_row(
         conn, "select 1 from outbox where id = %s and status in ('pending', 'held') for update", (outbox_id,)
     ) is not None

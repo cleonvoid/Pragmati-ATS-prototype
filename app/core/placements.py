@@ -20,6 +20,7 @@ existing row.
 from dataclasses import dataclass
 
 from app.core.events import emit
+from app.core.locks import note_locks
 
 PLACED = "placed"
 MY_POD = "nullif(current_setting('app.pod_id', true), '')"
@@ -41,6 +42,7 @@ def place(conn, candidate_id: str, hire_id: str, availability_before: str | None
           ui_trigger: str) -> None:
     """Steps (3) to (5) of FR-03-06. The caller holds the candidate's row lock (lock_for_update) and has checked it
     isn't placed."""
+    note_locks(conn, ("submittals", candidate_id))
     withdrawn = conn.execute(
         f"""
         update submittals set status = 'withdrawn', updated_at = now()
@@ -82,6 +84,7 @@ def release(conn, hire_id: str) -> None:
     """Cancel lifts the lock (FR-03-14): the hire's `placed` submittal is withdrawn and the candidate's availability and
     date go back to what the submittal kept. A hire without a placed submittal (any hire of a tenant whose hires never place) changes nothing.
     Other pods' withdrawn submittals stay withdrawn. The caller holds the candidate's row lock."""
+    note_locks(conn, ("submittals", hire_id))
     row = conn.execute(
         """
         update submittals set status = 'withdrawn', updated_at = now()

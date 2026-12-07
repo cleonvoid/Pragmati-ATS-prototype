@@ -58,6 +58,12 @@ def find_leftovers(*args, **kw):
         ("CCCD 079.095.001.234", "", False, "leftover_digits"),  # four dotted groups, but not an IPv4 address (leading 0)
         ("ĐT: (0977) 000 105", "", False, "leftover_digits"),  # C-08-003b: brackets around the first group
         ("Tel: (024) 3826 1234", "", False, "leftover_digits"),  # a landline in brackets
+        # Audit, Dec 7: runs of spaces or tabs around one separator (PDF-to-text layout), and a slash
+        ("Phone: 0977 - 000 - 105", "", False, "leftover_digits"),
+        ("0977  000  105", "", False, "leftover_digits"),
+        ("0977/000/105", "", False, "leftover_digits"),
+        ("ĐT: 0977 – 000 – 105", "", False, "leftover_digits"),  # en dashes
+        ("Mobile:	0977	000	105", "", False, "leftover_digits"),  # tabs
         # Labels (C-08-002, Hoang Dec 7): a known attribute or address label followed by anything but a placeholder
         ("Địa chỉ / Address: 12 Đường Thử Nghiệm", "", False, "leftover_label"),
         ("ĐỊA CHỈ: Quận 5", "", False, "leftover_label"),  # case-insensitive
@@ -104,6 +110,9 @@ def test_catches_each_kind(text, name, check_money, code):
         ("Xử lý 120 000 giao dịch mỗi ngày.", "", False),
         ("VLAN 10.10.100.254", "", False),  # C-08-003b: an IPv4 address
         ("Kinh nghiệm 01.2019-12.2021", "", False),  # a date range
+        ("Kinh nghiệm 01/2019 - 12/2021", "", False),  # audit, Dec 7: slashes and spaced dash are still a date range
+        ("Kinh nghiệm 01.2019  –  12.2021", "", False),  # runs of spaces around an en dash
+        ("Cấp ngày 01/02/2015 tại Hà Nội", "", False),  # one date: 8 digits
         # URLs
         ("Built a GitHub Actions pipeline for 12 services.", "", False),
         ("Quảng cáo trên Facebook và LinkedIn cho chiến dịch tuyển dụng.", "", False),

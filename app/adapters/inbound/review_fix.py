@@ -23,7 +23,7 @@ def run_job(conn: psycopg.Connection, payload: dict) -> None:
     lock_for_update(conn, import_row_id=row_id)
     found = conn.execute(
         """
-        select r.row_no, r.status, r.edited, r.fixed_by_role, j.board
+        select r.row_no, r.status, r.edited, r.fixed_by_role, j.board, j.uploaded_by_role
           from import_rows r join import_jobs j on j.id = r.job_id
          where r.id = %s and r.job_id = %s
         """,
@@ -31,12 +31,16 @@ def run_job(conn: psycopg.Connection, payload: dict) -> None:
     ).fetchone()
     if found is None or found[1] != "fix_queued":
         return  # done already (or gone): running the same fix twice changes nothing
-    row_no, _, edited, fixed_by_role, board = found
+    row_no, _, edited, fixed_by_role, board, uploaded_by_role = found
 
     # The edited row is in the board's own shape, so it goes through the same mapping as an upload (one mapping).
     row = boards.row_from_raw(board, row_no, edited)
     result = pool.import_row(conn, pool.ImportJob(id=job_id, board=board, uploaded_by_role=fixed_by_role), row, fix_of=row_id)
-    imports.record_fix(conn, job_id, row_id, imports.outcome_of(result))
+    # An HR exec's fix that went to a candidate the uploader can't see: the event says so, and the console shows the
+    # uploader's pod a held row instead (B-30). The worker (role system) sees every candidate.
+    restricted = bool(result.candidate_id) and not pool.sees_restricted(uploaded_by_role) and conn.execute(
+        "select confidentiality_tier <> 'standard' from candidates where id = %s", (result.candidate_id,)).fetchone()[0]
+    imports.record_fix(conn, job_id, row_id, imports.outcome_of(result), restricted=restricted)
 
 
 def on_dead(conn: psycopg.Connection, payload: dict) -> None:
