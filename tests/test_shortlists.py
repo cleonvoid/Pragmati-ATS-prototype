@@ -53,6 +53,30 @@ def refused_code(fn) -> str:
 # 1. Core (C-09-003) ---------------------------------------------------------------------------------------------------
 
 
+def test_core_every_change_moves_updated_at(fresh_db, admin_conn):
+    """Hoang, C-09-002 STOP: adding or removing an item and adding or revoking a link each set shortlists.updated_at."""
+    from app.core import shortlists
+
+    a, b = standard_candidates(admin_conn, "carbon_bank", 2)
+    sl = make_shortlist(admin_conn, "carbon_bank", "cb-ta", [a])
+    sid = sl["shortlist_id"]
+    stamp = lambda: admin_conn.execute("select updated_at from shortlists where id = %s", (sid,)).fetchone()[0]  # noqa: E731
+    lid = str(uuid.uuid4())
+    steps = {
+        "add_item": lambda conn: shortlists.add_item(conn, sid, b, profile=profile("carbon_bank")),
+        "remove_item": lambda conn: shortlists.remove_item(conn, sid, sl["item_ids"][0]),
+        "create_link": lambda conn: shortlists.create_link(conn, sid, link_id=lid, token_sha256=b"u" * 32,
+                                                           reviewer_label="Reviewer", hours=72),
+        "revoke_link": lambda conn: shortlists.revoke_link(conn, sid, lid),
+    }
+    for name, step in steps.items():
+        before = stamp()
+        with as_persona("cb_hr_exec") as conn:  # each step in its own transaction, so now() moves on
+            step(conn)
+        assert stamp() > before, f"{name} left shortlists.updated_at unchanged"
+
+
+
 def test_core_add_item_checks_codes_and_events(fresh_db, admin_conn):
     from app.core import shortlists
 

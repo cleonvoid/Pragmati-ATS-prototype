@@ -550,7 +550,7 @@ def test_app_role_grants_on_row_09_tables_are_exactly_these(admin_conn):
         ("guest_links", "INSERT"), ("guest_links", "SELECT"), ("shortlist_decisions", "SELECT"),
         ("shortlist_items", "INSERT"), ("shortlist_items", "SELECT"), ("shortlists", "INSERT"), ("shortlists", "SELECT")]
     assert [c for c in columns if c[0] in ROW_09_TABLES] == [
-        ("guest_links", "revoked_at", "UPDATE"), ("shortlist_items", "removed_at", "UPDATE")]
+        ("guest_links", "revoked_at", "UPDATE"), ("shortlist_items", "removed_at", "UPDATE"), ("shortlists", "updated_at", "UPDATE")]
 
 
 @pytest.mark.parametrize("sql", [
@@ -567,6 +567,22 @@ def test_app_role_cannot_update_a_links_expiry_or_hash(fresh_db, admin_conn, app
         assert not denied(app_conn, "update shortlist_items set removed_at = now() where id = %s", (link["item_ids"][0],)), \
             "control: the sharer may remove an item"
         assert denied(app_conn, sql, (link["link_id"],))
+
+
+def test_app_role_locks_a_shortlist_and_updates_only_updated_at(fresh_db, admin_conn, app_conn):
+    """Hoang, C-09-002 STOP: UPDATE (updated_at) exists so the shortlist row can be locked (FOR UPDATE needs an UPDATE grant on
+    some column) through lock_for_update. Every other column, read from the catalog so a new one is covered, is refused."""
+    sid = make_shortlist(admin_conn, "silico", "pod-a", standard_candidates(admin_conn, "silico", 1))["shortlist_id"]
+    others = [r[0] for r in admin_conn.execute(
+        "select column_name from information_schema.columns where table_schema = 'public' and table_name = 'shortlists' "
+        "and column_name <> 'updated_at' order by 1")]
+    assert others, "the catalog lists the other columns"
+    with app_conn.transaction():
+        set_persona(app_conn, "silico", "pod-a", "recruiter")
+        assert not denied(app_conn, "select id from shortlists where id = %s for update", (sid,)), "the lock is allowed"
+        assert not denied(app_conn, "update shortlists set updated_at = now() where id = %s", (sid,))
+        refused = [c for c in others if denied(app_conn, f"update shortlists set {c} = {c} where id = %s", (sid,))]
+    assert refused == others, f"pragmati_app may update {sorted(set(others) - set(refused))}"
 
 
 # 3. mask() opens the masker connection only for purpose="guest"; every internal purpose reads through the caller's.

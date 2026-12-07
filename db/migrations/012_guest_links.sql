@@ -18,6 +18,7 @@ create table shortlists (
     pod_id     text not null,
     title      text not null check (char_length(title) between 1 and 80),  -- internal: never shown to a guest
     created_at timestamptz not null default now(),
+    updated_at timestamptz not null default now(),  -- set on every item or link change; its UPDATE grant is what lets the app lock the row
     constraint shortlists_pod_fk foreign key (tenant_id, pod_id) references pods (tenant_id, pod_id)
 );
 
@@ -98,6 +99,7 @@ create policy tenant_and_pod on shortlist_decisions
 grant select, insert on shortlists, shortlist_items, guest_links to pragmati_app;
 grant update (revoked_at) on guest_links to pragmati_app;
 grant update (removed_at) on shortlist_items to pragmati_app;
+grant update (updated_at) on shortlists to pragmati_app;  -- FOR UPDATE needs an UPDATE grant on some column (C-09-002 STOP)
 grant select on shortlist_decisions to pragmati_app;
 
 -- pragmati_guest ------------------------------------------------------------------------------------------------------
