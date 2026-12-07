@@ -22,6 +22,7 @@ import io
 import hashlib
 import json
 import re
+import types
 import unicodedata
 import uuid
 from collections import Counter
@@ -544,3 +545,65 @@ def test_mask_events_are_counts_and_codes(cv_pii):
                    if re.search(r"[^\W\d_]", v) or len(re.sub(r"\D", "", v)) >= 9]  # short digit runs could sit in a uuid
         assert not [1 for *_, text in events for v in planted if v in text], "a planted value is in an event"
         assert pii_scan.find_pii(admin) == []
+
+
+
+# Hoang, Dec 7: no cache. Words are folded once per call into local dicts; nothing may outlive mask() ----------------
+
+def _held_strings(value, found: set, seen: dict, module_names: set) -> None:
+    """Every string reachable from value: into dicts, lists, sets, tuples and frozensets, a function's defaults, attributes
+    and closure, and the attributes of a class defined in one of module_names. Other modules are not entered."""
+    if id(value) in seen or isinstance(value, types.ModuleType):
+        return
+    seen[id(value)] = value  # keep it alive, so its id isn't reused during the walk
+    if isinstance(value, str):
+        found.add(value)
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            _held_strings(key, found, seen, module_names)
+            _held_strings(item, found, seen, module_names)
+    elif isinstance(value, (list, tuple, set, frozenset)):
+        for item in value:
+            _held_strings(item, found, seen, module_names)
+    elif isinstance(value, types.FunctionType):
+        cells = [c.cell_contents for c in value.__closure__ or () if c.cell_contents is not None]
+        for part in (value.__defaults__, value.__kwdefaults__, value.__dict__, cells):
+            _held_strings(part, found, seen, module_names)
+    elif isinstance(value, type) and value.__module__ in module_names:
+        _held_strings(dict(vars(value)), found, seen, module_names)
+
+
+def _module_strings(modules) -> set[str]:
+    found: set[str] = set()
+    names = {mod.__name__ for mod in modules}
+    for mod in modules:
+        _held_strings(dict(vars(mod)), found, {}, names)
+    return found
+
+
+def test_nothing_outlives_mask(client, seeded_db):
+    """After mask() returns, no module-level value of masking.py or leftover_check.py holds a string it didn't hold
+    before (so no CV word, folded or not, and no planted value), and no function there is wrapped in a cache
+    (functools.lru_cache and functools.cache both add cache_info)."""
+    from app.core import leftover_check
+
+    m = masking()
+    modules = (m, leftover_check)
+    for mod in modules:
+        cached = [name for name, value in vars(mod).items() if callable(value) and hasattr(value, "cache_info")]
+        assert cached == [], f"{mod.__name__}: cached functions {cached} would keep CV words in memory"
+    planted = {"name": "Phạm Lưu Vết", "email": "test.cvpii.trace@example.vn", "phone": "0977000152"}
+    cv = (f"Họ tên / Name: {planted['name']}\nEmail: {planted['email']}\nĐiện thoại / Phone: {planted['phone']}\n"
+          "Kinh nghiệm / Experience\nZyxquorbit Đượmlàng (2019 - 2022)\n- Vexlantra Ọckhuê pipelines.\n"
+          f"Liên hệ {planted['name']}. Vết sẵn sàng phỏng vấn.\n")
+    import_topdev(client, "cb_recruiter", [dict(full_name=planted["name"], email=planted["email"],
+                                                phone=planted["phone"], cv_text=cv)])
+    with psycopg.connect(admin_dsn(), autocommit=True) as admin:
+        cid = admin.execute("select id::text from candidates where email_norm = %s", (planted["email"],)).fetchone()[0]
+    before = _module_strings(modules)
+    with as_persona("cb_recruiter") as conn:
+        result = m.mask(conn, cid, purpose="preview", profile=profile("carbon_bank"))
+    assert isinstance(result, m.Masked)
+    after = _module_strings(modules)
+    assert after - before == set(), "a module-level value now holds strings from the call (a cache of CV words?)"
+    assert not [s for s in after for v in planted.values() if v in s], "a planted value is held at module level"

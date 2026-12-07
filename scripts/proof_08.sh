@@ -26,6 +26,9 @@ wait_sql() { # wait_sql <expected> <seconds> <sql>: poll until the query returns
   echo "$got"
 }
 blind() { curl -s -o "$J/page" -w '%{http_code}' -b "$J/$1" "${@:3}" "$BASE/candidates/$2/blind"; }  # blind <jar> <id> [curl args]
+latency() { # latency <candidate id> <since>: n, p95 (nearest rank), median and max of its cv_masked.latency_ms
+  sql "select count(*), percentile_disc(0.95) within group (order by (properties->>'latency_ms')::numeric), percentile_disc(0.5) within group (order by (properties->>'latency_ms')::numeric), max((properties->>'latency_ms')::numeric) from events where event_name = 'cv_masked' and properties->>'candidate_id' = '$1' and ts >= '$2'" | tr '|' ' '
+}
 cv_events() { sql "select count(*) from events where event_name in ('cv_masked', 'cv_mask_withheld')"; }
 case_id() { awk -v c="$1" '$1 == c {print $3}' "$J/cases"; }
 # py <command> [args]: reads fixtures/cv_pii/cases.json; prints only counts, codes and hashes
@@ -33,6 +36,8 @@ py() { python3 - "$@" <<'PY'
 import hashlib, html, json, re, sys, unicodedata
 cmd, args = sys.argv[1], sys.argv[2:]
 CASES = json.load(open("fixtures/cv_pii/cases.json", encoding="utf-8"))["cases"]
+sys.path.insert(0, ".")
+from scripts.cv_pii_board import LONG  # the long CV's planted name, email and phone (step 6b)
 BY_ID = {c["case_id"]: c for c in CASES}
 
 def fold(t):
@@ -47,6 +52,8 @@ def left(values, text):  # the tests' rule (assert_masked_as_expected): as enter
 
 def own(case):  # the case's own name, email and phone (two forms)
     return [case["name"], case["email"], case["phone"], "+84" + case["phone"][1:]]
+
+LONG_VALUES = own({"name": LONG["name"], "email": LONG["email"], "phone": LONG["phone"]})
 
 def masked_text(raw):
     m = re.search(r'<div[^>]*data-mask="masked"[^>]*>(.*?)</div>', raw, re.S)
@@ -75,13 +82,15 @@ elif cmd == "judge":  # judge <case_id> <page file>
     own_left = sum(1 for v in own(c) if re.search(r"(?<!\w)" + re.escape(v) + r"(?!\w)", page))
     print(f"mask={mask} reason={reason} left={left(c['absent'], text)} own={own_left} short={short} kept_missing={kept} "
           f"markers={markers} cv_lines={cv_lines}")
+elif cmd == "long_left":  # long_left <page file>: how many of the long CV's planted values are on the page
+    print(left(LONG_VALUES, html.unescape(open(args[0], encoding="utf-8").read())))
 elif cmd == "sha":  # the masked text's SHA-256 on a saved page
     print(hashlib.sha256(masked_text(open(args[0], encoding="utf-8").read()).encode()).hexdigest())
 elif cmd == "planted":  # planted <file>: how many planted values (every case's absent values and own contacts) are in it
     text = open(args[0], encoding="utf-8", errors="replace").read()
     folded = fold(text)
     # shortcut: a bare year ("1995") is skipped, it collides with ids and timings; tests/scan_logs.py and pytest cover the rest
-    values = {v for c in CASES for v in [*c["absent"], *own(c)] if not (v.isdigit() and len(v) < 6)}
+    values = {v for c in CASES for v in [*c["absent"], *own(c)] if not (v.isdigit() and len(v) < 6)} | set(LONG_VALUES)
     hit = lambda f, hay: re.search(r"(?<!\w)" + re.escape(f) + r"(?!\w)", hay)
     print(sum(1 for v in values if hit(v, text) or hit(v.upper(), text) or (contact_like(v) and hit(fold(v), folded))))
 elif cmd == "pins":  # the six existing fixture files against the SHA-256 pinned in tests/test_masking.py
@@ -161,8 +170,22 @@ echo "== 6. Latency: mask() + check, 40 views of the largest fixture CV (AC-08-1
 read -r BIG BIG_T BIG_LEN <<<"$(sql "select id, tenant_id, length(cv_text) from candidates where email_norm is null or email_norm not like 'test.cvpii.%' order by length(cv_text) desc limit 1" | tr '|' ' ')"
 T0=$(sql "select clock_timestamp()")
 for _ in $(seq 1 40); do blind "$([ "$BIG_T" == carbon_bank ] && echo hr || echo pa)" "$BIG" > /dev/null; done
-read -r LN LP95 LMED LMAX <<<"$(sql "select count(*), percentile_disc(0.95) within group (order by (properties->>'latency_ms')::numeric), percentile_disc(0.5) within group (order by (properties->>'latency_ms')::numeric), max((properties->>'latency_ms')::numeric) from events where event_name = 'cv_masked' and properties->>'candidate_id' = '$BIG' and ts >= '$T0'" | tr '|' ' ')"
+read -r LN LP95 LMED LMAX <<<"$(latency "$BIG" "$T0")"
 echo "  latency: n=$LN p95=$LP95 ms (nearest rank; median $LMED, max $LMAX) on the largest fixture CV ($BIG_LEN characters)"
+check "n = 40 cv_masked events" 40 "$LN"
+check "p95 <= 50 ms" yes "$(python3 -c "print('yes' if ${LP95:-999} <= 50 else 'no')")"
+
+echo "== 6b. Latency on a long CV (cv_pii_board.py --long, about 28,000 characters), 40 views (AC-08-10)"
+python3 scripts/cv_pii_board.py --tenant carbon_bank --long --out "$J/cv_long.csv"
+check "the long CV, Carbon Bank recruiter: 202" 202 "$(code -b "$J/cb" -H "Idempotency-Key: proof08-long-$$" -F board=topdev -F "file=@$J/cv_long.csv" "$BASE/v1/candidates/import")"
+check "the worker completed the import" 6 "$(wait_sql 6 60 "select count(*) from events where event_name = 'import_completed'")"
+read -r LONG_ID LONG_LEN <<<"$(sql "select id, length(cv_text) from candidates where email_norm = 'test.cvpii.long@example.vn'" | tr '|' ' ')"
+T0=$(sql "select clock_timestamp()"); OK=0
+for _ in $(seq 1 40); do [ "$(blind cb "$LONG_ID")" == 200 ] && grep -q 'data-mask="masked"' "$J/page" && OK=$((OK+1)); done
+check "40 views as the recruiter: 200 and masked" 40 "$OK"
+check "the planted name, email and phone (both forms) on the page" 0 "$(py long_left "$J/page")"
+read -r LN LP95 LMED LMAX <<<"$(latency "$LONG_ID" "$T0")"
+echo "  latency: n=$LN p95=$LP95 ms (nearest rank; median $LMED, max $LMAX) on the long CV ($LONG_LEN characters)"
 check "n = 40 cv_masked events" 40 "$LN"
 check "p95 <= 50 ms" yes "$(python3 -c "print('yes' if ${LP95:-999} <= 50 else 'no')")"
 

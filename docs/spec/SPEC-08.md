@@ -90,7 +90,7 @@ Today's figure covers all 121: the two nameless CVs still go through the email a
 | FR-08-11 | **Events** (`app/core/events.py` `ALLOWED`): `cv_masked` {`candidate_id`: ID, `purpose`: code, `rules_version`: code, `latency_ms`, `n_name`, `n_email`, `n_phone`, `n_national_id`, `n_url`, `n_address`, `n_employer`, `n_salary`, `n_birth_date`, `n_age`, `n_gender`, `n_ethnicity`, `n_religion`, `n_marital_status`, `n_referee`: COUNT}; `cv_mask_withheld` {`candidate_id`, `purpose`, `rules_version`, `reason` (one of the six leftover codes), `hits`: COUNT, `latency_ms`}. `latency_ms` times masking plus the check only (no HTTP, no DB). New code lists: `MASK_PURPOSES = {preview, guest, model}`, `MASK_RULES_VERSIONS = {m1}`, `LEFTOVER_CODES` | OUT-08-01 |
 | FR-08-12 | **CV-text paths:** `tests/test_cv_text_paths.py` (a) holds a class for **every** route of the app and the sims (`RAW_INTERNAL`, `MASKED` or `NONE`) and fails on a route it doesn't know; (b) calls every route as each persona with a planted candidate, job and review row, and fails if a response carries CV text other than its class allows; (c) checks a `MASKED` response holds exactly `mask()`'s text; (d) fails if `cv_text`, `raw->'cv_text'`, `Summary` or the profile's CV field is read outside an allowlist of files | OUT-08-03 |
 | FR-08-13 | **Fixtures:** `fixtures/cv_pii/cases.json` with 18 cases (table under Data); the 121 existing CVs untouched, with their files' SHA-256 pinned in a test | OUT-08-01 |
-| FR-08-14 | **Latency budget:** `cv_masked.latency_ms` p95 ≤ 50 ms over 40 views of the largest fixture CV, measured in proof_08 (H-P1) | OUT-08-01 |
+| FR-08-14 | **Latency budget:** `cv_masked.latency_ms` p95 ≤ 50 ms over 40 views of the largest fixture CV, and over 40 views of a long CV (`scripts/cv_pii_board.py --long`, about 28,000 characters), measured in proof_08 (H-P1). No cache that outlives a call: words are folded once per call, in dicts local to that call (Hoang, Dec 7) | OUT-08-01 |
 | FR-08-15 | **Nothing else changes for internal users:** the CV tab, review rows, search and every proof 01–07 check behave as today | OUT-08-03 |
 
 ## Data
@@ -178,7 +178,7 @@ Today's figure covers all 121: the two nameless CVs still go through the email a
 | Failure: a DB error mid-read | now | The request fails as any other (`500`, no CV text in the body); no event |
 | Permissions | now | RLS decides visibility (flow 3). The stub is internal-only in row 08; guests get it in row 09 |
 | Money / time | n/a | No cost; no time rule |
-| Very long CV | now | The budget (FR-08-14) is measured on the largest fixture; a longer real CV is a known limit until a pilot |
+| Very long CV | now | The budget (FR-08-14) is measured on the largest fixture and on a 28,078-character long CV (Dec 7); a longer real CV is a known limit until a pilot |
 | Third-party names, free-text gender, employers in running text | later | Known limits (INTENT-08 section 8); not caught by the masker or the check |
 
 ## Security
@@ -271,7 +271,9 @@ prints codes, counts and PASS/FAIL only, never a planted value):
 5. Events: one `cv_masked` or `cv_mask_withheld` per view; their property keys are only the allowed ones (SQL over
    `jsonb_object_keys`); planted values in `events` = 0.
 6. **Latency:** 40 views of the candidate with the longest `cv_text`; nearest-rank p95 of their `cv_masked.latency_ms`
-   (SQL) ≤ 50.
+   (SQL) ≤ 50. **6b.** The long CV (`cv_pii_board.py --tenant carbon_bank --long`) imported through
+   `POST /v1/candidates/import` as the Carbon Bank recruiter (`202`); 40 blind views, each `200` and masked; its planted
+   name, email and phone (two forms) absent; 40 `cv_masked` events, nearest-rank p95 ≤ 50.
 7. Logs: `docker compose logs` through `tests/scan_logs.py` → 0 hits; the access log has `/candidates/{candidate_id}/blind`.
 8. The six existing fixture files' SHA-256 equal the pinned values.
 9. Reset.
@@ -297,7 +299,7 @@ changes templates (`candidate.html`, new `blind_cv.html`), PROOF also reruns `pr
 | AC-08-07 | Same input → byte-identical output and `sha256` | FR-08-07 |
 | AC-08-08 | `401` with no session; `404` for another tenant, an unknown id and `exec_band_L9` as a recruiter | FR-08-10 |
 | AC-08-09 | `cv_masked` / `cv_mask_withheld` carry only allowed keys; planted values in `events` = 0; the PII scan passes; logs carry no planted value and only the route template | FR-08-11 |
-| AC-08-10 | p95 `cv_masked.latency_ms` ≤ 50 ms over 40 views of the largest fixture CV (proof_08 step 6) | FR-08-14 |
+| AC-08-10 | p95 `cv_masked.latency_ms` ≤ 50 ms over 40 views of the largest fixture CV (proof_08 step 6) and of the long CV (step 6b); no function in `masking.py` or `leftover_check.py` is cached and no module-level value holds a string from a call after `mask()` returns (`test_nothing_outlives_mask`) | FR-08-14 |
 | AC-08-12 | `mask()` returns only `Masked` or `Withheld`; `Withheld` has no `text` attribute; `CandidateNotVisible` when the caller can't read the candidate | FR-08-01, FR-08-09 |
 | AC-08-13 | The blind route's visibility equals the CV tab's for every persona and candidate kind; another tenant's candidate → `404` | FR-08-10 |
 | AC-08-11 | `proof_01`, `02`, `03`, `05`, `06`, `07` pass unchanged; the full suite passes; `test_no_core_branching.py` passes | FR-08-15, FR-08-06 |
@@ -347,3 +349,4 @@ To go into PLAN-08's Human checks section with blank `Result:` lines:
 | Dec 7 | C-08-004: `mask(conn, candidate_id, *, purpose, profile)` (the profile is passed in by the web layer: `app/core/` never reads `app.config`); `Withheld("mask_error")` when the masker or the check raises | Hoang |
 | Dec 7 | FR-08-03 changed (Hoang, decision on CV-PII-29): a lone middle name is never masked, and the check doesn't flag it; middle + given (either order) and the full name are sequences. CV-PII-29 keeps "Thành tích". Confirmed by tests: `source_text` only recovers the name (every flag comes from the masked text); the web layer derives the profile from the candidate's tenant, not the request (`test_profile_comes_from_the_tenant_not_the_request`, passes with C-08-005). Over-masking unchanged in both runs | Hoang |
 | Dec 7 | The check no longer flags a lone family name (Hoang, after a side-agent note: "Đại học Tôn Đức Thắng", "THPT Trần Phú", "đường Nguyễn Huệ" held back real CVs), matching FR-08-03. A family name is still flagged inside a name sequence: the full name in its three orders, and family + given either way, in any case. Alone, only the given name is flagged (Title-case or ALL CAPS). CV-PII-15 is now Masked; CV-PII-31…33 added. Masker misses the check still withholds: 16, 18 (and 30). 121: 0 withheld; check alone 24 of 33; over-masking unchanged in both runs | Hoang |
+| Dec 7 | Latency on a long CV (Hoang): `cv_pii_board.py --long` (28,078 characters) measured p95 72.97 ms, almost all in name matching re-folding every word per name part. `lru_cache` rejected (its keys would be CV words, names included, kept in process memory across requests and tenants, and after a row-14 erasure). Instead `masking.py` and `leftover_check.py` each fold every distinct word and name part once per call into a dict local to that call (`_forms` / `_keys`), sharing no code; output byte-identical (SHA-256 over 620 mask + check outputs unchanged). `test_nothing_outlives_mask` added (fails with an `lru_cache`, a module-level dict or a mutable default planted). proof_08 step 6b: long CV n=40 p95 42.69 ms, the largest fixture (2,666 characters) p95 4.4 ms. Both ≤ 50 ms, so the budget stays 50 ms and now covers the long CV too (FR-08-14, AC-08-10) | Hoang |

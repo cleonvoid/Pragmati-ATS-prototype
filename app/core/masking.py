@@ -167,16 +167,24 @@ def _tone_free(word: str) -> str:
     return ("".join(c for c in parts if c not in _TONES) + "".join(c for c in parts if c in _TONES)[:1]).casefold()
 
 
-def _is_name(word: str, part: str, plain_name: bool = False, lone: bool = False) -> bool:
-    """A1: a word with diacritics matches the part as written; a word without them matches the plain part.
+def _forms(word: str) -> tuple[str, str, str]:
+    """The word's three forms for name matching: (lower case, plain, tone-free)."""
+    return word.casefold(), _plain(word), _tone_free(word)
+
+
+def _is_name(word: tuple, part: tuple, plain_name: bool = False, lone: bool = False) -> bool:
+    """word and part are _forms() tuples, so nothing is folded here.
+    A1: a word with diacritics matches the part as written; a word without them matches the plain part.
     plain_name (stored without diacritics, none recovered from the CV): in a full sequence any word matches folded; a
     lone word matches only if it has no diacritics itself ("Nam" yes, "Năm" never)."""
+    word_lower, word_plain, word_tone_free = word
+    part_lower, part_plain, part_tone_free = part
+    has_marks = word_plain != word_lower
     if plain_name:
-        has_marks = _plain(word) != word.casefold()
-        return not (lone and has_marks) and _plain(word) == part.casefold()
-    if _plain(word) != word.casefold():
-        return _tone_free(word) == _tone_free(part)
-    return word.casefold() == _plain(part)
+        return not (lone and has_marks) and word_plain == part_lower
+    if has_marks:
+        return word_tone_free == part_tone_free
+    return word_lower == part_plain
 
 
 def _capitalised(word: str) -> bool:
@@ -257,13 +265,14 @@ def _recover_accents(words: list, text: str, parts: list) -> list | None:
     ("Nguyễn Thành Long", in any of the three orders), as parts in stored order; None if the CV never writes it so."""
     n = len(parts)
     orders = [list(range(n))] + ([[n - 1, *range(n - 1)], [*range(1, n), 0]] if n > 1 else [])
+    plain = {word: _plain(word) for word in {*parts, *(w[2] for w in words)}}  # each word folded once, local to this call
     for i in range(len(words) - n + 1):
         run = words[i : i + n]
         if any(text[a[1] : b[0]].strip() for a, b in zip(run, run[1:])):
             continue
-        if any(_plain(w[2]) != w[2].casefold() for w in run):  # at least one word written with diacritics
+        if any(plain[w[2]] != w[2].casefold() for w in run):  # at least one word written with diacritics
             for order in orders:
-                if all(_plain(w[2]) == _plain(parts[k]) for w, k in zip(run, order)):
+                if all(plain[w[2]] == plain[parts[k]] for w, k in zip(run, order)):
                     recovered = [""] * n
                     for w, k in zip(run, order):
                         recovered[k] = w[2]
@@ -300,6 +309,8 @@ def _names(text: str, full_name: str, emails: tuple, counts: Counter) -> str:
         )
         text = _replace(text, handle_rule, "NAME", counts)
     words = [(m.start(), m.end(), m.group()) for m in re.finditer(r"\w+", text)]
+    # Each distinct word and name part folded once (SPEC-08 latency). A local dict: nothing outlives this call.
+    forms = {word: _forms(word) for word in {*parts, *(w[2] for w in words)}}
     spans, taken, n = [], set(), len(parts)
     sequences = list(orders)
     if n > 2:  # middle + given, either order: a middle name is masked only inside a sequence (Hoang, Dec 7)
@@ -309,12 +320,12 @@ def _names(text: str, full_name: str, emails: tuple, counts: Counter) -> str:
             run = words[i : i + len(seq)]
             if taken & set(range(i, i + len(seq))) or any(text[a[1] : b[0]].strip() for a, b in zip(run, run[1:])):
                 continue  # only whitespace may sit between the parts
-            if all(_is_name(w[2], p, plain_name) for w, p in zip(run, seq)):
+            if all(_is_name(forms[w[2]], forms[p], plain_name) for w, p in zip(run, seq)):
                 spans.append([run[0][0], run[-1][1]])
                 taken |= set(range(i, i + len(seq)))
     lone = parts[-1:]  # alone, only the given name: never the family name (Q3) or a middle name (Hoang, Dec 7)
     for i, (start, end, word) in enumerate(words):
-        if i not in taken and _capitalised(word) and any(_is_name(word, p, plain_name, lone=True) for p in lone):
+        if i not in taken and _capitalised(word) and any(_is_name(forms[word], forms[p], plain_name, lone=True) for p in lone):
             spans.append([start, end])
     for span in spans:  # fold "Anh", "Mr." … into the [NAME] right after it (only the 12 characters before it are read)
         start = max(0, span[0] - 12)

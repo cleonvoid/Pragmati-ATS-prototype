@@ -56,14 +56,22 @@ def _tone_key(word: str) -> str:
     return ("".join(c for c in decomposed if c not in TONE_MARKS) + "".join(tones[:1])).casefold()
 
 
-def _same_name(word: str, part: str, plain_name: bool) -> bool:
-    """A1: a word with diacritics is compared with the part as written; a word without them, with the folded part.
+def _keys(word: str) -> tuple[str, str, str]:
+    """What _same_name compares: (lower case, folded, tone key)."""
+    return word.casefold(), _fold(word), _tone_key(word)
+
+
+def _same_name(word: tuple, part: tuple, plain_name: bool) -> bool:
+    """word and part are _keys() tuples, so nothing is folded here.
+    A1: a word with diacritics is compared with the part as written; a word without them, with the folded part.
     A name stored with no diacritics at all ("Ly Minh Binh") is compared with the folded word ("Bình")."""
+    word_lower, word_folded, word_tone = word
+    part_lower, part_folded, part_tone = part
     if plain_name:
-        return _fold(word) == part.casefold()
-    if _fold(word) != word.casefold():
-        return _tone_key(word) == _tone_key(part)
-    return word.casefold() == _fold(part)
+        return word_folded == part_lower
+    if word_folded != word_lower:
+        return word_tone == part_tone
+    return word_lower == part_folded
 
 
 def _accented_name(text: str, name_parts: list[str]) -> list[str] | None:
@@ -71,13 +79,14 @@ def _accented_name(text: str, name_parts: list[str]) -> list[str] | None:
     first), as parts in stored order; None if the CV never writes it with diacritics."""
     words = [(m.start(), m.end(), m.group()) for m in re.finditer(r"\w+", text)]
     n = len(name_parts)
+    folded = {word: _fold(word) for word in {*name_parts, *(w for _, _, w in words)}}  # once per word, this call only
     for order in ([*range(n)], [n - 1, *range(n - 1)]):
         for i in range(len(words) - n + 1):
             run = words[i : i + n]
             if any(text[a[1] : b[0]].strip() for a, b in zip(run, run[1:])):
                 continue
-            accented = any(_fold(w) != w.casefold() for _, _, w in run)
-            if accented and all(_fold(w) == _fold(name_parts[k]) for (_, _, w), k in zip(run, order)):
+            accented = any(folded[w] != w.casefold() for _, _, w in run)
+            if accented and all(folded[w] == folded[name_parts[k]] for (_, _, w), k in zip(run, order)):
                 found = [""] * n
                 for (_, _, w), k in zip(run, order):
                     found[k] = w
@@ -139,17 +148,18 @@ def find_leftovers(text: str, name_parts: list[str], *, check_money: bool, sourc
     # or middle name is not personal on its own. Inside a name sequence every part counts, in any case.
     given = [p for p in name_parts[-1:] if len(_fold(p)) >= 3]
     words = [(m.start(), m.end(), m.group()) for m in re.finditer(r"\w+", text)]
+    keys = {word: _keys(word) for word in {*name_parts, *(w for _, _, w in words)}}  # once per word, this call only
     hits, in_sequence = [], set()
     for seq in _name_sequences(name_parts):
         for i in range(len(words) - len(seq) + 1):
             run = words[i : i + len(seq)]
             if in_sequence & set(range(i, i + len(seq))) or any(text[a[1] : b[0]].strip() for a, b in zip(run, run[1:])):
                 continue
-            if all(_same_name(w, p, plain_name) for (_, _, w), p in zip(run, seq)):
+            if all(_same_name(keys[w], keys[p], plain_name) for (_, _, w), p in zip(run, seq)):
                 hits.append("leftover_name_part")
                 in_sequence |= set(range(i, i + len(seq)))
     for i, (_, _, word) in enumerate(words):
-        if i not in in_sequence and _title_or_caps(word) and any(_same_name(word, p, plain_name) for p in given):
+        if i not in in_sequence and _title_or_caps(word) and any(_same_name(keys[word], keys[p], plain_name) for p in given):
             hits.append("leftover_name_part")  # A2: a lowercase lone given name is left
     hits += ["leftover_email"] * len(EMAIL.findall(text))
     hits += ["leftover_digits" for m in DIGITS.finditer(text)
