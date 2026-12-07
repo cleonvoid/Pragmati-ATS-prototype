@@ -1,6 +1,6 @@
 # PLAN-08: Blind CV and Carbon Bank masking
 
-**Status:** Building (C-08-006 done; proofs 01–08 and the suite pass) — next: H-08-005-1/2 browser checks, then the PROOF log  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
+**Status:** Done (PROOF approved Dec 7, Hoang; merged into `full-app` with --no-ff)  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
 **Spec:** [SPEC-08](../spec/SPEC-08.md) · **Branch:** `feat/08-blind-cv` (off `full-app`) · **Mode:** full workflow, Opus
 **Estimate:** about 7.5 h (Step 0 20 m, C-001 90 m, C-002 45 m, C-003 100 m, C-004 60 m, C-005 45 m, C-006 + reruns 75 m). Cut: Dec 14 EOD (ICT).
 
@@ -66,23 +66,55 @@ would replace main's image). On `full-app` only:
 ## Human checks
 ### C-08-005 Blind route (steps: `docs/plan/cards/C-08-005.md`, "Human checks")
 - **H-08-005-1** As the Carbon Bank recruiter, open a candidate's CV tab and click "Blind CV": placeholders, no name or contacts, no page markers. ACs: AC-08-01, AC-08-03.
-  Result:
+  Result: PASS (Hoang, Dec 7)
 - **H-08-005-2** As Pod A, upload the CSV from `docker compose -p ats-fullapp exec -T app python scripts/cv_pii_board.py --tenant silico > cv_pii.csv` on the Imports page, open CV-PII-16's blind CV: only "This CV couldn't be masked safely, so it isn't shown. Nothing was shared." ACs: AC-08-05.
-  Result:
+  Result: PASS (Hoang, Dec 7)
 
 ## PROOF log
+Run Dec 7 on `feat/08-blind-cv` after the latency change (words folded once per call, no cache; `test_nothing_outlives_mask`;
+proof_08 step 6b). Proofs via `scripts/run_proofs.sh` (each resets the demo DB); suite as
+`pytest -rN --no-header -p no:randomly -o addopts="" -q` in the app container. No migration in row 08
+(`docker-compose.yml` has no `MIGRATIONS_MAX`).
+
+| Check | Raw final line | Counted lines |
+| --- | --- | --- |
+| Full suite | `960 passed, 1 warning in 120.15s (0:02:00)` (0 failed; the warning is FastAPI's, backlog B-13) | |
+| `scripts/proof_08.sh` | `PROOF-08: 78 PASS / 0 FAIL` · `PROOF-08 live checks: ALL PASS` | 78 PASS, 0 FAIL |
+| `scripts/proof_01.sh` | `PROOF-01 live checks: ALL PASS` | 61 PASS, 0 FAIL |
+| `scripts/proof_02.sh` | `PROOF-02 live checks: ALL PASS` | 63 PASS, 0 FAIL |
+| `scripts/proof_03.sh` | `PROOF-03 live checks: ALL PASS` | 129 PASS, 0 FAIL |
+| `scripts/proof_05.sh` | `PROOF-05 live checks: ALL PASS` | 27 PASS, 0 FAIL |
+| `scripts/proof_06.sh` | `PROOF-06: 34 PASS / 0 FAIL` · `PROOF-06 live checks: ALL PASS` | 37 PASS lines (its counter skips 3 log-scan lines), 0 FAIL |
+| `scripts/proof_07.sh` | `PROOF-07: 78 PASS / 0 FAIL` · `PROOF-07 live checks: ALL PASS` | 78 PASS, 0 FAIL |
+
+Latency (proof_08, cv_masked.latency_ms from `events`):
+- `latency: n=40 p95=4.19 ms (nearest rank; median 4.08, max 4.31) on the largest fixture CV (2666 characters)`
+- `latency: n=40 p95=39.28 ms (nearest rank; median 38.21, max 40.23) on the long CV (28078 characters)`
+- Before the change the long CV measured p95 72.97 ms in-process (n=40); the first proof_08 run after it gave 42.69 ms.
+
 | AC | Pass / fail | Evidence |
 | --- | --- | --- |
-| AC-08-01 | | |
-| AC-08-02 | | |
-| AC-08-03 | | |
-| AC-08-04 | | |
-| AC-08-05 | | |
-| AC-08-06 | | |
-| AC-08-07 | | |
-| AC-08-08 | | |
-| AC-08-09 | | |
-| AC-08-10 | | |
-| AC-08-11 | | |
-| AC-08-12 | | |
-| AC-08-13 | | |
+| AC-08-01 | pass | `test_cv_text_paths.py` (6 passed: every route classified, masked routes return `mask()`'s text, private rules only in masking.py); human checked: H-08-005-1 PASS (Hoang, Dec 7) |
+| AC-08-02 | pass | `test_fixture_cvs_mask_clean`, `test_fixture_rates` (0 withheld, CB `[NAME]` 16), `test_existing_fixtures_unchanged`; proof_08 §5 (100 demo CVs masked, 0 withheld, 0 not-200), §8 (6/6 pins) |
+| AC-08-03 | pass | `test_cv_pii_case`, `test_rules_on_case`; proof_08 §3 (every case: planted left 0, placeholders met); human checked: H-08-005-1 PASS (Hoang, Dec 7) |
+| AC-08-04 | pass | `test_silico_keeps_salary_lines`, `test_carbon_bank_keeps_employer_names`, `test_tenant_profile_salary_and_employers`, `test_profile_comes_from_the_tenant_not_the_request`; proof_08 §3, §4 (profile asked in query, header and cookie: ignored) |
+| AC-08-05 | pass | `test_cv_pii_masker_miss`, `test_withheld_page`; proof_08 §3 (withheld 16, 18, 30; reasons leftover_digits, leftover_money, leftover_name_part); human checked: H-08-005-2 PASS (Hoang, Dec 7) |
+| AC-08-06 | pass | `test_leftover_check.py` (92 passed: `test_is_independent` AST, `test_catches_each_kind`, `test_check_alone_on_planted_items`) |
+| AC-08-07 | pass | `test_mask_is_deterministic`, `test_rules_deterministic_across_processes`; proof_08 §5 (CV-PII-01 twice, same SHA-256); the latency change left 620 mask + check outputs byte-identical (one SHA-256 before and after) |
+| AC-08-08 | pass | `test_blind_requires_a_session`, `test_other_tenant_gets_404`, `test_exec_band_l9`; proof_08 §1 (no cookie 401, bad JWT 401, other tenant 404, L9 as recruiter 404, as HR exec 200) |
+| AC-08-09 | pass | `test_mask_events_are_counts_and_codes`, `test_blind_access_log_is_the_route_template`; proof_08 §7 (allowed keys only; planted values 0 in events, outbox, logs; scan_logs 0 found over 1140 personal values; access log template only, 0 raw blind paths) |
+| AC-08-10 | pass | proof_08 §6 and §6b (both latency lines above, p95 ≤ 50 ms); `test_nothing_outlives_mask` (no cached function, no module-level string added by a `mask()` call; fails with an `lru_cache`, a module-level dict or a mutable default planted, Dec 7) |
+| AC-08-11 | pass | proofs 01, 02, 03, 05, 06, 07 unchanged and passing (table above); full suite 0 failed; `test_no_core_branching.py` 6 passed |
+| AC-08-12 | pass | `test_mask_returns_typed_result`, `test_mask_withholds_when_the_check_fails`, `test_mask_reads_through_the_callers_connection` |
+| AC-08-13 | pass | `test_same_read_check_as_cv_tab`; proof_08 §1 (5 personas x 5 kinds, 25 pairs, 0 differ; another Silico pod 200 as on the CV tab) |
+
+Break-it attempts (personal data and access): no cookie and a bad JWT (401); another tenant's id, an unknown id, `not-a-uuid`
+and `exec_band_L9` as a recruiter (404, same as the CV tab); the masking profile asked for in query, headers and a cookie
+(ignored); events, outbox and `docker compose logs` scanned for every planted and demo personal value (0).
+
+Known limits (SPEC-08 "Known limits added at SPEC"): wrong-tone-mark misspellings and lone lowercase names are neither
+masked nor flagged; lone name parts that are common words are over-masked (16 tokens in 8 of 121); salary with no cue word
+relies on luck; a business amount phrased like pay can be held back; H-D6 (withheld ≤ 5%) stays projected; a plain-stored
+name whose accented form never appears holds the CV back (CV-PII-30); a lone middle name stays visible; employers under an
+unknown heading stay visible; the check can't see employers, referee lines or unlabelled addresses; the label detector
+reads label lines only. Also: a CV longer than the 28,078-character long CV is unmeasured until a pilot.
