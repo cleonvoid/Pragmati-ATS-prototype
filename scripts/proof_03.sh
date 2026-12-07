@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # PROOF-03: real calls against the running stack (app + sims + worker + db), for the PLAN-03 PROOF log.
-# Run on the host after `docker compose up --build -d`:   scripts/proof_03.sh
+# Run on the host after `scripts/fullapp_up.sh`:   scripts/proof_03.sh
 #
 # It RESETS the demo database before and after (`app.seed --reset`), as PLAN-01 "Verification plan" decided on Dec 4 and
 # PLAN-03 repeats (the Silico reset is parked, so `--reset-hires` is not enough): every live check that writes runs
@@ -17,6 +17,7 @@
 #   5. the personal-data scans (events, outbox, simulator log; the container logs; the simulator page and a console)
 set -uo pipefail
 cd "$(dirname "$0")/.."
+source scripts/fullapp_env.sh  # the ats-fullapp project, explicitly; refuses if main's stack runs
 
 BASE=http://localhost:8000
 ERP=http://localhost:8001/sim/bench-erp

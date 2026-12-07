@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # PROOF-05: real calls against the running stack for row 05 (edit and import a needs-review row), for the PLAN-05 PROOF log.
-# Run on the host after `docker compose up --build -d`:   scripts/proof_05.sh
+# Run on the host after `scripts/fullapp_up.sh`:   scripts/proof_05.sh
 #
 # It RESETS the demo database before and after (`app.seed --reset`), like proof_01/03: every live check that writes runs
 # between two resets. Do not run it while someone is using the demo data.
 # It prints status codes, counts and PASS/FAIL only, never a typed value, name or phone (the typed values are fakes).
 set -uo pipefail
 cd "$(dirname "$0")/.."
+source scripts/fullapp_env.sh  # the ats-fullapp project, explicitly; refuses if main's stack runs
 
 BASE=http://localhost:8000; J=$(mktemp -d); trap 'rm -rf "$J"' EXIT; FAILS=0
 check() { if [ "$2" == "$3" ]; then echo "  PASS  $1 (= $3)"; else echo "  FAIL  $1: expected $2, got $3"; FAILS=$((FAILS+1)); fi; }

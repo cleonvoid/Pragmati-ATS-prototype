@@ -67,7 +67,7 @@ would replace main's image). On `full-app` only:
 ### C-08-005 Blind route (steps: `docs/plan/cards/C-08-005.md`, "Human checks")
 - **H-08-005-1** As the Carbon Bank recruiter, open a candidate's CV tab and click "Blind CV": placeholders, no name or contacts, no page markers. ACs: AC-08-01, AC-08-03.
   Result:
-- **H-08-005-2** As Pod A, upload `scripts/cv_pii_board.py --tenant silico`'s CSV on the Imports page, open CV-PII-16's blind CV: only "This CV couldn't be masked safely, so it isn't shown. Nothing was shared." ACs: AC-08-05.
+- **H-08-005-2** As Pod A, upload the CSV from `docker compose -p ats-fullapp exec -T app python scripts/cv_pii_board.py --tenant silico > cv_pii.csv` on the Imports page, open CV-PII-16's blind CV: only "This CV couldn't be masked safely, so it isn't shown. Nothing was shared." ACs: AC-08-05.
   Result:
 
 ## PROOF log

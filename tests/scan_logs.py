@@ -2,7 +2,7 @@
 
 Run from the host, so the logs of the running services are checked against the people in the demo database:
 
-    docker compose logs --no-color app worker | docker compose exec -T app python tests/scan_logs.py
+    docker compose -p ats-fullapp logs --no-color app worker | docker compose -p ats-fullapp exec -T app python tests/scan_logs.py
 
 It reads the log text from stdin and looks for every name, email, phone (all forms) and national ID that is in the database
 right now (the same list `pii_scan` uses for events). It prints only how many values it found, never the values, so a

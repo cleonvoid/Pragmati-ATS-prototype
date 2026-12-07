@@ -1,6 +1,6 @@
 """Stress the two-worker scenario of test_two_workers_process_each_job_once and count what goes wrong. Evidence for FIX-02.
 
-    docker compose exec app python scripts/stress_outbox.py 300
+    docker compose -p ats-fullapp exec app python scripts/stress_outbox.py 300
 
 It runs in the TEST database (pragmati_test), never the demo: it deletes every outbox row there. Each iteration queues 5
 rows, runs two workers on them at the same time, and checks every row. It counts, over all iterations:

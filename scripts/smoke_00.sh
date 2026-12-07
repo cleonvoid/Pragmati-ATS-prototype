@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # AC-00-01: from a clean checkout, `docker compose up --build` gives a working, seeded app.
-# Run on the host after `docker compose up --build -d`.
+# Run on the host after `scripts/fullapp_up.sh`.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source scripts/fullapp_env.sh  # the ats-fullapp project, explicitly; refuses if main's stack runs
 
 fail() { echo "FAIL: $*"; exit 1; }
 

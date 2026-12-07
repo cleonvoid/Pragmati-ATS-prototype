@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # PROOF-06: real calls against the running stack for row 06 (show a pod its withdrawn submittals), for the PLAN-06 PROOF log.
-# Run on the host after `docker compose up --build -d`:   scripts/proof_06.sh
+# Run on the host after `scripts/fullapp_up.sh`:   scripts/proof_06.sh
 #
 # It RESETS the demo database before and after (`app.seed --reset`), like proof_01/03/05: every live check that writes runs
 # between two resets. Do not run it while someone is using the demo data. It leaves the stack freshly seeded.
@@ -12,6 +12,7 @@
 # templates in the log, the personal-data scan). AC-06-04 to 07, 11 to 13 are pytest ACs.
 set -uo pipefail
 cd "$(dirname "$0")/.."
+source scripts/fullapp_env.sh  # the ats-fullapp project, explicitly; refuses if main's stack runs
 
 BASE=http://localhost:8000; J=$(mktemp -d); trap 'rm -rf "$J"' EXIT; FAILS=0; PASSES=0
 check() { if [ "$2" == "$3" ]; then echo "  PASS  $1 (= $3)"; PASSES=$((PASSES+1)); else echo "  FAIL  $1: expected $2, got $3"; FAILS=$((FAILS+1)); fi; }

@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # PROOF-02: real calls against the running stack (app + sims + worker + db), for the PLAN-02 PROOF log.
-# Run on the host after `docker compose up --build -d`:   scripts/proof_02.sh
+# Run on the host after `scripts/fullapp_up.sh`:   scripts/proof_02.sh
 #
 # It runs `app.seed --reset-hires` before and after (never a hand-deleted row). That wipes the hires and the simulator's
 # received hires and puts the payroll lock back to `auto`; imports and events stay. Do not run it while someone is
 # using the Hires page. It prints counts, ids and status codes only, never a name, email, phone or national ID.
 set -uo pipefail
 cd "$(dirname "$0")/.."
+source scripts/fullapp_env.sh  # the ats-fullapp project, explicitly; refuses if main's stack runs
 
 BASE=http://localhost:8000
 SIM=http://localhost:8001/sim/peoplecore

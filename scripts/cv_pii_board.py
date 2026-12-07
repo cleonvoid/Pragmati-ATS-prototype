@@ -3,8 +3,9 @@
 Used by the tests, scripts/proof_08.sh and the browser checks (PLAN-08 H-08-005-2). Prints the CSV to stdout, or writes it
 to --out. Only the cases whose "tenant" matches are written; the 121 fixture CVs elsewhere in fixtures/ are not touched.
 
-    python scripts/cv_pii_board.py --tenant carbon_bank > /tmp/cv_pii_cb.csv
+    python scripts/cv_pii_board.py --tenant carbon_bank > /tmp/cv_pii_cb.csv          # in the app container
     python scripts/cv_pii_board.py --tenant silico --out /tmp/cv_pii_si.csv
+    docker compose -p ats-fullapp exec -T app python scripts/cv_pii_board.py --tenant silico > cv_pii.csv   # host
 """
 
 import argparse
