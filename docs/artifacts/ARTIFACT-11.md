@@ -13,7 +13,7 @@ Prototype: Artifact 10 (`main`, tags `clinic-v1` → `revision-1` → `revision-
 
 | | **Daily recruiters** (CB recruiter, CB RecOps, Silico pod recruiters and pod leads) | **Decision-makers** (CB CISO Hoang Le, Silico CTO Jason Dang, Silico leadership, Duc Tran, Finance) |
 |---|---|---|
-| **What they validate** | Can I do today's job without Excel, Slack or a re-key? Is it fast? Do I trust what it shows? | Is it safe (isolation, PII, payroll lock)? Does it meet the gates (500 ms, 65% margin)? What is the policy? |
+| **What they validate** | Can I do today's job without Excel, Slack or a re-key? Is it fast? Do I trust what it shows? | Is it safe (isolation, PII, payroll lock)? Does it meet the gates (the CTO's 500 ms integration gate, and the ≥ 65% gross-margin floor from the course handout, which needs AI cost data this slice doesn't have)? What is the policy? |
 | **How** | Hands-on tasks given as goals, not clicks. We watch. Mom Test questions about the last time it happened. | Evidence packs: proof scripts, isolation tests, PII scans, latency figures. Explicit decision requests with options. |
 | **What we never do** | Commit to a feature, say "we can't support this", or ask them to decide ownership rules | Ask them to judge screen layout, or present a power user's request as a requirement |
 | **Evidence we bring** | The running prototype with seeded bilingual data and the live event console | six proof scripts (`proof_01/02/03/05/06/07`, 0 failures), 768 tests, the live `/impact` panel, PII scan of 0, p95 figures, the SPEC known-limits list |
@@ -24,7 +24,7 @@ Prototype: Artifact 10 (`main`, tags `clinic-v1` → `revision-1` → `revision-
 |---|---|---|---|---|
 | 10 | Does a contact "hold" a candidate, or does the first offer win? | Silico leadership / HR manager | (a) first offer wins, as today; (b) contact holds for N days; (c) submittal holds | First offer wins. The database lock can enforce whichever rule is chosen. |
 | 12 | Can pods see another pod's stage (interviewed, offered)? | Silico leadership | none / stage only / stage + client | "Another pod", no stage, no pod name |
-| 9 | What is the 4-hour shortlist target based on? | Silico leadership | Keep / per-role SLA / measure first | No change; search speed is measured (`pool_search`) |
+| 9 | What is the 4-hour shortlist target based on? | Silico leadership | Keep / per-role SLA / measure first | No change; query time is measured (`pool_search`), the time to find an engineer is projected |
 | — | After a cancelled placement, do the other pods' submittals come back? | Silico leadership (follows CL-10) | auto-restore / restore on request / stay withdrawn | Stay withdrawn. Row 06 makes this visible; the restore path is already tested (AC-06-05b). |
 | 14 | Blind CV: fields, volume, approver | Silico CTO + leadership | Scope from the clinic: name, phone, GitHub, contact details; 10–20 CVs a day | Out of scope in `CLAUDE.md`; first on the roadmap |
 
@@ -37,6 +37,7 @@ Prototype: Artifact 10 (`main`, tags `clinic-v1` → `revision-1` → `revision-
 | 3 | Silico recruiter | "A client needs a senior Go engineer starting next week. Find someone across all pods." | Do they find the engineer rolling off in 3 days? Is "taken" unmistakable within 2 s? | "The last time you needed an engineer urgently, where did you look first, and how long did it take?" |
 
 **What the tasks told us** (change log rows):
+
 - Task 1: Excel use is about **access and trust**, not missing columns (CL-5). Recruiters fix incomplete rows by calling the candidate (CL-8, shipped as row 05). Duplicates with different contact details per board are missed (CL-7, parked: larger than M, and it needs a rule change).
 - Task 2: a missed payroll cut-off is common and expensive: allowance, audit fix, legal risk (CL-6). **This validates flow #2.**
 - Task 3: roll-offs reach recruiters 1–2 days ahead at best, and the ERP side knows first (CL-11). **This validates flow #3.** Pods find a lost finalist only when they look (CL-15, shipped as row 06).
@@ -63,7 +64,7 @@ H-R6 needs a view event that doesn't exist yet (see the Artifact 12 gaps). Until
 | ID | Hypothesis | Owner | Measure | Pass | Fail → |
 |---|---|---|---|---|---|
 | H-D1 | Shared pool, no leak | CISO Hoang Le | Isolation tests and pentest; PII scan of events, logs and outbox | 0 cross-tenant or cross-pod reads; PII scan = 0 | Kill switch: that tenant's search turns off; ADR-2026-001 reopens |
-| H-D2 | Silico's 500 ms gate holds at burst | CTO Jason Dang | Roll-off reply time (`proof_03`, HTTP) and `webhook_delivered.latency_ms`, p95 | ≤ 500 ms at burst volume (today: p95 19 / 22–23 ms over sequential runs) | B-02 burst test first; pause background jobs (R6) |
+| H-D2 | Silico's 500 ms gate holds at burst | CTO Jason Dang | Roll-off reply time (`proof_03`, HTTP) and `webhook_delivered.latency_ms`, p95 | ≤ 500 ms at burst volume (today, sequential runs: reply p95 19 ms (n = 23), webhook p95 20 ms (n = 23)) | B-02 burst test first; pause background jobs (R6) |
 | H-D3 | Payroll stays safe | Duc Tran | Hand-offs sent inside the lock window; sends per hire | 0 in the lock; exactly 1 send per hire | Stop the HCM rollout (R8) |
 | H-D4 | Carbon Bank's AM glue goes away | Finance / Carbon Bank | Unbilled AM hours scrubbing CSVs (baseline ~90 h a month) | < 10 h a month after one payroll cycle | Find which hires still go by hand (`handoff_failed`, `hire_rejected.reason`) |
 | H-D5 | The decisions above unblock work, not add it | Silico leadership | CL-10, CL-12 and the restore rule decided | Decided within 2 weeks | Keep the safe default; re-raise at the renewal review |
@@ -88,6 +89,7 @@ Full log: [`docs/clinic/2026-12-05-clinic-change-log.md`](../clinic/2026-12-05-c
 | Row 06 · `revision-2` | Pool shows "N of your pod's submittals were withdrawn in the last 14 days → view"; the list shows each one with "Withdrawn when another pod placed this candidate". Read-only, no migration, no other pod named. | `proof_06.sh` 34/0; 22 tests including 3 mutation checks; query 285 ms → 2.6 ms on a loaded DB; browser check H-06-005-1 pass |
 
 **What we learned while building row 06** (recorded, not hidden):
+
 - `submittals` are tenant-scoped in the database by design, because "active in N other pods" needs it. Pod scoping for the banner is enforced in the query (KL-06-02). `CLAUDE.md` and the README now list which tables the database scopes by pod.
 - The app and worker roles can still update or delete `events` (B-11). Nothing in the code does, so a `REVOKE` is safe; it's scheduled after the freeze.
 - After a cancelled placement, other pods' submittals stay withdrawn (CL-10 pending). The banner now makes that visible, which is a question for leadership, not a bug.

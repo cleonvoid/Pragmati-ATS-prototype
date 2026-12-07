@@ -25,22 +25,24 @@ Every event is one row with exactly the four required fields (the values below a
 
 The statements use the course's causal syntax. Every baseline comes from the problem statements in `INTENT-01/02/03` (Week 1–2 discovery). Nothing is an invented percentage. Each target carries one of two labels:
 
-- **measured**: already observed in the prototype (proof scripts or stored events).
+- **measured**: already observed in the prototype (proof scripts or stored events), and only where the event measures the same thing as the baseline.
 - **projected**: a pilot target or ADR-2026-001 gate that only real usage can confirm.
+
+Where the baseline is human time (days of retyping, Slack waits, hand re-keying) and the event is system time, the row is split: the system part is **measured**, the end-to-end gain is **projected**. Latency figures are written as "p95 X ms (n = N)".
 
 ### Impact Statement 1: shared pool (CB-F3 + SI-F3)
 
-> By implementing **async 202 board import with dedupe on every email and phone ever seen, plus one cross-pod search**, for **Carbon Bank recruiters and Silico pod recruiters**, we eliminate **the VDI unzip → Excel retype → 10–15-CV chunked upload (504 above 25 CVs), and the own-pod-sheet-then-Slack broadcast**, improving **board-to-pool intake from 2–4 days to same day (one request, 202 in under 1.2 s)** and **search coverage from under 10% of the pool (one pod) to 18 of 18 pods in one search, instead of a 4–16 h Slack wait**, driving **≥ 80% of candidates entering through the ATS (risk R1), which retires the Excel intake tracker and stops three recruiters messaging the same engineer in a week**.
+> By implementing **async 202 board import with dedupe on every email and phone ever seen, plus one cross-pod search**, for **Carbon Bank recruiters and Silico pod recruiters**, we eliminate **the VDI unzip → Excel retype → 10–15-CV chunked upload (504 above 25 CVs), and the own-pod-sheet-then-Slack broadcast**, improving **board-to-pool intake from 2–4 days to same day (one request, 202 in under 1.2 s)** and **search coverage from under 10% of the pool (one pod) to all pods in one search (3 in the demo seed; 18 in production), instead of a 4–16 h Slack wait**, driving **≥ 80% of candidates entering through the ATS (risk R1), which retires the Excel intake tracker and stops three recruiters messaging the same engineer in a week**.
 
 | Metric | Type | Event(s) | Formula | Baseline → target |
 |---|---|---|---|---|
-| Intake time | Leading | `import_completed.duration_sec` | p95 of `duration_sec` per job | 2–4 days → same day · **measured** (65 rows in seconds) |
+| Intake time | Leading | `import_completed.duration_sec` | p95 of `duration_sec` per job | 2–4 days → same day · system part **measured** (65 rows in [N] s, `import_completed.duration_sec`); same day end to end **projected** |
 | Upload accepted | SLA | `import_started` (+ HTTP 202 reply time in proof) | share of uploads answered `202` | 504 above 25 CVs → 150 rows in < 1.2 s, 0 504s · **measured** |
-| Dedupe yield | Leading | `import_completed.created`, `.merged` | `merged ÷ rows` | by eye → 21 of 65 merged · **measured** (fixtures) |
+| Dedupe yield | Leading | `import_completed.created`, `.merged` | `merged ÷ rows` | by eye → 21 of 65 merged · **measured** on the fixtures (their duplicates are planted); the yield on real exports is **projected** |
 | Review load | Leading | `import_completed.needs_review`, `import_row_fixed` | `fixed ÷ needs_review` (H-R2) | side sheet → ≥ 70% fixed in-app · **projected** |
 | ATS intake share | Lagging | `import_completed.created + merged`, plus pilot intake count | `(created + merged) ÷ total new candidates in the period` | Excel-first → ≥ 80% (R1) · **projected** |
-| Search coverage | Leading | `pool_search.pods_covered` | mean `pods_covered ÷ 18` (Silico) | < 10% of pool → 18 of 18 · **measured** |
-| Search speed | SLA | `pool_search.latency_ms` | p95 | 4–16 h Slack wait → sub-second search · **measured** |
+| Search coverage | Leading | `pool_search.pods_covered` | mean `pods_covered ÷ 18` (Silico) | < 10% of pool → all pods (3 in the demo seed; 18 in production) · **measured** on the seed (`pods_covered` = 3, `proof_01`) |
+| Search speed | SLA | `pool_search.latency_ms` | p95 | 4–16 h Slack wait → sub-second query · query time **measured** (`pool_search.latency_ms` p95 [X] ms (n = [n])); time to find an engineer **projected** |
 | Duplicate outreach | Lagging | `submittal_collision_blocked` | count per week | 3 recruiters per engineer per week → falling to 0 · **projected** |
 
 ### Impact Statement 2: payroll-safe hand-off (CB-F9)
@@ -58,14 +60,14 @@ The statements use the course's causal syntax. Every baseline comes from the pro
 
 ### Impact Statement 3: Bench ERP both ways (SI-F2 + SI-F9 + SI-F6)
 
-> By implementing **a signed roll-off endpoint that answers 202 at once, a signed placement webhook out, and a multi-pod placement lock**, for **Silico pod recruiters, pod leads and Bench Ops**, we eliminate **the Bench Manager's DM to the original pod only, the 0.5–2-day manual re-key into the Bench ERP, and the Slack scramble when an engineer is placed**, improving **roll-off visibility from 1 of 18 pods to 18 of 18 within seconds (p95 317 ms) and placement-to-ERP from 0.5–2 days to under 500 ms (p95 23 ms)**, driving **less bench idle time (baseline 1–3 weeks), no billing-date drift across 180+ placements a quarter, and Silico's CTO integration gate met**.
+> By implementing **a signed roll-off endpoint that answers 202 at once, a signed placement webhook out, and a multi-pod placement lock**, for **Silico pod recruiters, pod leads and Bench Ops**, we eliminate **the Bench Manager's DM to the original pod only, the 0.5–2-day manual re-key into the Bench ERP, and the Slack scramble when an engineer is placed**, improving **roll-off visibility from 1 of 18 pods to all pods (3 in the demo seed; 18 in production) within seconds (p95 315 ms (n = 23)) and placement-to-ERP from 0.5–2 days to under 500 ms (system part p95 20 ms (n = 23))**, driving **less bench idle time (baseline 1–3 weeks), no billing-date drift across 180+ placements a quarter, and Silico's CTO integration gate met**.
 
 | Metric | Type | Event(s) | Formula | Baseline → target |
 |---|---|---|---|---|
-| Roll-off reply (the `202`) | SLA (CTO gate) | not an event: timed by the ERP simulator in `proof_03` | p95 of the HTTP reply time | none → ≤ 500 ms · **measured** p95 19 ms (n = 23, sequential, not burst) |
-| Roll-off reach | Leading | `bench_rolloff_received.latency_ms` (received → the worker makes the engineer searchable; the commit adds a few ms) and `pool_search.pods_covered` | p95 of `latency_ms`; pods able to find the engineer ÷ 18 | 1 of 18 pods → 18 of 18 · **measured** p95 ≈ 0.3 s |
+| Roll-off reply (the `202`) | SLA (CTO gate) | not an event: timed by the ERP simulator in `proof_03` | p95 of the HTTP reply time | none → ≤ 500 ms · **measured** p95 19 ms (n = 23); sequential runs, not burst |
+| Roll-off reach | Leading | `bench_rolloff_received.latency_ms` (received → the worker makes the engineer searchable; the commit adds a few ms) and `pool_search.pods_covered` | p95 of `latency_ms`; pods able to find the engineer ÷ 18 | 1 of 18 pods → all pods (3 in the demo seed; 18 in production) · **measured** on the seed (latency p95 315 ms (n = 23); `pods_covered` = 3) |
 | Time to first pitch | Leading | `bench_rolloff_received` → first `contact_logged` (same `candidate_id`) | median time between them (H-R4) | learned 1–2 days ahead at best → ≤ 1 business day · **projected** |
-| Placement sync | SLA (CTO gate) | `webhook_delivered.latency_ms`, `.attempts` | p95 latency; share delivered on attempt 1 | 0.5–2 days by hand → ≤ 500 ms · **measured** p95 22–23 ms |
+| Placement sync | SLA (CTO gate) | `webhook_delivered.latency_ms`, `.attempts` | p95 latency; share delivered on attempt 1 | 0.5–2 days by hand → ≤ 500 ms · system part **measured** (webhook p95 20 ms (n = 23)); the hand re-key removed end to end **projected** |
 | Sync failures | Guardrail | `webhook_alert`, `rolloff_failed`, `rolloff_requeued` | count per week; failures ÷ sends | silent drift → every failure alerted and resendable · **measured** |
 | Collision prevention | Leading | `submittal_withdrawn`, `submittal_collision_blocked` | withdrawals per placement; blocked attempts per week | Slack scramble → automatic withdraw · **measured**; blocked pitches → 0 · **projected** |
 | Bench idle | Lagging | `bench_rolloff_received` → `webhook_delivered` for the same engineer (`hire_id` joined to candidate in the DB) | median days from roll-off to next placement | 1–3 weeks → falling · **projected** |
@@ -81,7 +83,7 @@ The mapping above is also a running page. `/impact` computes each figure from th
 | Header | Oldest event time and event count, and that the figures come from scripted or demo activity, not real usage | — |
 | Import (IS-1) | Merged ÷ rows (21 of 65 = 32.3%), rows that need review | measured from events |
 | Hand-off (IS-2, Carbon Bank) | Held, released, still held now, sent more than once (must be 0), tries used by held hires (1 each: holding costs no retries) | measured from events; "sent within 5 s after the lock lifts" is labelled *measured in proof_02* |
-| Roll-off and placement (IS-3, Silico) | Roll-off received → searchable, placement webhook latency | measured from events; the ATS reply (the `202`, p95 19 ms, n = 23) is labelled *measured in proof_03* |
+| Roll-off and placement (IS-3, Silico) | Roll-off received → searchable, placement webhook latency | measured from events; the ATS reply (the `202`): p95 19 ms (n = 23), labelled *measured in proof_03* |
 | Personal data in events | Values found in event properties (0) and how many values were checked | measured from events, under the viewer's own access; logs and the outbox are covered by the proof scripts |
 
 **Rigour rules the page follows:**
