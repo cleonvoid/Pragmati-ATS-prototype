@@ -7,12 +7,16 @@ and a thousand-grouped number next to a currency is an amount, not a 9+ digit id
 """
 
 import ast
+import json
+import re
+import unicodedata
 from pathlib import Path
 
 import pytest
 
 APP = Path(__file__).resolve().parent.parent / "app"
-CODES = {"leftover_name_part", "leftover_email", "leftover_digits", "leftover_url", "leftover_money"}
+CASES = json.loads((APP.parent / "fixtures" / "cv_pii" / "cases.json").read_text(encoding="utf-8"))["cases"]
+CODES = {"leftover_name_part", "leftover_email", "leftover_digits", "leftover_url", "leftover_money", "leftover_label"}
 STDLIB_OK = {"re", "unicodedata", "typing", "dataclasses", "__future__", "collections", "functools"}
 
 
@@ -49,6 +53,18 @@ def find_leftovers(*args, **kw):
         ("Hiện nhận 35 triệu/tháng", "", True, "leftover_money"),  # a cue right after the amount
         ("Thu nhập hiện tại khoảng 40 triệu", "", True, "leftover_money"),  # a cue within ~6 words before it
         ("CCCD 001.299.000.108", "", False, "leftover_digits"),  # dotted, but no currency: still an id
+        # Labels (C-08-002, Hoang Dec 7): a known attribute or address label followed by anything but a placeholder
+        ("Địa chỉ / Address: 12 Đường Thử Nghiệm", "", False, "leftover_label"),
+        ("ĐỊA CHỈ: Quận 5", "", False, "leftover_label"),  # case-insensitive
+        (unicodedata.normalize("NFD", "Nơi ở: Hà Nội"), "", False, "leftover_label"),  # NFD text
+        ("Năm sinh / Birth year: 1995", "", False, "leftover_label"),
+        ("Ngày sinh: [BIRTH_DATE], Quận 5", "", False, "leftover_label"),  # a placeholder, then more
+        ("DOB 1995", "", False, "leftover_label"),  # no colon
+        ("Date of birth: 01/01/1995", "", False, "leftover_label"),
+        ("Giới tính / Gender: Nam", "", False, "leftover_label"),
+        ("Dân tộc / Ethnicity: Kinh", "", False, "leftover_label"),
+        ("Tôn giáo / Religion: Không", "", False, "leftover_label"),
+        ("Tình trạng hôn nhân / Marital status: Độc thân", "", False, "leftover_label"),
     ],
 )
 def test_catches_each_kind(text, name, check_money, code):
@@ -68,6 +84,11 @@ def test_catches_each_kind(text, name, check_money, code):
         ("Lương: 45.000.000 VND", "", False),  # money only when the profile masks salary
         ("Đạt doanh số 2.000.000.000 VND năm 2023.", "", True),  # a business amount: no salary cue, and not a 10-digit id
         ("Kinh nghiệm: quản lý 50 tỷ dư nợ tại chi nhánh.", "", True),  # no salary cue
+        ("Địa chỉ / Address: [ADDRESS]", "", False),  # labels followed by placeholders only
+        ("Giới tính / Gender: [GENDER]", "", False),
+        ("Ngày sinh / Date of birth: [BIRTH_DATE] ([AGE])", "", False),
+        ("Tình trạng hôn nhân / Marital status: [MARITAL_STATUS]", "", False),
+        ("Địa chỉ:", "", False),  # a label with nothing after it
     ],
 )
 def test_ignores(text, name, check_money):
@@ -79,6 +100,21 @@ def test_returns_codes_only():
     found = find_leftovers(planted, ["Lý", "Minh", "Bình"], check_money=True)
     assert set(found) <= CODES and found, found
     assert all(value not in planted for value in found), "a returned value is text from the CV"
+
+
+MONEY = {"carbon_bank": True, "silico": False}  # D1: the money check runs only where salary is masked
+NAME_OR_PAGE_LINE = re.compile(r"^(?:-+ .* -+|Page \d+ of \d+|Họ tên / Name:.*)$")
+
+
+def test_check_alone_on_planted_items():
+    """The check on each raw case (name line and page markers removed): everything but employers (14) and 17, which
+    plants nothing for the check (SPEC-08 'The check alone', 16 of 18 since the label detector)."""
+    missed = set()
+    for case in CASES:
+        text = "\n".join(line for line in case["cv_text"].splitlines() if not NAME_OR_PAGE_LINE.match(line))
+        if not find_leftovers(text, case["name"].split(), check_money=MONEY[case["tenant"]]):
+            missed.add(case["case_id"])
+    assert len(CASES) == 18 and missed == {"CV-PII-14", "CV-PII-17"}, f"not caught by the check alone: {sorted(missed)}"
 
 
 def _imports(path: Path) -> list[tuple[str, list[str]]]:

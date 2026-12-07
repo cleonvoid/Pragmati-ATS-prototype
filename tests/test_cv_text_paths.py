@@ -93,6 +93,30 @@ def _routes(app) -> set[tuple[str, str]]:
     return found
 
 
+# The route walk must find these, so an unwrap that silently finds nothing can't pass (Hoang, C-08-002): the CV tab,
+# the import review rows, every htmx partial the templates call today, and FastAPI's include_in_schema=False routes.
+PINNED_APP_ROUTES = {
+    ("GET", "/candidates/{candidate_id}"),  # the CV tab
+    ("GET", "/imports/{job_id}"), ("POST", "/imports/{job_id}/rows/{row_id}/fix"),  # the review rows
+    ("POST", "/imports/{job_id}/rows/{row_id}/discard"), ("GET", "/imports/{job_id}/rows/{row_id}/status"),
+    ("GET", "/events/recent"), ("GET", "/pool/results"), ("GET", "/imports/{job_id}/status"),  # htmx partials
+    ("GET", "/hires/{hire_id}/status"), ("POST", "/hires/{hire_id}/confirm"), ("POST", "/hires/{hire_id}/retry"),
+    ("POST", "/hires/{hire_id}/cancel"), ("POST", "/candidates/{candidate_id}/hires"), ("POST", "/v1/candidates/import"),
+    ("GET", "/openapi.json"), ("GET", "/docs"), ("GET", "/docs/oauth2-redirect"), ("GET", "/redoc"),  # not in the schema
+}
+PINNED_APP_COUNT, PINNED_SIMS_COUNT = 33, 14  # routes found on Dec 7, before row 08's blind route
+
+
+def test_route_walk_finds_pinned_routes():
+    from app.main import app
+    from app.sims.main import app as sims_app
+
+    found, sims_found = _routes(app), _routes(sims_app)
+    assert PINNED_APP_ROUTES <= found, f"the route walk missed {sorted(PINNED_APP_ROUTES - found)}"
+    assert len(found) >= PINNED_APP_COUNT, f"the route walk found {len(found)} app routes, fewer than {PINNED_APP_COUNT}"
+    assert len(sims_found) >= PINNED_SIMS_COUNT, f"found {len(sims_found)} sims routes, fewer than {PINNED_SIMS_COUNT}"
+
+
 def test_every_route_is_classified():
     from app.main import app
     from app.sims.main import app as sims_app
