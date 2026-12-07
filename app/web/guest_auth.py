@@ -27,7 +27,9 @@ def sha256(token: str) -> bytes:
 
 def ref(link_id: str, value: str) -> str:
     """value (an item or shortlist id) as this link names it on guest pages and URLs (Hoang, C-09-005 approval): an HMAC
-    of the link id and the value, so two links to the same candidate share no identifier and no internal id is shown."""
+    of the link id and the value, so two links to the same candidate share no identifier and no internal id is shown.
+    Same key as the tokens, so the input is domain-separated: "guest-ref:" and ':' separators, which a JWT's signing input
+    (base64url header "." payload) can never contain (tests: test_refs_and_tokens_never_stand_in_for_each_other)."""
     mac = hmac.new(settings.guest_jwt_secret().encode(), f"guest-ref:{link_id}:{value}".encode(), hashlib.sha256)
     return base64.urlsafe_b64encode(mac.digest()[:16]).rstrip(b"=").decode()
 

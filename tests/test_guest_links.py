@@ -838,3 +838,35 @@ def test_a_removal_while_the_page_is_open_does_not_move_the_decision(fresh_db, a
     assert admin_conn.execute("select item_id::text from shortlist_decisions where link_id = %s",
                               (link["link_id"],)).fetchall() == [(link["item_ids"][2],)]
     assert re.search(f'data-item-ref="{gref(link, link["item_ids"][2])}" data-latest-decision="reject">\\s*<a [^>]*>Candidate 2<', body)
+
+
+def test_refs_and_tokens_never_stand_in_for_each_other(fresh_db, admin_conn):
+    """Hoang, C-09-006 approval: guest_auth.ref is HMAC-SHA256 under GUEST_JWT_SECRET (the token's key), domain-separated:
+    its input is "guest-ref:<link id>:<id>", while a token's signature is over "<b64url header>.<b64url payload>", which
+    can't hold a ':'. So no ref is a token or a token signature, and no token (or its signature) is a ref."""
+    import hashlib as _hashlib
+    import hmac as _hmac
+
+    from app import settings
+    from app.web import guest_auth
+
+    link = setup_link(admin_conn, n=1)
+    token, lid = link["token"], link["link_id"]
+    header, payload, sig = token.split(".")
+    refs = [gref(link, link["item_ids"][0]), gref(link, link["shortlist_id"])]
+    expected = _hmac.new(settings.guest_jwt_secret().encode(), f"guest-ref:{lid}:{link['item_ids'][0]}".encode(),
+                         _hashlib.sha256).digest()[:16]
+    assert refs[0] == base64.urlsafe_b64encode(expected).rstrip(b"=").decode(), "the key and the prefixed input, pinned"
+    assert ":" not in f"{header}.{payload}", "a token's signing input never has the ref's separator"
+    for r in refs:
+        assert guest_auth.verify(r) is None, "a ref is not a token"
+        assert guest_auth.verify(f"{header}.{payload}.{r}") is None, "a ref is not a token's signature"
+        assert r != sig
+    with as_guest(token) as g:
+        for v in (token, sig, f"{header}.{payload}"):
+            assert g.get(f"/guest/items/{v}").status_code == 404, "a token where an item ref goes"
+            assert g.post(f"/v1/shortlists/{v}/approve", data={"item_id": refs[0], "decision": "approve",
+                                                               "reason": "no_reason"}, follow_redirects=False).status_code == 404
+            assert g.post(approve_url(link), data={"item_id": v, "decision": "approve", "reason": "no_reason"},
+                          follow_redirects=False).status_code == 404
+    assert decisions(admin_conn, lid) == []
