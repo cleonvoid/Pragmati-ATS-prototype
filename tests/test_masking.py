@@ -208,11 +208,8 @@ def masked_for(case: dict, candidate_id: str):
         return masking().mask(conn, candidate_id, purpose="preview")
 
 
-@pytest.mark.parametrize("case", MASKED_CASES, ids=[c["case_id"] for c in MASKED_CASES])
-def test_cv_pii_case(case, cv_pii):
-    result = masked_for(case, cv_pii[case["case_id"]])
-    assert isinstance(result, masking().Masked), f"{case['case_id']} was not masked: {result!r}"
-    text = result.text
+def assert_masked_as_expected(case: dict, text: str):
+    """Every absent value gone (as entered, upper case, folded), every placeholder minimum met, every kept value kept."""
     for value in case["absent"]:
         assert value not in text and value.upper() not in text.upper(), f"{case['case_id']}: a planted value is left"
         if " " in value or any(ch.isdigit() or ch in "@./" for ch in value):  # a full name or a contact: also folded
@@ -221,6 +218,70 @@ def test_cv_pii_case(case, cv_pii):
         assert text.count(f"[{kind}]") >= minimum, f"{case['case_id']}: fewer than {minimum} [{kind}]"
     for value in case.get("kept", []):  # CV-PII-17: business amounts are shown, not masked or withheld
         assert value in text, f"{case['case_id']}: a value that should be kept was masked"
+
+
+@pytest.mark.parametrize("case", MASKED_CASES, ids=[c["case_id"] for c in MASKED_CASES])
+def test_cv_pii_case(case, cv_pii):
+    result = masked_for(case, cv_pii[case["case_id"]])
+    assert isinstance(result, masking().Masked), f"{case['case_id']} was not masked: {result!r}"
+    assert_masked_as_expected(case, result.text)
+
+
+@pytest.mark.parametrize("case", CASES, ids=[c["case_id"] for c in CASES])
+def test_rules_on_case(case):
+    """Rule level, no database (C-08-003): the masker, then the check, as mask() runs them. A withheld case's planted
+    value is really left by the masker, and the check's first code is the case's reason."""
+    text = rule_mask(case["cv_text"], known(case), case["tenant"])
+    found = find_leftovers(text, case["name"].split(), check_money=profile(case["tenant"])["salary"])
+    if case["expect"] == "withheld":
+        assert case["absent"][0] in text, f"{case['case_id']}: the masker caught it, so the check isn't tested"
+        assert found[:1] == [case["reason"]], f"{case['case_id']}: {found}"
+    else:
+        assert found == [], f"{case['case_id']} would be withheld: {found}"
+        assert_masked_as_expected(case, text)
+
+
+def test_silico_keeps_salary_lines():
+    """D1: Silico's profile doesn't mask salary, and its check doesn't look for money, so the line is shown."""
+    case = next(c for c in CASES if c["case_id"] == "CV-PII-13")
+    text = rule_mask(case["cv_text"], known(case), "silico")
+    assert "Lương mong muốn / Expected salary: 45.000.000 VND" in text and "[SALARY]" not in text
+    assert find_leftovers(text, case["name"].split(), check_money=profile("silico")["salary"]) == []
+
+
+def test_carbon_bank_keeps_employer_names():
+    """D1: Carbon Bank's profile doesn't mask employers."""
+    case = next(c for c in CASES if c["case_id"] == "CV-PII-14")
+    text = rule_mask(case["cv_text"], known(case), "carbon_bank")
+    assert "Công ty TNHH Thử Nghiệm Số 7 / Test Co. No. 7 (2019–nay / present)" in text and "[EMPLOYER]" not in text
+    assert find_leftovers(text, case["name"].split(), check_money=profile("carbon_bank")["salary"]) == []
+
+
+HASH_ALL = r"""
+import hashlib, sys
+sys.path.insert(0, "tests")
+import test_masking as tm
+digest = hashlib.sha256()
+for row in tm.fixture_cvs():
+    kv = tm.masking().KnownValues(names=(row["name"],) if row["name"] else (), emails=(row["email"],) if row["email"] else (),
+                                  phones=(row["phone"],) if row["phone"] else (), national_ids=())
+    digest.update(tm.rule_mask(row["cv"], kv, row["tenant"]).encode("utf-8") + b"\0")
+for case in tm.CASES:
+    digest.update(tm.rule_mask(case["cv_text"], tm.known(case), case["tenant"]).encode("utf-8") + b"\0")
+print(digest.hexdigest())
+"""
+
+
+def test_rules_deterministic_across_processes():
+    """FR-08-07: the 121 fixtures and the 18 cases, masked in two processes with different hash seeds (set order),
+    give byte-identical output."""
+    import os
+    import subprocess
+    import sys
+
+    digests = [subprocess.run([sys.executable, "-c", HASH_ALL], cwd=ROOT, capture_output=True, text=True, check=True,
+                              env={**os.environ, "PYTHONHASHSEED": seed}).stdout.strip() for seed in ("1", "2")]
+    assert len(digests[0]) == 64 and digests[0] == digests[1], digests
 
 
 @pytest.mark.parametrize("case", MISS_CASES, ids=[c["case_id"] for c in MISS_CASES])
