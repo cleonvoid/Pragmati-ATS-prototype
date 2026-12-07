@@ -13,6 +13,7 @@ import uuid
 
 import psycopg
 
+from app.core import outbox
 from app.core.events import REQUISITION_REJECT_REASONS, emit
 from app.core.locks import lock_for_update
 
@@ -42,13 +43,21 @@ class Refused(Exception):
         self.code = code
 
 
+def title_ok(title) -> bool:
+    return isinstance(title, str) and 1 <= len(title.strip()) <= TITLE_MAX and not CONTROL.search(title)
+
+
+def headcount_ok(headcount) -> bool:
+    return isinstance(headcount, int) and not isinstance(headcount, bool) and 1 <= headcount <= HEADCOUNT_MAX
+
+
 def create(conn, approval, directory, *, title: str, headcount: int, branch_code: str | None,
            ui_trigger: str = "requisition_form") -> str:
     """A requisition in the caller's tenant and pod, `pending_approval` (or `open` if the tenant has no steps).
     Raises Refused for a bad field and DirectoryUnavailable if the branch can't be checked. Returns its id."""
-    if not isinstance(title, str) or not 1 <= len(title.strip()) <= TITLE_MAX or CONTROL.search(title):
+    if not title_ok(title):
         raise Refused("title_invalid")
-    if not isinstance(headcount, int) or isinstance(headcount, bool) or not 1 <= headcount <= HEADCOUNT_MAX:
+    if not headcount_ok(headcount):
         raise Refused("headcount_invalid")
     check = directory.check_branch(branch_code)
     if not check.ok:
@@ -130,3 +139,42 @@ def decide(conn, approval, requisition_id: str, *, role: str, decision: str, rea
     ).fetchone()
     emit(conn, "requisition_opened", ui_trigger, {"requisition_id": rid, "source": source, "duration_sec": max(duration, 0)})
     return "open"
+
+
+# Seats from the client's ERP (SPEC-10 FR-10-09…11): the client opened the seat in its own system, so it opens at once.
+
+SEAT_KIND = "requisition.seat_opened"
+SEAT_TRIGGER = "erp_seat_worker"
+SEAT_RECEIVE_TRIGGER = "erp_event_received"
+
+
+def receive_seat(conn, idempotency_key: str, payload: dict) -> str:
+    """A verified seat.opened event in the inbound adapter's short transaction: the same rules as a roll-off
+    (outbox.receive_once). payload: {"seat_id", "pod_id", "title", "headcount"}, already checked by the adapter."""
+    outcome, outbox_id = outbox.receive_once(conn, SEAT_KIND, idempotency_key, payload)
+    if outcome == "requeued":
+        emit(conn, "requisition_seat_requeued", SEAT_RECEIVE_TRIGGER, {"seat_id": payload["seat_id"], "outbox_id": outbox_id})
+    return outcome
+
+
+def open_from_seat(conn, payload: dict, outbox_id: str) -> str | None:
+    """The worker (system, in the seat's tenant): one open requisition in the seat's pod. A seat already known (a new
+    event id for the same seat) changes nothing and says so. Returns the new requisition's id, or None."""
+    row = conn.execute(
+        "insert into requisitions (tenant_id, pod_id, title, headcount, source, external_ref, status, opened_at)"
+        " values (nullif(current_setting('app.tenant_id', true), ''), %s, %s, %s, 'erp', %s, 'open', clock_timestamp())"
+        " on conflict (tenant_id, source, external_ref) where external_ref is not null do nothing returning id::text",
+        (payload["pod_id"], payload["title"], payload["headcount"], payload["seat_id"]),
+    ).fetchone()
+    if row is None:
+        emit(conn, "requisition_seat_duplicate", SEAT_TRIGGER, {"seat_id": payload["seat_id"], "outbox_id": outbox_id})
+        return None
+    emit(conn, "requisition_created", SEAT_TRIGGER, {"requisition_id": row[0], "source": "erp", "steps": 0})
+    emit(conn, "requisition_opened", SEAT_TRIGGER, {"requisition_id": row[0], "source": "erp", "duration_sec": 0})
+    return row[0]
+
+
+def on_seat_dead(conn, payload: dict, outbox_id: str) -> None:
+    """The seat failed every try; no requisition was made. A Resend from the ERP requeues it."""
+    emit(conn, "requisition_seat_failed", SEAT_TRIGGER,
+         {"seat_id": payload["seat_id"], "outbox_id": outbox_id, "reason": "retries_exhausted"})

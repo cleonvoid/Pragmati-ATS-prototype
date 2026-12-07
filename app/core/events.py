@@ -117,6 +117,7 @@ LIFETIME_HOURS = lambda v: isinstance(v, int) and not isinstance(v, bool) and v 
 BOARD = _code(BOARDS)
 POD = _code(POD_IDS)
 EXTERNAL_REF = _external_ref
+SEAT_REF = lambda v: isinstance(v, str) and SEAT_REF_PATTERN.fullmatch(v) is not None  # noqa: E731
 
 # event_name -> {key: type check}. Keys may be omitted; nothing else may be added.
 ALLOWED = {
@@ -182,9 +183,10 @@ ALLOWED = {
         "requisition_id": ID, "source": _code(REQUISITION_SOURCES), "duration_sec": _number_between(0, 31_536_000),
     },
     "requisition_rejected": {"requisition_id": ID, "step": _code(APPROVAL_STEPS)},
-    "requisition_seat_duplicate": {
-        "seat_id": lambda v: isinstance(v, str) and SEAT_REF_PATTERN.fullmatch(v) is not None, "outbox_id": ID,
-    },
+    "requisition_seat_duplicate": {"seat_id": SEAT_REF, "outbox_id": ID},
+    # Not in FR-10-14's list (C-10-005): the seat's twins of rolloff_requeued and rolloff_failed.
+    "requisition_seat_requeued": {"seat_id": SEAT_REF, "outbox_id": ID},
+    "requisition_seat_failed": {"seat_id": SEAT_REF, "outbox_id": ID, "reason": REASON},
 }
 
 UI_TRIGGER = re.compile(r"[a-z][a-z0-9_]{0,47}")

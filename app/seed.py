@@ -164,6 +164,20 @@ def seed_silico(conn) -> None:
         )
 
 
+SIM_SEATS = [  # row 10: seats the Bench ERP simulator can Send; nothing reaches the ATS until someone presses it
+    ("ERP-SEAT-0001", "pod-a", "Senior Go engineer", 2),
+    ("ERP-SEAT-0002", "pod-b", "QA automation engineer", 1),
+]
+
+
+def seed_sim_seats(conn) -> None:
+    if conn.execute("select to_regclass('sim_bench_seats')").fetchone()[0] is None:
+        return  # under the migration ceiling (013 not applied yet)
+    for seat_id, pod_id, title, headcount in SIM_SEATS:
+        conn.execute("insert into sim_bench_seats (seat_id, pod_id, title, headcount, event_id)"
+                     " values (%s, %s, %s, %s, gen_random_uuid())", (seat_id, pod_id, title, headcount))
+
+
 def seed_pod_notes(conn) -> None:
     for tenant_id, pod_id, body in POD_NOTES:
         conn.execute(
@@ -181,6 +195,7 @@ def run(reset: bool = False) -> None:
         with conn.transaction():
             seed_carbon_bank(conn)
             seed_silico(conn)
+            seed_sim_seats(conn)
             seed_pod_notes(conn)
         counts = {
             t: conn.execute(f"select count(*) from {t}").fetchone()[0]

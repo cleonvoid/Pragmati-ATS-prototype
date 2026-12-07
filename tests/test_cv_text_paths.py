@@ -56,6 +56,7 @@ SIMS_CLASS = {
     ("GET", "/healthz"): NONE,
     ("GET", "/sim/bench-erp"): NONE, ("POST", "/sim/bench-erp/fail-next"): NONE,
     ("POST", "/sim/bench-erp/engineers/{erp_id}/roll-off"): NONE, ("POST", "/sim/bench-erp/api/placements"): NONE,
+    ("POST", "/sim/bench-erp/seats"): NONE, ("POST", "/sim/bench-erp/seats/{seat_id}/send"): NONE,  # row 10
     ("GET", "/sim/peoplecore"): NONE, ("POST", "/sim/peoplecore/lock"): NONE, ("GET", "/sim/peoplecore/api/lock"): NONE,
     ("POST", "/sim/peoplecore/api/directory/check"): NONE, ("POST", "/sim/peoplecore/api/hires"): NONE,
     ("GET", "/openapi.json"): NONE, ("GET", "/docs"): NONE, ("GET", "/docs/oauth2-redirect"): NONE, ("GET", "/redoc"): NONE,
@@ -76,6 +77,8 @@ SAMPLE_FORMS = {
     "/sim/bench-erp/fail-next": lambda p: {"mode": "off"},
     "/sim/bench-erp/engineers/{erp_id}/roll-off": lambda p: {},
     "/sim/bench-erp/api/placements": lambda p: {},
+    "/sim/bench-erp/seats": lambda p: {},
+    "/sim/bench-erp/seats/{seat_id}/send": lambda p: {},
     "/sim/peoplecore/lock": lambda p: {"mode": "auto"},
     "/sim/peoplecore/api/directory/check": lambda p: {},
     "/sim/peoplecore/api/hires": lambda p: {},
@@ -165,7 +168,7 @@ def planted(fresh_db, client, sims_server, ats_server):
             hire = seeded_hire_id(admin, "valid") if tenant == "carbon_bank" else str(uuid.uuid4())
         # Row 09's path parameters: ids no one owns and a token that isn't one, so the persona crawl gets 401/404 there; the
         # guest crawl (below) builds a real link.
-        params[tenant] = {"candidate_id": cid, "job_id": job, "row_id": row, "hire_id": hire, "erp_id": "ERP-ENG-137",
+        params[tenant] = {"candidate_id": cid, "job_id": job, "row_id": row, "hire_id": hire, "erp_id": "ERP-ENG-137", "seat_id": "ERP-SEAT-0001",
                           "shortlist_id": str(uuid.uuid4()), "item_id": str(uuid.uuid4()), "link_id": str(uuid.uuid4()),
                           "token": "not-a-guest-token"}
     return params

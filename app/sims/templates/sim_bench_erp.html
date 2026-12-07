@@ -50,6 +50,30 @@
       {% endfor %}
     </table>
 
+    {% if seats is not none %}
+    <h2>Seats</h2>
+    <p class="muted">Open seat sends a signed <code>seat.opened</code> event to the ATS; Resend sends it again with the same event id.</p>
+    <form method="post" action="/sim/bench-erp/seats" class="toggle">
+      {# Typed, not listed: this page names no pod (any persona may open it). #}
+      <input name="pod_id" aria-label="Pod id" placeholder="Pod id" required>
+      <input name="title" aria-label="Title" placeholder="Title" maxlength="120" required>
+      <input name="headcount" aria-label="Headcount" type="number" min="1" max="50" value="1" required>
+      <button data-open-seat>Open seat</button>
+    </form>
+    {% if seats %}
+    <table>
+      <tr><th>Seat</th><th>Headcount</th><th></th><th>ATS answer</th></tr>
+      {% for s in seats %}
+      <tr data-seat="{{ s.seat_id }}">
+        <td>{{ s.seat_id }}</td><td>{{ s.headcount }}</td>
+        <td><form class="inline" method="post" action="/sim/bench-erp/seats/{{ s.seat_id }}/send"><button>{{ "Resend" if s.answer else "Send" }}</button></form></td>
+        <td data-seat-answer>{{ s.answer or "" }}</td>
+      </tr>
+      {% endfor %}
+    </table>
+    {% endif %}
+    {% endif %}
+
     <h2>Received placements</h2>
     {% if received %}
     <table>

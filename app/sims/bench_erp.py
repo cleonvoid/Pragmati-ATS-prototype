@@ -9,6 +9,8 @@ Two directions, one signature scheme (CLAUDE.md, decided Dec 4 at SPEC-03):
 - Roll off (a person presses it on the page): the ERP signs an `engineer.rolled_off` event with BENCH_ERP_EVENTS_SECRET
   and sends it to the ATS (ATS_URL/v1/erp/events). Its Idempotency-Key is the roll-off's event id; Resend reuses it.
 - Placements (the ATS calls POST /api/placements): verified with BENCH_ERP_WEBHOOK_SECRET.
+- Open seat (row 10, SPEC-10 FR-10-09): a person opens a seat in a pod; the ERP sends a signed `seat.opened` event the same
+  way. Its event id is kept per seat, so Send / Resend reuses it.
 
 It has its OWN HMAC code (below), not the ATS's, so a bug in one side's signing can't pass by agreeing with itself.
 It connects to Postgres only as `sim_role` (sim_* tables). The page shows no names and no pods: any persona may open it.
@@ -104,10 +106,15 @@ def page(request: Request):
                 "from sim_webhook_log order by id desc limit 25"
             )
         ]
+        # None while the demo DB is under the migration ceiling (013, which adds the seats, not applied): no Seats section.
+        seats = [dict(zip(("seat_id", "headcount", "answer"), r)) for r in conn.execute(
+            "select seat_id, headcount, answer from sim_bench_seats order by seat_id")] if conn.execute(
+            "select to_regclass('sim_bench_seats')").fetchone()[0] else None
     for r in received:
         r["received_at"] = r["received_at"].astimezone(ICT)
     return templates.TemplateResponse(
-        request, "sim_bench_erp.html", {"engineers": engineers, "fail_next": fail_next, "received": received}
+        request, "sim_bench_erp.html",
+        {"engineers": engineers, "fail_next": fail_next, "received": received, "seats": seats},
     )
 
 
@@ -178,7 +185,12 @@ def roll_off(erp_id: str):
 
 def send_rolloff(event_id: str, erp_id: str, release: date) -> str:
     """POST the signed event to the ATS. Returns what the page shows: "202 in 37 ms" or "ATS unreachable"."""
-    body = json.dumps({"type": "engineer.rolled_off", "erp_id": erp_id, "release_date": release.isoformat()}).encode()
+    return send_event(event_id, {"type": "engineer.rolled_off", "erp_id": erp_id, "release_date": release.isoformat()})
+
+
+def send_event(event_id: str, event: dict) -> str:
+    """Sign `event` with the events secret and POST it to the ATS. Returns "202 in 37 ms" or "ATS unreachable"."""
+    body = json.dumps(event).encode()
     timestamp = str(int(time.time()))
     headers = {
         "X-Pragmati-Timestamp": timestamp,
@@ -192,6 +204,57 @@ def send_rolloff(event_id: str, erp_id: str, release: date) -> str:
     except httpx.HTTPError:
         return "ATS unreachable"
     return f"{response.status_code} in {round((time.perf_counter() - started) * 1000)} ms"
+
+
+# Seats: the ERP tells the ATS (row 10) ------------------------------------------------------------------------------
+
+
+@router.post(
+    "/seats",
+    status_code=303,
+    summary="Open seat: a new seat in a pod, sent at once as a signed seat.opened event; the page shows the ATS's answer",
+    responses={303: {"description": "Back to the page"}, 401: {"description": "No valid persona cookie"}},
+    dependencies=[Depends(require_persona)],
+)
+def open_seat(pod_id: Annotated[str, Form()] = "", title: Annotated[str, Form()] = "",
+              headcount: Annotated[str, Form()] = ""):
+    with connect() as conn:
+        # shortcut: two clicks at the same moment can pick the same number (the second gets a 500); fine for a simulator.
+        (n,) = conn.execute("select coalesce(max(substring(seat_id from 10)::int), 0) + 1 from sim_bench_seats").fetchone()
+        seat_id = f"ERP-SEAT-{n:04d}"
+        # The ERP passes on what was typed; the ATS checks it (a non-number headcount goes as text and gets a 422).
+        conn.execute("insert into sim_bench_seats (seat_id, pod_id, title, headcount, event_id) values (%s, %s, %s, %s, %s)",
+                     (seat_id, pod_id, title, int(headcount) if headcount.isdigit() else 0, uuid.uuid4()))
+    send_seat(seat_id, headcount=None if headcount.isdigit() else headcount)
+    return RedirectResponse(PAGE, status_code=303)
+
+
+@router.post(
+    "/seats/{seat_id}/send",
+    status_code=303,
+    summary="Send (or Resend) a seat's signed seat.opened event, with the same event id every time",
+    responses={303: {"description": "Back to the page"}, 401: {"description": "No valid persona cookie"},
+               404: {"description": "No such seat"}},
+    dependencies=[Depends(require_persona)],
+)
+def resend_seat(seat_id: str):
+    if not send_seat(seat_id):
+        raise HTTPException(status_code=404, detail="no such seat")
+    return RedirectResponse(PAGE, status_code=303)
+
+
+def send_seat(seat_id: str, headcount=None) -> bool:
+    """Send the seat's event and store the answer on it. False if there is no such seat."""
+    with connect() as conn:
+        row = conn.execute("select pod_id, title, headcount, event_id from sim_bench_seats where seat_id = %s",
+                           (seat_id,)).fetchone()
+        if row is None:
+            return False
+        pod_id, title, stored_headcount, event_id = row
+        answer = send_event(str(event_id), {"type": "seat.opened", "seat_id": seat_id, "pod_id": pod_id, "title": title,
+                                            "headcount": stored_headcount if headcount is None else headcount})
+        conn.execute("update sim_bench_seats set answer = %s where seat_id = %s", (answer, seat_id))
+    return True
 
 
 # Placements: the ATS tells the ERP ---------------------------------------------------------------------------------

@@ -208,6 +208,31 @@ def record_failure(conn: psycopg.Connection, outbox_id: str, error_code: str, gi
     ).fetchone()[0]
 
 
+def receive_once(conn: psycopg.Connection, kind: str, idempotency_key: str, payload: dict) -> tuple[str, str | None]:
+    """A signed event from a client's ERP, in the inbound adapter's short transaction (the reply waits for it: one
+    insert, or one locked read). Returns (outcome, outbox id):
+      ("accepted", id)  a new event id: one outbox row, the worker does the work.
+      ("duplicate", None)  the id is known and its row is pending, running or done: nothing changes.
+      ("requeued", id)  the id is known, its row is DEAD and the body is the same as the first time: that row is reset
+                        (attempts 0, due now). This is how the ERP's Resend recovers failed work; the caller says so.
+      ("mismatch", None)  the id is known, its row is dead, and the body differs: nothing changes (the caller answers 409).
+    The row is locked while it is checked, so two Resends at once requeue it once; the second sees it pending."""
+    new_id = enqueue(conn, kind, idempotency_key, payload)
+    if new_id is not None:
+        return "accepted", new_id
+    note_locks(conn, ("outbox row", idempotency_key))
+    row = conn.execute(
+        "select id::text, status, payload from outbox where idempotency_key = %s and kind = %s for update",
+        (idempotency_key, kind),
+    ).fetchone()
+    if row is None or row[1] != "dead":
+        return "duplicate", None
+    if row[2] != payload:
+        return "mismatch", None
+    reset(conn, row[0])
+    return "requeued", row[0]
+
+
 def reset(conn: psycopg.Connection, outbox_id: str) -> bool:
     """Retry (C-02-006b): a dead row goes back to pending with a fresh set of tries, under the same key.
     False if the row isn't dead (nothing changes)."""
