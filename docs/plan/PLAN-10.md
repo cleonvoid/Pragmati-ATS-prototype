@@ -1,6 +1,6 @@
 # PLAN-10: Requisition approval (Carbon Bank matrix) and standalone seat requests (Silico)
 
-**Status:** Proof (PROOF-10 110/0, every proof rerun 0 FAIL, 1282 passed) — next: Hoang's browser checks H-10-005-1, H-10-006-1, H-10-006-2  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
+**Status:** Proof (PROOF-10 113/0 after migration 014, every proof rerun 0 FAIL, 1284 passed) — next: Hoang's browser checks H-10-005-1, H-10-006-1, H-10-006-2  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
 **Spec:** [SPEC-10](../spec/SPEC-10.md) (approved Dec 7) · **Branch:** `feat/10-approvals` (off `full-app`) · **Mode:** fast lane, Opus
 **Estimate:** about 11 h (C-001 45 m, C-002 90 m, C-003 150 m (+30 m: the approver role), C-004 105 m, C-005 90 m,
 C-006 75 m, C-007 + reruns 90 m). Cut: Dec 14 EOD (ICT).
@@ -8,6 +8,7 @@ C-006 75 m, C-007 + reruns 90 m). Cut: Dec 14 EOD (ICT).
 environment from C-10-003 until PROOF-10, whose step deletes the line (CLAUDE.md Rules). The test DB always has 013.
 
 ## Files that change
+- `db/migrations/014_approver_tenant_bound.sql` (new, PROOF finding): the approver roles' rows bound to their tenant through `approval_steps`.
 - `db/migrations/013_requisitions.sql` (new): `requisitions`, `requisition_decisions` (append-only trigger), `approval_steps`
   (seeded, `db_role`), their policies (tenant + pod; worker `system` excepted on `requisitions`; the step `with check` on
   `current_user`), the actor triggers (`decided_by`, `requested_by` forced; separation of duties), the
@@ -132,7 +133,7 @@ environment from C-10-003 until PROOF-10, whose step deletes the line (CLAUDE.md
 | AC-10-13 | PASS | proof_10 §5: pragmati_integration inserts a requisition.seat_opened row, sees 0 hand-offs |
 | AC-10-14 | PASS (automated half) | proof_10 §5: Open seat in the simulator → 303, page shows "202 in 9 ms", Pod A lists it, Pod B doesn't; browser half: H-10-005-1 |
 | AC-10-15 | PASS | proof_10 §7: both login roles, 12 reads on candidate, CV, contact, hire, note, import, shortlist tables → permission denied; grants exactly FR-10-15's |
-| AC-10-16 | PASS | proof_10 §6: with app.tenant_id switched to silico, a decision on the seat is refused; the Silico id under Carbon Bank refused; nothing written. Note: reads follow the setting, as for every role |
+| AC-10-16 | PASS | proof_10 §6: with app.tenant_id switched to silico, both approver roles read 0 Silico requisitions, decisions and requisition events (migration 014, Hoang's PROOF finding) and a decision on the seat is refused; the Silico id under Carbon Bank refused; nothing written. test_approver_role.py (tenant-bound reads, test first) |
 | AC-10-17 | PASS | proof_10 §4: both append-only triggers present, tgenabled O |
 | AC-10-18 | PASS | proof_10 §4: branch login with app.role risk_approver recording hq_risk refused, and the mirror case; nothing written |
 | AC-10-19 | PASS | proof_10 §3: with a test-only approval_steps row, same actor approving both → same_actor_twice + event, one decision; another actor then opens it |
@@ -140,3 +141,4 @@ environment from C-10-003 until PROOF-10, whose step deletes the line (CLAUDE.md
 | AC-10-21 | PASS | proof_10 §10: the branch manager's console 200 and only requisition_* events; statement spy in test_requisitions.py |
 
 PROOF-10, Dec 8 (ats-fullapp, after a fresh up --build; MIGRATIONS_MAX deleted, log "migrations: ceiling none, applied up to 013"): 110 PASS / 0 FAIL. Reruns: PROOF-01, 02, 03, 05 ALL PASS (61, 63, 129, 27 PASS lines); PROOF-06 37/0; 07 78/0; 08 78/0; 09 141/0 (its step 0 now checks "012 applied" rather than "latest is 012"). pytest: 1282 passed, 0 failed.
+PROOF-10 rerun, Dec 8, after migration 014 (log "migrations: ceiling none, applied up to 014"): 113 PASS / 0 FAIL; burst n=50, p95 83.7 ms, max 86.5 ms. pytest: 1284 passed, 0 failed.

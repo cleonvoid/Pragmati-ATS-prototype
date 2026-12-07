@@ -228,3 +228,7 @@ personas and route gate 90 m, C-10-007 `proof_10` and reruns 90 m. Cut: Dec 14 E
   seat's twins of `rolloff_requeued` and `rolloff_failed`). The simulator's Open seat takes the pod as a typed field
   (the page names no pod). New regression test `tests/test_pages_at_each_migration.py`: every page proofs 01–09 open
   answers 200 with the DB at the ceiling (012) and with every migration (013).
+- Dec 8, PROOF-10 finding (Hoang): the approver login roles are tenant-bound for reads and writes too. Migration 014 adds
+  a restrictive policy for `pragmati_approver` on `requisitions`, `requisition_decisions` and `events`: a row only if
+  `approval_steps` gives `current_user` a step in the row's tenant (never granted by `app.tenant_id`). AC-10-16 now
+  also covers reads: with `app.tenant_id` switched to another tenant, an approver role reads 0 of its rows.

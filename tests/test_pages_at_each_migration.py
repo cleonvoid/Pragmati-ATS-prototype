@@ -77,8 +77,9 @@ def an_import_row_being_fixed(admin) -> tuple[str, str]:
 
 def test_pages_at_each_migration_answer_200(scratch):
     admin, ceiling = scratch
-    applied = admin.execute("select max(name) from schema_migrations").fetchone()[0]
-    assert applied.startswith("012" if ceiling else "013"), applied  # the case is what it says
+    applied = {n for (n,) in admin.execute("select name from schema_migrations")}
+    # the case is what it says: at the ceiling 012 is the last one applied; without it 013 (requisitions) is there too
+    assert ("013_requisitions.sql" in applied) == (ceiling is None) and "012_guest_links.sql" in applied, sorted(applied)[-2:]
 
     (cb,) = standard_candidates(admin, "carbon_bank", 1)
     (si,) = standard_candidates(admin, "silico", 1)

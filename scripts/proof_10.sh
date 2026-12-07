@@ -53,7 +53,7 @@ seat() { echo "{\"type\":\"seat.opened\",\"seat_id\":\"$1\",\"pod_id\":\"${2-pod
 
 echo "== 0. Migration 013 on the demo DB; reset; sign in"
 # 013 applied, and no ceiling (a later row's migrations may follow it)
-check "schema_migrations: 013 is applied" 1 "$(sql "select count(*) from schema_migrations where name = '013_requisitions.sql'")"
+check "schema_migrations: 013 and 014 are applied" 2 "$(sql "select count(*) from schema_migrations where name in ('013_requisitions.sql', '014_approver_tenant_bound.sql')")"
 check "app log: no ceiling" yes "$([ "$(docker compose logs --no-color app | grep -c 'migrations: ceiling none, applied up to')" -ge 1 ] && echo yes || echo no)"
 reset
 for p in "cb cb_recruiter" "hr cb_hr_exec" "bm cb_branch_manager" "rk cb_risk_approver" "pa silico_pod_a" "pb silico_pod_b"; do login $p; done
@@ -177,9 +177,13 @@ check "nothing stored for ERP-SEAT-0502/0503" 0 "$(sql "select count(*) from out
 check "the integration role: inserts a seat row, can't see a hand-off" "1 0" "$(asql pragmati_integration silico '' integration "with i as (insert into outbox (tenant_id, kind, idempotency_key, payload) values ('silico', 'requisition.seat_opened', 'erp-event:proof10-integration', '{\"seat_id\": \"ERP-SEAT-0599\", \"pod_id\": \"pod-a\", \"title\": \"Proof\", \"headcount\": 1}') returning 1) select count(*) from i") $(asql pragmati_integration silico '' integration "select count(*) from outbox where kind = 'hire.handoff'")"
 
 echo "== 6. Across tenants, with the tenant setting switched (AC-10-09, 16)"
-# Reads follow app.tenant_id for this role as for every role (the app sets it from the verified persona); what is bound to
-# the login role itself is the decision (approval_steps on current_user), checked next.
-echo "  note: branch role with app.tenant_id silico set by hand reads Silico's seat requisition: $(asql pragmati_branch_approver silico pod-a branch_manager "select count(*) from requisitions where id = '$SR'") row (the setting decides reads)"
+# The approver roles are tenant-bound for reads too (014): approval_steps on current_user, whatever app.tenant_id says.
+for role in "pragmati_branch_approver branch_manager" "pragmati_risk_approver risk_approver"; do
+  set -- $role
+  check "$1, app.tenant_id switched to silico: 0 Silico requisitions, decisions, requisition events" "0 0 0" \
+    "$(asql $1 silico pod-a $2 "select count(*) from requisitions where tenant_id = 'silico'") $(asql $1 silico pod-a $2 "select count(*) from requisition_decisions where tenant_id = 'silico'") $(asql $1 silico pod-a $2 "select count(*) from events where tenant_id = 'silico' and event_name like 'requisition%'")"
+done
+check "…and those Silico rows exist (as postgres): requisitions, requisition events" "yes yes" "$([ "$(sql "select count(*) from requisitions where tenant_id = 'silico'")" -ge 1 ] && echo yes || echo no) $([ "$(sql "select count(*) from events where tenant_id = 'silico' and event_name like 'requisition%'")" -ge 1 ] && echo yes || echo no)"
 check "branch role, app.tenant_id silico, pod-a: a decision on that seat is refused (no Silico step for this role)" 1 "$(refused_by_db "$(asql pragmati_branch_approver silico pod-a branch_manager "$INS ('silico', 'pod-a', '$SR', 'branch', 'approve')")")"
 check "branch role, Carbon Bank settings, the Silico requisition's id under Carbon Bank: refused" 1 "$(refused_by_db "$(asql pragmati_branch_approver carbon_bank cb-ta branch_manager "$INS ('carbon_bank', 'cb-ta', '$SR', 'branch', 'approve')")")"
 check "risk role, app.tenant_id silico: a Carbon Bank requisition is invisible" 0 "$(asql pragmati_risk_approver silico pod-a risk_approver "select count(*) from requisitions where id = '$R8'")"

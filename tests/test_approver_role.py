@@ -129,6 +129,34 @@ def test_approver_role_another_tenants_requisition_is_invisible_and_cannot_be_de
     assert admin_conn.execute("select count(*) from requisition_decisions where requisition_id = %s", (silico,)).fetchone()[0] == 0
 
 
+@pytest.mark.parametrize("persona", list(LOGINS))
+def test_approver_role_reads_are_bound_to_its_tenant_whatever_the_setting(fresh_db, admin_conn, persona):
+    """Hoang, after PROOF-10's note: an approver login role is tenant-bound (approval_steps on current_user), so its reads
+    are too. With app.tenant_id switched by hand to silico, it reads 0 Silico requisitions, decisions and events."""
+    rid = str(admin_conn.execute(
+        "insert into requisitions (tenant_id, pod_id, title, headcount, source, status)"
+        " values ('silico', 'pod-a', 'Tenant-bound probe', 1, 'app', 'pending_approval') returning id").fetchone()[0])
+    with admin_conn.transaction():  # a decision as the owner (the superuser made the requisition, so not its requester)
+        admin_conn.execute("set local role pragmati_owner")
+        set_persona(admin_conn, "silico", "pod-a", "system")
+        admin_conn.execute("insert into requisition_decisions (tenant_id, pod_id, requisition_id, step, decision)"
+                           " values ('silico', 'pod-a', %s, 'branch', 'approve')", (rid,))
+    admin_conn.execute("insert into events (tenant_id, event_name, ui_trigger, tenant_context, properties) values "
+                       "('silico', 'requisition_created', 'pytest', '{}', jsonb_build_object('requisition_id', %s::text))", (rid,))
+    queries = {  # the Silico rows exist (checked as the superuser), so 0 below is the policy, not an empty table
+        "requisitions": "select count(*) from requisitions where tenant_id = 'silico'",
+        "requisition_decisions": "select count(*) from requisition_decisions where tenant_id = 'silico'",
+        "events": "select count(*) from events where tenant_id = 'silico' and event_name like 'requisition%'",
+    }
+    assert {t: admin_conn.execute(q).fetchone()[0] for t, q in queries.items()} == dict.fromkeys(queries, 1)
+    with psycopg.connect(approver_dsn(persona)) as conn:
+        set_persona(conn, "silico", "pod-a", PERSONAS[persona][2])
+        assert {t: conn.execute(q).fetchone()[0] for t, q in queries.items()} == dict.fromkeys(queries, 0)
+        conn.rollback()
+        set_persona(conn, *PERSONAS[persona])  # its own tenant still reads (a control: the policy doesn't hide everything)
+        assert conn.execute("select count(*) from requisitions where tenant_id = 'carbon_bank'").fetchone()[0] >= 1
+
+
 def test_approver_role_cannot_create_a_requisition(seeded_db):
     with connect("cb_branch_manager") as conn:
         assert denied(conn, "insert into requisitions (tenant_id, pod_id, title, headcount, source, status)"
