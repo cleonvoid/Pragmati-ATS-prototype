@@ -18,8 +18,10 @@ import uuid
 from contextlib import contextmanager
 from types import SimpleNamespace
 
+import jwt
 import psycopg
 import pytest
+from jwt.warnings import InsecureKeyLengthWarning
 from markupsafe import escape
 
 from conftest import (GUEST_COOKIE, age_link, events_named, guest_client, l9_record, login, make_link, make_shortlist,
@@ -76,6 +78,13 @@ def b64(obj) -> str:
     return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
 
 
+def hs512_forgery(claims: dict, secret: str) -> str:
+    """The guest's own claims and secret, signed HS512: a token the app must refuse (HS256 is pinned). PyJWT warns that a
+    44-byte key is short for SHA-512; expected here, so the test asserts the warning instead of leaving it in the report."""
+    with pytest.warns(InsecureKeyLengthWarning):
+        return jwt.encode(claims, secret, algorithm="HS512")
+
+
 def payload_of(token: str) -> dict:
     part = token.split(".")[1]
     return json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4)))
@@ -121,7 +130,7 @@ def test_verify_accepts_its_own_token_and_nothing_else(seeded_db):
         "garbled": "not-a-token",
         "empty": "",
         "alg none": b64({"alg": "none", "typ": "JWT"}) + "." + b64(claims) + ".",
-        "HS512": jwt.encode(claims, secret, algorithm="HS512"),
+        "HS512": hs512_forgery(claims, secret),
         "persona JWT": issue_token("cb_recruiter"),
         "dev secret": jwt.encode(claims, settings.jwt_secret(), algorithm="HS256"),
         "wrong typ": jwt.encode({**claims, "typ": "persona"}, secret, algorithm="HS256"),
@@ -335,7 +344,7 @@ def test_bad_tokens_are_404_without_touching_the_database(fresh_db, admin_conn, 
     tokens = {
         "garbled": "garbled-token",
         "alg none": b64({"alg": "none", "typ": "JWT"}) + "." + b64(claims) + ".",
-        "HS512": jwt.encode(claims, settings.guest_jwt_secret(), algorithm="HS512"),
+        "HS512": hs512_forgery(claims, settings.guest_jwt_secret()),
         "persona JWT": issue_token("cb_hr_exec"),
         "missing n": jwt.encode({k: v for k, v in claims.items() if k != "n"}, settings.guest_jwt_secret(), algorithm="HS256"),
         "flipped signature": header + "." + body + "." + ("A" if sig[0] != "A" else "B") + sig[1:],
