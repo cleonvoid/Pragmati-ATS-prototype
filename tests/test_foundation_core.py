@@ -127,12 +127,12 @@ def test_ports_tenants_name_an_adapter_per_built_port():
         "carbon_bank": {
             "hcm_directory": "PeopleCoreDirectory",
             "hiring_events": "PeopleCoreHandoff",
-            "approval": "AutoApprove",
+            "approval": "MatrixApproval",
         },
         "silico": {
             "hcm_directory": "NoHcmDirectory",
             "hiring_events": "BenchErpEvents",
-            "approval": "AutoApprove",
+            "approval": "ClientErpApproval",
         },
     }
     for tenant_id, adapters in expected.items():
@@ -141,4 +141,5 @@ def test_ports_tenants_name_an_adapter_per_built_port():
             assert configured[port].endswith(name), f"{tenant_id}.{port}"
     assert TENANTS["carbon_bank"]["pods"] == ["cb-ta"]
     assert TENANTS["silico"]["pods"] == ["pod-a", "pod-b", "pod-c"]
-    assert set(PERSONAS) == {"cb_recruiter", "cb_hr_exec", "silico_pod_a", "silico_pod_b", "silico_pod_c"}
+    assert set(PERSONAS) == {"cb_recruiter", "cb_hr_exec", "cb_branch_manager", "cb_risk_approver", "silico_pod_a",
+                             "silico_pod_b", "silico_pod_c"}

@@ -51,12 +51,12 @@ def decide(key: str, rid: str, decision="approve", reason=None):
 
     p = persona(key)
     tx = approver_tx if key in ("cb_branch_manager", "cb_risk_approver") else tenant_tx
-    try:
-        with tx(p) as conn:
+    with tx(p) as conn:
+        try:  # caught inside the transaction, as the web does, so the refusal's event commits
             return requisitions.decide(conn, tenants.adapter("carbon_bank", "approval"), rid, role=p.role,
                                        decision=decision, reason=reason)
-    except requisitions.Refused as exc:
-        return exc.code
+        except requisitions.Refused as exc:
+            return exc.code
 
 
 def status_of(admin, rid):
@@ -184,8 +184,8 @@ def test_requisitions_requisition_row_is_rank_zero(fresh_db, admin_conn):
     rid = str(admin_conn.execute(
         "insert into requisitions (tenant_id, pod_id, title, headcount, branch_code, source, status)"
         " values ('carbon_bank', 'cb-ta', 'Lock test', 1, 'CB-HN-01', 'app', 'pending_approval') returning id").fetchone()[0])
-    sl = admin_conn.execute("select id::text from shortlists where tenant_id = 'carbon_bank' limit 1").fetchone()
-    assert sl, "the seed has a Carbon Bank shortlist"
+    sl = admin_conn.execute("insert into shortlists (tenant_id, pod_id, title) values ('carbon_bank', 'cb-ta', 'Lock test')"
+                            " returning id::text").fetchone()  # the seed has no shortlists
     with psycopg.connect(__import__("conftest").admin_dsn()) as conn:
         __import__("conftest").set_persona(conn, *PERSONAS["cb_recruiter"])
         lock_for_update(conn, requisition_id=rid, shortlist_id=sl[0])  # in order, one call

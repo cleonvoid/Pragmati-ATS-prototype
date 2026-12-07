@@ -2,7 +2,7 @@
 
 The core never asks "which client is this?"; it asks this map for the tenant's adapter.
 Adapter paths are strings: each adapter is built in the roadmap row that first uses it
-(PeopleCore*: row 02, BenchErpEvents: row 03, AutoApprove: row 02).
+(PeopleCore*: row 02, BenchErpEvents: row 03, MatrixApproval / ClientErpApproval: row 10).
 
 "hire_handoff" means "this tenant's hand-off adapters exist" (decided Dec 4, SPEC-02), not "a Carbon Bank feature":
 Silico's flag flips to True in row 03 (C-03-005), when NoHcmDirectory and BenchErpEvents are built.
@@ -58,7 +58,7 @@ TENANTS = {
         "adapters": {
             "hcm_directory": "app.adapters.carbon_bank.PeopleCoreDirectory",
             "hiring_events": "app.adapters.carbon_bank.PeopleCoreHandoff",
-            "approval": "app.adapters.auto_approve.AutoApprove",
+            "approval": "app.adapters.carbon_bank.MatrixApproval",
         },
     },
     "silico": {
@@ -93,7 +93,7 @@ TENANTS = {
         "adapters": {
             "hcm_directory": "app.adapters.silico.NoHcmDirectory",
             "hiring_events": "app.adapters.silico.BenchErpEvents",
-            "approval": "app.adapters.auto_approve.AutoApprove",
+            "approval": "app.adapters.silico.ClientErpApproval",
         },
     },
 }
@@ -102,6 +102,9 @@ TENANTS = {
 PERSONAS = {
     "cb_recruiter": {"label": "Carbon Bank · Recruiter", "tenant_id": "carbon_bank", "pod_id": "cb-ta", "role": "recruiter"},
     "cb_hr_exec": {"label": "Carbon Bank · HR exec", "tenant_id": "carbon_bank", "pod_id": "cb-ta", "role": "hr_exec"},
+    # Row 10: approvers. Their requests connect as their own login role (APPROVER_DB_ROLES) and reach only /requisitions*.
+    "cb_branch_manager": {"label": "Carbon Bank · Branch manager", "tenant_id": "carbon_bank", "pod_id": "cb-ta", "role": "branch_manager"},
+    "cb_risk_approver": {"label": "Carbon Bank · HQ/Risk approver", "tenant_id": "carbon_bank", "pod_id": "cb-ta", "role": "risk_approver"},
     "silico_pod_a": {"label": "Silico · Pod A", "tenant_id": "silico", "pod_id": "pod-a", "role": "recruiter"},
     "silico_pod_b": {"label": "Silico · Pod B", "tenant_id": "silico", "pod_id": "pod-b", "role": "recruiter"},
     "silico_pod_c": {"label": "Silico · Pod C", "tenant_id": "silico", "pod_id": "pod-c", "role": "recruiter"},

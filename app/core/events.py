@@ -14,7 +14,7 @@ import uuid
 import psycopg
 from psycopg.types.json import Jsonb
 
-from app.config.tenants import TENANTS
+from app.config.tenants import TENANTS, adapter
 
 # Fixed code lists. A "code" value must be one of these, never free text.
 REASON_CODES = {
@@ -57,6 +57,15 @@ DECISION_REASONS = {  # the shortlist_decisions check in migration 012 repeats t
     "reject": {"skills_gap", "experience_level", "availability", "budget", "location", "other"},
 }
 LINK_LIFETIMES_HOURS = (24, 72)
+# Row 10 (SPEC-10 FR-10-14): requisitions. Ids and codes only, never the title.
+REQUISITION_SOURCES = {"app", "erp"}
+APPROVAL_STEPS = {step for tenant_id in TENANTS for step in adapter(tenant_id, "approval").steps()}
+REQUISITION_DECISIONS = {"approve", "reject"}
+REQUISITION_REJECT_REASONS = {  # the requisition_decisions_reason check in migration 013 repeats these
+    "budget_not_available", "headcount_freeze", "duplicate_request", "role_not_justified", "other",
+}
+REQUISITION_REFUSALS = {"not_an_approver", "already_decided", "not_pending", "reason_required"}
+SEAT_REF_PATTERN = re.compile(r"ERP-SEAT-\d{4,6}")
 PLACEHOLDER_KINDS = (
     "name", "email", "phone", "national_id", "url", "address", "employer", "salary", "birth_date", "age", "gender",
     "ethnicity", "religion", "marital_status", "referee",
@@ -159,6 +168,20 @@ ALLOWED = {
     },
     "guest_link_refused": {"link_id": ID, "reason": _code(GUEST_LINK_REFUSALS)},
     "guest_link_throttled": {"link_id": ID},
+    # Row 10 (SPEC-10 FR-10-14). duration_sec here may span weeks of waiting for approval.
+    "requisition_created": {"requisition_id": ID, "source": _code(REQUISITION_SOURCES), "steps": _int_between(0, 10)},
+    "requisition_decision_recorded": {
+        "requisition_id": ID, "step": _code(APPROVAL_STEPS), "decision": _code(REQUISITION_DECISIONS),
+        "reason": _code(REQUISITION_REJECT_REASONS),
+    },
+    "requisition_decision_refused": {"requisition_id": ID, "code": _code(REQUISITION_REFUSALS)},
+    "requisition_opened": {
+        "requisition_id": ID, "source": _code(REQUISITION_SOURCES), "duration_sec": _number_between(0, 31_536_000),
+    },
+    "requisition_rejected": {"requisition_id": ID, "step": _code(APPROVAL_STEPS)},
+    "requisition_seat_duplicate": {
+        "seat_id": lambda v: isinstance(v, str) and SEAT_REF_PATTERN.fullmatch(v) is not None, "outbox_id": ID,
+    },
 }
 
 UI_TRIGGER = re.compile(r"[a-z][a-z0-9_]{0,47}")
