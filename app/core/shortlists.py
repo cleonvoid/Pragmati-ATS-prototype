@@ -157,13 +157,15 @@ def create_link(conn, shortlist_id, *, link_id: str, token_sha256: bytes, review
 
 
 def revoke_link(conn, shortlist_id, link_id, ui_trigger: str = "guest_link_revoke") -> bool:
-    """End a link at once (FR-09-08): one conditional update. True if revoked now, False if it already was (a no-op)."""
+    """End a link at once (FR-09-08): one conditional update. True if revoked now, False if it already was (a no-op).
+    revoked_at is the clock after the link row lock, not now() (the transaction's start): a revoke that waited behind a
+    decision must not look older than that decision (as decided_at, found by proof_09's revoke race)."""
     lid, sid = _uuid(link_id), _uuid(shortlist_id)
     lock_for_update(conn, shortlist_id=sid, link_id=lid)  # shortlist, then link (one call): never the other way round
     _visible(conn, sid)
     if conn.execute("select 1 from guest_links where id = %s and shortlist_id = %s", (lid, sid)).fetchone() is None:
         raise NotFound()
-    if conn.execute("update guest_links set revoked_at = now() where id = %s and revoked_at is null", (lid,)).rowcount == 0:
+    if conn.execute("update guest_links set revoked_at = clock_timestamp() where id = %s and revoked_at is null", (lid,)).rowcount == 0:
         return False
     _touch(conn, sid)
     emit(conn, "guest_link_revoked", ui_trigger, {"shortlist_id": sid, "link_id": lid})

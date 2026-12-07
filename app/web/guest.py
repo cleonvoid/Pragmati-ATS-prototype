@@ -14,6 +14,7 @@ import json
 
 from fastapi import APIRouter, FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
+from starlette.concurrency import run_in_threadpool
 
 from app.config.tenants import masking_profile
 from app.core import masking, shortlists
@@ -155,4 +156,6 @@ async def approve(request: Request, shortlist_id: str):
             return JSONResponse({"decision_id": decision_id}, status_code=201)
         return RedirectResponse(f"/guest/items/{item_id}", status_code=303)
 
-    return _as_guest(request, token, work)
+    # async (it reads the body), so the blocking guest transaction runs in the threadpool: waiting on the link row lock
+    # must never stall the event loop, and with it every other request (found by proof_09's revoke race).
+    return await run_in_threadpool(_as_guest, request, token, work)

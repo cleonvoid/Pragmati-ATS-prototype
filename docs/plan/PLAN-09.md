@@ -1,6 +1,6 @@
 # PLAN-09: Guest review links
 
-**Status:** Building (C-09-007) — next: proof_09.sh, run_proofs gains 09, reruns, delete MIGRATIONS_MAX at PROOF (C-09-006 at its STOP: 0 failed / 1107 passed)  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
+**Status:** Proof — next: Hoang's browser checks H-09-005-1..3, H-09-006-1..2 (C-09-007 at its STOP: PROOF-09 141/0, proofs 01–08 0 FAIL, 0 failed / 1108 passed)  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
 **Spec:** [SPEC-09](../spec/SPEC-09.md) (approved Dec 7) · **Branch:** `feat/09-guest-links` (off `full-app`) · **Mode:** fast lane, Opus
 **Approved:** Dec 7, Hoang, with changes (SPEC-09 "Decided by Hoang at the PLAN STOP": the masker role, the ageing rule,
 the five details, no event console, the lock helper). **Estimate:** about 11 h (C-001 120 m, C-002 150 m (+60 m: the masker), C-003 75 m, C-004 90 m, C-005 75 m, C-006 75 m, C-007 + reruns 90 m). Cut: Dec 14 EOD (ICT).
@@ -88,9 +88,9 @@ Order and risks, step 1); any difference is a STOP.
 | C-09-002 | Migration 012 (tables, `pragmati_guest` without raw columns, **`pragmati_masker`**, `guest_link_candidates()`, all policies), both roles in `ensure_roles`, `guest_tx`, `masker_tx`, **`mask(purpose="guest")` through the masker**, settings, compose and `.env.example`, `MIGRATIONS_MAX: "011"`, `emit()` `guest_link_id`; CLAUDE.md Tenancy line (masker) at its STOP; **hardening of the function (Hoang, C-09-001 STOP)**; **fixes at its own STOP** (`search_path = public, pg_temp` and qualified tables, app update on two columns, masker spy test) | 05, 07, 16, 20, 21, 22, 23, 24, 25 | `test_guest_role.py` (grants of both roles, policies, every table, raw columns, the masker's scope and `mask()` for guests), `test_tenant_guard.py`, `test_pod_guard.py`, `test_migration_*`, `test_masking.py`, `test_cv_text_paths.py` static scans pass | done | opus |
 | C-09-003 | `app/core/shortlists.py` sharer side (create, add with its checks, remove, create link, revoke), events allowlist, `lock_for_update` gains `shortlist_id=` / `link_id=` (shortlist row lock), CLAUDE.md lock-order line (order and position) | 01, 02, 09, 11 | Core tests in `test_shortlists.py` pass, incl. the caps race; `test_lock_order.py` (scan, planted lines incl. a **link → shortlist sequence that must fail**, helper order) and `test_no_core_branching.py` pass; **at the STOP, every path's lock sequence** (Hoang, C-09-001 STOP) | done (STOP) | opus |
 | C-09-004 | `app/web/guest_auth.py` (mint, verify) and the guest core (link check: link row through `lock_for_update`, then the rate limit; list, item via `mask(purpose="guest")`, decisions) | 02, 03, 04, 05, 06, 08, 10, 11, 18 | Token, scope, decision, rate-limit and revoke-race tests pass (core level) | done (STOP) | opus |
-| C-09-005 | Guest routes, guest templates (no event console), headers middleware, fixed error pages, cookie; route classes | 03, 04, 05, 06, 12, 13, 14, 17, 19 | All of `test_guest_links.py` and `test_cv_text_paths.py` pass; full suite `0 failed` except C-09-006's tests | done (STOP) | opus |
-| C-09-006 | Sharer routes and pages (shortlists, add link on the candidate page, link-created page, revoke, decisions with escaped comments) | 01, 02, 09, 12, 18 | `test_shortlists.py` passes; full suite `0 failed` | done (STOP) | sonnet |
-| C-09-007 | `proof_09.sh` (ageing only a link it made, exactly 1 row; **the guest CV view's p95 on the long CV**, Hoang, C-09-002 STOP), `run_proofs.sh` gains 09, reruns of proofs 01–08, full suite; at PROOF delete `MIGRATIONS_MAX` | 15, 17, 26 (and every AC live) | `PROOF-09: N PASS / 0 FAIL` (incl. p95 ≤ 150 ms, n ≥ 20); each `PROOF-0N` 0 FAIL; pytest `0 failed, M passed` | todo | opus |
+| C-09-005 | Guest routes, guest templates (no event console), headers middleware, fixed error pages, cookie; route classes | 03, 04, 05, 06, 12, 13, 14, 17, 19 | All of `test_guest_links.py` and `test_cv_text_paths.py` pass; full suite `0 failed` except C-09-006's tests | done | opus |
+| C-09-006 | Sharer routes and pages (shortlists, add link on the candidate page, link-created page, revoke, decisions with escaped comments) | 01, 02, 09, 12, 18 | `test_shortlists.py` passes; full suite `0 failed` | done | sonnet |
+| C-09-007 | `proof_09.sh` (ageing only a link it made, exactly 1 row; **the guest CV view's p95 on the long CV**, Hoang, C-09-002 STOP), `run_proofs.sh` gains 09, reruns of proofs 01–08, full suite; at PROOF delete `MIGRATIONS_MAX` | 15, 17, 26 (and every AC live) | `PROOF-09: N PASS / 0 FAIL` (incl. p95 ≤ 150 ms, n ≥ 20); each `PROOF-0N` 0 FAIL; pytest `0 failed, M passed` | done (STOP) | opus |
 
 ## Trace check
 - [x] Every AC has at least one card (AC-09-01…26): 01 (003, 006), 02 (003, 004, 006), 03 (004, 005), 04 (004, 005),
@@ -130,31 +130,39 @@ Order and risks, step 1); any difference is a STOP.
 ## PROOF log
 (Results of the Human checks are copied in here with their dates: evidence "human checked: H-09-00X-N, <date>: <what was seen>".)
 
+Dec 7 (C-09-007): `MIGRATIONS_MAX` deleted from `docker-compose.yml` (ceiling 011 → none); `init` applied `012_guest_links.sql`,
+logs: `migrations: ceiling none, applied up to 012`. `PROOF-09: 141 PASS / 0 FAIL`. PROOF-01, 02, 03, 05 ALL PASS (61, 63, 129, 27 PASS lines);
+`PROOF-06: 37 PASS / 0 FAIL`; `PROOF-07: 78 PASS / 0 FAIL`; `PROOF-08: 78 PASS / 0 FAIL`. pytest: `1108 passed, 1 warning in 148.75s`.
+Latency: `n=25 p95=56.3 ms (nearest rank, HTTP time_total; median 54.0, max 60.8) on the long CV (28078 characters); cv_masked.latency_ms p95 40.77 ms`.
+Found by proof_09 and fixed: the guest decision route (async) ran its DB transaction on the event loop, so a decision waiting on
+the link row lock stalled every request (now `run_in_threadpool`); `revoked_at` was the revoke transaction's start, so a revoke
+that waited behind a decision looked older than it (now `clock_timestamp()` after the lock; test tightened, red before the fix).
+
 | AC | Pass / fail | Evidence |
 | --- | --- | --- |
-| AC-09-01 | | |
-| AC-09-02 | | |
-| AC-09-03 | | |
-| AC-09-04 | | |
-| AC-09-05 | | |
-| AC-09-06 | | |
-| AC-09-07 | | |
-| AC-09-08 | | |
-| AC-09-09 | | |
-| AC-09-10 | | |
-| AC-09-11 | | |
-| AC-09-12 | | |
-| AC-09-13 | | |
-| AC-09-14 | | |
-| AC-09-15 | | |
-| AC-09-16 | | |
-| AC-09-17 | | |
-| AC-09-18 | | |
-| AC-09-19 | | |
-| AC-09-20 | | |
-| AC-09-21 | | |
-| AC-09-22 | | |
-| AC-09-23 | | |
-| AC-09-24 | | |
-| AC-09-25 | | |
-| AC-09-26 | | |
+| AC-09-01 | pass (auto, Dec 7); human check H-09-006-1 pending | proof_09 §1: adds 303; L9/duplicate/withheld/placed/21st → 409 with code, one event each; test_shortlists.py |
+| AC-09-02 | pass (auto, Dec 7); human check H-09-006-1 pending | proof_09 §2: 24/72/default 72 h by the DB; 7d/48h/168h → 422; DB check refuses 7 days; claims exact; only SHA-256 stored; URL once |
+| AC-09-03 | pass (auto, Dec 7) | proof_09 §4: HS512, alg none, persona JWT, flipped, garbled, +x → 404, no event; mismatch → 404 + token_mismatch |
+| AC-09-04 | pass (auto, Dec 7); human check H-09-006-2 pending | proof_09 §6, §7: revoked → 410 next request; own link aged 73 h (UPDATE 1) → 410, byte-identical page; cookie cleared |
+| AC-09-05 | pass (auto, Dec 7); human check H-09-005-1 pending | proof_09 §3, §10: other link ref, internal ids, removed item → 404; no pod/tenant/client name; guest role outside-link rows 0 on all 6 tables |
+| AC-09-06 | pass (auto, Dec 7); human check H-09-005-1 pending | proof_09 §3: items masked, scan_logs 0 on every guest page; equality to mask(): test_guest_links.py, test_cv_text_paths.py |
+| AC-09-07 | pass (auto, Dec 7) | test_guest_role.py (58 passed, run in proof_09 §13) |
+| AC-09-08 | pass (auto, Dec 7); human check H-09-005-2 pending | proof_09 §5, §8: append-only, latest shown; internal ids → 404; both revoke races over HTTP, waits seen (1 1), no decision after revoke |
+| AC-09-09 | pass (auto, Dec 7); human check H-09-006-2 pending | proof_09 §5, §1: sharer page 3 decisions, history, last opened; other pod/tenant 404 |
+| AC-09-10 | pass (auto, Dec 7) | proof_09 §9: 120 allowed, 121st and 122nd → 429, one guest_link_throttled |
+| AC-09-11 | pass (auto, Dec 7) | proof_09 §11: check_event on every demo event 0 bad; row 09 events present; scan_logs 0 on events, outbox, logs |
+| AC-09-12 | pass (auto, Dec 7); human check H-09-005-3 pending | proof_09 §11: 5 headers on every guest response (all of 200/303/401/404/410/422/429) and the link-created page |
+| AC-09-13 | pass (auto, Dec 7); human check H-09-005-1 pending | proof_09 §3: guest cookie on 5 internal routes → 401; persona cookie on guest routes → 401; Bearer on /events/recent → 401 |
+| AC-09-14 | pass (auto, Dec 7) | test_cv_text_paths.py (7 passed, proof_09 §13) |
+| AC-09-15 | pass (auto, Dec 7) | test_no_core_branching.py; proofs 01–08 all pass; full suite 1108 passed, 0 failed |
+| AC-09-16 | pass (auto, Dec 7) | test_guest_role.py; proof_09 §10 live |
+| AC-09-17 | pass (auto, Dec 7) | proof_09 §11: 8 tokens × 5 forms: 0 hits in logs, events, outbox, error bodies; /g/{token} logged as template |
+| AC-09-18 | pass (auto, Dec 7); human check H-09-005-2, H-09-006-2 pending | proof_09 §5: 501 → 422 not echoed; escaped on sharer page; never on guest pages, events or logs |
+| AC-09-19 | pass (auto, Dec 7); human check H-09-005-1 pending | proof_09 §3: no console, htmx, picker or internal link on guest pages; test_guest_links.py |
+| AC-09-20 | pass (auto, Dec 7) | test_guest_role.py |
+| AC-09-21 | pass (auto, Dec 7) | test_guest_role.py |
+| AC-09-22 | pass (auto, Dec 7) | test_guest_role.py |
+| AC-09-23 | pass (auto, Dec 7) | test_guest_role.py |
+| AC-09-24 | pass (auto, Dec 7) | test_guest_role.py |
+| AC-09-25 | pass (auto, Dec 7) | test_guest_role.py |
+| AC-09-26 | pass (auto, Dec 7) | proof_09 §12: n=25, p95 56.3 ms (median 54.0, max 60.8), long CV 28,078 chars; cv_masked p95 40.77 ms |

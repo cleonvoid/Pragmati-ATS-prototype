@@ -147,6 +147,7 @@ Rules added during the build go at the end of this section, one line each.
 - **Never commit to main. Feature branches off full-app, merged back with --no-ff.** (decided Dec 7, ADR-2026-002; `main` stays frozen at tag `week3-submission` until grading is done.)
 - **Guest routes read only the guest cookie and internal routes only the persona cookie; a guest route never reads `cv_text` except through `mask()`** (decided Dec 7, SPEC-09).
 - **Guest pages and URLs show no internal id, pod, tenant or client name (decided Dec 7, C-09-005 approval):** items and the shortlist are named by `guest_auth.ref(link_id, id)`, so two links to one candidate share no identifier; "latest decision" is `ORDER BY decided_at, id`.
+- **An `async def` route never runs a DB transaction on the event loop (decided Dec 7, C-09-007, after proof_09's revoke race):** a lock wait there stalls every request. Make the route a plain `def`, or call the sync work through `run_in_threadpool`. Timestamps that order events under a row lock (`decided_at`, `revoked_at`) use `clock_timestamp()` after the lock, never `now()`.
 
 ## Tables (from the plan)
 `tenants`, `pods`, `candidates`, `candidate_sources`, `pod_notes`, `submittals`, `import_jobs`, `import_rows`, `hires`, `branches`, `outbox`, `events`, plus simulator-owned tables prefixed `sim_` (`sim_peoplecore_workers`, `sim_bench_engineers`, `sim_webhook_log`, `sim_settings`).

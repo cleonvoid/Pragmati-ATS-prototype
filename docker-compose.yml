@@ -19,8 +19,6 @@ x-app-env: &app-env
   GUEST_DB_PASSWORD: ${GUEST_DB_PASSWORD:-guest_dev_only}
   MASKER_DB_PASSWORD: ${MASKER_DB_PASSWORD:-masker_dev_only}
   GUEST_JWT_SECRET: ${GUEST_JWT_SECRET:-dev-only-guest-jwt-secret-not-for-production}
-  # Row 09's migration 012 runs only on the test DB until PROOF-09, whose step deletes this line (CLAUDE.md Rules).
-  MIGRATIONS_MAX: "011"
   # PeopleCore simulator (row 02): where the adapters call it, the bearer key it checks, and how often a held hand-off rechecks the lock.
   PEOPLECORE_URL: ${PEOPLECORE_URL:-http://sims:8001/sim/peoplecore}
   PEOPLECORE_API_KEY: ${PEOPLECORE_API_KEY:-peoplecore_dev_only}

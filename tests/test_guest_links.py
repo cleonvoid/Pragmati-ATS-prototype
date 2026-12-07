@@ -286,11 +286,11 @@ def test_revoke_waits_for_a_decision_in_flight(fresh_db, admin_conn, monkeypatch
     conn = tx.__enter__()
     try:
         assert shortlists.check_link(conn, link["sha256"]) == "ok"
-        assert shortlists.record_decision(conn, link["shortlist_id"], link["item_ids"][0], decision="approve", reason="good_match")
         out = {}
         t = threading.Thread(target=_revoke, args=(link, out))
-        t.start()
+        t.start()  # the revoke's transaction starts now, before the decision, and waits on the link row
         assert_waits_on(admin_conn, SimpleNamespace(pid=conn.info.backend_pid))
+        assert shortlists.record_decision(conn, link["shortlist_id"], link["item_ids"][0], decision="approve", reason="good_match")
     finally:
         tx.__exit__(None, None, None)
     t.join(timeout=10)
@@ -298,7 +298,7 @@ def test_revoke_waits_for_a_decision_in_flight(fresh_db, admin_conn, monkeypatch
     decided_at, revoked_at = admin_conn.execute(
         "select d.decided_at, l.revoked_at from shortlist_decisions d join guest_links l on l.id = d.link_id "
         "where l.id = %s", (link["link_id"],)).fetchone()
-    assert decided_at <= revoked_at
+    assert decided_at < revoked_at, "revoked_at is when the revoke took effect (after the lock), not when its transaction began"
 
 
 def test_a_decision_waits_for_an_uncommitted_revoke_and_then_gets_gone(fresh_db, admin_conn, monkeypatch):
