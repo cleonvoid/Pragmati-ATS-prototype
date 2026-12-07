@@ -1,6 +1,6 @@
 # PLAN-09: Guest review links
 
-**Status:** Proof — next: Hoang's browser checks H-09-005-1..3, H-09-006-1..2 (C-09-007 at its STOP: PROOF-09 141/0, proofs 01–08 0 FAIL, 0 failed / 1108 passed)  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
+**Status:** Done (Dec 7: Hoang's browser checks all PASS; merged into full-app)  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
 **Spec:** [SPEC-09](../spec/SPEC-09.md) (approved Dec 7) · **Branch:** `feat/09-guest-links` (off `full-app`) · **Mode:** fast lane, Opus
 **Approved:** Dec 7, Hoang, with changes (SPEC-09 "Decided by Hoang at the PLAN STOP": the masker role, the ageing rule,
 the five details, no event console, the lock helper). **Estimate:** about 11 h (C-001 120 m, C-002 150 m (+60 m: the masker), C-003 75 m, C-004 90 m, C-005 75 m, C-006 75 m, C-007 + reruns 90 m). Cut: Dec 14 EOD (ICT).
@@ -112,20 +112,20 @@ Order and risks, step 1); any difference is a STOP.
 ### C-09-005 Guest pages (steps: `docs/plan/cards/C-09-005.md`, "Human checks")
 - **H-09-005-1** Open a link in a private window: "Candidate 1…N", masked CV, no persona picker, no event console, no pod
   name; the address bar shows `/guest`, not the token. ACs: AC-09-05, AC-09-06, AC-09-13, AC-09-19.
-  Result:
+  Result: PASS (Hoang, Dec 7): /g/<token> lands on /guest, no token in URL; "Candidate 1/2/3"; no persona picker, no event console, no pod/client name in the HTML; item CV shows [NAME], no email or phone anywhere on the page.
 - **H-09-005-2** Approve with a reason, then change to reject with the comment `<script>alert("x")</script><b>bold</b>`: no
   alert, no bold; the guest page shows the latest decision and no comment. ACs: AC-09-08, AC-09-18.
-  Result:
+  Result: PASS (Hoang, Dec 7): approve (strong match), then reject (skills gap) with the script/bold comment: no alert, no <b> or <script> in the DOM; /guest shows "Candidate 1 · your decision: reject (skills gap)", no comment.
 - **H-09-005-3** DevTools, Network, on `/guest` and an item page: `Referrer-Policy: no-referrer` and `Cache-Control: no-store`. ACs: AC-09-12.
-  Result:
+  Result: PASS (Hoang, Dec 7): /guest and /guest/items/… both 200 with Referrer-Policy: no-referrer, Cache-Control: no-store (also X-Robots-Tag, X-Frame-Options DENY, nosniff).
 ### C-09-006 Sharer pages (steps: `docs/plan/cards/C-09-006.md`, "Human checks")
 - **H-09-006-1** As the Carbon Bank HR exec, add three candidates and then the `exec_band_L9` one: the L9 one is refused
   with its reason. Create a link (only 24 h and 72 h offered, 72 h selected): the URL shows once and not after a reload.
   ACs: AC-09-01, AC-09-02.
-  Result:
+  Result: PASS (Hoang, Dec 7): L9 (Vũ Minh Khải) refused "This candidate can't be shared.", shortlist still 3 items; lifetime offers only 24 h / 72 h, 72 h pre-selected; URL shown once ("shown only once and works for 72 hours"), gone when the shortlist page is reopened.
 - **H-09-006-2** After H-09-005-2: the sharer page shows both decisions (history), the comment as literal text, no alert.
   Revoke; the guest window's next click shows "This link has expired or was withdrawn". As Pod B, Pod A's shortlist URL → not found. ACs: AC-09-04, AC-09-09, AC-09-18.
-  Result:
+  Result: PASS (Hoang, Dec 7): sharer page shows reject (latest) above approve, comment as literal text, no alert or bold; after Revoke, /guest shows "This link has expired or was withdrawn. Ask the person who sent it for a new one."; Pod A's /shortlists/<id> opened as Pod B → 404 "Not found".
 
 ## PROOF log
 (Results of the Human checks are copied in here with their dates: evidence "human checked: H-09-00X-N, <date>: <what was seen>".)
@@ -138,27 +138,33 @@ Found by proof_09 and fixed: the guest decision route (async) ran its DB transac
 the link row lock stalled every request (now `run_in_threadpool`); `revoked_at` was the revoke transaction's start, so a revoke
 that waited behind a decision looked older than it (now `clock_timestamp()` after the lock; test tightened, red before the fix).
 
+Dec 7 (before the merge): human checked H-09-006-1, H-09-005-1, H-09-005-2, H-09-005-3, H-09-006-2, Dec 7 (Hoang): all PASS (what was
+seen: each check's Result line above). After the audit fixes and B-35 (990367b): pytest `1130 passed, 1 warning in 146.91s`;
+PROOF-01, 02, 03, 05 ALL PASS (61, 63, 129, 27 PASS lines); `PROOF-06: 37 PASS / 0 FAIL`; `PROOF-07: 78 PASS / 0 FAIL`;
+`PROOF-08: 78 PASS / 0 FAIL`; PROOF-09 141 PASS / 0 FAIL (first run 140/1: a random guest ref starting with `-` was read by grep as
+an option; fixed with `grep -cF --`).
+
 | AC | Pass / fail | Evidence |
 | --- | --- | --- |
-| AC-09-01 | pass (auto, Dec 7); human check H-09-006-1 pending | proof_09 §1: adds 303; L9/duplicate/withheld/placed/21st → 409 with code, one event each; test_shortlists.py |
-| AC-09-02 | pass (auto, Dec 7); human check H-09-006-1 pending | proof_09 §2: 24/72/default 72 h by the DB; 7d/48h/168h → 422; DB check refuses 7 days; claims exact; only SHA-256 stored; URL once |
+| AC-09-01 | pass (auto, Dec 7); human checked H-09-006-1 (Hoang, Dec 7): pass | proof_09 §1: adds 303; L9/duplicate/withheld/placed/21st → 409 with code, one event each; test_shortlists.py |
+| AC-09-02 | pass (auto, Dec 7); human checked H-09-006-1 (Hoang, Dec 7): pass | proof_09 §2: 24/72/default 72 h by the DB; 7d/48h/168h → 422; DB check refuses 7 days; claims exact; only SHA-256 stored; URL once |
 | AC-09-03 | pass (auto, Dec 7) | proof_09 §4: HS512, alg none, persona JWT, flipped, garbled, +x → 404, no event; mismatch → 404 + token_mismatch |
-| AC-09-04 | pass (auto, Dec 7); human check H-09-006-2 pending | proof_09 §6, §7: revoked → 410 next request; own link aged 73 h (UPDATE 1) → 410, byte-identical page; cookie cleared |
-| AC-09-05 | pass (auto, Dec 7); human check H-09-005-1 pending | proof_09 §3, §10: other link ref, internal ids, removed item → 404; no pod/tenant/client name; guest role outside-link rows 0 on all 6 tables |
-| AC-09-06 | pass (auto, Dec 7); human check H-09-005-1 pending | proof_09 §3: items masked, scan_logs 0 on every guest page; equality to mask(): test_guest_links.py, test_cv_text_paths.py |
+| AC-09-04 | pass (auto, Dec 7); human checked H-09-006-2 (Hoang, Dec 7): pass | proof_09 §6, §7: revoked → 410 next request; own link aged 73 h (UPDATE 1) → 410, byte-identical page; cookie cleared |
+| AC-09-05 | pass (auto, Dec 7); human checked H-09-005-1 (Hoang, Dec 7): pass | proof_09 §3, §10: other link ref, internal ids, removed item → 404; no pod/tenant/client name; guest role outside-link rows 0 on all 6 tables |
+| AC-09-06 | pass (auto, Dec 7); human checked H-09-005-1 (Hoang, Dec 7): pass | proof_09 §3: items masked, scan_logs 0 on every guest page; equality to mask(): test_guest_links.py, test_cv_text_paths.py |
 | AC-09-07 | pass (auto, Dec 7) | test_guest_role.py (58 passed, run in proof_09 §13) |
-| AC-09-08 | pass (auto, Dec 7); human check H-09-005-2 pending | proof_09 §5, §8: append-only, latest shown; internal ids → 404; both revoke races over HTTP, waits seen (1 1), no decision after revoke |
-| AC-09-09 | pass (auto, Dec 7); human check H-09-006-2 pending | proof_09 §5, §1: sharer page 3 decisions, history, last opened; other pod/tenant 404 |
+| AC-09-08 | pass (auto, Dec 7); human checked H-09-005-2 (Hoang, Dec 7): pass | proof_09 §5, §8: append-only, latest shown; internal ids → 404; both revoke races over HTTP, waits seen (1 1), no decision after revoke |
+| AC-09-09 | pass (auto, Dec 7); human checked H-09-006-2 (Hoang, Dec 7): pass | proof_09 §5, §1: sharer page 3 decisions, history, last opened; other pod/tenant 404 |
 | AC-09-10 | pass (auto, Dec 7) | proof_09 §9: 120 allowed, 121st and 122nd → 429, one guest_link_throttled |
 | AC-09-11 | pass (auto, Dec 7) | proof_09 §11: check_event on every demo event 0 bad; row 09 events present; scan_logs 0 on events, outbox, logs |
-| AC-09-12 | pass (auto, Dec 7); human check H-09-005-3 pending | proof_09 §11: 5 headers on every guest response (all of 200/303/401/404/410/422/429) and the link-created page |
-| AC-09-13 | pass (auto, Dec 7); human check H-09-005-1 pending | proof_09 §3: guest cookie on 5 internal routes → 401; persona cookie on guest routes → 401; Bearer on /events/recent → 401 |
+| AC-09-12 | pass (auto, Dec 7); human checked H-09-005-3 (Hoang, Dec 7): pass | proof_09 §11: 5 headers on every guest response (all of 200/303/401/404/410/422/429) and the link-created page |
+| AC-09-13 | pass (auto, Dec 7); human checked H-09-005-1 (Hoang, Dec 7): pass | proof_09 §3: guest cookie on 5 internal routes → 401; persona cookie on guest routes → 401; Bearer on /events/recent → 401 |
 | AC-09-14 | pass (auto, Dec 7) | test_cv_text_paths.py (7 passed, proof_09 §13) |
 | AC-09-15 | pass (auto, Dec 7) | test_no_core_branching.py; proofs 01–08 all pass; full suite 1108 passed, 0 failed |
 | AC-09-16 | pass (auto, Dec 7) | test_guest_role.py; proof_09 §10 live |
 | AC-09-17 | pass (auto, Dec 7) | proof_09 §11: 8 tokens × 5 forms: 0 hits in logs, events, outbox, error bodies; /g/{token} logged as template |
-| AC-09-18 | pass (auto, Dec 7); human check H-09-005-2, H-09-006-2 pending | proof_09 §5: 501 → 422 not echoed; escaped on sharer page; never on guest pages, events or logs |
-| AC-09-19 | pass (auto, Dec 7); human check H-09-005-1 pending | proof_09 §3: no console, htmx, picker or internal link on guest pages; test_guest_links.py |
+| AC-09-18 | pass (auto, Dec 7); human checked H-09-005-2, H-09-006-2 (Hoang, Dec 7): pass | proof_09 §5: 501 → 422 not echoed; escaped on sharer page; never on guest pages, events or logs |
+| AC-09-19 | pass (auto, Dec 7); human checked H-09-005-1 (Hoang, Dec 7): pass | proof_09 §3: no console, htmx, picker or internal link on guest pages; test_guest_links.py |
 | AC-09-20 | pass (auto, Dec 7) | test_guest_role.py |
 | AC-09-21 | pass (auto, Dec 7) | test_guest_role.py |
 | AC-09-22 | pass (auto, Dec 7) | test_guest_role.py |
