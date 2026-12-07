@@ -270,13 +270,17 @@
    "email": "test.cvpii.duong.ngoc.lan@example.vn",
    "phone": "0977000115",
    "cv_text": "--- Trang 1 / Page 1 ---\nHọ tên / Name: Dương Ngọc Lan\nKỹ năng / Skills: Go, SQL\nĐược giới thiệu bởi gia đình Dương.\n",
-   "expect": "withheld",
+   "expect": "masked",
    "absent": [
-    "Dương"
+    "Dương Ngọc Lan"
    ],
-   "placeholders": {},
-   "note": "MASKER MISS ON PURPOSE: a lone family name (Q3: never masked); the check withholds it",
-   "reason": "leftover_name_part"
+   "placeholders": {
+    "NAME": 1
+   },
+   "note": "A lone family name: never masked (Q3) and, since Dec 7 (Hoang), never flagged by the check either. Masked, the family name kept",
+   "kept": [
+    "gia đình Dương"
+   ]
   },
   {
    "case_id": "CV-PII-16",
@@ -553,6 +557,67 @@
    ],
    "placeholders": {},
    "note": "C-08-003b accents: stored without diacritics and the full name never written. The masker keeps 'Năm' (an accented word is never folded) and masks 'Nam'; the check folds, so 'Năm' holds the CV back (SPEC-08 known limit)"
+  },
+  {
+   "case_id": "CV-PII-31",
+   "tenant": "carbon_bank",
+   "name": "Tôn Thị Mai",
+   "email": "test.cvpii.ton.thi.mai@example.vn",
+   "phone": "0977000131",
+   "cv_text": "--- Trang 1 / Page 1 ---\nHọ tên / Name: Tôn Thị Mai\nKỹ năng / Skills: Go, SQL\nHọc vấn / Education\nĐại học Tôn Đức Thắng (2015-2019)\n",
+   "expect": "masked",
+   "absent": [
+    "Tôn Thị Mai"
+   ],
+   "placeholders": {
+    "NAME": 1
+   },
+   "kept": [
+    "Đại học Tôn Đức Thắng (2015-2019)"
+   ],
+   "note": "A school named after someone with the candidate's family name: kept, not withheld (Dec 7)"
+  },
+  {
+   "case_id": "CV-PII-32",
+   "tenant": "carbon_bank",
+   "name": "Trần Văn Khoa",
+   "email": "test.cvpii.tran.van.khoa@example.vn",
+   "phone": "0977000132",
+   "cv_text": "--- Trang 1 / Page 1 ---\nHọ tên / Name: Trần Văn Khoa\nKỹ năng / Skills: Go, SQL\nHọc vấn / Education\nTHPT Trần Phú (2008-2011)\nĐịa chỉ / Address: 45 Đường Trần Hưng Đạo, Quận 1\nThực tập tại chi nhánh Trần Hưng Đạo.\n",
+   "expect": "masked",
+   "absent": [
+    "Trần Văn Khoa",
+    "45 Đường Trần Hưng Đạo"
+   ],
+   "placeholders": {
+    "NAME": 1,
+    "ADDRESS": 1
+   },
+   "kept": [
+    "THPT Trần Phú (2008-2011)",
+    "chi nhánh Trần Hưng Đạo"
+   ],
+   "note": "The family name in a school and a street: the place is kept in prose; the candidate's own address line is masked as [ADDRESS] (it is personal data)"
+  },
+  {
+   "case_id": "CV-PII-33",
+   "tenant": "carbon_bank",
+   "name": "Nguyễn Minh Huệ",
+   "email": "test.cvpii.nguyen.minh.hue@example.vn",
+   "phone": "0977000133",
+   "cv_text": "--- Trang 1 / Page 1 ---\nHọ tên / Name: Nguyễn Minh Huệ\nKỹ năng / Skills: Go, SQL\nVăn phòng trên đường Nguyễn Huệ, Quận 1.\n",
+   "expect": "masked",
+   "absent": [
+    "Nguyễn Minh Huệ",
+    "Nguyễn Huệ"
+   ],
+   "placeholders": {
+    "NAME": 2
+   },
+   "kept": [
+    "đường Nguyễn [NAME]"
+   ],
+   "note": "A street named like the candidate (family + given): 'Huệ' is masked as a lone given name, so 'đường Nguyễn [NAME]' (accepted over-masking)"
   }
  ]
 }

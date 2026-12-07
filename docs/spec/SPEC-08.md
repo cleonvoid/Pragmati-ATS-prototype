@@ -43,8 +43,7 @@
   **without** diacritics is compared with the folded name part (`năm` ≠ `Nam`; `nam` = `Nam` when its case allows,
   see A2). The masker and the check each do this **in their own code**.
 - **A2 (replaced).** A **lone** name part (given or middle) matches only when the text word is **Title-case or ALL CAPS**,
-  in both the masker and the check. In the check, a lone family name of 3+ letters is flagged by the same case rule
-  (the masker never masks it, so CV-PII-15 is withheld). A **full name sequence** matches in any case.
+  in both the masker and the check. In the check, a lone family name is not flagged either (Dec 7); it is flagged only inside a name sequence. A **full name sequence** matches in any case.
 - **A3 (approved).** The check also flags 9+ digits joined by single spaces, dots or dashes.
 - **Page boilerplate (Dec 7).** Before either runs, `mask()` removes whole lines that are only a page marker
   (`--- Trang N / Page N ---`, `Page N`, `Page N of M`, `Trang N`, `Trang N/M`, with optional dashes). This lives in
@@ -117,7 +116,7 @@ Today's figure covers all 121: the two nameless CVs still go through the email a
 | CV-PII-12 | CB | Labelled ethnicity, religion, marital status, referee | masked |
 | CV-PII-13 | CB **and** Silico | Salary lines: masked for Carbon Bank, kept for Silico (profile check) | masked |
 | CV-PII-14 | Silico **and** CB | Work-experience employer lines: masked for Silico, kept for Carbon Bank | masked |
-| **CV-PII-15** | CB | **Masker miss on purpose:** a lone family name of 3+ letters ("…giới thiệu bởi gia đình Dương", Q3 says the masker leaves it) | **withheld**, `leftover_name_part` |
+| CV-PII-15 | CB | A lone family name ("…giới thiệu bởi gia đình Dương"): never masked (Q3) and, since Dec 7, never flagged | masked, family name kept |
 | **CV-PII-16** | Silico | **Masker miss on purpose:** a phone glued to a label (`SĐT0977000116`, no word boundary, FR-08-04) | **withheld**, `leftover_digits` |
 | CV-PII-17 | CB | **Bank-style business amounts, no salary cue:** "quản lý 50 tỷ dư nợ", "doanh số 2.000.000.000 VND" | **masked**, amounts kept |
 | **CV-PII-18** | CB | **Masker miss on purpose:** salary in prose with no label, "Hiện nhận 35 triệu/tháng" | **withheld**, `leftover_money` |
@@ -132,6 +131,9 @@ Today's figure covers all 121: the two nameless CVs still go through the email a
 | CV-PII-27 | Silico | Employers under "II. QUÁ TRÌNH CÔNG TÁC:" (numbered, upper case, colon) | masked |
 | CV-PII-28 | Silico | Employers under "Employment History" | masked |
 | CV-PII-29 | CB | Stored "Nguyen Thanh Long", CV header "Nguyễn Thành Long": recovered; every "Long" masked; "Năm 2020" and "Thành tích" kept (a lone middle name is never masked) | masked |
+| CV-PII-31 | CB | "Đại học Tôn Đức Thắng" for Tôn Thị Mai | masked, school kept |
+| CV-PII-32 | CB | "THPT Trần Phú" and "chi nhánh Trần Hưng Đạo" for Trần Văn Khoa; his own address line on Đường Trần Hưng Đạo | masked, places kept, address line `[ADDRESS]` |
+| CV-PII-33 | CB | "đường Nguyễn Huệ" for Nguyễn Minh Huệ: "Huệ" masked as a lone given name → "đường Nguyễn [NAME]" (accepted over-masking) | masked |
 | CV-PII-30 | CB | Stored "Nguyen Van Nam", the full name never written: "Nam" masked, "Năm" kept by the masker, so the check holds the CV back | **withheld**, `leftover_name_part` |
 
 ## Flows
@@ -344,3 +346,4 @@ To go into PLAN-08's Human checks section with blank `Result:` lines:
 | Dec 7 | Accent rule replaced (Hoang, after a side-agent note: whole-name folding masked "Thành tích" and "Năm"): for a name stored without diacritics, the masker and the check each recover the CV's accented writing of the full name (the check from `source_text`, the pre-mask text, in its own code) and then match as for an accented name. Without it, the full sequence matches folded and a lone part matches only an unaccented word (masker); the check folds, so the CV is held back. CV-PII-29, 30. Over-masking with plain stored names: identical to the normal run (CB `[NAME]` 16, An 12, Quan 4), 0 withheld | Hoang |
 | Dec 7 | C-08-004: `mask(conn, candidate_id, *, purpose, profile)` (the profile is passed in by the web layer: `app/core/` never reads `app.config`); `Withheld("mask_error")` when the masker or the check raises | Hoang |
 | Dec 7 | FR-08-03 changed (Hoang, decision on CV-PII-29): a lone middle name is never masked, and the check doesn't flag it; middle + given (either order) and the full name are sequences. CV-PII-29 keeps "Thành tích". Confirmed by tests: `source_text` only recovers the name (every flag comes from the masked text); the web layer derives the profile from the candidate's tenant, not the request (`test_profile_comes_from_the_tenant_not_the_request`, passes with C-08-005). Over-masking unchanged in both runs | Hoang |
+| Dec 7 | The check no longer flags a lone family name (Hoang, after a side-agent note: "Đại học Tôn Đức Thắng", "THPT Trần Phú", "đường Nguyễn Huệ" held back real CVs), matching FR-08-03. A family name is still flagged inside a name sequence: the full name in its three orders, and family + given either way, in any case. Alone, only the given name is flagged (Title-case or ALL CAPS). CV-PII-15 is now Masked; CV-PII-31…33 added. Masker misses the check still withholds: 16, 18 (and 30). 121: 0 withheld; check alone 24 of 33; over-masking unchanged in both runs | Hoang |

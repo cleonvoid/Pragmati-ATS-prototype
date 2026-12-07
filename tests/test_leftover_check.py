@@ -34,7 +34,9 @@ def find_leftovers(*args, **kw):
         ("BINH", "Lý Minh Bình", False, "leftover_name_part"),  # ALL CAPS
         ("Gặp Hòa.", "Trần Thị Hoà", False, "leftover_name_part"),  # new tone style vs an old-style name (A1)
         ("Gặp Thuý.", "Nguyễn Văn Thúy", False, "leftover_name_part"),  # old tone style vs a new-style name (A1)
-        ("Gia đình Dương.", "Dương Ngọc Lan", False, "leftover_name_part"),  # a lone family name
+        ("Dương Lan ký hợp đồng.", "Dương Ngọc Lan", False, "leftover_name_part"),  # family + given (a sequence)
+        ("gặp dương ngọc lan", "Dương Ngọc Lan", False, "leftover_name_part"),  # the full name, lower case
+        ("Ngọc Lan Dương", "Dương Ngọc Lan", False, "leftover_name_part"),  # middle + given + family
         ("x test.cvpii.a@example.vn y", "", False, "leftover_email"),
         ("id 123456789 here", "", False, "leftover_digits"),
         ("ITviec: 0977 000 105", "", False, "leftover_digits"),  # A3: single spaces
@@ -107,7 +109,10 @@ def test_catches_each_kind(text, name, check_money, code):
         ("Quảng cáo trên Facebook và LinkedIn cho chiến dịch tuyển dụng.", "", False),
         ("Dùng HTTP/2 và HTTPS cho API nội bộ.", "", False),
         ("binh", "Lý Minh Bình", False),  # lowercase, no diacritics (A2)
-        ("Lý An", "Lý An", False),  # parts under 3 letters
+        ("Lý do nghỉ việc: An ninh mạng.", "Lý An", False),  # a lone family name, and a given name under 3 letters
+        ("Được giới thiệu bởi gia đình Dương.", "Dương Ngọc Lan", False),  # a lone family name (Dec 7)
+        ("Đại học Tôn Đức Thắng (2015-2019)", "Tôn Thị Mai", False),  # a school named after a Tôn
+        ("THPT Trần Phú, đường Trần Hưng Đạo", "Trần Văn Khoa", False),  # a school and a street
         ("Mã 12345678", "", False),  # 8 digits
         ("(2014 - 2018)", "", False),  # two years, not one number
         ("Lương: 45.000.000 VND", "", False),  # money only when the profile masks salary
@@ -147,14 +152,16 @@ NAME_OR_PAGE_LINE = re.compile(r"^(?:-+ .* -+|Page \d+ of \d+|Họ tên / Name:.
 
 def test_check_alone_on_planted_items():
     """The check on each raw case (name line and page markers removed). Not caught, on purpose: employers (14, 26-28),
-    handles (20, lowercase, so A2 leaves them to the masker) and the cases that plant nothing for the check (17, 23)."""
+    handles (20, lowercase, so A2 leaves them to the masker), a lone family name (15, 31: never personal on its own, Dec 7)
+    and the cases that plant nothing for the check (17, 23)."""
     missed = set()
     for case in CASES:
         text = "\n".join(line for line in case["cv_text"].splitlines() if not NAME_OR_PAGE_LINE.match(line))
         if not find_leftovers(text, case["name"].split(), check_money=MONEY[case["tenant"]]):
             missed.add(case["case_id"])
-    expected = {"CV-PII-14", "CV-PII-17", "CV-PII-20", "CV-PII-23", "CV-PII-26", "CV-PII-27", "CV-PII-28"}
-    assert len(CASES) == 30 and missed == expected, f"not caught by the check alone: {sorted(missed)}"
+    expected = {"CV-PII-14", "CV-PII-15", "CV-PII-17", "CV-PII-20", "CV-PII-23", "CV-PII-26", "CV-PII-27", "CV-PII-28",
+                "CV-PII-31"}
+    assert len(CASES) == 33 and missed == expected, f"not caught by the check alone: {sorted(missed)}"
 
 
 def test_source_text_only_recovers_the_name():
@@ -169,10 +176,11 @@ def test_source_text_only_recovers_the_name():
 
 
 def test_lone_middle_name_is_not_flagged():
-    """A middle name is personal only inside a name sequence (Hoang, Dec 7); the given and family names still are."""
+    """A middle or family name is personal only inside a name sequence (Hoang, Dec 7); a lone given name still is."""
     assert find_leftovers("Thành tích / Achievements", ["Nguyễn", "Thành", "Long"], check_money=False) == []
     assert find_leftovers("Long dẫn dắt team.", ["Nguyễn", "Thành", "Long"], check_money=False) == ["leftover_name_part"]
-    assert find_leftovers("Gia đình Nguyễn.", ["Nguyễn", "Thành", "Long"], check_money=False) == ["leftover_name_part"]
+    assert find_leftovers("Gia đình Nguyễn.", ["Nguyễn", "Thành", "Long"], check_money=False) == [], "a lone family name"
+    assert find_leftovers("Nguyễn Long ký.", ["Nguyễn", "Thành", "Long"], check_money=False)[:1] == ["leftover_name_part"]
 
 
 def test_leftover_codes_match_the_event_allowlist():

@@ -85,6 +85,16 @@ def _accented_name(text: str, name_parts: list[str]) -> list[str] | None:
     return None
 
 
+def _name_sequences(parts: list[str]) -> list[list[str]]:
+    """Runs of name parts that are personal in any case, longest first: the full name (as stored, given name first,
+    middle + given + family) and family + given in either order. Parts are stored family first, given last."""
+    if len(parts) < 2:
+        return []
+    family, middle, given = parts[0], parts[1:-1], parts[-1]
+    full = [[*parts], [given, family, *middle], [*middle, given, family]] if middle else []
+    return [*full, [family, given], [given, family]]
+
+
 def _title_or_caps(word: str) -> bool:
     return word[:1].isupper() and (word[1:].islower() or word.isupper())
 
@@ -125,12 +135,22 @@ def find_leftovers(text: str, name_parts: list[str], *, check_money: bool, sourc
     plain_name = bool(name_parts) and all(_fold(p) == p.casefold() for p in name_parts)
     if plain_name and (accented := _accented_name(unicodedata.normalize("NFC", source_text or text), name_parts)):
         name_parts, plain_name = accented, False
-    # A lone middle name is not personal on its own (Hoang, Dec 7): only the family and given names are looked for.
-    parts = [p for p in (name_parts[:1] + name_parts[-1:] if len(name_parts) > 2 else name_parts) if len(_fold(p)) >= 3]
-    hits = []
-    for word in re.findall(r"\w+", text):
-        if _title_or_caps(word) and any(_same_name(word, p, plain_name) for p in parts):  # A2: lowercase lone parts are left
-            hits.append("leftover_name_part")
+    # Alone, only the given name counts (Hoang, Dec 7): a lone family name ("Đại học Tôn Đức Thắng", "đường Nguyễn Huệ")
+    # or middle name is not personal on its own. Inside a name sequence every part counts, in any case.
+    given = [p for p in name_parts[-1:] if len(_fold(p)) >= 3]
+    words = [(m.start(), m.end(), m.group()) for m in re.finditer(r"\w+", text)]
+    hits, in_sequence = [], set()
+    for seq in _name_sequences(name_parts):
+        for i in range(len(words) - len(seq) + 1):
+            run = words[i : i + len(seq)]
+            if in_sequence & set(range(i, i + len(seq))) or any(text[a[1] : b[0]].strip() for a, b in zip(run, run[1:])):
+                continue
+            if all(_same_name(w, p, plain_name) for (_, _, w), p in zip(run, seq)):
+                hits.append("leftover_name_part")
+                in_sequence |= set(range(i, i + len(seq)))
+    for i, (_, _, word) in enumerate(words):
+        if i not in in_sequence and _title_or_caps(word) and any(_same_name(word, p, plain_name) for p in given):
+            hits.append("leftover_name_part")  # A2: a lowercase lone given name is left
     hits += ["leftover_email"] * len(EMAIL.findall(text))
     hits += ["leftover_digits" for m in DIGITS.finditer(text)
              if not (_is_amount(text, m.start(), m.end()) or _is_ipv4(m.group()) or DATE_RANGE.fullmatch(m.group()))]
