@@ -41,7 +41,9 @@ PLACEHOLDER = re.compile(r"\[([A-Z_]+)\]")
 NAME_LINE = "Họ tên / Name:"
 # Over-masked tokens per (tenant, placeholder kind) over the 121, measured by C-08-003b; more is a failure to look at.
 # A kind missing here has a limit of 0.
-OVER_MASK_LIMITS: dict[tuple[str, str], int] = {}
+OVER_MASK_LIMITS: dict[tuple[str, str], int] = {
+    ("carbon_bank", "NAME"): 16,  # "An" 12 ("An ninh Mạng", 6 named An), "Quan" 4 ("Quan hệ Khách hàng", 2 named Quân)
+}
 FIXTURE_EMPLOYER = re.compile(r"Công ty TNHH Thử Nghiệm Số \d+ / Test Co\. No\. \d+ \(")  # the fixtures' real employers
 
 PINNED = {  # SHA-256 of the existing fixture files, Dec 7 (Q1: never modified)

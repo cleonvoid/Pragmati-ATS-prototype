@@ -18,17 +18,26 @@ SALARY_CUES = ("lương", "mức lương", "thu nhập", "đang nhận", "mong m
                "gross", "net", "ctc")
 SALARY_SUFFIXES = ("/tháng", "/month", "/năm", "/year")
 WORD_WINDOW = 6  # "about 6 words" of a salary cue (SPEC-08)
-DIGITS = re.compile(r"\d(?:[ .-]?\d){8,}")  # A3: 9+ digits, also joined by single spaces, dots or dashes
+# A3: 9+ digits, also joined by single spaces, dots or dashes, or around a bracket: "(0977) 000 105".
+DIGITS = re.compile(r"\d(?:(?:[ .-]|\) ?|\( ?)?\d){8,}")
+DATE_RANGE = re.compile(r"\d{1,2}[./]\d{4} ?[-–] ?\d{1,2}[./]\d{4}")  # "01.2019-12.2021": two dates, not an id
 EMAIL = re.compile(r"\S+@\S+\.\S+")
 URL = re.compile(r"https?://|www\.|(?<![^\W\d_])(?:linkedin|github|facebook)\.com(?![^\W\d_])", re.IGNORECASE)
 # A label line: at the start (after a bullet or a table pipe), the label, an optional "/ English gloss", then a separator
 # (":", "-", "–", "|", a tab, or 2+ spaces of a PDF table). "IP address" in a sentence or "Địa chỉ IP:" is not one.
+# A dash separates only after a space ("Address-space" is not a label). A label that ends its line has its value on the
+# next non-empty line ("Địa chỉ:" then "12 Lê Lợi").
 LABEL_LINE = re.compile(
-    r"\s*(?:[-•*|]\s*)?"
-    r"(?:ngày sinh|năm sinh|date of birth|dob|giới tính|gender|dân tộc|ethnicity|tôn giáo|religion"
+    r"[ \t]*(?:[-•*|][ \t]*)?"
+    r"(?:ngày sinh|năm sinh|sinh ngày|date of birth|birthday|dob|giới tính|gender|dân tộc|ethnicity|tôn giáo|religion"
     r"|tình trạng hôn nhân|marital status|địa chỉ|address|nơi ở)"
-    r"(?:\s*/\s*[^:：|\t\n]{1,30}?)?"
-    r"(?: ?[:：\-–|]|\t| {2,})(.*)",
+    r"(?:[ \t]*/[ \t]*[^:：|\t\n]{1,30}?)?"
+    r"(?:(?: ?[:：|]| [-–]|\t| {2,})(.*)|[ \t]*$)",
+    re.IGNORECASE,
+)
+BIRTH_LABEL_DATE = re.compile(  # a date right after a birth label, anywhere: "Ngày sinh 01/02/1998"
+    r"(?<![^\W\d_])(?:ngày sinh|năm sinh|sinh ngày|date of birth|birthday|dob)[ \t]+"
+    r"(?:\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|(?:19|20)\d\d)(?!\d)",
     re.IGNORECASE,
 )
 PLACEHOLDER = re.compile(r"\[[A-Z_]+\]")
@@ -47,8 +56,11 @@ def _tone_key(word: str) -> str:
     return ("".join(c for c in decomposed if c not in TONE_MARKS) + "".join(tones[:1])).casefold()
 
 
-def _same_name(word: str, part: str) -> bool:
-    """A1: a word with diacritics is compared with the part as written; a word without them, with the folded part."""
+def _same_name(word: str, part: str, plain_name: bool) -> bool:
+    """A1: a word with diacritics is compared with the part as written; a word without them, with the folded part.
+    A name stored with no diacritics at all ("Ly Minh Binh") is compared with the folded word ("Bình")."""
+    if plain_name:
+        return _fold(word) == part.casefold()
     if _fold(word) != word.casefold():
         return _tone_key(word) == _tone_key(part)
     return word.casefold() == _fold(part)
@@ -69,6 +81,17 @@ def _near_salary_cue(text: str, start: int, end: int) -> bool:
     return any(re.search(r"(?<![^\W\d_])" + re.escape(cue) + r"(?![^\W\d_])", window) for cue in SALARY_CUES)
 
 
+def _is_ipv4(digits: str) -> bool:
+    """"10.10.100.254": four dot-separated numbers 0-255 without leading zeros (a dotted CCCD starts with 0)."""
+    groups = digits.split(".")
+    return len(groups) == 4 and all(g.isdigit() and int(g) <= 255 and (g == "0" or not g.startswith("0")) for g in groups)
+
+
+def _has_value(text: str) -> bool:
+    """Anything but placeholders and punctuation."""
+    return re.search(r"[^\W_]", PLACEHOLDER.sub("", text)) is not None
+
+
 def _is_amount(text: str, start: int, end: int) -> bool:
     """A grouped number right next to a currency is money, not an id (SPEC-08, '2.000.000.000 VND')."""
     return text[max(0, start - 2) : start].rstrip().endswith("$") or bool(re.match(r"\s*" + CURRENCY, text[end:], re.I))
@@ -77,18 +100,26 @@ def _is_amount(text: str, start: int, end: int) -> bool:
 def find_leftovers(text: str, name_parts: list[str], *, check_money: bool) -> list[str]:
     """One code per hit, in ORDER. Empty means nothing personal was found."""
     text = unicodedata.normalize("NFC", text)
+    plain_name = all(_fold(p) == p.casefold() for p in name_parts)
     parts = [unicodedata.normalize("NFC", p) for p in name_parts if len(_fold(p)) >= 3]
     hits = []
     for word in re.findall(r"\w+", text):
-        if _title_or_caps(word) and any(_same_name(word, p) for p in parts):  # A2: lowercase lone parts are left
+        if _title_or_caps(word) and any(_same_name(word, p, plain_name) for p in parts):  # A2: lowercase lone parts are left
             hits.append("leftover_name_part")
     hits += ["leftover_email"] * len(EMAIL.findall(text))
-    hits += ["leftover_digits" for m in DIGITS.finditer(text) if not _is_amount(text, m.start(), m.end())]
+    hits += ["leftover_digits" for m in DIGITS.finditer(text)
+             if not (_is_amount(text, m.start(), m.end()) or _is_ipv4(m.group()) or DATE_RANGE.fullmatch(m.group()))]
     hits += ["leftover_url"] * len(URL.findall(text))
     if check_money:
         hits += ["leftover_money" for m in AMOUNT.finditer(text) if _near_salary_cue(text, m.start(), m.end())]
-    for line in text.splitlines():
+    lines = text.splitlines()
+    for i, line in enumerate(lines):
         label = LABEL_LINE.match(line)
-        if label and re.search(r"[^\W_]", PLACEHOLDER.sub("", label.group(1))):  # a value other than a placeholder
+        value = (label.group(1) or "") if label else ""
+        if label and _has_value(value):  # a value other than a placeholder
             hits.append("leftover_label")
+        elif label and not value.strip():  # the label ends its line: the next non-empty line is its value
+            if _has_value(next((later for later in lines[i + 1 :] if later.strip()), "")):
+                hits.append("leftover_label")
+        hits += ["leftover_label"] * len(BIRTH_LABEL_DATE.findall(line))
     return sorted(hits, key=ORDER.index)
