@@ -33,6 +33,10 @@ steps under one persona.
   event console shows only requisition events and runs no candidate, hire or import-row lookup).
 - **Known limit KL-10-03:** without real auth (parked), a persona is the identity: the prototype proves two **DB roles**
   signed off, not two humans. The web layer still picks the connection from the verified persona JWT.
+  **AC-10-19 and AC-10-20 hold today because of the role mapping** (Hoang, after C-10-001): the requester is always
+  `pragmati_app` (approver roles can't insert requisitions), and each approver role maps to one step, so one actor can't
+  reach two steps. The actor-based triggers become meaningful with real user ids (real auth, parked); until then their
+  tests reach them only through planted rows (a test-only `approval_steps` row, an owner-planted `requested_by`).
 
 ## Decided already (CLAUDE.md Rules; not open)
 - No tenant or client-system name in `app/core/`; the difference lives in the `ApprovalPort` adapters and `tenants.py`.
@@ -135,7 +139,8 @@ steps under one persona.
 - Approver requests run as `pragmati_approver`, which can read nothing about candidates: a route mistake still reads 0
   personal data (permission error), not just a filtered page.
 - **Known limit (KL-10-03, Hoang, Dec 7):** without real auth, persona = identity: the prototype proves two DB roles
-  signed off, not two humans; the web layer maps the verified persona JWT to a login role.
+  signed off, not two humans; the web layer maps the verified persona JWT to a login role. AC-10-19 and AC-10-20 hold
+  today through the role mapping; the actor triggers matter once real user ids exist (see "Decided by Hoang").
 - **Known limit (KL-10-02, accepted by Hoang, Dec 7):** the append-only trigger stops every role that uses the tables
   (app, approver, worker, integration); the table owner (`pragmati_owner`, which runs migrations) and a superuser can
   disable or drop it. Guard: a test checks after all migrations that the trigger exists and is enabled, and the

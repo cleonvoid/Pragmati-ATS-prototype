@@ -1,6 +1,6 @@
 # PLAN-10: Requisition approval (Carbon Bank matrix) and standalone seat requests (Silico)
 
-**Status:** Building (C-10-001 done) — next: C-10-002 acceptance tests, after Hoang's OK  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
+**Status:** Building (C-10-002 done) — next: C-10-003 migration 013 and the approver roles, after Hoang's OK  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
 **Spec:** [SPEC-10](../spec/SPEC-10.md) (approved Dec 7) · **Branch:** `feat/10-approvals` (off `full-app`) · **Mode:** fast lane, Opus
 **Estimate:** about 11 h (C-001 45 m, C-002 90 m, C-003 150 m (+30 m: the approver role), C-004 105 m, C-005 90 m,
 C-006 75 m, C-007 + reruns 90 m). Cut: Dec 14 EOD (ICT).
@@ -78,7 +78,7 @@ environment from C-10-003 until PROOF-10, whose step deletes the line (CLAUDE.md
 | Card | Job | ACs | Done-check | Status | Model |
 | --- | --- | --- | --- | --- | --- |
 | C-10-001 | B-02: `test_erp_burst.py`, 50 signed roll-offs at once, p95 printed, each processed once | 01 | Passes on today's code (or the finding is triaged at its STOP); full suite `0 failed` | done (STOP) | opus |
-| C-10-002 | Acceptance tests from SPEC-10 (fail first), incl. the approver-role ACs (15–16), the trigger checks (04, 17) and the decision race | all | Tests run and fail for the right reason (missing relation, role, module, route); every existing test passes | todo | opus |
+| C-10-002 | Acceptance tests from SPEC-10 (fail first), incl. the approver-role ACs (15–16), the trigger checks (04, 17) and the decision race | all | Tests run and fail for the right reason (missing relation, role, module, route); every existing test passes | done (STOP) | opus |
 | C-10-003 | Migration 013 (tables, append-only, actor and separation-of-duties triggers, `approval_steps` on `current_user`, policies, the group role `pragmati_approver`, its two login roles and the grants, integration policy, `sim_bench_seats`), `ensure_roles`, settings, compose, `.env.example`, `approver_tx`, `MIGRATIONS_MAX: "012"` | 04, 05, 13, 15, 16, 17, 18, 19, 20 | `test_requisition_audit.py`, `test_approver_role.py`, `test_integration_role.py`, `test_tenant_guard.py`, `test_pod_guard.py`, `test_migration_*` pass | todo | opus |
 | C-10-004 | `ApprovalPort` + `MatrixApproval` / `ClientErpApproval` (`AutoApprove` deleted), `check_branch`, `app/core/requisitions.py` (`create`, `decide`), lock rank 0, events allowlist, the two personas, the approver route gate, `/events/recent` for approvers (only requisition events; no candidate, hire or import-row lookup) | 02, 03, 05, 08, 11, 12, 21 | Core tests in `test_requisitions.py` pass incl. the race; `test_approval_port.py`, `test_lock_order.py`, `test_no_core_branching.py` pass | todo | opus |
 | C-10-005 | Seat events: `read_event` dispatch, `receive_seat`, worker handler `open_from_seat`, simulator Open seat + Resend, seed seats | 01, 06, 07, 13, 14 | `test_seat_events.py` passes; `test_erp_burst.py` gains a mixed 25 + 25 case and passes | todo | opus |
