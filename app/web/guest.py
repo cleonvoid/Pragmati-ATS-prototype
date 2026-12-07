@@ -69,7 +69,7 @@ def _bearer(request: Request) -> str | None:
 
 
 def _as_guest(request: Request, token: str | None, work):
-    """Verify the token, then run check_link and, if it says ok, work(conn, tenant_id) in one guest transaction."""
+    """Verify the token, then run check_link and, if it says ok, work(conn, tenant_id, link_id) in one guest transaction."""
     if not token:
         return _error(request, 401)
     found = guest_auth.verify(token)
@@ -78,13 +78,24 @@ def _as_guest(request: Request, token: str | None, work):
     tenant_id, link_id = found
     with guest_tx(tenant_id, link_id) as conn:
         outcome = shortlists.check_link(conn, guest_auth.sha256(token))
-        response = work(conn, tenant_id) if outcome == "ok" else None
+        response = work(conn, tenant_id, link_id) if outcome == "ok" else None
     return response if outcome == "ok" else _error(request, REFUSED[outcome])
+
+
+def _items(conn, link_id: str) -> list[dict]:
+    """The link's items as the guest sees them: number, ref (the item's id as this link names it), latest decision. Never
+    the item, shortlist or candidate id."""
+    return [{"number": i["number"], "ref": guest_auth.ref(link_id, i["item_id"]), "item_id": i["item_id"],
+             "decision": i["decision"], "reason": i["reason"]} for i in shortlists.guest_items(conn)]
+
+
+def _find(conn, link_id: str, ref) -> dict | None:
+    return next((i for i in _items(conn, link_id) if i["ref"] == ref), None)
 
 
 @router.get("/g/{token}", include_in_schema=False)
 def open_link(request: Request, token: str):
-    def work(conn, tenant_id):
+    def work(conn, tenant_id, link_id):
         response = RedirectResponse("/guest", status_code=303)
         response.set_cookie(GUEST_COOKIE, token, max_age=shortlists.open_link(conn), httponly=True, samesite="lax", path="/")
         return response
@@ -94,27 +105,28 @@ def open_link(request: Request, token: str):
 
 @router.get("/guest", include_in_schema=False)
 def guest_list(request: Request):
-    return _as_guest(request, request.cookies.get(GUEST_COOKIE), lambda conn, tenant_id: templates.TemplateResponse(
-        request, "guest_list.html", {"items": shortlists.guest_items(conn)}))
+    return _as_guest(request, request.cookies.get(GUEST_COOKIE), lambda conn, tenant_id, link_id: templates.TemplateResponse(
+        request, "guest_list.html", {"items": _items(conn, link_id)}))
 
 
 @router.get("/guest/items/{item_id}", include_in_schema=False)
-def guest_item(request: Request, item_id: str):
-    def work(conn, tenant_id):
-        result = shortlists.guest_item(conn, item_id, profile=masking_profile(tenant_id))
+def guest_item(request: Request, item_id: str):  # item_id is the link's ref for the item (guest_auth.ref)
+    def work(conn, tenant_id, link_id):
+        item = _find(conn, link_id, item_id)
+        result = item and shortlists.guest_item(conn, item["item_id"], profile=masking_profile(tenant_id))
         if result is None:
             return _error(request, 404)
-        number = next((i["number"] for i in shortlists.guest_items(conn) if i["item_id"] == item_id), None)
         return templates.TemplateResponse(request, "guest_item.html", {
-            "result": result, "masked": isinstance(result, masking.Masked), "item_id": item_id, "number": number,
-            "shortlist_id": shortlists.guest_shortlist_id(conn), "reasons": DECISION_REASONS})
+            "result": result, "masked": isinstance(result, masking.Masked), "item_ref": item_id, "number": item["number"],
+            "shortlist_ref": guest_auth.ref(link_id, shortlists.guest_shortlist_id(conn)), "reasons": DECISION_REASONS})
 
     return _as_guest(request, request.cookies.get(GUEST_COOKIE), work)
 
 
 @router.post("/v1/shortlists/{shortlist_id}/approve", include_in_schema=False)
 async def approve(request: Request, shortlist_id: str):
-    """One decision (FR-09-07): form → 303 back to the item, JSON → 201 {"decision_id"}. Cookie or Bearer."""
+    """One decision (FR-09-07): form → 303 back to the item, JSON → 201 {"decision_id"}. Cookie or Bearer. The path's id
+    and the body's item_id are the link's refs (guest_auth.ref), never the internal ids."""
     token = request.cookies.get(GUEST_COOKIE) or _bearer(request)
     if not token:
         return _error(request, 401)
@@ -132,9 +144,11 @@ async def approve(request: Request, shortlist_id: str):
     except ValueError:  # json.JSONDecodeError is a ValueError too
         return _error(request, 422)
 
-    def work(conn, tenant_id):
-        decision_id = shortlists.record_decision(conn, shortlist_id, item_id, decision=body["decision"],
-                                                 reason=body["reason"], comment=comment)
+    def work(conn, tenant_id, link_id):
+        internal_sid = shortlists.guest_shortlist_id(conn)
+        item = _find(conn, link_id, item_id) if shortlist_id == guest_auth.ref(link_id, internal_sid) else None
+        decision_id = item and shortlists.record_decision(conn, internal_sid, item["item_id"], decision=body["decision"],
+                                                          reason=body["reason"], comment=comment)
         if decision_id is None:
             return _error(request, 404)
         if is_json:

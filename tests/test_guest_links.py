@@ -12,6 +12,7 @@ import base64
 import hashlib
 import json
 import logging
+import re
 import threading
 import time
 import uuid
@@ -60,8 +61,15 @@ def as_guest(token: str):
         c.__exit__(None, None, None)
 
 
+def gref(link: dict, value: str) -> str:
+    """value (an item or shortlist id) as this link names it on guest pages (guest_auth.ref)."""
+    from app.web import guest_auth
+
+    return guest_auth.ref(link["link_id"], value)
+
+
 def approve_url(link: dict) -> str:
-    return f"/v1/shortlists/{link['shortlist_id']}/approve"
+    return f"/v1/shortlists/{gref(link, link['shortlist_id'])}/approve"
 
 
 def decisions(admin, link_id: str, item_id: str | None = None) -> list[tuple]:
@@ -409,17 +417,22 @@ def test_guest_sees_only_its_shortlists_active_items(fresh_db, admin_conn):
     si = make_link(admin_conn, make_shortlist(admin_conn, "silico", "pod-a", standard_candidates(admin_conn, "silico", 1)))
     si_b = make_link(admin_conn, make_shortlist(admin_conn, "silico", "pod-b", standard_candidates(admin_conn, "silico", 1)))
     with as_guest(link["token"]) as g:
-        assert g.get(f"/guest/items/{link['item_ids'][0]}").status_code == 200, "control: its own item"
-        for name, item in {"removed": link["item_ids"][2], "exec_band_L9": l9_item, "another shortlist": same_pod["item_ids"][0],
-                           "another tenant": si["item_ids"][0], "not an id": "not-an-id", "unknown": str(uuid.uuid4())}.items():
+        assert g.get(f"/guest/items/{gref(link, link['item_ids'][0])}").status_code == 200, "control: its own item"
+        assert g.get(f"/guest/items/{link['item_ids'][0]}").status_code == 404, "the internal id is not a guest's ref"
+        others = {"removed": link["item_ids"][2], "exec_band_L9": l9_item, "another shortlist": same_pod["item_ids"][0],
+                  "another tenant": si["item_ids"][0]}
+        for name, item in {**{f"{k} (ref)": gref(link, v) for k, v in others.items()},
+                           "another shortlist (its own link's ref)": gref(same_pod, same_pod["item_ids"][0]),
+                           **others, "not an id": "not-an-id", "unknown": str(uuid.uuid4())}.items():
             r = g.get(f"/guest/items/{item}")
             assert r.status_code == 404 and NOT_VALID in text(r), name
             r = g.post(approve_url(link), data={"item_id": item, "decision": "approve", "reason": "no_reason"}, follow_redirects=False)
             assert r.status_code == 404, f"decision on {name}"
         admin_conn.execute("update candidates set confidentiality_tier = 'exec_band_L9' where id = %s", (link["candidate_ids"][1],))
-        assert g.get(f"/guest/items/{link['item_ids'][1]}").status_code == 404, "a candidate made exec_band_L9 after sharing"
+        assert g.get(f"/guest/items/{gref(link, link['item_ids'][1])}").status_code == 404, "a candidate made exec_band_L9 after sharing"
     with as_guest(si["token"]) as g:  # Pod A's guest; Pod B's item of the same tenant
-        assert g.get(f"/guest/items/{si_b['item_ids'][0]}").status_code == 404
+        assert g.get(f"/guest/items/{gref(si, si_b['item_ids'][0])}").status_code == 404
+        assert g.get(f"/guest/items/{gref(si_b, si_b['item_ids'][0])}").status_code == 404
     assert decisions(admin_conn, link["link_id"]) == []
 
 
@@ -433,8 +446,9 @@ def test_the_list_shows_positions_never_names_ids_or_pods(fresh_db, admin_conn):
     assert_guest_headers(r, "/guest")
     body = text(r)
     for n, item in enumerate(link["item_ids"], 1):
-        assert f'data-item-id="{item}"' in body and f"Candidate {n}" in body
-    leaks = [v for v in [*names, *link["candidate_ids"], "pod-a", "Pod A", "Internal title for Pod A"] if v in body]
+        assert f'data-item-ref="{gref(link, item)}"' in body and f"Candidate {n}" in body
+    leaks = [v for v in [*names, *link["candidate_ids"], *link["item_ids"], link["shortlist_id"], link["link_id"], "pod-a",
+                         "Pod A", "Internal title for Pod A"] if v in body]
     assert leaks == []
 
 
@@ -451,7 +465,7 @@ def test_item_page_is_mask_output(fresh_db, admin_conn):
     assert isinstance(expected, masking.Masked)
     raw = admin_conn.execute("select full_name, email, phone from candidates where id = %s", (cid,)).fetchone()
     with as_guest(link["token"]) as g:
-        r = g.get(f"/guest/items/{link['item_ids'][0]}")
+        r = g.get(f"/guest/items/{gref(link, link['item_ids'][0])}")
     assert r.status_code == 200 and 'data-mask="masked"' in r.text
     assert str(escape(expected.text)) in r.text
     assert [v for v in raw if v and v in r.text] == []
@@ -467,7 +481,7 @@ def test_withheld_cv_shows_only_the_message(seeded_db, client, admin_conn):
     link = make_link(admin_conn, make_shortlist(admin_conn, case["tenant"], "pod-a" if case["tenant"] == "silico" else "cb-ta",
                                                  [ids["CV-PII-16"]]))
     with as_guest(link["token"]) as g:
-        r = g.get(f"/guest/items/{link['item_ids'][0]}")
+        r = g.get(f"/guest/items/{gref(link, link['item_ids'][0])}")
     assert r.status_code == 200 and 'data-mask="withheld"' in r.text and WITHHELD_MESSAGE in text(r)
     assert [v for v in [*case["absent"], case["name"], case["email"]] if v in r.text] == []
 
@@ -475,9 +489,10 @@ def test_withheld_cv_shows_only_the_message(seeded_db, client, admin_conn):
 def test_decisions_form_json_bearer_append_only(fresh_db, admin_conn):
     link = setup_link(admin_conn)
     a_item = link["item_ids"][0]
+    a_ref = gref(link, a_item)
     with as_guest(link["token"]) as g:
-        r = g.post(approve_url(link), data={"item_id": a_item, "decision": "approve", "reason": "good_match"}, follow_redirects=False)
-        assert r.status_code == 303 and r.headers["location"] == f"/guest/items/{a_item}"
+        r = g.post(approve_url(link), data={"item_id": a_ref, "decision": "approve", "reason": "good_match"}, follow_redirects=False)
+        assert r.status_code == 303 and r.headers["location"] == f"/guest/items/{a_ref}"
         assert_guest_headers(r, "approve form 303")
         assert 'data-latest-decision="approve"' in g.get("/guest").text
     from fastapi.testclient import TestClient
@@ -485,23 +500,26 @@ def test_decisions_form_json_bearer_append_only(fresh_db, admin_conn):
     from app.main import app
 
     with TestClient(app) as api:
-        r = api.post(approve_url(link), json={"item_id": a_item, "decision": "reject", "reason": "budget"},
+        r = api.post(approve_url(link), json={"item_id": a_ref, "decision": "reject", "reason": "budget"},
                      headers={"Authorization": f"Bearer {link['token']}"})
         assert r.status_code == 201 and set(r.json()) == {"decision_id"}
         assert_guest_headers(r, "approve JSON 201")
-        r = api.post(approve_url(link), json={"item_id": a_item, "decision": "approve", "reason": "no_reason"})
+        r = api.post(approve_url(link), json={"item_id": a_ref, "decision": "approve", "reason": "no_reason"})
         assert r.status_code == 401, "no cookie, no Bearer"
         assert_guest_headers(r, "approve 401")
     assert decisions(admin_conn, link["link_id"], a_item) == [("approve", "good_match", None), ("reject", "budget", None)]
     with as_guest(link["token"]) as g:
         assert 'data-latest-decision="reject"' in g.get("/guest").text, "the latest counts"
         other = setup_link(admin_conn, n=1)
-        r = g.post(f"/v1/shortlists/{other['shortlist_id']}/approve",
-                   data={"item_id": a_item, "decision": "approve", "reason": "no_reason"}, follow_redirects=False)
-        assert r.status_code == 404, "{id} is not the link's shortlist"
-        assert_guest_headers(r, "approve 404")
+        for sid in (gref(other, other["shortlist_id"]), gref(link, other["shortlist_id"]), link["shortlist_id"]):
+            r = g.post(f"/v1/shortlists/{sid}/approve",
+                       data={"item_id": a_ref, "decision": "approve", "reason": "no_reason"}, follow_redirects=False)
+            assert r.status_code == 404, "{id} is not this link's ref for its shortlist"
+            assert_guest_headers(r, "approve 404")
+        r = g.post(approve_url(link), data={"item_id": a_item, "decision": "approve", "reason": "no_reason"}, follow_redirects=False)
+        assert r.status_code == 404, "the internal item id is not a guest's ref"
         for bad in ({"decision": "approve", "reason": "budget"}, {"decision": "maybe", "reason": "other"}, {"decision": "reject"}):
-            r = g.post(approve_url(link), data={"item_id": a_item, **bad}, follow_redirects=False)
+            r = g.post(approve_url(link), data={"item_id": a_ref, **bad}, follow_redirects=False)
             assert r.status_code == 422, bad
             assert_guest_headers(r, "approve 422")
     assert len(decisions(admin_conn, link["link_id"], a_item)) == 2
@@ -511,7 +529,7 @@ def test_decisions_form_json_bearer_append_only(fresh_db, admin_conn):
 
 def test_comments_500_stored_501_refused_never_shown_to_the_guest(fresh_db, admin_conn):
     link = setup_link(admin_conn)
-    item = link["item_ids"][0]
+    item = gref(link, link["item_ids"][0])
     ok, too_long = "Ý kiến " + "x" * 493, "y" * 501
     assert len(ok) == 500
     with as_guest(link["token"]) as g:
@@ -533,7 +551,7 @@ def test_no_decision_after_a_revoke(fresh_db, admin_conn):
     link = setup_link(admin_conn)
     with as_guest(link["token"]) as g:
         admin_conn.execute("update guest_links set revoked_at = now() where id = %s", (link["link_id"],))
-        r = g.post(approve_url(link), data={"item_id": link["item_ids"][0], "decision": "approve", "reason": "no_reason"},
+        r = g.post(approve_url(link), data={"item_id": gref(link, link["item_ids"][0]), "decision": "approve", "reason": "no_reason"},
                    follow_redirects=False)
         assert r.status_code == 410
         assert_guest_headers(r, "approve 410")
@@ -545,8 +563,8 @@ def test_rate_limit_121st_request_is_429_with_one_event(fresh_db, admin_conn):
     with as_guest(link["token"]) as g:
         admin_conn.execute("update guest_links set window_start = now(), window_count = 119 where id = %s", (link["link_id"],))
         assert g.get("/guest").status_code == 200, "the 120th request in the window"
-        seen = [g.get("/guest"), g.get(f"/guest/items/{link['item_ids'][0]}"),
-                g.post(approve_url(link), data={"item_id": link["item_ids"][0], "decision": "approve", "reason": "no_reason"},
+        seen = [g.get("/guest"), g.get(f"/guest/items/{gref(link, link['item_ids'][0])}"),
+                g.post(approve_url(link), data={"item_id": gref(link, link["item_ids"][0]), "decision": "approve", "reason": "no_reason"},
                        follow_redirects=False)]
         assert [r.status_code for r in seen] == [429, 429, 429]
         for r in seen:
@@ -600,9 +618,9 @@ def test_cookies_do_not_cross(fresh_db, admin_conn, client):
     r = fresh_get_with_bearer("/events/recent", link["token"])
     assert r.status_code == 401, "a guest Bearer token on /events/recent"
     login(client, "cb_hr_exec")
-    for url in ("/guest", f"/guest/items/{link['item_ids'][0]}"):
+    for url in ("/guest", f"/guest/items/{gref(link, link['item_ids'][0])}"):
         assert client.get(url, follow_redirects=False).status_code == 401, f"persona cookie on {url}"
-    r = client.post(approve_url(link), data={"item_id": link["item_ids"][0], "decision": "approve", "reason": "no_reason"},
+    r = client.post(approve_url(link), data={"item_id": gref(link, link["item_ids"][0]), "decision": "approve", "reason": "no_reason"},
                     follow_redirects=False)
     assert r.status_code == 401
     assert decisions(admin_conn, link["link_id"]) == []
@@ -623,7 +641,7 @@ def test_guest_pages_have_no_event_console(fresh_db, admin_conn, client):
     revoked = setup_link(admin_conn, n=1)
     admin_conn.execute("update guest_links set revoked_at = now() where id = %s", (revoked["link_id"],))
     with as_guest(link["token"]) as g:
-        pages = {"/guest": g.get("/guest"), "item": g.get(f"/guest/items/{link['item_ids'][0]}"),
+        pages = {"/guest": g.get("/guest"), "item": g.get(f"/guest/items/{gref(link, link['item_ids'][0])}"),
                  "404": g.get(f"/guest/items/{uuid.uuid4()}")}
     pages["410"] = client.get(f"/g/{revoked['token']}", follow_redirects=False)
     pages["/g/ 404"] = client.get("/g/garbled", follow_redirects=False)
@@ -652,7 +670,7 @@ def test_token_never_leaves(fresh_db, admin_conn, caplog):
     responses = []
     with TestClient(app) as c:
         responses.append(c.get(f"/g/{token}", follow_redirects=False))
-        item = link["item_ids"][0]
+        item = gref(link, link["item_ids"][0])
         for _ in range(2):
             responses += [c.get("/guest"), c.get(f"/guest/items/{item}"), c.get(f"/guest/items/{uuid.uuid4()}"),
                           c.post(approve_url(link), data={"item_id": item, "decision": "approve", "reason": "good_match"},
@@ -719,8 +737,8 @@ def test_guest_events_carry_only_allowed_keys(fresh_db, admin_conn):
         with pytest.raises(ValueError):
             check_event(name, "guest_page", {**good[name], **extra})
     with as_guest(link["token"]) as g:
-        g.get(f"/guest/items/{link['item_ids'][0]}")
-        g.post(approve_url(link), data={"item_id": link["item_ids"][0], "decision": "approve", "reason": "strong_match",
+        g.get(f"/guest/items/{gref(link, link['item_ids'][0])}")
+        g.post(approve_url(link), data={"item_id": gref(link, link["item_ids"][0]), "decision": "approve", "reason": "strong_match",
                                         "comment": "fine"}, follow_redirects=False)
     rows = admin_conn.execute("select event_name, ui_trigger, tenant_context, properties from events "
                               "where tenant_context ? 'guest_link_id' order by id").fetchall()
@@ -728,3 +746,95 @@ def test_guest_events_carry_only_allowed_keys(fresh_db, admin_conn):
     for name, trigger, ctx, props in rows:
         check_event(name, trigger, props)
         assert ctx["guest_link_id"] == link["link_id"] and ctx["role"] == "guest", (name, ctx)
+
+
+# Hoang, C-09-005 approval -----------------------------------------------------------------------------------------------
+
+
+def guest_walk(token: str) -> list[str]:
+    """Every URL a guest is sent to and every page it sees, following only the pages' own links: /g/ → /guest → each item
+    → its decision form → the redirect → /guest again. The /g/{token} URL itself (the token) is left out."""
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    seen = []
+    with TestClient(app) as c:
+        r = c.get(f"/g/{token}", follow_redirects=False)
+        seen += [r.headers["location"], c.get("/guest").text]
+        for href in re.findall(r'href="(/guest/items/[^"]+)"', seen[-1]):
+            page = c.get(href).text
+            action = re.search(r'action="([^"]+)"', page).group(1)
+            item = re.search(r'name="item_id" value="([^"]+)"', page).group(1)
+            r = c.post(action, data={"item_id": item, "decision": "approve", "reason": "good_match"}, follow_redirects=False)
+            assert r.status_code == 303, r.status_code
+            seen += [href, page, action, r.headers["location"], c.get("/guest").text]
+    return seen
+
+
+def test_two_links_to_one_candidate_share_no_identifier(fresh_db, admin_conn):
+    """Hoang, C-09-005 approval: guest pages and URLs carry no internal id (candidate, item, shortlist, link), no pod and no
+    tenant or client name; items are named per link. Pod A's and Pod B's links to the same candidate share no identifier:
+    every URL and attribute value both show is also on a control link to another candidate (template text, not an id)."""
+    cid, other = standard_candidates(admin_conn, "silico", 2)
+    links = {"a": make_link(admin_conn, make_shortlist(admin_conn, "silico", "pod-a", [cid])),
+             "b": make_link(admin_conn, make_shortlist(admin_conn, "silico", "pod-b", [cid])),
+             "control": make_link(admin_conn, make_shortlist(admin_conn, "silico", "pod-c", [other]))}
+    walks = {k: guest_walk(link["token"]) for k, link in links.items()}
+    internal = [cid, other, *(v for l in links.values() for v in (l["shortlist_id"], l["link_id"], *l["item_ids"]))]
+    named = ["carbon_bank", "carbon bank", "carbon-bank", "silico", "pod-a", "pod-b", "pod-c", "pod a", "pod b", "pod c",
+             "cb-ta", "peoplecore", "bench erp", "vn-paysync"]
+    found = [(k, v) for k, walk in walks.items() for s in walk for v in internal if v in s]
+    found += [(k, v) for k, walk in walks.items() for s in walk for v in named if v in s.lower()]
+    assert found == [], found
+
+    def ids(walk):  # URLs and every attribute value on the pages
+        return {v for s in walk for v in ([s] if s.startswith("/") else re.findall(r'[\w-]+="([^"]*)"', s))}
+
+    shared = (ids(walks["a"]) & ids(walks["b"])) - ids(walks["control"])
+    assert shared == set(), f"an identifier both links show: {shared}"
+    assert walks["a"][2] != walks["b"][2], "the same item is named differently per link"
+
+
+def test_latest_decision_ties_break_on_id(fresh_db, admin_conn):
+    """Hoang, C-09-005 approval: "latest" is ORDER BY decided_at, id. Two decisions with the same decided_at: the higher id
+    is the latest, on the guest's list and on the sharer's view, whatever the insert order."""
+    from app.core import shortlists
+    from app.db.session import tenant_tx
+    from app.web.auth import Persona
+
+    link = setup_link(admin_conn, n=2)
+    expected = {}
+    for n, (item, (low_d, high_d)) in enumerate(zip(link["item_ids"], (("approve", "reject"), ("reject", "approve")))):
+        low, high = f"00000000-0000-4000-8000-00000000000{n}", f"ffffffff-ffff-4fff-bfff-fffffffffff{n}"
+        for did, d in ((high, high_d), (low, low_d)):  # the higher id is inserted first: insert order must not decide
+            admin_conn.execute(
+                "insert into shortlist_decisions (id, tenant_id, pod_id, link_id, item_id, decision, reason, decided_at) "
+                "values (%s, 'carbon_bank', 'cb-ta', %s, %s, %s, %s, '2026-12-07 12:00:00+07')",
+                (did, link["link_id"], item, d, "good_match" if d == "approve" else "budget"))
+        expected[item] = high_d
+    with as_guest(link["token"]) as g:
+        body = g.get("/guest").text
+    assert {item: re.search(f'data-item-ref="{gref(link, item)}" data-latest-decision="(\\w*)"', body).group(1)
+            for item in link["item_ids"]} == expected
+    with tenant_tx(Persona(key="cb_recruiter", tenant_id="carbon_bank", pod_id="cb-ta", role="recruiter")) as conn:
+        view = shortlists.shortlist_view(conn, link["shortlist_id"])
+    assert {item: d[0]["decision"] for item, d in view["links"][0]["decisions"].items()} == expected
+
+
+def test_a_removal_while_the_page_is_open_does_not_move_the_decision(fresh_db, admin_conn):
+    """Hoang, C-09-005 approval: "Candidate N" is only a label; the form carries the link's ref for the item. The sharer
+    removes Candidate 2 while the reviewer has Candidate 3's page open: the decision lands on Candidate 3's item, which the
+    list now labels Candidate 2."""
+    link = setup_link(admin_conn, n=3)
+    with as_guest(link["token"]) as g:
+        page = g.get(f"/guest/items/{gref(link, link['item_ids'][2])}").text
+        action = re.search(r'action="([^"]+)"', page).group(1)
+        item = re.search(r'name="item_id" value="([^"]+)"', page).group(1)
+        admin_conn.execute("update shortlist_items set removed_at = now() where id = %s", (link["item_ids"][1],))
+        r = g.post(action, data={"item_id": item, "decision": "reject", "reason": "budget"}, follow_redirects=False)
+        assert r.status_code == 303
+        body = g.get("/guest").text
+    assert admin_conn.execute("select item_id::text from shortlist_decisions where link_id = %s",
+                              (link["link_id"],)).fetchall() == [(link["item_ids"][2],)]
+    assert re.search(f'data-item-ref="{gref(link, link["item_ids"][2])}" data-latest-decision="reject">\\s*<a [^>]*>Candidate 2<', body)

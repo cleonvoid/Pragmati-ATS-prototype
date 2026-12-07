@@ -8,8 +8,8 @@
   {% else %}
     <p data-mask="withheld">This CV couldn't be masked safely, so it isn't shown. Nothing was shared.</p>
   {% endif %}
-  <form method="post" action="/v1/shortlists/{{ shortlist_id }}/approve" class="guest-decision">
-    <input type="hidden" name="item_id" value="{{ item_id }}">
+  <form method="post" action="/v1/shortlists/{{ shortlist_ref }}/approve" class="guest-decision">
+    <input type="hidden" name="item_id" value="{{ item_ref }}">
     <fieldset>
       <legend>Your decision</legend>
       <label><input type="radio" name="decision" value="approve" required> Approve</label>

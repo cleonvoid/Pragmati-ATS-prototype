@@ -254,7 +254,9 @@ def test_guest_crawl_finds_no_raw_cv_text(planted, client):
             set_guest_pod(conn, pod)
             expected = masking.mask(conn, cid, purpose="guest", profile=masking_profile(tenant))
         assert isinstance(expected, masking.Masked)
-        values = {**planted[tenant], "shortlist_id": link["shortlist_id"], "item_id": link["item_ids"][0],
+        from app.web.guest_auth import ref
+        values = {**planted[tenant], "shortlist_id": ref(link["link_id"], link["shortlist_id"]),
+                  "item_id": ref(link["link_id"], link["item_ids"][0]),
                   "link_id": link["link_id"], "token": link["token"]}
         g = guest_client(link["token"])
         try:

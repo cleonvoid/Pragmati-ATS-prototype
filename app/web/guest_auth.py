@@ -6,7 +6,9 @@ rebuilt from the claims even with the secret. `exp` must be present but isn't en
 compared with the database clock, is the only expiry check (so an expired link always answers 410 with its event).
 """
 
+import base64
 import hashlib
+import hmac
 import secrets
 import time
 import uuid
@@ -21,6 +23,13 @@ CLAIMS = ("typ", "tid", "lid", "n", "iat", "exp")
 
 def sha256(token: str) -> bytes:
     return hashlib.sha256(token.encode("ascii")).digest()
+
+
+def ref(link_id: str, value: str) -> str:
+    """value (an item or shortlist id) as this link names it on guest pages and URLs (Hoang, C-09-005 approval): an HMAC
+    of the link id and the value, so two links to the same candidate share no identifier and no internal id is shown."""
+    mac = hmac.new(settings.guest_jwt_secret().encode(), f"guest-ref:{link_id}:{value}".encode(), hashlib.sha256)
+    return base64.urlsafe_b64encode(mac.digest()[:16]).rstrip(b"=").decode()
 
 
 def mint(tenant_id: str, link_id: str, hours: int) -> tuple[str, bytes]:
