@@ -44,7 +44,14 @@ ROUTE_CLASS = {
     ("POST", "/v1/candidates/import"): NONE, ("GET", "/v1/imports/{job_id}"): NONE,
     ("GET", "/v1/hires/{hire_id}"): NONE, ("POST", "/v1/erp/events"): NONE,
     ("GET", "/openapi.json"): NONE, ("GET", "/docs"): NONE, ("GET", "/docs/oauth2-redirect"): NONE, ("GET", "/redoc"): NONE,
+    # row 09 (SPEC-09 FR-09-13): the guest's CV page is mask()'s text only; every other new route carries no CV text
+    ("GET", "/guest/items/{item_id}"): MASKED,
+    ("GET", "/g/{token}"): NONE, ("GET", "/guest"): NONE, ("POST", "/v1/shortlists/{shortlist_id}/approve"): NONE,
+    ("GET", "/shortlists"): NONE, ("POST", "/shortlists"): NONE, ("GET", "/shortlists/{shortlist_id}"): NONE,
+    ("POST", "/shortlists/{shortlist_id}/items"): NONE, ("POST", "/shortlists/{shortlist_id}/items/{item_id}/remove"): NONE,
+    ("POST", "/shortlists/{shortlist_id}/links"): NONE, ("POST", "/shortlists/{shortlist_id}/links/{link_id}/revoke"): NONE,
 }
+GUEST_ROUTES = {(m, p) for m, p in ROUTE_CLASS if p.startswith(("/g/", "/guest", "/v1/shortlists/"))}  # the guest cookie's
 SIMS_CLASS = {
     ("GET", "/healthz"): NONE,
     ("GET", "/sim/bench-erp"): NONE, ("POST", "/sim/bench-erp/fail-next"): NONE,
@@ -72,6 +79,12 @@ SAMPLE_FORMS = {
     "/sim/peoplecore/lock": lambda p: {"mode": "auto"},
     "/sim/peoplecore/api/directory/check": lambda p: {},
     "/sim/peoplecore/api/hires": lambda p: {},
+    "/v1/shortlists/{shortlist_id}/approve": lambda p: {"item_id": str(uuid.uuid4()), "decision": "approve", "reason": "no_reason"},
+    "/shortlists": lambda p: {"title": "Crawl shortlist"},
+    "/shortlists/{shortlist_id}/items": lambda p: {"candidate_id": str(uuid.uuid4())},
+    "/shortlists/{shortlist_id}/items/{item_id}/remove": lambda p: {},
+    "/shortlists/{shortlist_id}/links": lambda p: {"reviewer_label": "Crawl reviewer", "lifetime": "24h"},
+    "/shortlists/{shortlist_id}/links/{link_id}/revoke": lambda p: {},
 }
 
 
@@ -150,7 +163,11 @@ def planted(fresh_db, client, sims_server, ats_server):
                 "select id::text from import_rows where job_id = %s and status = 'needs_review'", (job,)
             ).fetchone()[0]
             hire = seeded_hire_id(admin, "valid") if tenant == "carbon_bank" else str(uuid.uuid4())
-        params[tenant] = {"candidate_id": cid, "job_id": job, "row_id": row, "hire_id": hire, "erp_id": "ERP-ENG-137"}
+        # Row 09's path parameters: ids no one owns and a token that isn't one, so the persona crawl gets 401/404 there; the
+        # guest crawl (below) builds a real link.
+        params[tenant] = {"candidate_id": cid, "job_id": job, "row_id": row, "hire_id": hire, "erp_id": "ERP-ENG-137",
+                          "shortlist_id": str(uuid.uuid4()), "item_id": str(uuid.uuid4()), "link_id": str(uuid.uuid4()),
+                          "token": "not-a-guest-token"}
     return params
 
 
@@ -212,9 +229,57 @@ def test_masked_routes_return_mask_output(planted, client):
             expected = masking.mask(conn, cid, purpose="preview", profile=masking_profile(tenant))
         assert isinstance(expected, masking.Masked)
         for (method, path), cls in ROUTE_CLASS.items():
-            if cls == MASKED:
+            if cls == MASKED and (method, path) not in GUEST_ROUTES:  # the guest's MASKED route: test_guest_crawl
                 r = client.get(_fill(path, planted[tenant]))
                 assert r.status_code == 200 and str(escape(expected.text)) in r.text, f"{path} is not mask()'s text"
+
+
+def test_guest_crawl_finds_no_raw_cv_text(planted, client):
+    """Row 09 (FR-09-13, AC-09-14): the planted candidate on a shortlist, a real guest link opened in a cookie-only client.
+    Every guest route: NONE routes carry no CV text; the MASKED route carries mask(purpose="guest")'s text and no planted
+    value. Then the same guest cookie on every internal route: 401, nothing from the CV."""
+    from markupsafe import escape
+
+    from app.config.tenants import masking_profile
+    from app.core import masking
+    from app.db.session import guest_tx, set_guest_pod
+    from conftest import guest_client, make_link, make_shortlist
+
+    problems = []
+    for tenant, pod in (("carbon_bank", "cb-ta"), ("silico", "pod-a")):
+        cid = planted[tenant]["candidate_id"]
+        with psycopg.connect(admin_dsn(), autocommit=True) as admin:
+            link = make_link(admin, make_shortlist(admin, tenant, pod, [cid]))
+        with guest_tx(tenant, link["link_id"]) as conn:
+            set_guest_pod(conn, pod)
+            expected = masking.mask(conn, cid, purpose="guest", profile=masking_profile(tenant))
+        assert isinstance(expected, masking.Masked)
+        values = {**planted[tenant], "shortlist_id": link["shortlist_id"], "item_id": link["item_ids"][0],
+                  "link_id": link["link_id"], "token": link["token"]}
+        g = guest_client(link["token"])
+        try:
+            for (method, path), cls in ROUTE_CLASS.items():
+                if path in ("/logout", "/login", "/g/{token}"):  # /login would give this client a persona cookie
+                    continue
+                url = _fill(path, values)
+                r = (g.get(url, follow_redirects=False) if method == "GET"
+                     else g.post(url, data=SAMPLE_FORMS.get(path, lambda p: {})(None), follow_redirects=False))
+                body = r.text
+                has = SENTINEL in body or html.escape(SENTINEL) in body
+                if r.status_code >= 500:
+                    problems.append(f"{tenant} {method} {path}: {r.status_code}")
+                if cls != MASKED and has:  # a RAW_INTERNAL route too: a guest cookie never reaches raw text
+                    problems.append(f"{tenant} {method} {path}: CV text with a guest cookie")
+                if cls == NONE and has:
+                    problems.append(f"{tenant} {method} {path}: CV text on a NONE route")
+                if cls == MASKED and (method, path) in GUEST_ROUTES:
+                    if r.status_code != 200 or str(escape(expected.text)) not in body:
+                        problems.append(f"{tenant} {path}: not mask()'s text ({r.status_code})")
+                    if any(v in body for v in PLANTED.values()):
+                        problems.append(f"{tenant} {path}: a planted value on the guest page")
+        finally:
+            g.__exit__(None, None, None)
+    assert problems == [], problems
 
 
 ALLOWED_CV_FILES = {

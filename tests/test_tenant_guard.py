@@ -35,6 +35,29 @@ INSERTS = {
         "insert into import_row_status (row_id, tenant_id, pod_id, job_id, status) "
         "select id, %s, 'pod-a', job_id, 'fix_queued' from r"
     ),
+    # row 09 (012). Parents with a valid tenant are made in the same statement, so the tenant is the only thing wrong.
+    "shortlists": "insert into shortlists (tenant_id, pod_id, title) values (%s, 'pod-a', 't')",
+    "shortlist_items": (
+        "with s as (insert into shortlists (tenant_id, pod_id, title) values ('silico', 'pod-a', 't') returning id) "
+        "insert into shortlist_items (tenant_id, pod_id, shortlist_id, candidate_id, position) "
+        "select %s, 'pod-a', s.id, c.id, 1 from s, (select id from candidates where tenant_id = 'silico' limit 1) c"
+    ),
+    "guest_links": (
+        "with s as (insert into shortlists (tenant_id, pod_id, title) values ('silico', 'pod-a', 't') returning id) "
+        "insert into guest_links (tenant_id, pod_id, shortlist_id, token_sha256, reviewer_label, created_at, expires_at) "
+        "select %s, 'pod-a', s.id, sha256(gen_random_uuid()::text::bytea), 'r', now(), now() + interval '72 hours' from s"
+    ),
+    "shortlist_decisions": (
+        "with s as (insert into shortlists (tenant_id, pod_id, title) values ('silico', 'pod-a', 't') returning id), "
+        "     i as (insert into shortlist_items (tenant_id, pod_id, shortlist_id, candidate_id, position) "
+        "           select 'silico', 'pod-a', s.id, c.id, 1 from s, (select id from candidates where tenant_id = 'silico' limit 1) c "
+        "           returning id, shortlist_id), "
+        "     l as (insert into guest_links (tenant_id, pod_id, shortlist_id, token_sha256, reviewer_label, created_at, expires_at) "
+        "           select 'silico', 'pod-a', s.id, sha256(gen_random_uuid()::text::bytea), 'r', now(), now() + interval '72 hours' from s "
+        "           returning id) "
+        "insert into shortlist_decisions (tenant_id, pod_id, link_id, item_id, decision, reason) "
+        "select %s, 'pod-a', l.id, i.id, 'approve', 'good_match' from l, i"
+    ),
 }
 
 

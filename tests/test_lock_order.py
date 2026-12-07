@@ -15,6 +15,7 @@ import ast
 import re
 import threading
 import time
+import uuid
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -25,7 +26,8 @@ APP = Path(__file__).resolve().parent.parent / "app"
 HELPER_FILE, HELPER = APP / "core" / "locks.py", "lock_for_update"
 ROW_LOCK = re.compile(r"\bfor\s+(update|no\s+key\s+update|share|key\s+share)\b", re.IGNORECASE)
 LOCK_ONLY = re.compile(r"^\s*for\s+(update|no\s+key\s+update|share|key\s+share)\b[\s\w]*$", re.IGNORECASE)
-LOCKED_TABLES = re.compile(r"\b(candidates|hires|import_rows)\b", re.IGNORECASE)  # import_rows: SPEC-05, Dec 5
+# import_rows: SPEC-05, Dec 5. shortlists and guest_links: row 09 (Hoang, PLAN-09 STOP: their locks go through the helper too).
+LOCKED_TABLES = re.compile(r"\b(candidates|hires|import_rows|shortlists|guest_links)\b", re.IGNORECASE)
 
 
 # 1. Structural ------------------------------------------------------------------------------------------------------
@@ -95,9 +97,44 @@ def test_lock_order_scan_catches_planted_locks(tmp_path):
         "    conn.execute(f'select 1 from hires where pod_id = {cid!r} FOR NO KEY UPDATE')\n"  # line 6: f-string
         "    conn.execute('select 1 from outbox where id = %s for update', (cid,))\n"  # allowed: not candidates/hires
         "    conn.execute('select 1 from import_rows where id = %s for update', (cid,))\n"  # line 8: an import row (SPEC-05)
+        "    conn.execute('select 1 from shortlists where id = %s for update', (cid,))\n"  # line 9: a shortlist row (row 09)
+        "    conn.execute('select id from guest_links where id = %s for no key update', (cid,))\n"  # line 10: a link row
+        "    conn.execute('select 1 from shortlist_items where shortlist_id = %s', (cid,))\n"  # allowed: no lock
     )
     assert sorted(find_row_locks_outside_helper(tmp_path, helper)) == [
-        ("core/locks.py", 5), ("planted.py", 2), ("planted.py", 4), ("planted.py", 6), ("planted.py", 8)]
+        ("core/locks.py", 5), ("planted.py", 2), ("planted.py", 4), ("planted.py", 6), ("planted.py", 8),
+        ("planted.py", 9), ("planted.py", 10)]
+
+
+class _Recorder:
+    """A stand-in connection: records each statement lock_for_update runs and answers like a found row."""
+
+    def __init__(self):
+        self.sql = []
+
+    def execute(self, sql, params=()):
+        self.sql.append(" ".join(sql.split()))
+        return self
+
+    def fetchone(self):
+        return ("00000000-0000-4000-8000-000000000001", "carbon_bank", None, None)
+
+
+def test_lock_helper_takes_shortlist_link_import_candidate_hire_in_that_order():
+    """Row 09 (Hoang, PLAN-09 STOP): shortlist row → link row → import row → candidate row → hire row, each only if given."""
+    from app.core import locks
+
+    conn = _Recorder()
+    ids = {k: str(uuid.uuid4()) for k in ("shortlist", "link", "row", "candidate", "hire")}
+    locks.lock_for_update(conn, ids["candidate"], ids["hire"], import_row_id=ids["row"],
+                          shortlist_id=ids["shortlist"], link_id=ids["link"])
+    tables = [next(t for t in ("shortlists", "guest_links", "import_rows", "candidates", "hires") if re.search(rf"\bfrom {t}\b", s))
+              for s in conn.sql]
+    assert tables == ["shortlists", "guest_links", "import_rows", "candidates", "hires"], conn.sql
+    assert all(ROW_LOCK.search(s) for s in conn.sql), conn.sql
+    only_link = _Recorder()
+    assert locks.lock_for_update(only_link, link_id=ids["link"]) is None
+    assert len(only_link.sql) == 1 and "guest_links" in only_link.sql[0]
 
 
 # 2. One true interleaving: Retry vs the worker ----------------------------------------------------------------------
