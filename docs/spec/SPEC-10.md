@@ -68,7 +68,7 @@ steps under one persona.
 | FR-10-12 | Pages: `/requisitions` (your pod's list: title, headcount, status, each step's state and time), `/requisitions/{id}` (timeline of decisions with the DB time and the step, never a person's name), a create form (Carbon Bank only, from `tenants.py`), Approve / Reject only for the approver of a step still open. | OUT-10-01, 02 |
 | FR-10-13 | Two new Carbon Bank personas in the picker: **Branch manager** (`branch_manager`) and **HQ/Risk approver** (`risk_approver`), pod `cb-ta`. Each persona's requests run as its own login role, **`pragmati_branch_approver`** or **`pragmati_risk_approver`** (both members of the group role `pragmati_approver`; `approver_tx`), never `pragmati_app`. They reach only `/requisitions*`, `/login`, `/healthz` and the event console; every other internal route answers `403` for them (one dependency; a test classifies every route). | OUT-10-01 |
 | FR-10-15 | `pragmati_approver` (group role; its two login members inherit) grants (exact, tested like `pragmati_integration`): `select` on `requisitions`, `requisition_decisions`, `approval_steps`; `update (status, opened_at, closed_at)` on `requisitions` (also what lets it lock the row); `insert` on `requisition_decisions`; `insert` and `select` on `events`, its `select` limited by a restrictive policy to `requisition_%` events of its tenant. Nothing on any other table. RLS (tenant + pod, and the step check) applies to it as to the app. | OUT-10-01 |
-| FR-10-14 | Events (allowlist in `app/core/events.py`): `requisition_created` (requisition_id, source, steps), `requisition_decision_recorded` (requisition_id, step, decision, reason), `requisition_decision_refused` (requisition_id, code), `requisition_opened` (requisition_id, source, `duration_sec` from created), `requisition_rejected` (requisition_id, step), `requisition_seat_duplicate` (seat_id, outbox_id). Never the title. | all |
+| FR-10-14 | Events (allowlist in `app/core/events.py`): `requisition_created` (requisition_id, source, steps), `requisition_decision_recorded` (requisition_id, step, decision, reason), `requisition_decision_refused` (requisition_id, code), `requisition_opened` (requisition_id, source, `duration_sec` from created), `requisition_rejected` (requisition_id, step), `requisition_seat_duplicate` (seat_id, outbox_id), `requisition_seat_requeued` (seat_id, outbox_id: a Resend brought a dead seat row back), `requisition_seat_failed` (seat_id, outbox_id, reason: the seat's outbox row went dead). Never the title. | all |
 
 ## Data (migration 013)
 - **`requisitions`**: `id` uuid, `tenant_id`, `pod_id` ((tenant, pod) FK), `title` text (1–120), `headcount` int (1–50),
@@ -221,3 +221,10 @@ personas and route gate 90 m, C-10-007 `proof_10` and reruns 90 m. Cut: Dec 14 E
 - Dec 7, before C-10-001 (Hoang, after a side review of the shared role): group role + two login roles, step check on
   `current_user`, separation of duties in the database (FR-10-16), AC-10-18…21, KL-10-03; FR-10-08 reworded to what
   it guarantees.
+- Dec 8, C-10-004 approval (Hoang): refusals the database raises on a decision (requester, same actor twice, a step
+  that isn't the login role's) are recorded as `requisition_decision_refused` with their own codes
+  (`requester_cannot_decide`, `same_actor_twice`, `step_not_allowed`).
+- Dec 8, C-10-005 approval (Hoang): FR-10-14 gains `requisition_seat_requeued` and `requisition_seat_failed` (the
+  seat's twins of `rolloff_requeued` and `rolloff_failed`). The simulator's Open seat takes the pod as a typed field
+  (the page names no pod). New regression test `tests/test_pages_at_each_migration.py`: every page proofs 01–09 open
+  answers 200 with the DB at the ceiling (012) and with every migration (013).

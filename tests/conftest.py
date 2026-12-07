@@ -625,14 +625,14 @@ def signed_headers(secret: str, key: str, body: bytes, ts: int | None = None) ->
     }
 
 
-def _start_server(module: str, port: int, name: str):
-    """Start `uvicorn <module>` on 127.0.0.1:<port> against the test DB; wait for /healthz. Returns (process, log path)."""
+def _start_server(module: str, port: int, name: str, db_name: str = TEST_DB):
+    """Start `uvicorn <module>` on 127.0.0.1:<port> against the test DB (or db_name); wait for /healthz. Returns (process, log path)."""
     import httpx
 
     if _port_open(port):
         pytest.fail(f"port {port} is already in use: a {name} process from an earlier run is still up", pytrace=False)
     log = tempfile.NamedTemporaryFile(prefix=f"{name}-", suffix=".log", delete=False)
-    env = dict(os.environ, DB_NAME=TEST_DB)
+    env = dict(os.environ, DB_NAME=db_name)
     proc = subprocess.Popen(
         [sys.executable, "-m", "uvicorn", module, "--host", "127.0.0.1", "--port", str(port), "--no-access-log"],
         env=env, stdout=log, stderr=subprocess.STDOUT,
