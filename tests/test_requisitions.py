@@ -128,6 +128,70 @@ def test_requisitions_events_carry_no_title(fresh_db, sims_server, admin_conn):
             emit(conn, "requisition_created", "pytest", {"requisition_id": rid, "source": "app", "steps": 2, "title": title})
 
 
+# Refusals the database raises (Hoang, C-10-004 approval): the event is stored with its code; the decision isn't. ----------
+
+
+class StepFor:
+    """A test-only ApprovalPort: Carbon Bank's steps, but `role` decides `step` (to reach the database's own checks)."""
+
+    def __init__(self, role, step):
+        self.role, self.step = role, step
+
+    def steps(self):
+        return ("branch", "hq_risk")
+
+    def step_for(self, role):
+        return self.step if role == self.role else None
+
+
+def decide_with(approval, key, rid):
+    from app.core import requisitions
+    from app.db.session import approver_tx
+
+    with approver_tx(persona(key)) as conn:
+        try:
+            return requisitions.decide(conn, approval, rid, role=persona(key).role, decision="approve")
+        except requisitions.Refused as exc:
+            return exc.code
+
+
+def decisions_of(admin, rid):
+    return admin.execute("select step, decided_by from requisition_decisions where requisition_id = %s order by step",
+                         (rid,)).fetchall()
+
+
+def refusal_codes(admin, rid):
+    return [e["code"] for e in events_named(admin, "requisition_decision_refused", requisition_id=rid)]
+
+
+def test_requisitions_db_refusal_requester_cannot_decide_is_an_event(fresh_db, sims_server, admin_conn):
+    rid = create()
+    admin_conn.execute("update requisitions set requested_by = 'pragmati_branch_approver:branch_manager' where id = %s",
+                       (rid,))  # planted (KL-10-03): today the requester is always pragmati_app
+    assert decide("cb_branch_manager", rid) == "requester_cannot_decide"
+    assert refusal_codes(admin_conn, rid) == ["requester_cannot_decide"]
+    assert decisions_of(admin_conn, rid) == []
+    assert status_of(admin_conn, rid) == "pending_approval"
+
+
+def test_requisitions_db_refusal_same_actor_twice_is_an_event(fresh_db, sims_server, admin_conn):
+    admin_conn.execute("insert into approval_steps (tenant_id, step, db_role) values ('carbon_bank', 'hq_risk', "
+                       "'pragmati_branch_approver')")  # test-only: the branch role may reach the risk step in the DB
+    rid = create()
+    assert decide("cb_branch_manager", rid) == "pending_approval"
+    assert decide_with(StepFor("branch_manager", "hq_risk"), "cb_branch_manager", rid) == "same_actor_twice"
+    assert refusal_codes(admin_conn, rid) == ["same_actor_twice"]
+    assert decisions_of(admin_conn, rid) == [("branch", "pragmati_branch_approver")]
+    assert status_of(admin_conn, rid) == "pending_approval"
+
+
+def test_requisitions_db_refusal_step_not_the_login_roles_is_an_event(fresh_db, sims_server, admin_conn):
+    rid = create()
+    assert decide_with(StepFor("branch_manager", "hq_risk"), "cb_branch_manager", rid) == "step_not_allowed"
+    assert refusal_codes(admin_conn, rid) == ["step_not_allowed"]
+    assert decisions_of(admin_conn, rid) == []
+
+
 # AC-10-11: two approvers at the same moment ------------------------------------------------------------------------------
 
 

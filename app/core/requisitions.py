@@ -11,12 +11,26 @@ ordered: the second reads the first's decision and only one of them opens the re
 import re
 import uuid
 
+import psycopg
+
 from app.core.events import REQUISITION_REJECT_REASONS, emit
 from app.core.locks import lock_for_update
 
 TITLE_MAX = 120
 HEADCOUNT_MAX = 50
 CONTROL = re.compile(r"[\x00-\x1f\x7f]")
+# The database's own refusals of a decision insert (migration 013), by the trigger's fixed message or the step policy's
+# name. Each becomes a code, so it is recorded like any other refusal (Hoang, C-10-004 approval).
+DB_REFUSALS = {
+    "the requester cannot decide on their own requisition": "requester_cannot_decide",
+    "one actor cannot approve two steps of a requisition": "same_actor_twice",
+    'new row violates row-level security policy "approver_step_is_the_login_roles"': "step_not_allowed",
+}
+
+
+def _db_refusal(exc: psycopg.Error) -> str | None:
+    message = (exc.diag.message_primary or "") if exc.diag else ""
+    return next((code for text, code in DB_REFUSALS.items() if message.startswith(text)), None)
 
 
 class Refused(Exception):
@@ -63,8 +77,8 @@ def decide(conn, approval, requisition_id: str, *, role: str, decision: str, rea
            ui_trigger: str = "requisition_decision") -> str:
     """Record `decision` ('approve' or 'reject', a reject with a reason code) on the step `role` decides, then move the
     requisition: any reject → rejected; every step approved → open; otherwise still pending_approval. Returns the new
-    status. Raises Refused (with its event written, except not_found). The database refuses a step that isn't the
-    connection's login role's, and a second approval by the same actor (psycopg errors, not Refused)."""
+    status. Raises Refused (with its event written, except not_found), including the database's own refusals (DB_REFUSALS):
+    a step that isn't the login role's, the requester deciding, one actor approving two steps."""
     if decision not in ("approve", "reject"):
         raise ValueError("decision must be approve or reject")
     try:
@@ -87,11 +101,18 @@ def decide(conn, approval, requisition_id: str, *, role: str, decision: str, rea
         _refuse(conn, rid, "already_decided", ui_trigger)
 
     reason = reason if decision == "reject" else None
-    conn.execute(
-        "insert into requisition_decisions (tenant_id, pod_id, requisition_id, step, decision, reason)"
-        " select tenant_id, pod_id, id, %s, %s, %s from requisitions where id = %s",
-        (step, decision, reason, rid),
-    )
+    try:
+        with conn.transaction():  # a savepoint: a refusal by the database undoes only the insert, so its event still commits
+            conn.execute(
+                "insert into requisition_decisions (tenant_id, pod_id, requisition_id, step, decision, reason)"
+                " select tenant_id, pod_id, id, %s, %s, %s from requisitions where id = %s",
+                (step, decision, reason, rid),
+            )
+    except (psycopg.errors.CheckViolation, psycopg.errors.InsufficientPrivilege) as exc:
+        code = _db_refusal(exc)
+        if code is None:
+            raise
+        _refuse(conn, rid, code, ui_trigger)
     emit(conn, "requisition_decision_recorded", ui_trigger,
          {"requisition_id": rid, "step": step, "decision": decision, **({"reason": reason} if reason else {})})
 

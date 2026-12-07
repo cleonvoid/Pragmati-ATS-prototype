@@ -64,7 +64,10 @@ REQUISITION_DECISIONS = {"approve", "reject"}
 REQUISITION_REJECT_REASONS = {  # the requisition_decisions_reason check in migration 013 repeats these
     "budget_not_available", "headcount_freeze", "duplicate_request", "role_not_justified", "other",
 }
-REQUISITION_REFUSALS = {"not_an_approver", "already_decided", "not_pending", "reason_required"}
+REQUISITION_REFUSALS = {
+    "not_an_approver", "already_decided", "not_pending", "reason_required",
+    "requester_cannot_decide", "same_actor_twice", "step_not_allowed",  # raised by the database (migration 013)
+}
 SEAT_REF_PATTERN = re.compile(r"ERP-SEAT-\d{4,6}")
 PLACEHOLDER_KINDS = (
     "name", "email", "phone", "national_id", "url", "address", "employer", "salary", "birth_date", "age", "gender",
