@@ -455,12 +455,12 @@ def test_the_list_shows_positions_never_names_ids_or_pods(fresh_db, admin_conn):
 def test_item_page_is_mask_output(fresh_db, admin_conn):
     from app.config.tenants import masking_profile
     from app.core import masking
-    from app.db.session import set_guest_pod
+    from app.core import shortlists
 
     link = setup_link(admin_conn, n=1)
     cid = link["candidate_ids"][0]
     with guest_session(link) as conn:
-        set_guest_pod(conn, link["pod_id"])
+        assert shortlists.check_link(conn, link["sha256"]) == "ok"  # sets the pod from the link row
         expected = masking.mask(conn, cid, purpose="guest", profile=masking_profile("carbon_bank"))
     assert isinstance(expected, masking.Masked)
     raw = admin_conn.execute("select full_name, email, phone from candidates where id = %s", (cid,)).fetchone()

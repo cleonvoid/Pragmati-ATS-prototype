@@ -195,6 +195,17 @@ def test_fixture_rates_with_plain_stored_names():
     assert above == {}, f"over-masked above the limit: {above} (limits {PLAIN_NAME_OVER_MASK_LIMITS})"
 
 
+@pytest.mark.parametrize("text", ["Phone: 0977 - 000 - 105", "0977  000  105", "0977/000/105", "ĐT: 0977 – 000 – 105",
+                                  "Mobile:\t0977\t000\t105", "+84 977 - 000 - 105"])
+def test_spaced_phone_separators_are_masked(text):
+    """Audit, Dec 7: runs of spaces or tabs around one separator (PDF-to-text layout), en dashes and slashes are still
+    a phone: the whole number becomes [PHONE], no digit is left."""
+    from collections import Counter
+
+    out = masking()._vn_phones(text, Counter())
+    assert "[PHONE]" in out and not re.search(r"\d", out), out
+
+
 def test_middle_name_only_in_a_sequence():
     """FR-08-03 (Hoang, Dec 7): a lone middle name is never masked; inside middle + given (either order) or the full name
     it is."""

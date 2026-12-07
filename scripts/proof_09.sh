@@ -256,15 +256,17 @@ g rl /guest; check "the 122nd: 429" 429 "$GC"
 check "one guest_link_throttled event for the window" 1 "$(sql "select count(*) from events where event_name = 'guest_link_throttled' and properties->>'link_id' = '$RL_LID'")"
 
 echo "== 10. The guest role sees nothing outside its own link (AC-09-05, 16)"
-docker compose exec -T app python - carbon_bank cb-ta "$CB_LID" > "$J/scope" <<'PY'
+docker compose exec -T app python - carbon_bank "$CB_LID" "$CB_TOK" > "$J/scope" <<'PY'
 import sys
 
 import psycopg
 
 from app import settings
-from app.db.session import guest_tx, set_guest_pod
+from app.core import shortlists
+from app.db.session import guest_tx
+from app.web.guest_auth import sha256
 
-tenant, pod, lid = sys.argv[1:4]
+tenant, lid, token = sys.argv[1:4]
 ACTIVE = "select i.{col} from shortlist_items i join guest_links l on l.shortlist_id = i.shortlist_id where l.id = %(l)s and i.removed_at is null"
 SCOPE = {  # the rows this link may reach, read as the admin
     "shortlists": "select shortlist_id from guest_links where id = %(l)s",
@@ -285,7 +287,9 @@ for t in tables:
         print(t, "no_rule", "-")
         continue
     with guest_tx(tenant, lid) as conn:
-        set_guest_pod(conn, pod)
+        if shortlists.check_link(conn, sha256(token)) != "ok":  # as every guest request: sets the pod from the link row
+            print(t, "link_refused", "-")
+            continue
         seen = {str(r[0]) for r in conn.execute(f"select id from {t}")}
     print(t, f"outside={len(seen - scope[t])}", f"inside={len(seen & scope[t])}")
 PY

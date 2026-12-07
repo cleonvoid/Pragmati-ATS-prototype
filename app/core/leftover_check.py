@@ -18,9 +18,10 @@ SALARY_CUES = ("lương", "mức lương", "thu nhập", "đang nhận", "mong m
                "gross", "net", "ctc")
 SALARY_SUFFIXES = ("/tháng", "/month", "/năm", "/year")
 WORD_WINDOW = 6  # "about 6 words" of a salary cue (SPEC-08)
-# A3: 9+ digits, also joined by single spaces, dots or dashes, or around a bracket: "(0977) 000 105".
-DIGITS = re.compile(r"\d(?:(?:[ .-]|\) ?|\( ?)?\d){8,}")
-DATE_RANGE = re.compile(r"\d{1,2}[./]\d{4} ?[-–] ?\d{1,2}[./]\d{4}")  # "01.2019-12.2021": two dates, not an id
+# A3: 9+ digits, also joined by one dot, dash, en dash or slash, or around a bracket, each with any run of spaces or tabs
+# around it, or by spaces or tabs alone: "(0977) 000 105", "0977 - 000 - 105", "0977  000  105" (audit, Dec 7).
+DIGITS = re.compile(r"\d(?:(?:[ \t]*[-–./()][ \t]*|[ \t]+)?\d){8,}")
+DATE_RANGE = re.compile(r"\d{1,2}[./]\d{4}[ \t]*[-–][ \t]*\d{1,2}[./]\d{4}")  # "01.2019 - 12.2021": two dates, not an id
 EMAIL = re.compile(r"\S+@\S+\.\S+")
 URL = re.compile(r"https?://|www\.|(?<![^\W\d_])(?:linkedin|github|facebook)\.com(?![^\W\d_])", re.IGNORECASE)
 # A label line: at the start (after a bullet or a table pipe), the label, an optional "/ English gloss", then a separator

@@ -115,7 +115,7 @@ ALLOWED = {
     },
     "import_failed": {"job_id": ID, "reason": REASON},
     "import_row_discarded": {"job_id": ID, "row_id": ID},
-    "import_row_fixed": {"job_id": ID, "row_id": ID, "outcome": _code(FIX_OUTCOMES)},
+    "import_row_fixed": {"job_id": ID, "row_id": ID, "outcome": _code(FIX_OUTCOMES), "restricted": BOOL},
     "pod_note_added": {"candidate_id": ID},
     "contact_logged": {"candidate_id": ID, "pod_id": POD},
     "pool_search": {"latency_ms": LATENCY_MS, "pods_covered": COUNT, "results": COUNT},
@@ -190,6 +190,7 @@ def redact_for_viewer(
     visible_candidate_ids: set[str],
     visible_hire_ids: set[str] | None = None,
     visible_row_ids: set[str] | None = None,
+    sees_restricted: bool = True,
 ) -> tuple[dict, dict]:
     """What the event console may show a recruiter, worked out when the page is read (the stored event is untouched).
 
@@ -199,6 +200,9 @@ def redact_for_viewer(
     - the same for a `hire_id` (a hire of a candidate the viewer can't see), when `visible_hire_ids` is given;
     - the same for an import `row_id` (row 05, FR-05-15), when `visible_row_ids` is given: only the pod that uploaded the
       row's job sees it, so another pod can't link a fixed row's events to that row.
+    - an event marked `restricted` (an HR exec's fix merged into a candidate the uploader can't see, B-30) is shown to a
+      viewer who can't see restricted candidates exactly as a held row's event: outcome "held_for_hr", row_id "hidden",
+      no `restricted`.
     `visible_candidate_ids`, `visible_hire_ids` and `visible_row_ids` are lower-case ids the viewer may read.
     """
 
@@ -215,6 +219,11 @@ def redact_for_viewer(
             shown["hire_id"] = HIDDEN
         if visible_row_ids is not None and "row_id" in shown and str(shown["row_id"]).lower() not in visible_row_ids:
             shown["row_id"] = HIDDEN
+        if not sees_restricted and shown.get("restricted") is True:
+            del shown["restricted"]
+            shown["outcome"] = "held_for_hr"
+            if "row_id" in shown:  # a held row is hidden from this viewer by RLS, so its row_id shows as hidden too
+                shown["row_id"] = HIDDEN
         return shown
 
     return clean(context), clean(properties)

@@ -242,7 +242,8 @@ def test_guest_crawl_finds_no_raw_cv_text(planted, client):
 
     from app.config.tenants import masking_profile
     from app.core import masking
-    from app.db.session import guest_tx, set_guest_pod
+    from app.core import shortlists
+    from app.db.session import guest_tx
     from conftest import guest_client, make_link, make_shortlist
 
     problems = []
@@ -251,7 +252,7 @@ def test_guest_crawl_finds_no_raw_cv_text(planted, client):
         with psycopg.connect(admin_dsn(), autocommit=True) as admin:
             link = make_link(admin, make_shortlist(admin, tenant, pod, [cid]))
         with guest_tx(tenant, link["link_id"]) as conn:
-            set_guest_pod(conn, pod)
+            assert shortlists.check_link(conn, link["sha256"]) == "ok"  # sets the pod from the link row
             expected = masking.mask(conn, cid, purpose="guest", profile=masking_profile(tenant))
         assert isinstance(expected, masking.Masked)
         from app.web.guest_auth import ref

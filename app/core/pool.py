@@ -60,6 +60,12 @@ class RowResult:
     candidate_id: str | None
 
 
+def sees_restricted(role: str) -> bool:
+    """Whether this role may see a candidate who isn't standard tier (exec_band_L9). This mirrors the candidates policy;
+    import_row, a fix's event and the event console all ask here."""
+    return role == "hr_exec"
+
+
 def import_row(conn: psycopg.Connection, job: ImportJob, row: dict, fix_of: str | None = None) -> RowResult:
     """Import one parsed row (SPEC FR-01-03 shape). The caller owns the transaction.
     `fix_of`: the id of the needs-review row this is a fix of (row 05). The caller has locked that row."""
@@ -73,7 +79,7 @@ def import_row(conn: psycopg.Connection, job: ImportJob, row: dict, fix_of: str 
     matches = _find_matches(conn, email_norm, phone_norm)
 
     # The uploader may only be told about people they could see. This mirrors the candidates policy.
-    if job.uploaded_by_role != "hr_exec" and any(tier != "standard" for _, tier in matches):
+    if not sees_restricted(job.uploaded_by_role) and any(tier != "standard" for _, tier in matches):
         return _review(conn, job, row, "restricted_match", fix_of)
     if len(matches) >= 2:
         return _review(conn, job, row, "matches_two_candidates", fix_of)

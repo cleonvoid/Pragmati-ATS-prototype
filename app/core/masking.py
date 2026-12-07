@@ -116,8 +116,11 @@ _NUMBERS = (  # after the VN phones
 )
 
 # A VN phone, the first group possibly in brackets: "0977 000 105", "(0977) 000 105", "(024) 3826 1234", "+84-977…".
-# Its digits are checked in _vn_phone, so a run of the wrong length is left alone.
-_VN_PHONE = re.compile(r"(?<![\w+(])(?:\([ \t]?(?:\+84|84|0)\d{0,3}[ \t]?\)|(?:\+84|84|0))(?:[ .-]?\d){1,11}(?!\w)")
+# Groups are joined by one dot, dash, en dash or slash with any run of spaces or tabs around it, or by spaces or tabs
+# alone: "0977 - 000 - 105", "0977  000  105", "0977/000/105" (audit, Dec 7). Its digits are checked in _vn_phones, so a
+# run of the wrong length is left alone.
+_VN_PHONE = re.compile(
+    r"(?<![\w+(])(?:\([ \t]?(?:\+84|84|0)\d{0,3}[ \t]?\)|(?:\+84|84|0))(?:(?:[ \t]*[-–./][ \t]*|[ \t]+)?\d){1,11}(?!\w)")
 _CURRENCY_AFTER = re.compile(r"[ \t]*(?:vnd|vnđ|đ|usd|triệu|tỷ)(?![^\W\d_])", re.IGNORECASE)
 _SPACES = {"Zs"}  # Unicode space separators: the non-breaking space, thin spaces …
 _INVISIBLE = {"Cf"}  # format characters: zero-width spaces and joiners, the BOM, soft hyphens …

@@ -186,11 +186,14 @@ def outcome_of(result: pool.RowResult) -> str:
     return "still_needs_review"
 
 
-def record_fix(conn: psycopg.Connection, job_id: str, row_id: str, outcome: str) -> None:
+def record_fix(conn: psycopg.Connection, job_id: str, row_id: str, outcome: str, restricted: bool = False) -> None:
     """Write where the fix ended (the status the row's poll reads) and emit import_row_fixed. In the worker's
     transaction, with the import itself, so the poll never sees an outcome that didn't commit."""
     conn.execute(
         "update import_row_status set status = %s, updated_at = now() where row_id = %s",
         (STATUS_OF_OUTCOME[outcome], row_id),
     )
-    emit(conn, "import_row_fixed", FIX_UI_TRIGGER, {"job_id": str(job_id), "row_id": str(row_id), "outcome": outcome})
+    properties = {"job_id": str(job_id), "row_id": str(row_id), "outcome": outcome}
+    if restricted:  # the true outcome is stored; the console shows a viewer who can't see the candidate a held row
+        properties["restricted"] = True
+    emit(conn, "import_row_fixed", FIX_UI_TRIGGER, properties)

@@ -444,13 +444,14 @@ def test_only_masking_uses_the_masker_role():
 
 
 def test_guest_tx_and_masker_tx_connect_as_their_roles(fresh_db, admin_conn):
-    from app.db.session import guest_tx, masker_tx, set_guest_pod
+    from app.db.session import guest_tx, masker_tx
+    from app.core import shortlists
 
     link = make_link(admin_conn, make_shortlist(admin_conn, "silico", "pod-a", standard_candidates(admin_conn, "silico", 1)), mint=False)
     with guest_tx("silico", link["link_id"]) as conn:
         assert conn.execute("select current_user, current_setting('app.role'), current_setting('app.guest_link_id'), "
                             "current_setting('app.pod_id', true)").fetchone() == (GUEST, "guest", link["link_id"], "")
-        set_guest_pod(conn, "pod-a")
+        assert shortlists.check_link(conn, link["sha256"]) == "ok"  # sets the pod from the link row
         assert conn.execute("select current_setting('app.pod_id')").fetchone()[0] == "pod-a"
     with masker_tx("silico", "pod-a", link["link_id"]) as conn:
         assert conn.execute("select current_user, current_setting('app.role'), current_setting('app.guest_link_id'), "
@@ -467,7 +468,8 @@ def masker_backends(admin) -> int:
 def test_guest_mask_reads_through_the_masker_and_matches_the_sharers_preview(fresh_db, admin_conn):
     from app.config.tenants import masking_profile
     from app.core import masking
-    from app.db.session import guest_tx, set_guest_pod, tenant_tx
+    from app.db.session import guest_tx, tenant_tx
+    from app.core import shortlists
     from app.web.auth import Persona
 
     a = standard_candidates(admin_conn, "silico", 1)[0]
@@ -475,7 +477,7 @@ def test_guest_mask_reads_through_the_masker_and_matches_the_sharers_preview(fre
     with tenant_tx(Persona("silico_pod_a", "silico", "pod-a", "recruiter")) as conn:
         expected = masking.mask(conn, a, purpose="preview", profile=masking_profile("silico"))
     with guest_tx("silico", link["link_id"]) as conn:
-        set_guest_pod(conn, "pod-a")
+        assert shortlists.check_link(conn, link["sha256"]) == "ok"  # sets the pod from the link row
         got = masking.mask(conn, a, purpose="guest", profile=masking_profile("silico"))
     assert isinstance(got, masking.Masked) and got.text == expected.text
     assert masker_backends(admin_conn) == 0, "mask() closed its masker connection"
@@ -488,19 +490,20 @@ def test_guest_mask_reads_through_the_masker_and_matches_the_sharers_preview(fre
 def test_guest_mask_refuses_off_link_revoked_and_no_link(fresh_db, admin_conn):
     from app.config.tenants import masking_profile
     from app.core import masking
-    from app.db.session import guest_tx, set_guest_pod, tenant_tx
+    from app.db.session import guest_tx, tenant_tx
+    from app.core import shortlists
     from app.web.auth import Persona
 
     a, d = standard_candidates(admin_conn, "silico", 2)
     link = make_link(admin_conn, make_shortlist(admin_conn, "silico", "pod-a", [a]), mint=False)
     before = admin_conn.execute("select count(*) from events where event_name like 'cv_mask%%'").fetchone()[0]
     with guest_tx("silico", link["link_id"]) as conn:
-        set_guest_pod(conn, "pod-a")
+        assert shortlists.check_link(conn, link["sha256"]) == "ok"  # sets the pod from the link row
         with pytest.raises(masking.CandidateNotVisible):
             masking.mask(conn, d, purpose="guest", profile=masking_profile("silico"))
     admin_conn.execute("update guest_links set revoked_at = now() where id = %s", (link["link_id"],))
     with guest_tx("silico", link["link_id"]) as conn:
-        set_guest_pod(conn, "pod-a")
+        assert shortlists.check_link(conn, link["sha256"]) == "gone"  # sets the pod from the link row
         with pytest.raises(masking.CandidateNotVisible):
             masking.mask(conn, a, purpose="guest", profile=masking_profile("silico"))
     with tenant_tx(Persona("silico_pod_a", "silico", "pod-a", "recruiter")) as conn:  # no app.guest_link_id at all
@@ -525,11 +528,12 @@ def test_emit_tenant_context_is_unchanged_outside_a_guest_transaction(fresh_db, 
 
 def test_emit_in_a_guest_transaction_carries_the_link(fresh_db, admin_conn):
     from app.core.events import emit
-    from app.db.session import guest_tx, set_guest_pod
+    from app.db.session import guest_tx
+    from app.core import shortlists
 
     link = make_link(admin_conn, make_shortlist(admin_conn, "silico", "pod-a", standard_candidates(admin_conn, "silico", 1)), mint=False)
     with guest_tx("silico", link["link_id"]) as conn:
-        set_guest_pod(conn, "pod-a")
+        assert shortlists.check_link(conn, link["sha256"]) == "ok"  # sets the pod from the link row
         event_id = emit(conn, "pool_search", "pytest", {"results": 1})
     ctx = admin_conn.execute("select tenant_context from events where id = %s", (event_id,)).fetchone()[0]
     assert ctx == {"tenant_id": "silico", "pod_id": "pod-a", "role": "guest", "guest_link_id": link["link_id"]}
@@ -634,7 +638,8 @@ def test_mask_opens_the_masker_only_for_guests(fresh_db, admin_conn, monkeypatch
     from app.core import masking
     from app.core.events import MASK_PURPOSES
     from app.db import session
-    from app.db.session import guest_tx, set_guest_pod, tenant_tx
+    from app.db.session import guest_tx, tenant_tx
+    from app.core import shortlists
     from app.web.auth import Persona
 
     calls, real = [], session.masker_tx
@@ -647,7 +652,7 @@ def test_mask_opens_the_masker_only_for_guests(fresh_db, admin_conn, monkeypatch
     a = standard_candidates(admin_conn, "silico", 1)[0]
     link = make_link(admin_conn, make_shortlist(admin_conn, "silico", "pod-a", [a]), mint=False)
     with guest_tx("silico", link["link_id"]) as conn:
-        set_guest_pod(conn, "pod-a")
+        assert shortlists.check_link(conn, link["sha256"]) == "ok"  # sets the pod from the link row
         assert isinstance(masking.mask(conn, a, purpose="guest", profile=masking_profile("silico")), masking.Masked)
     assert calls == [("silico", "pod-a", link["link_id"])], "guest: exactly one masker connection"
     internal = sorted(MASK_PURPOSES - {"guest"})

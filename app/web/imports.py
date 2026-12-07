@@ -94,10 +94,13 @@ def _personas():
 REVIEW_STATUSES = ("needs_review", "discarded", "fix_queued", "imported_after_edit")
 ROW_SELECT = """
     select r.id::text, r.row_no, r.status, r.reason, r.raw, r.edited, r.candidate_id::text, r.fix_outcome,
-           j.board, j.uploaded_by_pod
+           j.board, j.uploaded_by_pod,
+           r.candidate_id is not null and not exists (select 1 from candidates c where c.id = r.candidate_id) as hidden
       from import_rows r join import_jobs j on j.id = r.job_id
 """
-ROW_KEYS = ("id", "row_no", "status", "reason", "raw", "edited", "candidate_id", "fix_outcome", "board", "uploaded_by_pod")
+# hidden: the row went to a candidate this viewer's RLS hides (an HR exec's fix merged into exec_band_L9): shown as held.
+ROW_KEYS = ("id", "row_no", "status", "reason", "raw", "edited", "candidate_id", "fix_outcome", "board", "uploaded_by_pod",
+            "hidden")
 FIELD_MAX, SKILLS_MAX = 200, 500  # characters, per field of the Edit and import form (FR-05-11)
 PHONE_NOT_RECOGNISED = "Phone not recognised: check the number"  # never followed by the value (FIX-03)
 # The 409 note when a fix can't be queued, by the row's status now (SPEC-05 API contract).
@@ -135,7 +138,9 @@ def _shown(fields: dict | None) -> list[tuple[str, str]]:
 
 def review_view(row: dict, typed: dict | None = None) -> dict:
     """What _review_row.html shows. `typed`: the form as just submitted (a 422 re-shows it, filled in)."""
-    view = {k: row[k] for k in ("id", "row_no", "status", "reason", "candidate_id", "fix_outcome")}
+    view = {k: row[k] for k in ("id", "row_no", "status", "reason", "candidate_id", "fix_outcome", "hidden")}
+    if row["hidden"]:
+        return view  # rendered as a held row: nothing else of it is shown
     view["fields"] = _shown(row["raw"])
     view["editable"] = can_edit(row)
     view["form"], view["edited_fields"] = [], []
@@ -181,9 +186,13 @@ def import_job_page(request: Request, job_id: UUID, persona: Annotated[Persona, 
                 (str(job_id), list(REVIEW_STATUSES)),
             )]
             # "Fixed later": from the pod-private status table, so a row held for HR is counted without being shown.
+            # A fix merged into a candidate this viewer can't see counts as held, as its row shows (B-30).
             imported, held, total = conn.execute(
-                "select count(*) filter (where status = 'imported_after_edit'), count(*) filter (where status = 'held_for_hr'),"
-                " count(*) from import_row_status where job_id = %s",
+                "select count(*) filter (where s.status = 'imported_after_edit' and not coalesce(h.hidden, false)),"
+                " count(*) filter (where s.status = 'held_for_hr' or coalesce(h.hidden, false)), count(*)"
+                " from import_row_status s left join lateral (select r.candidate_id is not null and not exists"
+                " (select 1 from candidates c where c.id = r.candidate_id) as hidden from import_rows r where r.id = s.row_id) h"
+                " on true where s.job_id = %s",
                 (str(job_id),),
             ).fetchone()
             fixed = {"imported": imported, "held": held} if total else None
@@ -339,4 +348,6 @@ def fix_row_status(request: Request, job_id: UUID, row_id: UUID, persona: Annota
         return fix_status_response(request, job_id, row_id, found[0])
     if row is None:
         return fragment_404("This row is not available.")
+    if row["hidden"]:  # merged into a candidate this viewer can't see: the same answer as a held row (B-30)
+        return fix_status_response(request, job_id, row_id, "held_for_hr")
     return review_response(request, job_id, row)
