@@ -108,6 +108,15 @@ PERSONAS = {
 }
 
 
+# Row 10: an approver persona's role → the DB login role its requests connect as (migration 013, approval_steps).
+APPROVER_DB_ROLES = {"branch_manager": "pragmati_branch_approver", "risk_approver": "pragmati_risk_approver"}
+
+
+def approver_db_role(role: str) -> str | None:
+    """The login role an approver persona connects as, or None for a role that isn't an approver."""
+    return APPROVER_DB_ROLES.get(role)
+
+
 def find_persona(tenant_id: str, pod_id: str, role: str) -> str | None:
     """The persona key for this exact combination, or None if it isn't one we issue."""
     for key, p in PERSONAS.items():

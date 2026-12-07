@@ -26,6 +26,24 @@ def tenant_tx(persona: Persona) -> Iterator[psycopg.Connection]:
 
 
 @contextmanager
+def approver_tx(persona) -> Iterator[psycopg.Connection]:
+    """For an approver persona's requests (row 10): connects as that persona's own login role (tenants.py maps the role),
+    whose grants reach only requisitions, their decisions and requisition events (migration 013). The database checks
+    the step against that login role (current_user), not against app.role. A persona with no approver role: KeyError."""
+    from app.config.tenants import approver_db_role
+
+    login_role = approver_db_role(persona.role)
+    if login_role is None:
+        raise KeyError(f"not an approver persona: {persona.key}")
+    with psycopg.connect(settings.approver_dsn(login_role)) as conn:
+        with conn.transaction():
+            conn.execute("select set_config('app.tenant_id', %s, true)", (persona.tenant_id,))
+            conn.execute("select set_config('app.pod_id', %s, true)", (persona.pod_id,))
+            conn.execute("select set_config('app.role', %s, true)", (persona.role,))
+            yield conn
+
+
+@contextmanager
 def integration_tx(tenant_id: str) -> Iterator[psycopg.Connection]:
     """For POST /v1/erp/events only: a signed event from a client's ERP, no person behind it. It connects as its own DB
     role, pragmati_integration, which may touch only the outbox and insert events (migration 009); RLS still applies.

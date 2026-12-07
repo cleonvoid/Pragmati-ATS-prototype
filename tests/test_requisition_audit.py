@@ -76,6 +76,8 @@ def test_requisition_audit_decisions_cannot_be_updated_or_deleted_by_any_role(fr
     with psycopg.connect(__import__("conftest").app_dsn()) as conn:
         set_persona(conn, *PERSONAS["cb_recruiter"])
         assert refused(lambda: conn.execute("update requisition_decisions set decision = 'reject'"))
+    with psycopg.connect(__import__("conftest").app_dsn()) as conn:
+        assert refused(lambda: conn.execute("truncate requisition_decisions")), "app truncate"
     # The owner and the superuser: the trigger still refuses (only disabling or dropping it would not: KL-10-02).
     # The owner is under FORCE RLS, so it gets the tenant set; otherwise its update would match 0 rows and prove nothing.
     for who in ("set role pragmati_owner", "reset role"):
@@ -178,3 +180,16 @@ def test_requisition_audit_requested_by_is_set_by_the_database(fresh_db, admin_c
         conn.commit()
     assert admin_conn.execute("select requested_by from requisitions where id = %s", (rid,)).fetchone() == (
         "pragmati_app:recruiter",)
+
+
+def test_requisition_audit_seed_reset_still_empties_the_decisions(fresh_db, admin_conn):
+    """--reset drops the schema as the superuser (KL-10-02's deliberate bypass, in app/db/migrate.py reset_schema), so it
+    works with decisions present; every other path is refused (the tests above)."""
+    rid = plant_requisition(admin_conn)
+    with as_approver("cb_branch_manager") as conn:
+        decide(conn, rid, "branch")
+        conn.commit()
+    assert admin_conn.execute("select count(*) from requisition_decisions").fetchone()[0] >= 1
+    fresh_db()  # seed.run(reset=True), as `python -m app.seed --reset`
+    assert admin_conn.execute("select count(*) from requisition_decisions").fetchone()[0] == 0
+    assert admin_conn.execute("select count(*) from requisitions where title = 'Audit test requisition'").fetchone()[0] == 0

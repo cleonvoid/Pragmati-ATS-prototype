@@ -44,7 +44,8 @@ def ensure_database() -> None:
 
 
 def ensure_roles(conn: psycopg.Connection) -> None:
-    """Create the seven roles if missing, and (re)state their attributes every time."""
+    """Create the ten roles if missing, and (re)state their attributes every time. The two approver logins are
+    members of pragmati_approver (they inherit its grants, row 10)."""
     roles = [
         ("pragmati_owner", None),  # NOLOGIN: owns the tables, never connects
         ("pragmati_app", settings.app_db_password()),
@@ -53,6 +54,9 @@ def ensure_roles(conn: psycopg.Connection) -> None:
         ("pragmati_integration", settings.integration_db_password()),  # POST /v1/erp/events only (C-03-004b; grants in 009)
         ("pragmati_guest", settings.guest_db_password()),  # guest review links (row 09; grants in 012)
         ("pragmati_masker", settings.masker_db_password()),  # mask(purpose="guest") only (row 09; grants in 012)
+        ("pragmati_approver", None),  # row 10: a group role holding the approvers' grants (013); never connects
+        ("pragmati_branch_approver", settings.branch_approver_db_password()),  # the Branch manager persona's login
+        ("pragmati_risk_approver", settings.risk_approver_db_password()),  # the HQ/Risk approver persona's login
     ]
     for name, password in roles:
         exists = conn.execute("select 1 from pg_roles where rolname = %s", (name,)).fetchone()
@@ -65,13 +69,20 @@ def ensure_roles(conn: psycopg.Connection) -> None:
         )
         conn.execute(
             sql.SQL(
-                "alter role {} nosuperuser nobypassrls nocreatedb nocreaterole {}"
+                "alter role {} nosuperuser nobypassrls nocreatedb nocreaterole inherit {}"
             ).format(sql.Identifier(name), login)
         )
+    for member in ("pragmati_branch_approver", "pragmati_risk_approver"):  # idempotent: a repeat grant is a notice
+        conn.execute(sql.SQL("grant pragmati_approver to {}").format(sql.Identifier(member)))
 
 
 def reset_schema(conn: psycopg.Connection) -> None:
-    """Drop everything in public. Only `python -m app.seed --reset` calls this."""
+    """Drop everything in public. Only `python -m app.seed --reset` calls this.
+
+    The one place requisition_decisions is ever emptied (row 10): it is append-only, and its trigger refuses UPDATE,
+    DELETE and TRUNCATE for every role. Dropping the schema, as the superuser that runs this, removes the table and its
+    trigger together and fires none of them. That is the owner/superuser bypass of KL-10-02 (SPEC-10), used deliberately
+    here and nowhere else; --reset-hires never touches requisitions."""
     conn.execute("drop schema if exists public cascade")
     conn.execute("create schema public authorization pragmati_owner")
 
@@ -81,7 +92,7 @@ def prepare_schema(conn: psycopg.Connection) -> None:
     conn.execute("revoke all on schema public from public")
     conn.execute(
         "grant usage on schema public to pragmati_app, sim_role, pragmati_worker, pragmati_integration, "
-        "pragmati_guest, pragmati_masker"
+        "pragmati_guest, pragmati_masker, pragmati_approver"
     )
 
 

@@ -89,9 +89,16 @@ def test_lock_placement_withdraws_places_and_marks_placed_in_one_go(bench, clien
     assert withdrawn["pod_id"] == "pod-b"
 
 
+def silico_approval():
+    """Silico's configured ApprovalPort (ClientErpApproval from row 10; it says yes to every placement until row 12, as
+    AutoApprove did). These tests are about the placement lock, not approval."""
+    from app.config import tenants
+
+    return tenants.adapter("silico", "approval")
+
+
 def test_lock_nothing_is_kept_when_the_placement_is_rolled_back(bench, admin_conn):
     """The same transaction: if the confirm rolls back, no submittal or availability change survives."""
-    from app.adapters.auto_approve import AutoApprove
     from app.adapters.silico import NoHcmDirectory
     from app.core import hires
 
@@ -102,7 +109,7 @@ def test_lock_nothing_is_kept_when_the_placement_is_rolled_back(bench, admin_con
         with pytest.raises(RuntimeError):
             with conn.transaction():
                 set_persona(conn, "silico", "pod-a", "recruiter")
-                hires.record_offer(conn, cid, hires.HireFields(None, None, date(2027, 1, 4)), NoHcmDirectory(), AutoApprove(),
+                hires.record_offer(conn, cid, hires.HireFields(None, None, date(2027, 1, 4)), NoHcmDirectory(), silico_approval(),
                                    locks_candidate=True)
                 raise RuntimeError("roll back")
     assert submittals_of(admin_conn, cid) == {"pod-a": "active", "pod-b": "active"}
@@ -379,13 +386,12 @@ def test_race_cancel_first_then_retry_waits_and_gets_409(bench, client, admin_co
 def test_race_confirm_first_then_cancel_waits_and_gets_409(bench, admin_conn, monkeypatch):
     """Confirm and Cancel on the same accepted placement; Confirm holds the candidate row. Cancel waits for it, then
     finds the hire handed off: 409, and the placement stands."""
-    from app.adapters.auto_approve import AutoApprove
     from app.adapters.silico import NoHcmDirectory
     from app.core import hires
 
     cid, hid = accepted_placement(admin_conn)
     holder = Holding(POD_A, lambda conn: hires.confirm(conn, hid, hires.HireFields(None, None, date(2027, 1, 4)),
-                                                       NoHcmDirectory(), AutoApprove(), locks_candidate=True))
+                                                       NoHcmDirectory(), silico_approval(), locks_candidate=True))
     assert holder.result.status == "queued"
     t, out = web_in_thread(monkeypatch, "silico_pod_a", lambda c: c.post(f"/hires/{hid}/cancel"))
     assert_waits_on(admin_conn, holder)
@@ -418,13 +424,12 @@ def test_race_cancel_first_then_confirm_waits_and_gets_409(bench, admin_conn, mo
 def test_race_placement_first_then_contact_waits_and_is_placed_by_another_pod(bench, admin_conn, monkeypatch):
     """The real collision (FR-03-07): Pod A's placement holds the engineer's candidate row while Pod B logs a contact.
     Pod B waits for it, then is told "Placed by another pod": no active submittal beside the placed one."""
-    from app.adapters.auto_approve import AutoApprove
     from app.adapters.silico import NoHcmDirectory
     from app.core import hires
 
     cid = engineer_id(admin_conn, "ERP-ENG-136")
     holder = Holding(POD_A, lambda conn: hires.record_offer(conn, cid, hires.HireFields(None, None, date(2027, 1, 4)),
-                                                            NoHcmDirectory(), AutoApprove(), locks_candidate=True))
+                                                            NoHcmDirectory(), silico_approval(), locks_candidate=True))
     assert holder.result.status == "queued"
     t, out = web_in_thread(monkeypatch, "silico_pod_b", lambda c: log_contact(c, cid))
     assert_waits_on(admin_conn, holder)
@@ -462,13 +467,12 @@ def test_race_contact_committed_first_is_withdrawn_by_the_placement(bench, clien
 
 def test_race_two_pods_place_at_once_one_wins(bench, admin_conn, monkeypatch):
     """Pod A's placement holds the candidate row; Pod B's waits for it, then is refused: one queued, one 409."""
-    from app.adapters.auto_approve import AutoApprove
     from app.adapters.silico import NoHcmDirectory
     from app.core import hires
 
     cid = engineer_id(admin_conn, "ERP-ENG-136")
     holder = Holding(POD_A, lambda conn: hires.record_offer(conn, cid, hires.HireFields(None, None, date(2027, 1, 4)),
-                                                            NoHcmDirectory(), AutoApprove(), locks_candidate=True))
+                                                            NoHcmDirectory(), silico_approval(), locks_candidate=True))
     t, out = web_in_thread(monkeypatch, "silico_pod_b", lambda c: place(c, cid))
     assert_waits_on(admin_conn, holder)
     finish(holder, t, out)

@@ -51,9 +51,9 @@ def test_approver_role_group_and_logins(admin_conn):
     roles = dict(admin_conn.execute(
         "select rolname, (rolcanlogin, rolsuper, rolbypassrls, rolinherit) from pg_roles where rolname = any(%s)",
         ([GROUP, *LOGINS.values()],)).fetchall())
-    assert roles.get(GROUP) == "(f,f,f,t)", roles
+    assert roles.get(GROUP) == ("f", "f", "f", "t"), roles  # no login, not super, no bypassrls, inherit
     for login in LOGINS.values():
-        assert roles.get(login) == "(t,f,f,t)", (login, roles)
+        assert roles.get(login) == ("t", "f", "f", "t"), (login, roles)
         assert admin_conn.execute("select pg_has_role(%s, %s, 'USAGE')", (login, GROUP)).fetchone()[0], login
 
 

@@ -178,6 +178,7 @@ def test_integration_role_still_sees_and_requeues_its_own_dead_roll_off(fresh_db
 
 def test_the_kind_restriction_applies_to_pragmati_integration_only(admin_conn):
     roles = admin_conn.execute(
-        "select permissive, roles from pg_policies where tablename = 'outbox' and policyname = 'integration_rolloffs_only'"
+        # 010's integration_rolloffs_only, replaced in 013 (row 10) by one that also allows seat events
+        "select permissive, roles from pg_policies where tablename = 'outbox' and policyname = 'integration_own_kinds_only'"
     ).fetchone()
     assert roles == ("RESTRICTIVE", ["pragmati_integration"])
