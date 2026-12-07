@@ -1,6 +1,6 @@
 # INTENT-10: Requisition approval (Carbon Bank matrix) and standalone seat requests (Silico)
 
-**Status:** Draft  <!-- Draft → Approved → Building (C-NN-00X) → Proof → Done -->
+**Status:** Approved (Dec 7, Hoang; answers in SPEC-10)  <!-- Draft → Approved → Building (C-NN-00X) → Proof → Done -->
 **Roadmap row:** 10 ([ROADMAP-03](../roadmap/ROADMAP-03.md)) · **Serves:** CB-F1 (headcount request and dual matrix
 requisition approval), SI-F1 (foreign client demand intake and standalone requisition creation) · ADR-2026-002 (approval
 workflows move into scope on `full-app`) · backlog B-02 (first card) · needs row 03 (`POST /v1/erp/events`, the
@@ -54,7 +54,8 @@ SPEC ([SPEC-10](../spec/SPEC-10.md)) in one STOP. **Branch:** `feat/10-approvals
 - **The PeopleCore budget-slot check** (CB-F1 n2): Carbon Bank's `HcmDirectoryPort` checks the branch code only, as for
   hires. A budget check is a later card if Hoang wants it.
 - **Hash-chained audit records** (the handout's "SBV hash-chained" wording): append-only with the DB clock is built; a hash
-  chain is proposed as a backlog item (SPEC-10 Q3).
+  chain is backlog B-36 (SPEC-10 Q3).
 - **Escalation, reminders, delegation, SLA timers, more than two steps, conditional routing by amount.**
 - **Silico requisitions created in the UI**: SI-F1's seats come from the Bench ERP only.
-- **Real approver accounts or SSO**: approvers are picker personas, like everyone else (SPEC-10 Q1).
+- **Real approver accounts or SSO**: approvers are picker personas, like everyone else; their requests run as their own
+  DB role, `pragmati_approver` (SPEC-10, Q1).
