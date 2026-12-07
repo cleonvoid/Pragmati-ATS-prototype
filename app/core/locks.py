@@ -26,12 +26,14 @@ from dataclasses import dataclass
 before_locking = None
 
 
-# The runtime check (Hoang, C-09-003 approval): each kind of row has a rank in the one lock order (the outbox row, 3, is
-# locked by the outbox module, not here). lock_for_update remembers, per connection and transaction, the highest rank it
-# has locked and refuses a lower one before taking it, unless it is a row this transaction already holds (re-locking a held
+# The runtime check (Hoang, C-09-003 approval): each kind of row has a rank in the one lock order. lock_for_update, and
+# note_locks for the locks taken elsewhere (the outbox row, 3, by the outbox module, Retry and the roll-off receive;
+# submittals, 7, by their updates in placements and availability; Hoang, C-09-004 approval), remember per connection and
+# transaction the highest rank locked and refuse a lower one before taking it, unless it is a row this transaction already holds (re-locking a held
 # row never waits, so it can't close a cycle). The transaction is told apart by its id: a row lock always gives the
 # transaction one, so a new transaction on the same connection starts again.
-RANKS = {"shortlist": 1, "guest link": 2, "import row": 4, "candidate": 5, "hire": 6}
+# Not tracked: any other plain UPDATE (it locks its rows too); the rule for those is KL-03-02 (CLAUDE.md).
+RANKS = {"shortlist": 1, "guest link": 2, "outbox row": 3, "import row": 4, "candidate": 5, "hire": 6, "submittals": 7}
 _taken = weakref.WeakKeyDictionary()  # connection -> (transaction id, (highest rank, its kind), {(kind, row id) held})
 
 
@@ -49,6 +51,13 @@ def _check_order(conn, xid: str, asked: list[tuple[str, str]]) -> None:
             raise LockOrderViolation(f"{kind} row asked for after a {highest[1]} row in the same transaction")
         highest = max(highest, (RANKS[kind], kind))
     _taken[conn] = (xid, highest, rows | set(asked))
+
+
+def note_locks(conn, *rows: tuple[str, str | None]) -> None:
+    """Report locks taken outside lock_for_update, as (kind, row id) pairs, right before the statement that takes them:
+    raises LockOrderViolation if they break the order, and remembers them otherwise."""
+    xid = conn.execute("select pg_current_xact_id()::text").fetchone()[0]
+    _check_order(conn, xid, [(kind, str(row_id)) for kind, row_id in rows])
 
 
 @dataclass(frozen=True)
@@ -84,12 +93,10 @@ def lock_for_update(
     simply not locked, and the caller's own read of the hire then finds nothing."""
     if before_locking is not None:
         before_locking(conn)
-    # pg_current_xact_id() assigns the id now if the transaction has none yet; the first lock would assign one anyway.
-    xid = conn.execute("select pg_current_xact_id()::text").fetchone()[0]
-    asked = [(kind, str(given)) for kind, given in (
+    # note_locks reads pg_current_xact_id(), which assigns the id now if needed; the first lock would assign one anyway.
+    note_locks(conn, *[(kind, given) for kind, given in (
         ("shortlist", shortlist_id), ("guest link", link_id), ("import row", import_row_id), ("candidate", candidate_id),
-        ("hire", hire_id if candidate_id is not None else None)) if given is not None]
-    _check_order(conn, xid, asked)
+        ("hire", hire_id if candidate_id is not None else None)) if given is not None])
     if shortlist_id is not None:
         conn.execute("select 1 from shortlists where id = %s for update", (str(shortlist_id),))
     if link_id is not None:

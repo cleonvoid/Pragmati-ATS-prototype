@@ -16,7 +16,7 @@ from datetime import date
 from psycopg import errors
 
 from app.core import outbox, placements
-from app.core.locks import candidate_of, lock_for_update
+from app.core.locks import candidate_of, lock_for_update, note_locks
 from app.core.events import REASON_CODES, emit
 
 # A candidate may have at most one hire in these states (the partial unique index `hires_one_open_per_candidate` in
@@ -262,6 +262,7 @@ def retry(conn, hire_id, ui_trigger: str = "hires_retry") -> Result:
     found = conn.execute("select round, candidate_id::text from hires where id = %s", (hid,)).fetchone()
     dead = None
     if found is not None:
+        note_locks(conn, ("outbox row", f"handoff:{hid}:{found[0]}"))
         outbox_row = conn.execute(
             "select id::text, status from outbox where idempotency_key = %s for update", (f"handoff:{hid}:{found[0]}",)
         ).fetchone()

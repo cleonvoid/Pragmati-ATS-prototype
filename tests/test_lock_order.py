@@ -300,6 +300,52 @@ def test_runtime_check_catches_the_older_kinds_too(fresh_db, admin_conn, app_con
             locks.lock_for_update(app_conn, shortlist_id=str(uuid.uuid4()))
 
 
+def test_runtime_check_catches_an_outbox_row_after_a_candidate(fresh_db, admin_conn, app_conn):
+    """Hoang, C-09-004 approval: the outbox row (rank 3) and submittals (rank 7) report to the same check."""
+    from app.core import locks, outbox, placements
+
+    cid = standard_candidates(admin_conn, "carbon_bank", 1)[0]
+    with app_conn.transaction():
+        _as_cb_exec(app_conn)
+        locks.lock_for_update(app_conn, cid)
+        with pytest.raises(locks.LockOrderViolation, match="outbox row"):
+            outbox.lock(app_conn, str(uuid.uuid4()))
+    with app_conn.transaction():
+        _as_cb_exec(app_conn)
+        placements.release(app_conn, str(uuid.uuid4()))  # submittals (7), a no-op here
+        with pytest.raises(locks.LockOrderViolation, match="candidate"):
+            locks.lock_for_update(app_conn, cid)
+
+
+def find_untracked_outbox_locks(folder: Path) -> list[tuple[str, int]]:
+    """(file, line) of every outbox row lock in a function that doesn't call note_locks (the runtime check's hook)."""
+    hits = []
+    for path in sorted(folder.rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        docs = _docstrings(tree)
+        for fn in ast.walk(tree):
+            if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            tracked = any(isinstance(n, ast.Call) and "note_locks" in (getattr(n.func, "id", None), getattr(n.func, "attr", None))
+                          for n in ast.walk(fn))
+            hits += [(str(path.relative_to(folder)), node.lineno) for node, text in _strings(fn)
+                     if id(node) not in docs and ROW_LOCK.search(text) and re.search(r"\boutbox\b", text) and not tracked]
+    return sorted(set(hits))
+
+
+def test_every_outbox_row_lock_reports_its_rank(tmp_path):
+    assert find_untracked_outbox_locks(APP) == []
+    (tmp_path / "planted.py").write_text(
+        "from app.core.locks import note_locks\n"
+        "def untracked(conn, i):\n"
+        "    conn.execute('select 1 from outbox where id = %s for update', (i,))\n"  # line 3
+        "def tracked(conn, i):\n"
+        "    note_locks(conn, ('outbox row', i))\n"
+        "    conn.execute('select 1 from outbox where id = %s for update', (i,))\n"
+    )
+    assert find_untracked_outbox_locks(tmp_path) == [("planted.py", 3)]
+
+
 # 2. One true interleaving: Retry vs the worker ----------------------------------------------------------------------
 
 
