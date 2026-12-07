@@ -133,3 +133,52 @@ def test_approver_role_cannot_create_a_requisition(seeded_db):
     with connect("cb_branch_manager") as conn:
         assert denied(conn, "insert into requisitions (tenant_id, pod_id, title, headcount, source, status)"
                             " values ('carbon_bank', 'cb-ta', 'x', 1, 'app', 'open')")
+
+
+# approval_steps: only the owner writes it (Hoang, C-10-003 approval) -------------------------------------------------
+
+def _writer_dsns() -> dict:
+    import os
+
+    from conftest import _dsn, app_dsn, guest_dsn, masker_dsn, sim_dsn, worker_dsn
+
+    return {
+        "pragmati_app": app_dsn(),
+        "pragmati_branch_approver": approver_dsn("cb_branch_manager"),
+        "pragmati_risk_approver": approver_dsn("cb_risk_approver"),
+        "pragmati_guest": guest_dsn(),
+        "pragmati_masker": masker_dsn(),
+        "pragmati_integration": _dsn("pragmati_integration", os.environ["INTEGRATION_DB_PASSWORD"]),
+        "pragmati_worker": worker_dsn(),
+        "sim_role": sim_dsn(),
+    }
+
+
+APPROVAL_STEPS_WRITES = [
+    "insert into approval_steps (tenant_id, step, db_role) values ('carbon_bank', 'hq_risk', 'pragmati_branch_approver')",
+    "update approval_steps set db_role = 'pragmati_branch_approver'",
+    "delete from approval_steps",
+    "truncate approval_steps",
+]
+
+
+@pytest.mark.parametrize("sql", APPROVAL_STEPS_WRITES, ids=["insert", "update", "delete", "truncate"])
+@pytest.mark.parametrize("role", sorted(_writer_dsns()))
+def test_approver_role_only_the_owner_writes_approval_steps(seeded_db, admin_conn, role, sql):
+    before = admin_conn.execute("select * from approval_steps order by 1, 2, 3").fetchall()
+    with psycopg.connect(_writer_dsns()[role]) as conn:
+        set_persona(conn, "carbon_bank", "cb-ta", "recruiter")
+        assert denied(conn, sql), f"{role} may run: {sql}"
+    assert admin_conn.execute("select * from approval_steps order by 1, 2, 3").fetchall() == before
+
+
+def test_approver_role_approval_steps_writers_in_the_catalog(admin_conn):
+    """Every role but the owner (and superusers) lacks insert, update, delete and truncate on approval_steps."""
+    writers = admin_conn.execute(
+        "select r.rolname from pg_roles r where not r.rolsuper and r.rolname <> 'pragmati_owner' and r.rolname not like 'pg\\_%' "
+        "and (has_table_privilege(r.oid, 'approval_steps', 'INSERT') or has_table_privilege(r.oid, 'approval_steps', 'UPDATE') "
+        "  or has_table_privilege(r.oid, 'approval_steps', 'DELETE') or has_table_privilege(r.oid, 'approval_steps', 'TRUNCATE'))"
+    ).fetchall()
+    assert writers == []
+    assert admin_conn.execute("select tableowner from pg_tables where tablename = 'approval_steps'").fetchone() == (
+        "pragmati_owner",)
