@@ -1,6 +1,6 @@
 # PLAN-08: Blind CV and Carbon Bank masking
 
-**Status:** Building (C-08-004 done) — next: C-08-005, the blind route  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
+**Status:** Building (C-08-005 done, browser checks H-08-005-1/2 pending) — next: C-08-006, proof_08.sh  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
 **Spec:** [SPEC-08](../spec/SPEC-08.md) · **Branch:** `feat/08-blind-cv` (off `full-app`) · **Mode:** full workflow, Opus
 **Estimate:** about 7.5 h (Step 0 20 m, C-001 90 m, C-002 45 m, C-003 100 m, C-004 60 m, C-005 45 m, C-006 + reruns 75 m). Cut: Dec 14 EOD (ICT).
 
@@ -52,7 +52,7 @@ would replace main's image). On `full-app` only:
 | C-08-003 | Masker rules + tenant profile + boilerplate stripping | 02, 03, 04, 07 | Rule tests for CV-PII-01…18 pass; 121 fixtures: 0 withheld, over-masked ≤ 16 | done | opus |
 | C-08-003b | Review fixes: accents, handles, phones (normalise), labels, dash, email local part, employer section, IPv4 and date ranges; per-kind over-mask counts | 02, 03, 05, 06 | Rule tests for CV-PII-01…26 and `test_fixture_rates` (per tenant and kind) pass | done | opus |
 | C-08-004 | `mask()`: RLS read, known values, check, events, typed result; CLAUDE.md events | 01, 05, 09, 12 | `tests/test_masking.py` passes; PII scan passes | done | opus |
-| C-08-005 | Blind route, `blind_cv.html`, CV-tab link; browser checks | 01, 08, 13 | `test_blind_cv_route.py` and `test_cv_text_paths.py` pass | todo | opus |
+| C-08-005 | Blind route, `blind_cv.html`, CV-tab link; browser checks | 01, 08, 13 | `test_blind_cv_route.py` and `test_cv_text_paths.py` pass | done | opus |
 | C-08-006 | `proof_08.sh`, latency, reruns of proofs 01–07 and the full suite | 10, 11 | `PROOF-08: N PASS / 0 FAIL`; p95 ≤ 50 ms; each `PROOF-0N: … / 0 FAIL`; pytest `0 failed, M passed` | todo | opus |
 
 ## Trace check
