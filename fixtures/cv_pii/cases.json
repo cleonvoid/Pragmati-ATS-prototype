@@ -478,6 +478,45 @@
     "Đại học Bách Khoa Hà Nội (2012-2016)"
    ],
    "note": "C-08-003b review 7: employers only under a work-experience heading, never a bullet; a school with years is kept"
+  },
+  {
+   "case_id": "CV-PII-27",
+   "tenant": "silico",
+   "name": "Kim Bảo Trâm",
+   "email": "test.cvpii.kim.bao.tram@example.vn",
+   "phone": "0977000127",
+   "cv_text": "--- Trang 1 / Page 1 ---\nHọ tên / Name: Kim Bảo Trâm\nKỹ năng / Skills: Go, SQL\nII. QUÁ TRÌNH CÔNG TÁC:\nCông ty Cổ phần Thử Nghiệm Alpha / Alpha Test JSC (2018–2021)\n- Built the payment service.\nIII. HỌC VẤN:\nĐại học Thử Nghiệm (2014–2018)\n",
+   "expect": "masked",
+   "absent": [
+    "Công ty Cổ phần Thử Nghiệm Alpha",
+    "Alpha Test JSC"
+   ],
+   "placeholders": {
+    "EMPLOYER": 2
+   },
+   "kept": [
+    "Đại học Thử Nghiệm (2014–2018)"
+   ],
+   "note": "C-08-003b A: a numbered, upper-case Vietnamese heading with a colon (Quá trình công tác)"
+  },
+  {
+   "case_id": "CV-PII-28",
+   "tenant": "silico",
+   "name": "Nghiêm Đức Tài",
+   "email": "test.cvpii.nghiem.duc.tai@example.vn",
+   "phone": "0977000128",
+   "cv_text": "--- Trang 1 / Page 1 ---\nHọ tên / Name: Nghiêm Đức Tài\nKỹ năng / Skills: Go, SQL\nEmployment History\nBeta Test Software Ltd (2020–2023)\n- Led the data team.\nEducation\nTest University of Technology (2016–2020)\n",
+   "expect": "masked",
+   "absent": [
+    "Beta Test Software Ltd"
+   ],
+   "placeholders": {
+    "EMPLOYER": 1
+   },
+   "kept": [
+    "Test University of Technology (2016–2020)"
+   ],
+   "note": "C-08-003b A: an English heading that doesn't start with Experience (Employment History)"
   }
  ]
 }

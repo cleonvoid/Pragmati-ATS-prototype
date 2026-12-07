@@ -146,15 +146,15 @@ NAME_OR_PAGE_LINE = re.compile(r"^(?:-+ .* -+|Page \d+ of \d+|Họ tên / Name:.
 
 
 def test_check_alone_on_planted_items():
-    """The check on each raw case (name line and page markers removed). Not caught, on purpose: employers (14, 26),
+    """The check on each raw case (name line and page markers removed). Not caught, on purpose: employers (14, 26-28),
     handles (20, lowercase, so A2 leaves them to the masker) and the cases that plant nothing for the check (17, 23)."""
     missed = set()
     for case in CASES:
         text = "\n".join(line for line in case["cv_text"].splitlines() if not NAME_OR_PAGE_LINE.match(line))
         if not find_leftovers(text, case["name"].split(), check_money=MONEY[case["tenant"]]):
             missed.add(case["case_id"])
-    expected = {"CV-PII-14", "CV-PII-17", "CV-PII-20", "CV-PII-23", "CV-PII-26"}
-    assert len(CASES) == 26 and missed == expected, f"not caught by the check alone: {sorted(missed)}"
+    expected = {"CV-PII-14", "CV-PII-17", "CV-PII-20", "CV-PII-23", "CV-PII-26", "CV-PII-27", "CV-PII-28"}
+    assert len(CASES) == 28 and missed == expected, f"not caught by the check alone: {sorted(missed)}"
 
 
 def _imports(path: Path) -> list[tuple[str, list[str]]]:

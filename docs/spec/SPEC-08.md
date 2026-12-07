@@ -129,6 +129,8 @@ Today's figure covers all 121: the two nameless CVs still go through the email a
 | CV-PII-24 | CB | Email `test@example.vn` and "Wrote a test plan": only the full email is masked | masked, prose kept |
 | CV-PII-25 | Silico | Email `data@example.vn` and "data" in prose: only the full email is masked | masked, prose kept |
 | CV-PII-26 | Silico | Employers only under a work-experience heading; a bullet and a school with years are kept | masked, lines kept |
+| CV-PII-27 | Silico | Employers under "II. QUÁ TRÌNH CÔNG TÁC:" (numbered, upper case, colon) | masked |
+| CV-PII-28 | Silico | Employers under "Employment History" | masked |
 
 ## Flows
 1. **Masked.** A signed-in recruiter opens a candidate's CV tab and clicks "Blind CV". `GET /candidates/{id}/blind` →
@@ -305,6 +307,10 @@ changes templates (`candidate.html`, new `blind_cv.html`), PROOF also reruns `pr
   and the check needs a cue nearby.
 - **A business amount phrased like pay** ("doanh số … /tháng", "expected revenue 2 tỷ") can be held back by mistake.
 - **H-D6 stays projected** until real bank CVs exist: the "withheld ≤ 5%" target can't be measured on fixtures.
+- **Employers under a heading the masker doesn't know stay visible** (Hoang, Dec 7). Known: Kinh nghiệm, Kinh nghiệm làm việc,
+  Quá trình công tác, Quá trình làm việc, Lịch sử công tác, Experience, Work / Professional Experience, Employment / Work /
+  Career History, compared without numbering, bullets, a trailing colon, diacritics or case. This fails open on purpose:
+  employers are a client preference (SI-F5), not personal data, and the check can't see them.
 - **The check can't see employer names, referee lines or unlabelled addresses**: those rely on the masker only. Labelled
   addresses, birth dates, gender, ethnicity, religion and marital status are caught by the label detector (C-08-002).
   Measured: the check alone catches 16 of the 18 planted items (not 14, employers; not 17, which plants nothing for it).

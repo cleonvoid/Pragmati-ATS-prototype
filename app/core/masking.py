@@ -94,14 +94,20 @@ _TONES = {chr(0x300), chr(0x301), chr(0x303), chr(0x309), chr(0x323)}  # the fiv
 
 # A work-experience entry: "<employer> (<years>)", the employer possibly "VN name / EN name" (FR-08-06). Never a bullet.
 _EMPLOYER_LINE = re.compile(r"([ \t]*)([^\s\-•*].*?)([ \t]*\((?:19|20)\d\d[ \t]*[–-][^)\n]*\)[ \t]*)")
-# Employers are masked only between a work-experience heading and the next known heading.
-_EXPERIENCE_HEADING = re.compile(r"[ \t#]*(?:kinh nghiệm|work experience|experience)(?![^\W\d_])(?!.*[:：])", re.I)
-_OTHER_HEADING = re.compile(
-    r"[ \t#]*(?:học vấn|education|dự án|projects?|hoạt động|activities|thành tích|achievements?|kỹ năng|skills|chứng chỉ"
-    r"|certificat\w*|sở thích|interests|mục tiêu|objective|tóm tắt|summary|thông tin cá nhân|personal|giải thưởng|awards?"
-    r"|ngôn ngữ|languages?|người tham chiếu|references?)(?![^\W\d_])(?!.*\()",  # "Personal project (2020–…)" isn't one
-    re.I,
+# Employers are masked only between a work-experience heading and the next known heading. Headings are compared after
+# _heading (no numbering, bullet or trailing colon, no diacritics, lower case); a "VN / EN" heading matches on either half.
+# Known limit (SPEC-08): employers under a heading not listed here stay visible (a client preference, SI-F5, not PII).
+_EXPERIENCE_HEADINGS = (
+    "kinh nghiem", "kinh nghiem lam viec", "qua trinh cong tac", "qua trinh lam viec", "lich su cong tac",
+    "experience", "work experience", "professional experience", "employment history", "work history", "career history",
 )
+_OTHER_HEADINGS = (
+    "hoc van", "education", "du an", "project", "projects", "hoat dong", "activities", "thanh tich", "achievement",
+    "achievements", "ky nang", "skills", "chung chi", "certificates", "certifications", "so thich", "interests", "muc tieu",
+    "objective", "tom tat", "summary", "thong tin ca nhan", "personal information", "giai thuong", "award", "awards",
+    "ngon ngu", "languages", "nguoi tham chieu", "references",
+)
+_HEADING_LEAD = re.compile(r"[ \t#]*(?:[-•*][ \t]*)?(?:(?:[IVXLC]+|\d+)[.)][ \t]*)?", re.IGNORECASE)
 
 
 def _normalise(text: str) -> str:
@@ -263,14 +269,30 @@ def _names(text: str, full_name: str, emails: tuple, counts: Counter) -> str:
     return "".join(out) + text[pos:]
 
 
+def _heading(line: str) -> str | None:
+    """The line as a heading ("II. QUÁ TRÌNH CÔNG TÁC:" -> "qua trinh cong tac"), or None if it holds a value or a date."""
+    text = line[_HEADING_LEAD.match(line).end() :].strip().rstrip(":：").strip()
+    if not text or re.search(r"[:：(\d]", text):
+        return None
+    return _plain(text)
+
+
+def _is_heading(heading: str | None, names: tuple) -> bool:
+    """Either half of "VN / EN" starts with one of the names, as whole words ("kinh nghiem bo sung" counts)."""
+    return heading is not None and any(
+        half.strip() == name or half.strip().startswith(name + " ") for half in heading.split("/") for name in names
+    )
+
+
 def _employers(text: str, counts: Counter) -> str:
     """When the profile masks employers (D1): under a work-experience heading, up to the next known heading, an entry
     line's employer becomes [EMPLOYER] (each half of "VN / EN"). Bullets and other sections are left alone."""
     lines, inside = text.split("\n"), False
     for i, line in enumerate(lines):
-        if _EXPERIENCE_HEADING.match(line):
+        heading = _heading(line)
+        if _is_heading(heading, _EXPERIENCE_HEADINGS):
             inside = True
-        elif _OTHER_HEADING.match(line):
+        elif _is_heading(heading, _OTHER_HEADINGS):
             inside = False
         elif inside and (m := _EMPLOYER_LINE.fullmatch(line)):
             halves = m.group(2).split(" / ")
