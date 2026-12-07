@@ -59,7 +59,11 @@ def find_leftovers(*args, **kw):
         (unicodedata.normalize("NFD", "Nơi ở: Hà Nội"), "", False, "leftover_label"),  # NFD text
         ("Năm sinh / Birth year: 1995", "", False, "leftover_label"),
         ("Ngày sinh: [BIRTH_DATE], Quận 5", "", False, "leftover_label"),  # a placeholder, then more
-        ("DOB 1995", "", False, "leftover_label"),  # no colon
+        ("Địa chỉ: 12 Lê Lợi", "", False, "leftover_label"),
+        ("| Giới tính | Nữ |", "", False, "leftover_label"),  # a table row
+        ("DOB  01/02/1998", "", False, "leftover_label"),  # 2+ spaces (PDF table layout)
+        ("• Tôn giáo: Phật giáo", "", False, "leftover_label"),  # a bullet
+        ("Nơi ở - Quận 5\tHà Nội", "", False, "leftover_label"),  # a dash
         ("Date of birth: 01/01/1995", "", False, "leftover_label"),
         ("Giới tính / Gender: Nam", "", False, "leftover_label"),
         ("Dân tộc / Ethnicity: Kinh", "", False, "leftover_label"),
@@ -75,8 +79,24 @@ def test_catches_each_kind(text, name, check_money, code):
 @pytest.mark.parametrize(
     "text, name, check_money",
     [
+        # Every detector has at least three realistic prose lines that must not fire (Hoang, Dec 7): the 121 fixtures
+        # are no evidence against false alarms for words they never contain.
+        # name parts
         ("Số năm kinh nghiệm / Years of experience: 4", "Lê Hoài Nam", False),  # năm ≠ Nam (A1)
         ("trung bình và bình thường", "Lý Minh Bình", False),  # lowercase lone name part (A2)
+        ("Phát triển hệ thống thanh toán cho ngân hàng.", "Nguyễn Văn Thanh", False),
+        # email
+        ("Used @Transactional and @Async in Spring Boot services.", "", False),
+        ("Hỗ trợ khách hàng 24/7 @ chi nhánh Hà Nội.", "", False),
+        ("Tagged @devops.team in Slack for each release.", "", False),
+        # digits
+        ("Phiên bản 2.3.1 lên 3.0.0, Java 17, Spring 6.1.", "", False),
+        ("Đạt chứng chỉ ISO 27001:2013 năm 2020.", "", False),
+        ("Xử lý 120 000 giao dịch mỗi ngày.", "", False),
+        # URLs
+        ("Built a GitHub Actions pipeline for 12 services.", "", False),
+        ("Quảng cáo trên Facebook và LinkedIn cho chiến dịch tuyển dụng.", "", False),
+        ("Dùng HTTP/2 và HTTPS cho API nội bộ.", "", False),
         ("binh", "Lý Minh Bình", False),  # lowercase, no diacritics (A2)
         ("Lý An", "Lý An", False),  # parts under 3 letters
         ("Mã 12345678", "", False),  # 8 digits
@@ -84,6 +104,13 @@ def test_catches_each_kind(text, name, check_money, code):
         ("Lương: 45.000.000 VND", "", False),  # money only when the profile masks salary
         ("Đạt doanh số 2.000.000.000 VND năm 2023.", "", True),  # a business amount: no salary cue, and not a 10-digit id
         ("Kinh nghiệm: quản lý 50 tỷ dư nợ tại chi nhánh.", "", True),  # no salary cue
+        ("Triển khai hệ thống thanh toán xử lý 3 tỷ đồng mỗi ngày.", "", True),
+        # labels: only at the start of a line and followed by a separator
+        ("Configured the IP address table for 3 branches", "", False),
+        ("Led a gender diversity program", "", False),
+        ("Địa chỉ IP: 10.0.0.1", "", False),  # the label isn't followed by a separator
+        ("Respect for religion and culture in teams", "", False),
+        ("- Address customer complaints within 24h", "", False),
         ("Địa chỉ / Address: [ADDRESS]", "", False),  # labels followed by placeholders only
         ("Giới tính / Gender: [GENDER]", "", False),
         ("Ngày sinh / Date of birth: [BIRTH_DATE] ([AGE])", "", False),

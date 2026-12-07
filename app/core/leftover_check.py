@@ -21,9 +21,14 @@ WORD_WINDOW = 6  # "about 6 words" of a salary cue (SPEC-08)
 DIGITS = re.compile(r"\d(?:[ .-]?\d){8,}")  # A3: 9+ digits, also joined by single spaces, dots or dashes
 EMAIL = re.compile(r"\S+@\S+\.\S+")
 URL = re.compile(r"https?://|www\.|(?<![^\W\d_])(?:linkedin|github|facebook)\.com(?![^\W\d_])", re.IGNORECASE)
-LABEL = re.compile(
-    r"(?<![^\W\d_])(?:ngày sinh|năm sinh|date of birth|dob|giới tính|gender|dân tộc|ethnicity|tôn giáo|religion"
-    r"|tình trạng hôn nhân|marital status|địa chỉ|address|nơi ở)(?![^\W\d_])",
+# A label line: at the start (after a bullet or a table pipe), the label, an optional "/ English gloss", then a separator
+# (":", "-", "–", "|", a tab, or 2+ spaces of a PDF table). "IP address" in a sentence or "Địa chỉ IP:" is not one.
+LABEL_LINE = re.compile(
+    r"\s*(?:[-•*|]\s*)?"
+    r"(?:ngày sinh|năm sinh|date of birth|dob|giới tính|gender|dân tộc|ethnicity|tôn giáo|religion"
+    r"|tình trạng hôn nhân|marital status|địa chỉ|address|nơi ở)"
+    r"(?:\s*/\s*[^:：|\t\n]{1,30}?)?"
+    r"(?: ?[:：\-–|]|\t| {2,})(.*)",
     re.IGNORECASE,
 )
 PLACEHOLDER = re.compile(r"\[[A-Z_]+\]")
@@ -83,8 +88,7 @@ def find_leftovers(text: str, name_parts: list[str], *, check_money: bool) -> li
     if check_money:
         hits += ["leftover_money" for m in AMOUNT.finditer(text) if _near_salary_cue(text, m.start(), m.end())]
     for line in text.splitlines():
-        for m in LABEL.finditer(line):
-            value = PLACEHOLDER.sub("", LABEL.sub("", line[m.end() :]))
-            if re.search(r"[^\W_]", value):  # a label followed by anything but a placeholder
-                hits.append("leftover_label")
+        label = LABEL_LINE.match(line)
+        if label and re.search(r"[^\W_]", PLACEHOLDER.sub("", label.group(1))):  # a value other than a placeholder
+            hits.append("leftover_label")
     return sorted(hits, key=ORDER.index)
