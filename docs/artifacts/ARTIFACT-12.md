@@ -36,13 +36,13 @@ Where the baseline is human time (days of retyping, Slack waits, hand re-keying)
 
 | Metric | Type | Event(s) | Formula | Baseline → target |
 |---|---|---|---|---|
-| Intake time | Leading | `import_completed.duration_sec` | p95 of `duration_sec` per job | 2–4 days → same day · system part **measured** (65 rows in [N] s, `import_completed.duration_sec`); same day end to end **projected** |
+| Intake time | Leading | `import_completed.duration_sec` | p95 of `duration_sec` per job | 2–4 days → same day · system part **measured on the seed (demo run)** (65 rows in 0.037 s, `import_completed.duration_sec` summed over the 3 board jobs); same day end to end **projected** |
 | Upload accepted | SLA | `import_started` (+ HTTP 202 reply time in proof) | share of uploads answered `202` | 504 above 25 CVs → 150 rows in < 1.2 s, 0 504s · **measured** |
 | Dedupe yield | Leading | `import_completed.created`, `.merged` | `merged ÷ rows` | by eye → 21 of 65 merged · **measured** on the fixtures (their duplicates are planted); the yield on real exports is **projected** |
 | Review load | Leading | `import_completed.needs_review`, `import_row_fixed` | `fixed ÷ needs_review` (H-R2) | side sheet → ≥ 70% fixed in-app · **projected** |
 | ATS intake share | Lagging | `import_completed.created + merged`, plus pilot intake count | `(created + merged) ÷ total new candidates in the period` | Excel-first → ≥ 80% (R1) · **projected** |
 | Search coverage | Leading | `pool_search.pods_covered` | mean `pods_covered ÷ 18` (Silico) | < 10% of pool → all pods (3 in the demo seed; 18 in production) · **measured** on the seed (`pods_covered` = 3, `proof_01`) |
-| Search speed | SLA | `pool_search.latency_ms` | p95 | 4–16 h Slack wait → sub-second query · query time **measured** (`pool_search.latency_ms` p95 [X] ms (n = [n])); time to find an engineer **projected** |
+| Search speed | SLA | `pool_search.latency_ms` | p95 | 4–16 h Slack wait → sub-second query · query time **measured on the seed (demo run)** (`pool_search.latency_ms` median 4 ms (n = 6); too few searches for a p95); time to find an engineer **projected** |
 | Duplicate outreach | Lagging | `submittal_collision_blocked` | count per week | 3 recruiters per engineer per week → falling to 0 · **projected** |
 
 ### Impact Statement 2: payroll-safe hand-off (CB-F9)
