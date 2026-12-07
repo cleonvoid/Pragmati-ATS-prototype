@@ -1,5 +1,8 @@
 """Shortlists and guest review links (row 09, SPEC-09). Client-neutral: no tenant or client system is named here.
 
+Guest side (C-09-004): `check_link` (every guest request, first), `guest_items`, `guest_item`, `record_decision`. They run in
+a `guest_tx` (DB role pragmati_guest), whose grants and policies already limit it to its own link (migration 012).
+
 Sharer side (C-09-003): create a shortlist, add and remove items, create and revoke guest links, and the shortlist page's
 view. Every function runs in the caller's transaction (the web layer's `tenant_tx`), so RLS keeps it to the sharer's
 tenant and pod: another pod's shortlist, item or link is simply not found. Nothing here commits.
@@ -12,14 +15,17 @@ The core never sees a guest token, only its SHA-256. A refusal is a code (`Refus
 "links_full"), never text a person typed.
 """
 
+import hmac
 import uuid
 
 from app.core import masking, placements
-from app.core.events import LINK_LIFETIMES_HOURS, emit
+from app.core.events import DECISION_REASONS, LINK_LIFETIMES_HOURS, emit
 from app.core.locks import lock_for_update
 
 MAX_ITEMS = 20
 MAX_LINKS = 10  # unrevoked and unexpired, per shortlist
+MAX_REQUESTS, WINDOW = 120, "10 minutes"  # per link (FR-09-09)
+COMMENT_MAX = 500
 TITLE_MAX, LABEL_MAX = 80, 60  # the checks in migration 012
 STANDARD_TIER = "standard"
 
@@ -192,3 +198,124 @@ def shortlist_view(conn, shortlist_id) -> dict:
             dict(zip(("decision_id", "decision", "reason", "comment", "decided_at"), decision)))
     return {"shortlist_id": row[0], "title": row[1], "created_at": row[2], "updated_at": row[3], "items": items,
             "links": list(links.values())}
+
+
+# Guest side (C-09-004) ------------------------------------------------------------------------------------------------
+
+LINK_ID = "nullif(current_setting('app.guest_link_id', true), '')::uuid"
+
+
+def check_link(conn, presented_sha256: bytes, ui_trigger: str = "guest_request") -> str:
+    """Every guest request, first (FR-09-04, 07, 09). Locks this transaction's link row (held until commit, so a revoke and
+    a decision are strictly ordered), sets the pod from it, compares the hash in constant time, then makes the one
+    rate-limit statement, which also checks the link is unrevoked and unexpired by the database clock and stamps
+    last_used_at. Returns "ok", "missing" (no such row: 404), "mismatch" (404), "gone" (revoked or expired: 410) or
+    "throttled" (429). Refusals write their event; a missing row has none."""
+    link_id = conn.execute("select nullif(current_setting('app.guest_link_id', true), '')").fetchone()[0]
+    lock_for_update(conn, link_id=link_id)  # the guest takes only its link row, never a shortlist
+    row = conn.execute(
+        "select pod_id, token_sha256, revoked_at is not null, expires_at <= now() from guest_links where id = %s", (link_id,)
+    ).fetchone()
+    if row is None:
+        return "missing"
+    pod_id, stored, revoked, expired = row
+    conn.execute("select set_config('app.pod_id', %s, true)", (pod_id,))  # events carry the link's pod
+    if not hmac.compare_digest(bytes(stored), bytes(presented_sha256)):
+        emit(conn, "guest_link_refused", ui_trigger, {"link_id": link_id, "reason": "token_mismatch"})
+        return "mismatch"
+    if revoked or expired:
+        emit(conn, "guest_link_refused", ui_trigger, {"link_id": link_id, "reason": "revoked" if revoked else "expired"})
+        return "gone"
+    counted = conn.execute(
+        f"""update guest_links set
+               window_start = case when window_start <= now() - interval '{WINDOW}' then now() else window_start end,
+               window_count = case when window_start <= now() - interval '{WINDOW}' then 1 else window_count + 1 end,
+               last_used_at = now()
+             where id = %s and revoked_at is null and expires_at > now()
+               and (window_start <= now() - interval '{WINDOW}' or window_count < {MAX_REQUESTS})
+             returning window_count""", (link_id,)
+    ).fetchone()
+    if counted is not None:
+        return "ok"
+    # Over the limit: count this refusal too (MAX_REQUESTS + 1 marks "event written"), so the event is once per window.
+    first = conn.execute(
+        f"update guest_links set window_count = window_count + 1 where id = %s and window_count = {MAX_REQUESTS} returning 1",
+        (link_id,)).fetchone()
+    if first is not None:
+        emit(conn, "guest_link_throttled", ui_trigger, {"link_id": link_id})
+    return "throttled"
+
+
+def _shortlist_and_link(conn) -> tuple[str, str]:
+    return conn.execute(f"select shortlist_id::text, id::text from guest_links where id = {LINK_ID}").fetchone()
+
+
+def guest_items(conn) -> list[dict]:
+    """The link's active items whose candidate the guest may see (never exec_band_L9), by position, numbered 1…N, with
+    this link's latest decision on each. Never a name, a candidate id or a comment."""
+    rows = conn.execute(
+        f"""select i.id::text, d.decision, d.reason, d.decided_at
+              from shortlist_items i
+              join candidates c on c.id = i.candidate_id
+              left join lateral (select decision, reason, decided_at from shortlist_decisions
+                                  where link_id = {LINK_ID} and item_id = i.id order by decided_at desc, id desc limit 1) d on true
+             order by i.position""").fetchall()
+    return [{"number": n, "item_id": r[0], "decision": r[1], "reason": r[2], "decided_at": r[3]} for n, r in enumerate(rows, 1)]
+
+
+def _item_candidate(conn, item_id) -> str | None:
+    try:
+        item_id = str(uuid.UUID(str(item_id)))
+    except ValueError:
+        return None
+    row = conn.execute("select i.candidate_id::text from shortlist_items i join candidates c on c.id = i.candidate_id "
+                       "where i.id = %s", (item_id,)).fetchone()
+    return row[0] if row else None
+
+
+def guest_item(conn, item_id, *, profile: dict, ui_trigger: str = "guest_item") -> masking.Masked | masking.Withheld | None:
+    """The item's CV through mask(purpose="guest") only, or None if the item isn't the guest's (removed, another
+    shortlist's, an L9 candidate: the route's 404). Writes guest_cv_viewed (and mask()'s own event)."""
+    candidate_id = _item_candidate(conn, item_id)
+    if candidate_id is None:
+        return None
+    try:
+        result = masking.mask(conn, candidate_id, purpose="guest", profile=profile)
+    except masking.CandidateNotVisible:
+        return None
+    shortlist_id, link_id = _shortlist_and_link(conn)
+    emit(conn, "guest_cv_viewed", ui_trigger, {"shortlist_id": shortlist_id, "link_id": link_id, "candidate_id": candidate_id,
+                                               "result": "masked" if isinstance(result, masking.Masked) else "withheld"})
+    return result
+
+
+def record_decision(conn, shortlist_id, item_id, *, decision: str, reason: str, comment: str | None = None,
+                    ui_trigger: str = "guest_decision") -> str | None:
+    """Append one decision on an active item of this link's shortlist (FR-09-07); call after check_link said "ok", in the
+    same transaction. Returns its id, or None if the shortlist isn't the link's or the item isn't on it (404). A decision,
+    reason or comment outside the rules is a ValueError (422), and nothing is stored."""
+    if reason not in DECISION_REASONS.get(decision, ()):
+        raise ValueError("decision and reason must come from the fixed lists")
+    comment = (comment or "").strip() or None
+    if comment is not None and len(comment) > COMMENT_MAX:
+        raise ValueError(f"comment must be at most {COMMENT_MAX} characters")
+    try:
+        sid, iid = str(uuid.UUID(str(shortlist_id))), str(uuid.UUID(str(item_id)))
+    except ValueError:
+        return None
+    row = conn.execute(
+        f"""with item as (
+                select i.id, i.tenant_id, i.pod_id, i.candidate_id from shortlist_items i
+                  join candidates c on c.id = i.candidate_id
+                 where i.id = %(item)s and i.shortlist_id = %(sid)s
+                   and i.shortlist_id = (select shortlist_id from guest_links where id = {LINK_ID}))
+            insert into shortlist_decisions (tenant_id, pod_id, link_id, item_id, decision, reason, comment)
+            select tenant_id, pod_id, {LINK_ID}, id, %(decision)s, %(reason)s, %(comment)s from item
+            returning id::text, (select candidate_id::text from item)""",
+        {"item": iid, "sid": sid, "decision": decision, "reason": reason, "comment": comment}).fetchone()
+    if row is None:
+        return None
+    emit(conn, "guest_decision_recorded", ui_trigger, {
+        "shortlist_id": sid, "link_id": _shortlist_and_link(conn)[1], "candidate_id": row[1], "decision": decision,
+        "reason": reason, "has_comment": comment is not None})
+    return row[0]
