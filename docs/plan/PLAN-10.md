@@ -1,6 +1,6 @@
 # PLAN-10: Requisition approval (Carbon Bank matrix) and standalone seat requests (Silico)
 
-**Status:** Building (C-10-006 done, human checks H-10-005-1, H-10-006-1, -2 wait for the migration ceiling to be lifted) — next: C-10-007 proof_10 and reruns, after Hoang's OK  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
+**Status:** Proof (PROOF-10 110/0, every proof rerun 0 FAIL, 1282 passed) — next: Hoang's browser checks H-10-005-1, H-10-006-1, H-10-006-2  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
 **Spec:** [SPEC-10](../spec/SPEC-10.md) (approved Dec 7) · **Branch:** `feat/10-approvals` (off `full-app`) · **Mode:** fast lane, Opus
 **Estimate:** about 11 h (C-001 45 m, C-002 90 m, C-003 150 m (+30 m: the approver role), C-004 105 m, C-005 90 m,
 C-006 75 m, C-007 + reruns 90 m). Cut: Dec 14 EOD (ICT).
@@ -83,7 +83,7 @@ environment from C-10-003 until PROOF-10, whose step deletes the line (CLAUDE.md
 | C-10-004 | `ApprovalPort` + `MatrixApproval` / `ClientErpApproval` (`AutoApprove` deleted), `check_branch`, `app/core/requisitions.py` (`create`, `decide`), lock rank 0, events allowlist, the two personas, the approver route gate, `/events/recent` for approvers (only requisition events; no candidate, hire or import-row lookup) | 02, 03, 05, 08, 11, 12, 21 | Core tests in `test_requisitions.py` pass incl. the race; `test_approval_port.py`, `test_lock_order.py`, `test_no_core_branching.py` pass | done (STOP) | opus |
 | C-10-005 | Seat events: `read_event` dispatch, `receive_seat`, worker handler `open_from_seat`, simulator Open seat + Resend, seed seats | 01, 06, 07, 13, 14 | `test_seat_events.py` passes; `test_erp_burst.py` gains a mixed 25 + 25 case and passes | done (STOP) | opus |
 | C-10-006 | Pages: `/requisitions`, `/requisitions/{id}` (timeline, Approve / Reject), create form (Carbon Bank), nav; route classes; seed requisitions | 08, 09, 14 | `test_requisitions.py` (web) and `test_cv_text_paths.py` pass; full suite `0 failed` | done (STOP) | sonnet |
-| C-10-007 | `proof_10.sh` (three personas over HTTP, both orders, a rejection, every refusal, the seat flow, 25 + 25 concurrent curls with p95, PII and log scans), `run_proofs.sh` gains 10, reruns of proofs 01–09, full suite; at PROOF delete `MIGRATIONS_MAX` | 01, 10 (and every AC live) | `PROOF-10: N PASS / 0 FAIL` (p95 < 500 ms, n = 50); each `PROOF-0N` 0 FAIL; pytest `0 failed, M passed` | todo | opus |
+| C-10-007 | `proof_10.sh` (three personas over HTTP, both orders, a rejection, every refusal, the seat flow, 25 + 25 concurrent curls with p95, PII and log scans), `run_proofs.sh` gains 10, reruns of proofs 01–09, full suite; at PROOF delete `MIGRATIONS_MAX` | 01, 10 (and every AC live) | `PROOF-10: N PASS / 0 FAIL` (p95 < 500 ms, n = 50); each `PROOF-0N` 0 FAIL; pytest `0 failed, M passed` | done (STOP) | opus |
 
 ## Trace check
 - [x] Every AC has at least one card (AC-10-01…17): 01 (001, 005, 007), 02 (004), 03 (004), 04 (003), 05 (003, 004),
@@ -117,4 +117,26 @@ environment from C-10-003 until PROOF-10, whose step deletes the line (CLAUDE.md
 
 | AC | Pass / fail | Evidence |
 | --- | --- | --- |
-| AC-10-01 | | |
+| AC-10-01 | PASS | proof_10 §9: 25 roll-offs + 25 seats via xargs -P 50, n=50, all 202, p95 93.8 ms, max 95.5 ms; 50 outbox rows done, one completion each; test_erp_burst.py |
+| AC-10-02 | PASS | proof_10 §1: branch→risk and risk→branch both open, one requisition_opened each (duration_sec 0.074, 0.046 s) |
+| AC-10-03 | PASS | proof_10 §1: one approval stays pending; reject without reason 422, with reason rejected; then 409 not_pending, nothing written |
+| AC-10-04 | PASS | proof_10 §4: update/delete as pragmati_app and the branch role → permission denied, as pragmati_owner → append-only trigger; decided_at/decided_by sent are overridden |
+| AC-10-05 | PASS | proof_10 §4 and §3: a step not mapped to the login role refused (DB), step_not_allowed via the core with its event |
+| AC-10-06 | PASS | proof_10 §5: one seat → one open Pod A requisition, no branch; same event id 202 duplicate; same seat new id → still one + requisition_seat_duplicate |
+| AC-10-07 | PASS | proof_10 §5: wrong secret 401 bad_signature; bad seat id, pod (pod-z, cb-ta), headcount, title → 422 naming the field; unknown type 422; nothing stored |
+| AC-10-08 | PASS | proof_10 §2: recruiter and HR exec deciding → 403 not_an_approver + events; both approvers 403 on 8 non-requisition pages and on create; nav only Requisitions |
+| AC-10-09 | PASS | proof_10 §2, §5: Silico Pod A 404 on a Carbon Bank requisition; Pod B neither lists nor opens Pod A's seat (404); Carbon Bank 404 on the seat |
+| AC-10-10 | PASS | proof_10 §10: every event passes check_event; no requisition or seat title in events, outbox (seat rows excepted) or logs; scan_logs.py 0 on events, outbox, logs |
+| AC-10-11 | PASS | proof_10 §8: both approvers' requests seen waiting on the held requisition row (pg_blocking_pids, 2), both 303, open, one requisition_opened; test_requisitions.py race (approver waits on approver) |
+| AC-10-12 | PASS | proof_10 §11: test_approval_port.py, test_no_core_branching.py 0 failed |
+| AC-10-13 | PASS | proof_10 §5: pragmati_integration inserts a requisition.seat_opened row, sees 0 hand-offs |
+| AC-10-14 | PASS (automated half) | proof_10 §5: Open seat in the simulator → 303, page shows "202 in 9 ms", Pod A lists it, Pod B doesn't; browser half: H-10-005-1 |
+| AC-10-15 | PASS | proof_10 §7: both login roles, 12 reads on candidate, CV, contact, hire, note, import, shortlist tables → permission denied; grants exactly FR-10-15's |
+| AC-10-16 | PASS | proof_10 §6: with app.tenant_id switched to silico, a decision on the seat is refused; the Silico id under Carbon Bank refused; nothing written. Note: reads follow the setting, as for every role |
+| AC-10-17 | PASS | proof_10 §4: both append-only triggers present, tgenabled O |
+| AC-10-18 | PASS | proof_10 §4: branch login with app.role risk_approver recording hq_risk refused, and the mirror case; nothing written |
+| AC-10-19 | PASS | proof_10 §3: with a test-only approval_steps row, same actor approving both → same_actor_twice + event, one decision; another actor then opens it |
+| AC-10-20 | PASS | proof_10 §3, §4: the requester (planted, UPDATE 1) approving over HTTP → 403 requester_cannot_decide + event, no decision; requested_by sent "forged" stored as pragmati_app:recruiter |
+| AC-10-21 | PASS | proof_10 §10: the branch manager's console 200 and only requisition_* events; statement spy in test_requisitions.py |
+
+PROOF-10, Dec 8 (ats-fullapp, after a fresh up --build; MIGRATIONS_MAX deleted, log "migrations: ceiling none, applied up to 013"): 110 PASS / 0 FAIL. Reruns: PROOF-01, 02, 03, 05 ALL PASS (61, 63, 129, 27 PASS lines); PROOF-06 37/0; 07 78/0; 08 78/0; 09 141/0 (its step 0 now checks "012 applied" rather than "latest is 012"). pytest: 1282 passed, 0 failed.
