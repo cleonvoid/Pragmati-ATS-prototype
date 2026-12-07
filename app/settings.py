@@ -37,6 +37,17 @@ def integration_dsn() -> str:
     return _dsn("pragmati_integration", integration_db_password())
 
 
+def guest_dsn() -> str:
+    """Guest review links only (app/web/guest.py, row 09): its own link, shortlist, items and events; no raw CV text or
+    contact column (migration 012)."""
+    return _dsn("pragmati_guest", guest_db_password())
+
+
+def masker_dsn() -> str:
+    """mask(purpose="guest") only (app/core/masking.py): reads raw values, only for a valid link's candidates (migration 012)."""
+    return _dsn("pragmati_masker", masker_db_password())
+
+
 def app_db_password() -> str:
     return os.environ["APP_DB_PASSWORD"]
 
@@ -51,6 +62,19 @@ def worker_db_password() -> str:
 
 def integration_db_password() -> str:
     return os.environ["INTEGRATION_DB_PASSWORD"]
+
+
+def guest_db_password() -> str:
+    return os.environ["GUEST_DB_PASSWORD"]
+
+
+def masker_db_password() -> str:
+    return os.environ["MASKER_DB_PASSWORD"]
+
+
+def guest_jwt_secret() -> str:
+    """Signs guest link tokens. Separate from DEV_JWT_SECRET, so a persona token is never a guest token (FR-09-03)."""
+    return os.environ["GUEST_JWT_SECRET"]
 
 
 def jwt_secret() -> str:

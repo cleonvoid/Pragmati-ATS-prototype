@@ -212,7 +212,10 @@ def emit(conn: psycopg.Connection, event_name: str, ui_trigger: str, properties:
                 'tenant_id', nullif(current_setting('app.tenant_id', true), ''),
                 'pod_id',    current_setting('app.pod_id', true),
                 'role',      current_setting('app.role', true)
-            ),
+            ) || case  -- a guest transaction (row 09) adds its link, so the guest role can read back its own events only
+                     when nullif(current_setting('app.guest_link_id', true), '') is null then '{}'::jsonb
+                     else jsonb_build_object('guest_link_id', current_setting('app.guest_link_id', true))
+                 end,
             %s
         )
         returning id

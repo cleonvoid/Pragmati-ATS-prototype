@@ -452,8 +452,10 @@ def import_topdev(client, persona: str, rows: list[dict]) -> None:
 def test_mask_reads_through_the_callers_connection(cv_pii):
     """mask() and _known_values use only the connection they are given (the caller's RLS); masking.py opens none."""
     source = (ROOT / "app" / "core" / "masking.py").read_text(encoding="utf-8")
-    for forbidden in ("connect(", "settings", "admin_dsn", "worker_dsn", "integration", "app.db"):
+    for forbidden in ("connect(", "settings", "admin_dsn", "worker_dsn", "integration"):
         assert forbidden not in source, f"masking.py must not use {forbidden!r}: it reads through the caller's session"
+    # Row 09's one exception (FR-09-16, Hoang, PLAN STOP): purpose="guest" reads through its own pragmati_masker connection.
+    assert source.count("app.db") == 1 and "from app.db.session import masker_tx" in source
     cb_case = next(c for c in CASES if c["tenant"] == "carbon_bank")
     cid = cv_pii[cb_case["case_id"]]
     with psycopg.connect(admin_dsn(), autocommit=True) as admin:

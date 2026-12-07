@@ -1,7 +1,8 @@
 """Masking CVs for guests and model calls (SPEC-08).
 
 One entry point: mask(conn, candidate_id, *, purpose) -> Masked | Withheld. It reads the candidate through the caller's
-connection (the caller's RLS; this module opens none), masks, runs the leftover check on the final text, writes one event
+connection (the caller's RLS), except for purpose="guest" (row 09, FR-09-16): a guest's connection can't read raw values,
+so it reads them through its own short pragmati_masker connection, opened and closed inside mask(). It masks, runs the leftover check on the final text, writes one event
 and returns. No caller ever gets a bare string, and Withheld has no text at all.
 The rules (_normalise, _strip_boilerplate, _mask_text, KnownValues) are private to this module and its tests. They are
 this module's own: nothing but find_leftovers is taken from leftover_check, and no list is shared with it, so a blind spot
@@ -421,10 +422,27 @@ def _known_values(conn: psycopg.Connection, candidate_id: str) -> tuple[str, Kno
     )
 
 
+def _known_values_for_guest(conn: psycopg.Connection, candidate_id: str) -> tuple[str, KnownValues] | None:
+    """_known_values through a pragmati_masker connection that lives only for this call (FR-09-16). The tenant, pod and
+    link come from the guest's own transaction (app.tenant_id, app.pod_id, app.guest_link_id), so a caller can't name
+    another link; with no link, nothing.
+    The masker's policies (migration 012) let it read only the link's active, standard candidates while the link is valid."""
+    from app.db.session import masker_tx  # imported here, not at the top: the session module imports the web layer
+
+    tenant_id, pod_id, link_id = conn.execute(
+        "select current_setting('app.tenant_id', true), current_setting('app.pod_id', true), "
+        "current_setting('app.guest_link_id', true)"
+    ).fetchone()
+    if not link_id:
+        return None
+    with masker_tx(tenant_id, pod_id, link_id) as masker:
+        return _known_values(masker, candidate_id)
+
+
 def mask(conn: psycopg.Connection, candidate_id: str, *, purpose: str, profile: dict) -> Masked | Withheld:
     """The only way to get a CV's masked text (FR-08-01). Raises CandidateNotVisible (and writes no event) when the caller
     can't read the candidate. Otherwise one event: cv_masked or cv_mask_withheld, ids, codes and counts only."""
-    found = _known_values(conn, candidate_id)
+    found = _known_values_for_guest(conn, candidate_id) if purpose == "guest" else _known_values(conn, candidate_id)
     if found is None:
         raise CandidateNotVisible()
     cv_text, known = found
