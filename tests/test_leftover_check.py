@@ -53,6 +53,9 @@ def find_leftovers(*args, **kw):
         ("Hiện nhận 35 triệu/tháng", "", True, "leftover_money"),  # a cue right after the amount
         ("Thu nhập hiện tại khoảng 40 triệu", "", True, "leftover_money"),  # a cue within ~6 words before it
         ("CCCD 001.299.000.108", "", False, "leftover_digits"),  # dotted, but no currency: still an id
+        ("CCCD 079.095.001.234", "", False, "leftover_digits"),  # four dotted groups, but not an IPv4 address (leading 0)
+        ("ĐT: (0977) 000 105", "", False, "leftover_digits"),  # C-08-003b: brackets around the first group
+        ("Tel: (024) 3826 1234", "", False, "leftover_digits"),  # a landline in brackets
         # Labels (C-08-002, Hoang Dec 7): a known attribute or address label followed by anything but a placeholder
         ("Địa chỉ / Address: 12 Đường Thử Nghiệm", "", False, "leftover_label"),
         ("ĐỊA CHỈ: Quận 5", "", False, "leftover_label"),  # case-insensitive
@@ -64,6 +67,10 @@ def find_leftovers(*args, **kw):
         ("DOB  01/02/1998", "", False, "leftover_label"),  # 2+ spaces (PDF table layout)
         ("• Tôn giáo: Phật giáo", "", False, "leftover_label"),  # a bullet
         ("Nơi ở - Quận 5\tHà Nội", "", False, "leftover_label"),  # a dash
+        ("Địa chỉ:\n12 Lê Lợi, Quận 1", "", False, "leftover_label"),  # C-08-003b: the value on the next line
+        ("Ngày sinh 01/02/1998", "", False, "leftover_label"),  # a date right after a birth label
+        ("Sinh ngày 01/02/1998", "", False, "leftover_label"),
+        ("Birthday: 01/02/1998", "", False, "leftover_label"),
         ("Date of birth: 01/01/1995", "", False, "leftover_label"),
         ("Giới tính / Gender: Nam", "", False, "leftover_label"),
         ("Dân tộc / Ethnicity: Kinh", "", False, "leftover_label"),
@@ -93,6 +100,8 @@ def test_catches_each_kind(text, name, check_money, code):
         ("Phiên bản 2.3.1 lên 3.0.0, Java 17, Spring 6.1.", "", False),
         ("Đạt chứng chỉ ISO 27001:2013 năm 2020.", "", False),
         ("Xử lý 120 000 giao dịch mỗi ngày.", "", False),
+        ("VLAN 10.10.100.254", "", False),  # C-08-003b: an IPv4 address
+        ("Kinh nghiệm 01.2019-12.2021", "", False),  # a date range
         # URLs
         ("Built a GitHub Actions pipeline for 12 services.", "", False),
         ("Quảng cáo trên Facebook và LinkedIn cho chiến dịch tuyển dụng.", "", False),
@@ -111,6 +120,9 @@ def test_catches_each_kind(text, name, check_money, code):
         ("Địa chỉ IP: 10.0.0.1", "", False),  # the label isn't followed by a separator
         ("Respect for religion and culture in teams", "", False),
         ("- Address customer complaints within 24h", "", False),
+        ("Address-space layout randomization (ASLR) hardening.", "", False),  # C-08-003b: a dash glued to the label
+        ("Reference-counted cache in Rust.", "", False),
+        ("Địa chỉ:\n[ADDRESS]", "", False),  # the next-line value is a placeholder
         ("Địa chỉ / Address: [ADDRESS]", "", False),  # labels followed by placeholders only
         ("Giới tính / Gender: [GENDER]", "", False),
         ("Ngày sinh / Date of birth: [BIRTH_DATE] ([AGE])", "", False),
@@ -134,14 +146,15 @@ NAME_OR_PAGE_LINE = re.compile(r"^(?:-+ .* -+|Page \d+ of \d+|Họ tên / Name:.
 
 
 def test_check_alone_on_planted_items():
-    """The check on each raw case (name line and page markers removed): everything but employers (14) and 17, which
-    plants nothing for the check (SPEC-08 'The check alone', 16 of 18 since the label detector)."""
+    """The check on each raw case (name line and page markers removed). Not caught, on purpose: employers (14, 26),
+    handles (20, lowercase, so A2 leaves them to the masker) and the cases that plant nothing for the check (17, 23)."""
     missed = set()
     for case in CASES:
         text = "\n".join(line for line in case["cv_text"].splitlines() if not NAME_OR_PAGE_LINE.match(line))
         if not find_leftovers(text, case["name"].split(), check_money=MONEY[case["tenant"]]):
             missed.add(case["case_id"])
-    assert len(CASES) == 18 and missed == {"CV-PII-14", "CV-PII-17"}, f"not caught by the check alone: {sorted(missed)}"
+    expected = {"CV-PII-14", "CV-PII-17", "CV-PII-20", "CV-PII-23", "CV-PII-26"}
+    assert len(CASES) == 26 and missed == expected, f"not caught by the check alone: {sorted(missed)}"
 
 
 def _imports(path: Path) -> list[tuple[str, list[str]]]:

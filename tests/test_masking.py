@@ -5,13 +5,14 @@ are private (_strip_boilerplate, _mask_text, KnownValues); only this test file a
 
 Interfaces these tests pin (C-08-002 to C-08-004 build them):
   masking.KnownValues(names, emails, phones, national_ids)        tuples of strings
+  masking._normalise(text) -> str                                 NFC, Unicode spaces -> space, zero-width removed
   masking._strip_boilerplate(text) -> str                         page header and footer lines removed
   masking._mask_text(text, known, profile) -> (str, dict)         masked text, count per placeholder kind
   masking.mask(conn, candidate_id, *, purpose) -> Masked | Withheld; raises CandidateNotVisible
   masking.Masked(text, counts, rule_version) with a sha256 property; masking.Withheld(reason_code)
   TENANTS[tenant]["masking"] = {"salary": bool, "employers": bool}
-The 121 fixture CVs are never edited (Q1): test_existing_fixtures_unchanged pins their files. fixtures/cv_pii holds 18 cases (CV-PII-17 and 18 added Dec 7
-for the money check).
+The 121 fixture CVs are never edited (Q1): test_existing_fixtures_unchanged pins their files. fixtures/cv_pii holds 26 cases (CV-PII-17 and 18 added Dec 7
+for the money check; 19-26 by C-08-003b, from the review of C-08-003).
 """
 
 import csv
@@ -21,6 +22,7 @@ import json
 import re
 import unicodedata
 import uuid
+from collections import Counter
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -37,7 +39,10 @@ MISS_CASES = [c for c in CASES if c["expect"] == "withheld"]
 TENANT_PERSONA = {"carbon_bank": "cb_recruiter", "silico": "silico_pod_a"}
 PLACEHOLDER = re.compile(r"\[([A-Z_]+)\]")
 NAME_LINE = "Họ tên / Name:"
-OVER_MASK_LIMIT = 16  # measured Dec 7 with boilerplate stripping (SPEC-08); more is a failure to look at
+# Over-masked tokens per (tenant, placeholder kind) over the 121, measured by C-08-003b; more is a failure to look at.
+# A kind missing here has a limit of 0.
+OVER_MASK_LIMITS: dict[tuple[str, str], int] = {}
+FIXTURE_EMPLOYER = re.compile(r"Công ty TNHH Thử Nghiệm Số \d+ / Test Co\. No\. \d+ \(")  # the fixtures' real employers
 
 PINNED = {  # SHA-256 of the existing fixture files, Dec 7 (Q1: never modified)
     "itviec_export.json": "2ceacd72182a38fb121536648bd2c2123f5a776d570b8dd6cbd2d75280490d54",
@@ -90,7 +95,7 @@ def known(case: dict):
 
 def rule_mask(text: str, known_values, tenant: str) -> str:
     m = masking()
-    return m._mask_text(m._strip_boilerplate(text), known_values, profile(tenant))[0]
+    return m._mask_text(m._strip_boilerplate(m._normalise(text)), known_values, profile(tenant))[0]
 
 
 # The 121 fixture CVs -----------------------------------------------------------------------
@@ -123,23 +128,36 @@ def test_existing_fixtures_unchanged():
     assert len(fixture_cvs()) == 121
 
 
-def test_fixture_rates():
-    """Rule level, every one of the 121: nothing withheld; over-masking at most the measured figure."""
+def fixture_over_masking() -> tuple[list[int], Counter]:
+    """(withheld row indexes, over-masked tokens per (tenant, kind)) over the 121. Every placeholder counts except the
+    candidate's own name on the name line and, for a tenant that masks employers, a fixture employer on its line."""
     m = masking()
-    withheld, over = [], 0
+    withheld, over = [], Counter()
     for n, row in enumerate(fixture_cvs()):
         kv = m.KnownValues(names=(row["name"],) if row["name"] else (), emails=(row["email"],) if row["email"] else (),
                            phones=(row["phone"],) if row["phone"] else (), national_ids=())
         text = rule_mask(row["cv"], kv, row["tenant"])
         if find_leftovers(text, row["name"].split(), check_money=profile(row["tenant"])["salary"]):
             withheld.append(n)
-        for line in text.splitlines():
-            kinds = PLACEHOLDER.findall(line)
-            if line.startswith(NAME_LINE):
-                kinds = [k for k in kinds if k != "NAME"]  # the candidate's own name on the name line is intended
-            over += sum(1 for k in kinds if not (k == "EMPLOYER" and row["tenant"] == "silico"))
+        source = m._strip_boilerplate(m._normalise(row["cv"])).splitlines()
+        masked = text.splitlines()
+        assert len(source) == len(masked), "the masker changed the number of lines"
+        for before, line in zip(source, masked):
+            for kind in PLACEHOLDER.findall(line):
+                if kind == "NAME" and line.startswith(NAME_LINE):
+                    continue  # the candidate's own name on the name line is intended
+                if kind == "EMPLOYER" and profile(row["tenant"])["employers"] and FIXTURE_EMPLOYER.match(before):
+                    continue  # a real employer, masked as the profile asks
+                over[(row["tenant"], kind)] += 1
+    return withheld, over
+
+
+def test_fixture_rates():
+    """Rule level, every one of the 121: nothing withheld; over-masking per tenant and kind at most the measured figure."""
+    withheld, over = fixture_over_masking()
     assert withheld == [], f"{len(withheld)} fixture CVs withheld (row indexes {withheld})"
-    assert over <= OVER_MASK_LIMIT, f"{over} over-masked tokens (limit {OVER_MASK_LIMIT})"
+    above = {key: n for key, n in over.items() if n > OVER_MASK_LIMITS.get(key, 0)}
+    assert above == {}, f"over-masked above the limit: {above} (limits {OVER_MASK_LIMITS})"
 
 
 def _candidate_values(conn, candidate_id) -> set[str]:
@@ -179,7 +197,7 @@ def test_fixture_cvs_mask_clean(fresh_db, client):
 # fixtures/cv_pii --------------------------------------------------------------------------
 
 def ensure_cv_pii(client) -> dict[str, str]:
-    """Import the 16 cases (once; again only if a reset wiped them) and return case_id -> candidate_id."""
+    """Import the cases (once; again only if a reset wiped them) and return case_id -> candidate_id."""
     emails = {c["email"]: c["case_id"] for c in CASES}
     from scripts.cv_pii_board import board_csv
 
