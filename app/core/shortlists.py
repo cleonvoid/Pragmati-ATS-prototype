@@ -1,7 +1,7 @@
 """Shortlists and guest review links (row 09, SPEC-09). Client-neutral: no tenant or client system is named here.
 
 Guest side (C-09-004): `check_link` (every guest request, first), `guest_items`, `guest_item`, `record_decision`. They run in
-a `guest_tx` (DB role pragmati_guest), whose grants and policies already limit it to its own link (migration 012).
+a guest transaction (DB role pragmati_guest), whose grants and policies already limit it to its own link (migration 012).
 
 Sharer side (C-09-003): create a shortlist, add and remove items, create and revoke guest links, and the shortlist page's
 view. Every function runs in the caller's transaction (the web layer's `tenant_tx`), so RLS keeps it to the sharer's
@@ -289,16 +289,41 @@ def guest_item(conn, item_id, *, profile: dict, ui_trigger: str = "guest_item") 
     return result
 
 
+def open_link(conn, ui_trigger: str = "guest_open") -> int:
+    """After check_link said "ok" on GET /g/{token}: write guest_link_opened and return the link's seconds left (the
+    cookie's Max-Age), by the database clock."""
+    shortlist_id, link_id, seconds = conn.execute(
+        f"select shortlist_id::text, id::text, greatest(0, floor(extract(epoch from expires_at - now())))::int "
+        f"from guest_links where id = {LINK_ID}").fetchone()
+    emit(conn, "guest_link_opened", ui_trigger, {"shortlist_id": shortlist_id, "link_id": link_id})
+    return seconds
+
+
+def guest_shortlist_id(conn) -> str:
+    return _shortlist_and_link(conn)[0]
+
+
+def check_decision(decision, reason, comment) -> str | None:
+    """The decision body's rules (FR-09-07, 09), checked before any database work: returns the comment to store (None if
+    empty); a decision, reason or comment outside them is a ValueError (the route's 422)."""
+    if not isinstance(decision, str) or not isinstance(reason, str) or reason not in DECISION_REASONS.get(decision, ()):
+        raise ValueError("decision and reason must come from the fixed lists")
+    if comment is not None and not isinstance(comment, str):
+        raise ValueError("comment must be text")
+    comment = (comment or "").strip() or None
+    if comment is not None and len(comment) > COMMENT_MAX:
+        raise ValueError(f"comment must be at most {COMMENT_MAX} characters")
+    return comment
+
+
 def record_decision(conn, shortlist_id, item_id, *, decision: str, reason: str, comment: str | None = None,
                     ui_trigger: str = "guest_decision") -> str | None:
     """Append one decision on an active item of this link's shortlist (FR-09-07); call after check_link said "ok", in the
     same transaction. Returns its id, or None if the shortlist isn't the link's or the item isn't on it (404). A decision,
-    reason or comment outside the rules is a ValueError (422), and nothing is stored."""
-    if reason not in DECISION_REASONS.get(decision, ()):
-        raise ValueError("decision and reason must come from the fixed lists")
-    comment = (comment or "").strip() or None
-    if comment is not None and len(comment) > COMMENT_MAX:
-        raise ValueError(f"comment must be at most {COMMENT_MAX} characters")
+    reason or comment outside the rules is a ValueError (422), and nothing is stored.
+    decided_at is the clock at the insert, not now() (the transaction's start): the link row is held, so decisions on one
+    link get their real order even when a request that began first waited for the lock, or two share a transaction."""
+    comment = check_decision(decision, reason, comment)
     try:
         sid, iid = str(uuid.UUID(str(shortlist_id))), str(uuid.UUID(str(item_id)))
     except ValueError:
@@ -309,8 +334,8 @@ def record_decision(conn, shortlist_id, item_id, *, decision: str, reason: str, 
                   join candidates c on c.id = i.candidate_id
                  where i.id = %(item)s and i.shortlist_id = %(sid)s
                    and i.shortlist_id = (select shortlist_id from guest_links where id = {LINK_ID}))
-            insert into shortlist_decisions (tenant_id, pod_id, link_id, item_id, decision, reason, comment)
-            select tenant_id, pod_id, {LINK_ID}, id, %(decision)s, %(reason)s, %(comment)s from item
+            insert into shortlist_decisions (tenant_id, pod_id, link_id, item_id, decision, reason, comment, decided_at)
+            select tenant_id, pod_id, {LINK_ID}, id, %(decision)s, %(reason)s, %(comment)s, clock_timestamp() from item
             returning id::text, (select candidate_id::text from item)""",
         {"item": iid, "sid": sid, "decision": decision, "reason": reason, "comment": comment}).fetchone()
     if row is None:

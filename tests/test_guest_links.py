@@ -567,6 +567,30 @@ def fresh_get(url: str):
         return c.get(url, follow_redirects=False)
 
 
+def test_a_guest_500_is_the_fixed_page_with_the_headers(fresh_db, admin_conn, monkeypatch, capsys):
+    """FR-09-11, 15: an exception in a guest route becomes the fixed 500 page, with the five headers; neither the page nor
+    the server log shows the token or the path."""
+    from fastapi.testclient import TestClient
+
+    from app.core import shortlists
+    from app.main import app
+
+    link = setup_link(admin_conn, n=1)
+
+    def broken(conn):
+        raise RuntimeError("planted failure")
+
+    monkeypatch.setattr(shortlists, "guest_items", broken)
+    with TestClient(app, raise_server_exceptions=False) as c:
+        assert c.get(f"/g/{link['token']}", follow_redirects=False).status_code == 303
+        r = c.get("/guest")
+    assert r.status_code == 500 and "Something went wrong" in r.text
+    assert_guest_headers(r, "500")
+    out = capsys.readouterr().out
+    assert "guest route error: RuntimeError" in out
+    assert [v for v in (link["token"], link["token"].split(".")[2], "planted failure") if v in r.text + out] == []
+
+
 def test_cookies_do_not_cross(fresh_db, admin_conn, client):
     link = setup_link(admin_conn)
     cid = link["candidate_ids"][0]

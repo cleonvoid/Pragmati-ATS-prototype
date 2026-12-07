@@ -1,0 +1,17 @@
+{% extends "guest_base.html" %}
+{% block content %}
+  {# Positions only: never a name, a candidate id, a pod, the shortlist's title or a comment. #}
+  <h1>Candidates to review</h1>
+  {% if items %}
+    <ol class="guest-items">
+      {% for item in items %}
+        <li data-item-id="{{ item.item_id }}" data-latest-decision="{{ item.decision or '' }}">
+          <a href="/guest/items/{{ item.item_id }}">Candidate {{ item.number }}</a>
+          {% if item.decision %}<span class="muted">· your decision: {{ item.decision }} ({{ item.reason | replace('_', ' ') }})</span>{% endif %}
+        </li>
+      {% endfor %}
+    </ol>
+  {% else %}
+    <p class="muted">No candidates on this list right now.</p>
+  {% endif %}
+{% endblock %}
