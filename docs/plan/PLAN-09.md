@@ -85,18 +85,18 @@ Order and risks, step 1); any difference is a STOP.
 | Card | Job | ACs | Done-check | Status | Model |
 | --- | --- | --- | --- | --- | --- |
 | C-09-001 | Acceptance tests from SPEC-09 (fail first), incl. Hoang's three Done-when tests, the masker ACs (20–22), the event-console AC (19), the lock-helper tests and the race tests | all | Tests run and fail for the right reason (missing relation, role, module or route); every existing test passes; the four running-code checks reported | done | opus |
-| C-09-002 | Migration 012 (tables, `pragmati_guest` without raw columns, **`pragmati_masker`**, `guest_link_candidates()`, all policies), both roles in `ensure_roles`, `guest_tx`, `masker_tx`, **`mask(purpose="guest")` through the masker**, settings, compose and `.env.example`, `MIGRATIONS_MAX: "011"`, `emit()` `guest_link_id`; CLAUDE.md Tenancy line (masker) at its STOP | 05, 07, 16, 20, 21, 22 | `test_guest_role.py` (grants of both roles, policies, every table, raw columns, the masker's scope and `mask()` for guests), `test_tenant_guard.py`, `test_pod_guard.py`, `test_migration_*`, `test_masking.py`, `test_cv_text_paths.py` static scans pass | todo | opus |
-| C-09-003 | `app/core/shortlists.py` sharer side (create, add with its checks, remove, create link, revoke), events allowlist, `lock_for_update` gains `shortlist_id=` / `link_id=` (shortlist row lock), CLAUDE.md lock-order line (order and position) | 01, 02, 09, 11 | Core tests in `test_shortlists.py` pass, incl. the caps race; `test_lock_order.py` (scan, planted lines, helper order) and `test_no_core_branching.py` pass | todo | opus |
+| C-09-002 | Migration 012 (tables, `pragmati_guest` without raw columns, **`pragmati_masker`**, `guest_link_candidates()`, all policies), both roles in `ensure_roles`, `guest_tx`, `masker_tx`, **`mask(purpose="guest")` through the masker**, settings, compose and `.env.example`, `MIGRATIONS_MAX: "011"`, `emit()` `guest_link_id`; CLAUDE.md Tenancy line (masker) at its STOP; **hardening of the function (Hoang, C-09-001 STOP)** | 05, 07, 16, 20, 21, 22, 23, 24, 25 | `test_guest_role.py` (grants of both roles, policies, every table, raw columns, the masker's scope and `mask()` for guests), `test_tenant_guard.py`, `test_pod_guard.py`, `test_migration_*`, `test_masking.py`, `test_cv_text_paths.py` static scans pass | todo | opus |
+| C-09-003 | `app/core/shortlists.py` sharer side (create, add with its checks, remove, create link, revoke), events allowlist, `lock_for_update` gains `shortlist_id=` / `link_id=` (shortlist row lock), CLAUDE.md lock-order line (order and position) | 01, 02, 09, 11 | Core tests in `test_shortlists.py` pass, incl. the caps race; `test_lock_order.py` (scan, planted lines incl. a **link → shortlist sequence that must fail**, helper order) and `test_no_core_branching.py` pass; **at the STOP, every path's lock sequence** (Hoang, C-09-001 STOP) | todo | opus |
 | C-09-004 | `app/web/guest_auth.py` (mint, verify) and the guest core (link check: link row through `lock_for_update`, then the rate limit; list, item via `mask(purpose="guest")`, decisions) | 02, 03, 04, 05, 06, 08, 10, 11, 18 | Token, scope, decision, rate-limit and revoke-race tests pass (core level) | todo | opus |
 | C-09-005 | Guest routes, guest templates (no event console), headers middleware, fixed error pages, cookie; route classes | 03, 04, 05, 06, 12, 13, 14, 17, 19 | All of `test_guest_links.py` and `test_cv_text_paths.py` pass; full suite `0 failed` except C-09-006's tests | todo | opus |
 | C-09-006 | Sharer routes and pages (shortlists, add link on the candidate page, link-created page, revoke, decisions with escaped comments) | 01, 02, 09, 12, 18 | `test_shortlists.py` passes; full suite `0 failed` | todo | sonnet |
 | C-09-007 | `proof_09.sh` (ageing only a link it made, exactly 1 row), `run_proofs.sh` gains 09, reruns of proofs 01–08, full suite; at PROOF delete `MIGRATIONS_MAX` | 15, 17 (and every AC live) | `PROOF-09: N PASS / 0 FAIL`; each `PROOF-0N` 0 FAIL; pytest `0 failed, M passed` | todo | opus |
 
 ## Trace check
-- [x] Every AC has at least one card (AC-09-01…22): 01 (003, 006), 02 (003, 004, 006), 03 (004, 005), 04 (004, 005),
+- [x] Every AC has at least one card (AC-09-01…25): 01 (003, 006), 02 (003, 004, 006), 03 (004, 005), 04 (004, 005),
       05 (002, 004, 005), 06 (004, 005), 07 (002), 08 (004), 09 (003, 006), 10 (004), 11 (003, 004), 12 (005, 006),
-      13 (005), 14 (005), 15 (007), 16 (002), 17 (005, 007), 18 (004, 006), 19 (005), 20 (002), 21 (002), 22 (002);
-      all in C-09-001.
+      13 (005), 14 (005), 15 (007), 16 (002), 17 (005, 007), 18 (004, 006), 19 (005), 20 (002), 21 (002), 22 (002), 23–25 (002; Hoang, C-09-001 STOP, their tests written first in C-09-002);
+      01–22 in C-09-001.
 - [x] Every card names its ACs.
 - [x] C-09-001 is the acceptance tests.
 - [x] The plan follows the Stack, Architecture and Rules in CLAUDE.md: no new dependency or service (PyJWT, psycopg,
@@ -154,3 +154,6 @@ Order and risks, step 1); any difference is a STOP.
 | AC-09-20 | | |
 | AC-09-21 | | |
 | AC-09-22 | | |
+| AC-09-23 | | |
+| AC-09-24 | | |
+| AC-09-25 | | |

@@ -19,7 +19,7 @@ import psycopg
 import pytest
 from psycopg import errors
 
-from conftest import (Undo, age_link, guest_dsn, guest_settings, make_link, make_shortlist, masker_dsn, masker_settings,
+from conftest import (Undo, age_link, app_dsn, guest_dsn, guest_settings, make_link, make_shortlist, masker_dsn, masker_settings,
                       set_persona, standard_candidates)
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -287,16 +287,84 @@ def test_masker_role_grants_are_exactly_these(admin_conn):
 
 
 def test_guest_link_candidates_is_a_locked_down_definer_function(admin_conn):
+    """AC-09-25 (Hoang, C-09-001 STOP), read from the catalog."""
     row = admin_conn.execute(
-        "select p.prosecdef, pg_get_userbyid(p.proowner), p.proconfig, p.provolatile, "
+        "select p.prosecdef, pg_get_userbyid(p.proowner), p.proconfig, p.provolatile, p.pronargs, p.proretset, "
+        "p.prorettype::regtype::text, p.proallargtypes, "
         "exists (select 1 from aclexplode(p.proacl) a where a.grantee = 0) "
         "from pg_proc p where p.proname = 'guest_link_candidates' and p.pronamespace = 'public'::regnamespace").fetchone()
     assert row is not None, "migration 012 creates guest_link_candidates()"
-    definer, owner, config, volatility, public_execute = row
-    assert definer and owner == "pragmati_owner" and "search_path=public" in (config or []) and volatility == "s"
+    definer, owner, config, volatility, nargs, returns_set, returns, out_args, public_execute = row
+    assert definer, "security definer"
+    table_owner = admin_conn.execute("select tableowner from pg_tables where tablename = 'candidates'").fetchone()[0]
+    assert owner == table_owner == "pragmati_owner", "owned by the tables' owner"
+    assert admin_conn.execute("select rolsuper from pg_roles where rolname = %s", (owner,)).fetchone()[0] is False
+    assert "search_path=public" in (config or []), "a fixed search_path"
+    assert volatility == "s" and nargs == 0, "stable, no argument: the link id comes from the masker's own setting"
+    assert (returns_set, returns, out_args) == (True, "uuid", None), "returns candidate ids only, no other column"
     assert public_execute is False, "execute is revoked from public"
-    for role in ("pragmati_app", "pragmati_worker", "pragmati_integration", GUEST, "sim_role"):
-        assert not admin_conn.execute("select has_function_privilege(%s, 'guest_link_candidates()', 'EXECUTE')", (role,)).fetchone()[0], role
+    may_execute = {name for (name,) in admin_conn.execute(
+        "select rolname from pg_roles where not rolsuper and rolname <> %s "
+        "and has_function_privilege(oid, 'guest_link_candidates()', 'EXECUTE')", (owner,))}
+    assert may_execute == {MASKER}, f"only the masker may execute it, not {sorted(may_execute - {MASKER})}"
+
+
+@pytest.mark.parametrize("role", [GUEST, "pragmati_app"])
+def test_guest_and_app_roles_cannot_execute_guest_link_candidates(seeded_db, role):
+    """AC-09-23 (Hoang, C-09-001 STOP): a permission error, not just an empty answer."""
+    with connect(guest_dsn if role == GUEST else app_dsn, role) as conn:
+        conn.execute("select set_config('app.tenant_id', 'silico', false)")
+        assert denied(conn, "select * from guest_link_candidates()"), f"{role} may execute guest_link_candidates()"
+
+
+# AC-09-24 (Hoang, C-09-001 STOP): no raw text for a candidate on another link, in another tenant, or on a revoked or an
+# expired link. Each case first reads the same row where the case doesn't apply (the control), so it can't pass empty.
+
+
+def raw_text(m, candidate_id: str) -> list:
+    return (m.execute("select full_name, email, phone, email_norm, phone_norm, cv_text from candidates where id = %s",
+                      (candidate_id,)).fetchall()
+            + m.execute("select email, phone, email_norm, phone_norm from candidate_sources where candidate_id = %s",
+                        (candidate_id,)).fetchall()
+            + m.execute("select national_id from hires where candidate_id = %s", (candidate_id,)).fetchall())
+
+
+def _another_link(admin, w):
+    d = w["d"]  # on link 3 only (same pod as link 1)
+    return ("silico", "pod-a", w["l3"]["link_id"], d), [("silico", "pod-a", w["l1"]["link_id"], d)]
+
+
+def _another_tenant(admin, w):
+    cb = w["s4"]["candidate_ids"][0]  # Carbon Bank's, on link 5
+    return (("carbon_bank", "cb-ta", w["l5"]["link_id"], cb),
+            [("silico", "pod-a", w["l1"]["link_id"], cb),           # link 1's context: another tenant's candidate
+             ("carbon_bank", "cb-ta", w["l1"]["link_id"], w["a"]),  # another tenant's context naming link 1
+             ("silico", "pod-a", w["l5"]["link_id"], cb)])          # this tenant's context naming the other tenant's link
+
+
+def _revoked(admin, w):
+    admin.execute("update guest_links set revoked_at = now() where id = %s", (w["l1"]["link_id"],))
+    return None, [("silico", "pod-a", w["l1"]["link_id"], w["b"])]
+
+
+def _expired(admin, w):
+    age_link(admin, w["l1"]["link_id"])
+    return None, [("silico", "pod-a", w["l1"]["link_id"], w["b"])]
+
+
+@pytest.mark.parametrize("case", [_another_link, _another_tenant, _revoked, _expired],
+                         ids=["another_link", "another_tenant", "revoked", "expired"])
+def test_masker_reads_no_raw_text(fresh_db, admin_conn, case):
+    w = build_world(admin_conn)
+    with masker_conn_for("silico", "pod-a", w["l1"]["link_id"]) as m:  # control for revoked / expired: B, with a hire
+        assert len(raw_text(m, w["b"])) >= 2, "control: link 1 reads B's raw values while it is valid"
+    control, refused = case(admin_conn, w)
+    if control:
+        with masker_conn_for(*control[:3]) as m:
+            assert raw_text(m, control[3]), f"control: {control} reads its own candidate"
+    for tenant_id, pod_id, link_id, candidate_id in refused:
+        with masker_conn_for(tenant_id, pod_id, link_id) as m:
+            assert raw_text(m, candidate_id) == [], (tenant_id, pod_id, link_id, candidate_id)
 
 
 def test_every_granted_table_has_a_restrictive_policy_for_its_role_only(admin_conn):

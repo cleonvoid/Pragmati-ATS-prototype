@@ -42,6 +42,19 @@ stub whose page a guest now gets behind a link), ADR-2026-002 (scope), CLAUDE.md
   `shortlists` and `guest_links`. Their position in the fixed lock order is written into CLAUDE.md at C-09-003's STOP.
 - (`.claude/worktrees/` in `.gitignore`: done by Hoang on `full-app`, 93be2b5; not part of this branch.)
 
+## Decided by Hoang at the C-09-001 STOP (Dec 7)
+- **`guest_link_candidates()` approved, hardened:** `security definer`, owned by the table owner (`pragmati_owner`,
+  not a superuser), `set search_path` fixed, `execute` revoked from `public` and granted to `pragmati_masker` only. It
+  returns candidate ids only (never raw text) and checks validity in SQL (`revoked_at is null`, `expires_at > now()`).
+  The masker's `select` on raw columns is limited by an RLS policy that calls it; the masker also sets tenant context.
+  New ACs: AC-09-23 (the guest role and the app role can't execute it), AC-09-24 (the masker reads no raw text for a
+  candidate on another link, in another tenant, or on a revoked or an expired link, each its own case), AC-09-25 (the
+  function's properties, read from the catalog). Built in C-09-002.
+- **Lock order shortlist → link → outbox → import → candidate → hire → submittals: confirmed, on one condition: no path
+  takes the link row and then the shortlist row.** At C-09-003's STOP, every code path that takes either lock is listed
+  with its lock sequence (guest view, guest decision, guest comment, add item, create link, revoke link). The lock-order
+  scan must fail on a link → shortlist sequence, proven with a planted case (C-09-003).
+
 ## Decided already (CLAUDE.md Rules and SPEC-08; not open)
 - The guest CV view goes **only** through `masking.mask(conn, candidate_id, purpose="guest", profile=masking_profile(tenant))`.
   For `purpose="guest"`, mask() reads the raw values through its own `pragmati_masker` connection (FR-09-16), never
@@ -63,7 +76,9 @@ stub whose page a guest now gets behind a link), ADR-2026-002 (scope), CLAUDE.md
   into CLAUDE.md at C-09-003's STOP): **shortlist row → link row → outbox row → import row → candidate row → hire row →
   submittals**; the helper locks shortlist, link, import row, candidate, hire in that order (each only if given).
   Container before content: a later row (10) that locks a candidate after a link or shortlist stays in order.
-  `tests/test_lock_order.py` scans `shortlists` and `guest_links` too, and pins the helper's order.
+  `tests/test_lock_order.py` scans `shortlists` and `guest_links` too, and pins the helper's order. **Confirmed (Hoang,
+  C-09-001 STOP) on one condition: no path takes the link row and then the shortlist row;** the scan fails on a link →
+  shortlist sequence (a planted case proves it), and C-09-003's STOP lists every path's lock sequence.
 - Any template or CSS change reruns every proof (01, 02, 03, 05, 06, 07, 08, and the new 09) before merge.
 
 ## Requirements
@@ -84,7 +99,7 @@ stub whose page a guest now gets behind a link), ADR-2026-002 (scope), CLAUDE.md
 | FR-09-13 | **Route classes** (`tests/test_cv_text_paths.py`): `GET /guest/items/{item_id}` is `MASKED` (must equal `mask()`'s text); every other new route is `NONE`. The crawl also runs with a guest cookie and finds the planted CV's raw sentinel on no guest response. | OUT-09-01 |
 | FR-09-14 | **No core branching:** shortlist, link and decision logic in `app/core/shortlists.py`, client-neutral; the masking profile and any wording come from `app/config/tenants.py`. `tests/test_no_core_branching.py` passes. | OUT-09-01 |
 | FR-09-15 | **The token never leaves.** It appears only in the link-created page's copy box and in the request the guest makes (`/g/{token}`, the guest cookie, the Bearer header). Never in a log line (the access log writes the template `/g/{token}`), an event, an outbox row, a redirect `Location` (the `303` goes to `/guest`), or any error page (`401`, `404`, `410`, `422`, `429`, `500`): guest routes return their own fixed error pages, never FastAPI's default `422` body (which echoes input). Neither does its SHA-256 or its nonce. | OUT-09-01 |
-| FR-09-16 | **The masker role** (Hoang, PLAN STOP). `mask(conn, candidate_id, purpose="guest", profile=…)` reads the raw values (`_known_values`: name, emails, phones, national IDs, CV text) not through `conn` but through its own short connection as DB role `pragmati_masker` (`masker_tx(tenant_id, pod_id, link_id)` in `app/db/session.py`), opened and closed inside `mask()` and never returned or handed to the caller. The tenant, pod and link id come from `conn`'s own settings (`app.tenant_id`, `app.pod_id`, `app.guest_link_id`), so a caller can't name another link; with no link id set the masker reads nothing and `mask()` raises `CandidateNotVisible`. The masker sees a candidate only while it is an active item of that link's shortlist and the link is unrevoked and unexpired by the database clock (`guest_link_candidates()`, Data), and never an `exec_band_L9` one. The event (`cv_masked` / `cv_mask_withheld`, `purpose: guest`) is still written on `conn` (the guest transaction, so it carries `guest_link_id`); the allowlist is unchanged. `purpose="preview"` and `"model"` read through `conn` exactly as in row 08. Only `app/core/masking.py` (and its definitions in `settings.py` and `session.py`) uses `masker_tx` / `masker_dsn`. | OUT-09-01 |
+| FR-09-16 | **The masker role** (Hoang, PLAN STOP). `mask(conn, candidate_id, purpose="guest", profile=…)` reads the raw values (`_known_values`: name, emails, phones, national IDs, CV text) not through `conn` but through its own short connection as DB role `pragmati_masker` (`masker_tx(tenant_id, pod_id, link_id)` in `app/db/session.py`), opened and closed inside `mask()` and never returned or handed to the caller. The tenant, pod and link id come from `conn`'s own settings (`app.tenant_id`, `app.pod_id`, `app.guest_link_id`), so a caller can't name another link; with no link id set the masker reads nothing and `mask()` raises `CandidateNotVisible`. The masker sees a candidate only while it is an active item of that link's shortlist and the link is unrevoked and unexpired by the database clock (`guest_link_candidates()`, Data), and never an `exec_band_L9` one. The event (`cv_masked` / `cv_mask_withheld`, `purpose: guest`) is still written on `conn` (the guest transaction, so it carries `guest_link_id`); the allowlist is unchanged. `purpose="preview"` and `"model"` read through `conn` exactly as in row 08. Only `app/core/masking.py` (and its definitions in `settings.py` and `session.py`) uses `masker_tx` / `masker_dsn`. **Hardening (Hoang, C-09-001 STOP):** `guest_link_candidates()` is `security definer`, owned by the table owner `pragmati_owner` (not a superuser), with a fixed `search_path`, `execute` revoked from `public` and granted to `pragmati_masker` only (the guest and app roles get a permission error); it takes no argument, returns candidate ids only and checks the link's validity in SQL; the masker's `select` on raw columns is limited by the `masker_*` RLS policies that call it, each with the tenant clause. | OUT-09-01 |
 
 Reason codes (fixed list, both tenants): `approve` with `strong_match`, `good_match` or `no_reason`; `reject` with
 `skills_gap`, `experience_level`, `availability`, `budget`, `location`, `other`.
@@ -134,8 +149,9 @@ same app-side policy, `tenant and pod` with `nullif(current_setting(…), '')`, 
   - `candidate_sources`: `select (candidate_id, email, phone, email_norm, phone_norm)`. `hires`: `select (candidate_id, national_id)`.
   - `execute` on `guest_link_candidates()`. Nothing on `guest_links`, `shortlist_items`, `events` or any other
     table; it writes nothing (the event is written on the guest's connection).
-- **`guest_link_candidates()`** (migration 012): `returns setof uuid`, `language sql stable security definer`, owned by
-  `pragmati_owner`, `set search_path = public`, `execute` revoked from `public` and granted to `pragmati_masker` only.
+- **`guest_link_candidates()`** (migration 012): no argument, `returns setof uuid` (candidate ids only, never raw text),
+  `language sql stable security definer`, owned by `pragmati_owner` (the owner of every table, not a superuser),
+  `set search_path = public`, `execute` revoked from `public` and granted to `pragmati_masker` only (Hoang, C-09-001 STOP).
   It returns the candidate ids of the active items (`removed_at is null`) of the shortlist of the link
   `id = app.guest_link_id` where `revoked_at is null and expires_at > now()` (the database clock). It runs as the owner,
   and FORCE RLS applies to the owner too, so the app-side policies of `guest_links` and `shortlist_items` (tenant and
@@ -338,6 +354,9 @@ events with allowed keys only; PII and log scans 0; **every token the proof made
 | AC-09-20 | As `pragmati_guest`, `select` on each raw CV-text or contact column (`candidates` `full_name`, `email`, `phone`, `email_norm`, `phone_norm`, `cv_text`; `candidate_sources` contacts; `hires.national_id`; `import_rows.raw` and `edited`; `shortlist_decisions.comment`; and every such column the catalog lists) fails with a permission error (Hoang's (a), PLAN STOP) | FR-09-05 |
 | AC-09-21 | As `pragmati_masker` with a link's context, a candidate not on that link (another link's, a removed item's, an `exec_band_L9` one, or any with no link set) returns nothing from `candidates`, `candidate_sources` or `hires` (Hoang's (b)) | FR-09-16 |
 | AC-09-22 | A revoked link, or one expired by the database clock, gives the masker nothing, even for that link's own candidates (Hoang's (c)) | FR-09-16 |
+| AC-09-23 | `pragmati_guest` and `pragmati_app` calling `guest_link_candidates()` get a permission error (Hoang, C-09-001 STOP) | FR-09-16 |
+| AC-09-24 | `pragmati_masker` reads no raw text (`candidates` name, contacts, CV text; `candidate_sources` contacts; `hires.national_id`) for a candidate on another link, in another tenant, on a revoked link, or on an expired link: four cases, each with a control that the same row is readable when the case doesn't apply (Hoang, C-09-001 STOP) | FR-09-16 |
+| AC-09-25 | From the catalog: `guest_link_candidates()` is `security definer`, owned by the tables' owner, which is not a superuser; has a fixed `search_path` (`proconfig`); `execute` is not granted to `public`, and `has_function_privilege` is true for `pragmati_masker` and false for every other non-superuser role but the owner; it takes no argument and returns `setof uuid` only (Hoang, C-09-001 STOP) | FR-09-16 |
 
 ## CLAUDE.md changes on approval (shown at this STOP; written when the SPEC is approved)
 - Tenancy: "Guest review links are out of scope. Only the JWT stub is needed." → "Guest review links (row 09, `full-app`):
@@ -366,4 +385,5 @@ None (Q1–Q4 answered Dec 7; see "Decided by Hoang").
 | --- | --- | --- |
 | Dec 7 | Drafted with INTENT-09 (fast lane, one STOP) | Claude, for Hoang |
 | Dec 7 | **Approved** with Hoang's answers: Q1 comments (≤ 500, owning pod only, never in events, escaped with a `<script>` payload test, erased in row 14); Q2 the latest decision counts while the link is valid, append-only; Q3 24 h or 72 h only (7 days removed), 120 per 10 min; Q4 one link per reviewer. His three Done-when tests added as AC-09-16 (every table from the catalog, `hires` and `candidate_sources` named), AC-09-12 (no-referrer, no-store) and AC-09-17 (token never in logs, events or error pages; FR-09-15). Resolved at approval: the guest role vs the existing `hires` and `candidate_sources` policies (Data), restrictive policies on every granted table, the guest's own-row permissive policy on `guest_links`, `guest_link_id` in events' `tenant_context`, `pod_id` on all four tables, uuid ids, the rate-limit update as the decision/revoke ordering, the shortlist row lock for the caps, `exp` decided by the DB clock | Hoang (answers); Claude (wording) |
+| Dec 7 | **C-09-001 STOP** (Hoang): `guest_link_candidates()` approved with hardening (definer owned by the non-superuser table owner, fixed `search_path`, `execute` only for the masker, ids only, validity in SQL; FR-09-16, Data; AC-09-23, 24, 25, built in C-09-002); the lock order shortlist → link → outbox → … confirmed on condition that no path takes link then shortlist (per-path table at C-09-003's STOP; the scan fails on a planted link → shortlist sequence) | Hoang (decisions); Claude (wording) |
 | Dec 7 | **PLAN approval changes** (Hoang): decision 1 rejected, so `pragmati_guest` gets no raw CV-text or contact column and `mask(purpose="guest")` reads through a new role `pragmati_masker` limited to a valid link's candidates by `guest_link_candidates()` (FR-09-05, FR-09-16, Data; AC-09-20, 21, 22); ageing in `proof_09` only for a link the proof made, exactly 1 row; the five details accepted; no event console on guest pages (AC-09-19); shortlist and link row locks through `lock_for_update`, scanned by `test_lock_order.py`, position proposed (shortlist → link → outbox → …). Check (i) of PLAN-09 run against the code at C-09-001 and recorded in Data | Hoang (decisions); Claude (wording) |
