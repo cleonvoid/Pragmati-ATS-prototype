@@ -1,6 +1,6 @@
 # PLAN-15: AI screening with cited evidence (masked text only, capped spend)
 
-**Status:** Building (C-15-009) — next: Hoang runs H-15-007-1…3 in the browser (demo DB freshly reset; he opens the Silico seat via the simulator), then the live scripts  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
+**Status:** Building (C-15-009) — next: Hoang OKs the live scripts, runs live_smoke_15.sh, then run_proofs.sh + full suite, H-15-007-1…3, live_calibrate_15.sh  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
 **Spec:** [SPEC-15](../spec/SPEC-15.md) (approved Dec 8) · **Branch:** `feat/15-ai-screening` (off `full-app`) · **Mode:** full workflow, Opus
 **Estimate:** about 13.5 h (C-001 90 m, C-002 90 m, C-003 105 m, C-004 90 m, C-005 90 m, C-006 120 m, C-007 120 m,
 C-008 60 m + reruns, C-009 60 m). Cut: Dec 14 EOD (ICT), with rows 11–14 still to come after this one.
@@ -106,7 +106,7 @@ from C-15-002 until PROOF-15, whose step deletes the line. The test DB always ha
   ACs: AC-15-22, 24.
   Result:
 ### C-15-009 Live scripts (steps: `docs/plan/cards/C-15-009.md`, "Human checks")
-- **H-15-009-1** Hoang sets `AI_SCORING_LIVE=1` and the key in `.env`, runs `live_smoke_15.sh`: 1–2 CVs scored with quotes,
+- **H-15-009-1** Hoang puts `AI_SCORING_LIVE=1` and the key in `.env.live` (never `.env`), runs `live_smoke_15.sh`: 1–2 CVs scored with quotes,
   cost printed, under $0.25, ledger before/after. ACs: AC-15-27.
   Result:
 - **H-15-009-2** Hoang runs `live_calibrate_15.sh` (Haiku only; `--model` accepts only ids from `MODELS`): cost per

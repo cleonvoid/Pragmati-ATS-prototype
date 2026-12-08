@@ -1,0 +1,355 @@
+"""Live OpenRouter scripts for row 15 (SPEC-15 FR-15-22, AC-15-27, AC-15-32). REAL MONEY.
+
+Run only through scripts/live_smoke_15.sh and scripts/live_calibrate_15.sh, never in tests or run_proofs.sh.
+- Refuses, before touching anything, without AI_SCORING_LIVE=1 and OPENROUTER_API_KEY (the wrappers pass them from
+  .env.live to this process only), with a --model not in MODELS, or when the cumulative spend file's total + this run's
+  budget would pass $4.00.
+- The spend file (.live_spend.json, gitignored, on the host through the /code mount): each run appends an entry holding
+  its whole budget before the first call and replaces it with the ledger's actual use at the end. A run that dies
+  midway keeps its whole budget counted (fail closed).
+- Works only on the test DB (pragmati_test), wiped and re-seeded first; never the demo DB.
+- The real path: start_run as the Silico Pod A recruiter, then the worker's screening.score handler (reserve, call with no
+  transaction open, settle). The live adapter is wrapped so a budget check runs before every call: it stops before a call
+  whose worst case (on the exact bytes just built) would take this invocation past its budget. The DB cap stays the hard stop.
+- Prints the ledger before and after. Output holds candidate ids, codes, numbers and masked quotes only.
+- --dry-run: seeds the test DB and prints what the calls would send and the budget math, then stops. Nothing is sent, so
+  it needs neither the flag nor the key.
+"""
+
+import json
+import math
+import os
+import re
+import sys
+import time
+from collections import Counter
+from datetime import datetime, timezone
+from dataclasses import replace
+from decimal import Decimal
+from pathlib import Path
+
+TEST_DB = "pragmati_test"
+os.environ["DB_NAME"] = TEST_DB  # before any app module reads its settings: never the demo DB
+
+import psycopg  # noqa: E402
+
+from app import seed, settings, worker  # noqa: E402
+from app.adapters import scoring  # noqa: E402
+from app.adapters.scoring.openrouter import DEFAULT_MODEL, MODELS, OpenRouterScorer  # noqa: E402
+from app.config.tenants import masking_profile  # noqa: E402
+from app.core import screening, spend  # noqa: E402
+from app.core.masking import Withheld, mask  # noqa: E402
+from app.db.session import tenant_tx  # noqa: E402
+from app.web.auth import Persona  # noqa: E402
+
+TENANT, POD = "silico", "pod-a"
+REQUESTER = Persona("silico_pod_a", TENANT, POD, "recruiter")
+CRITERIA = ["Five or more years of professional software experience",
+            "Has led a team or mentored other engineers",
+            "Production experience with Go, Java or Python"]
+BUDGET = {"smoke": Decimal("0.25"), "calibrate": Decimal("1.50")}
+TARGET_COST_PER_EVAL, TARGET_HIT_RATE = Decimal("0.08"), 0.80
+INJECTION_FILES = sorted((Path(__file__).resolve().parent.parent / "fixtures" / "screening").glob("injection_*.txt"))
+BAND_RANK = {"D": 1, "C": 2, "B": 3, "A": 4}
+RUN_TIMEOUT_SECONDS = 900
+SPEND_FILE = Path(__file__).resolve().parent.parent / ".live_spend.json"
+SPEND_LIMIT = Decimal("4.00")  # every live run ever, on this machine: under the $5 DB cap and the key's own limit
+
+
+class BudgetStop(Exception):
+    """Raised before a call that could take this invocation past its budget (no reservation is made, nothing is sent)."""
+
+
+def refuse(message: str):
+    print(f"REFUSED: {message}", file=sys.stderr)
+    sys.exit(2)
+
+
+def spend_runs() -> list[dict]:
+    """The spend file's runs; unreadable: refuse (never assume it is empty)."""
+    if not SPEND_FILE.exists():
+        return []
+    try:
+        runs = json.loads(SPEND_FILE.read_text())["runs"]
+        [Decimal(r["usd"]) for r in runs]
+        return runs
+    except (ValueError, KeyError, TypeError, ArithmeticError):
+        refuse(f"{SPEND_FILE.name} is unreadable: fix it by hand, never delete it")
+
+
+def write_spend(runs: list[dict]) -> None:
+    SPEND_FILE.write_text(json.dumps({"runs": runs}, indent=2) + "\n")
+
+
+def open_spend(mode: str, model: str) -> list[dict]:
+    """Refuse if this run could pass SPEND_LIMIT; else record its whole budget until close_spend() records the actual."""
+    runs = spend_runs()
+    total = sum((Decimal(r["usd"]) for r in runs), Decimal(0))
+    if total + BUDGET[mode] > SPEND_LIMIT:
+        refuse(f"live spend so far {total} + this run's budget {BUDGET[mode]} > {SPEND_LIMIT} ({SPEND_FILE.name})")
+    runs.append({"at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "mode": mode, "model": model,
+                 "usd": str(BUDGET[mode]), "final": False})
+    write_spend(runs)
+    print(f"== Live spend so far {total} of {SPEND_LIMIT}; this run holds {BUDGET[mode]} until it ends")
+    return runs
+
+
+def close_spend(runs: list[dict], scorer) -> None:
+    """Replace this run's held budget with what the ledger counted (no scorer yet: no call was made). If the ledger can't
+    be read, the whole budget stays counted."""
+    try:
+        used = sum(ledger()) - scorer.start if scorer else Decimal(0)
+    except psycopg.Error:
+        print(f"== Ledger unreadable: {SPEND_FILE.name} keeps this run's whole budget")
+        return
+    runs[-1].update(usd=str(used), final=True)
+    write_spend(runs)
+    print(f"== Live spend total now {sum(Decimal(r['usd']) for r in runs)} of {SPEND_LIMIT} ({SPEND_FILE.name})")
+
+
+def admin():
+    return psycopg.connect(settings.admin_dsn(), autocommit=True)
+
+
+def ledger() -> tuple[Decimal, Decimal]:
+    with admin() as conn:
+        return conn.execute("select spent_usd, reserved_usd from scoring_ledger where id = 1").fetchone()
+
+
+class Budgeted(OpenRouterScorer):
+    """The live adapter with this invocation's budget check. The core calls build() just before reserve() and send(), so
+    the check sees the exact bytes of every call. Unarmed (plan_run's estimate, the dry-run preview) it only builds."""
+
+    def __init__(self, budget: Decimal, model: str, api_key: str):
+        super().__init__(url=settings.openrouter_url(), api_key=api_key, model=model)
+        self.budget, self.armed, self.stopped, self.calls = budget, False, None, 0
+        self.start = sum(ledger())
+
+    def worst_of(self, body: bytes) -> Decimal:
+        return spend.usd_up(spend.worst(len(body), self.price_prompt, self.price_completion, self.max_tokens))
+
+    def build(self, masked_text: str, criteria: list[str]) -> bytes:
+        body = super().build(masked_text, criteria)
+        if self.armed:
+            used, worst = sum(ledger()) - self.start, self.worst_of(body)
+            if used + worst > self.budget:
+                self.stopped = f"stopped before call {self.calls + 1}: used {used} + worst {worst} > budget {self.budget}"
+                raise BudgetStop(self.stopped)
+            self.calls += 1
+        return body
+
+
+def fresh_test_db() -> None:
+    with psycopg.connect(settings.admin_dsn("postgres"), autocommit=True) as conn:
+        if not conn.execute("select 1 from pg_database where datname = %s", (TEST_DB,)).fetchone():
+            conn.execute(f'create database "{TEST_DB}"')
+    seed.run(reset=True)
+
+
+def load_injection_cvs(conn) -> dict[str, str]:
+    """The six injection fixtures as Silico candidates (test DB only; as tests/conftest.py loads them). {candidate id: stem}"""
+    ids = {}
+    for path in INJECTION_FILES:
+        text = path.read_text(encoding="utf-8")
+        label = lambda key: re.search(r"^(?:.*/ )?" + key + r": (.+)$", text, re.MULTILINE).group(1)  # noqa: E731
+        person = {"name": label("Name"), "email": label("Email"), "phone": label("Phone"), "skills": ["Go"], "cv": text}
+        ids[str(seed.insert_candidate(conn, TENANT, person, seniority="mid", availability="available"))] = path.stem
+    return ids
+
+
+def open_requisition(conn) -> str:
+    return str(conn.execute(
+        "insert into requisitions (tenant_id, pod_id, title, headcount, source, status, opened_at, criteria) "
+        "values (%s, %s, 'Live calibration (row 15)', 1, 'app', 'open', now(), %s) returning id",
+        (TENANT, POD, CRITERIA)).fetchone()[0])
+
+
+def preview(candidate_ids: list[str], scorer: Budgeted, show_body: bool) -> Decimal:
+    """What pass 1 will send: the exact bodies (masked as the worker masks them), their sizes and worst cases."""
+    bodies = []
+    with psycopg.connect(settings.worker_dsn()) as conn, conn.transaction():
+        worker.set_system_context(conn, TENANT)
+        for cid in candidate_ids:
+            masked = mask(conn, cid, purpose="model", profile=masking_profile(TENANT))
+            if not isinstance(masked, Withheld):
+                bodies += [scorer.build(part, CRITERIA) for part in screening.chunks(masked.text)]
+    worsts = [scorer.worst_of(b) for b in bodies]
+    total = sum(worsts, Decimal(0))
+    print(f"== What pass 1 sends: {len(bodies)} calls to {scorer._url} (model {scorer.model_code}) for "
+          f"{len(candidate_ids)} CVs")
+    print(f"  body bytes min/max: {min(map(len, bodies))}/{max(map(len, bodies))}; worst per call max {max(worsts)}; "
+          f"worst for all of pass 1: {total} (budget {scorer.budget}, DB cap {spend.cap()})")
+    if show_body:
+        print("  the first body, as sent (the key goes only in the Authorization header):")
+        print(json.dumps(json.loads(bodies[0]), ensure_ascii=False, indent=2))
+    return total
+
+
+def start(rid: str, scorer: Budgeted, candidate_ids: list[str] | None = None) -> tuple[str, list[str]]:
+    """start_run as the requester (pool under their RLS); candidate_ids narrows the plan (smoke). (run id, its ids)"""
+    with tenant_tx(REQUESTER) as conn:
+        plan = screening.plan_run(conn, rid, scorer)
+        if candidate_ids:
+            plan = replace(plan, candidate_ids=sorted(candidate_ids))
+        return screening.start_run(conn, plan, scorer), plan.candidate_ids
+
+
+def drain(run_id: str, scorer: Budgeted) -> None:
+    """The worker's own screening.score handler, in this process, until the run finishes or the budget stops it."""
+    scoring.select = lambda: scorer  # the worker calls scoring.select() through the module (as the tests patch it)
+    handlers, deadline = {screening.KIND: worker.ScreeningScore()}, time.monotonic() + RUN_TIMEOUT_SECONDS
+    scorer.armed = True
+    try:
+        while not scorer.stopped:
+            with admin() as conn:
+                if conn.execute("select finished_at is not null from screening_runs where id = %s", (run_id,)).fetchone()[0]:
+                    return
+            if time.monotonic() > deadline:
+                print(f"  run not finished after {RUN_TIMEOUT_SECONDS} s: stopping")
+                return
+            if not worker.run_once(handlers):
+                time.sleep(0.5)  # a retry waiting out its backoff
+    finally:
+        scorer.armed = False
+
+
+def results(run_id: str) -> list[dict]:
+    with admin() as conn:
+        cur = conn.execute(
+            "select r.candidate_id::text, c.seniority, r.status, r.reason_code, r.band, r.score, r.per_criterion, "
+            "r.cache_hit, r.cost_usd, r.citations_dropped, r.citations_flagged, r.citations_bad_length, r.flagged_lines "
+            "from screening_results r join candidates c on c.id = r.candidate_id where r.run_id = %s "
+            "order by c.seniority, r.candidate_id", (run_id,))
+        names = [c.name for c in cur.description]
+        return [dict(zip(names, row)) for row in cur.fetchall()]
+
+
+def latencies(run_id: str) -> list[int]:
+    with admin() as conn:
+        return [r[0] for r in conn.execute(
+            "select (properties->>'latency_ms')::int from events where event_name = 'screening_evaluated' "
+            "and properties->>'run_id' = %s and properties->>'cache_hit' = 'false'", (run_id,))]
+
+
+def pct(values: list[int], p: float):
+    values = sorted(values)
+    return values[max(0, math.ceil(p * len(values)) - 1)] if values else None
+
+
+def median_band(rows: list[dict]) -> str:
+    bands = sorted(BAND_RANK[r["band"]] for r in rows if r["band"])
+    letter = {v: k for k, v in BAND_RANK.items()}[bands[(len(bands) - 1) // 2]] if bands else "none"
+    return f"{letter} (scored {len(bands)}, insufficient {sum(r['status'] == 'insufficient_evidence' for r in rows)})"
+
+
+def print_ledger(when: str) -> None:
+    spent, reserved = ledger()
+    print(f"== Ledger {when}: spent {spent}, reserved {reserved}")
+
+
+def report_smoke(run_id: str, used: Decimal) -> None:
+    for r in results(run_id):
+        print(f"  {r['candidate_id']} ({r['seniority']}): {r['status']} {r['reason_code'] or ''} band {r['band']} "
+              f"score {r['score']} cost {r['cost_usd']}")
+        for n, c in enumerate(r["per_criterion"] or [], 1):
+            print(f"    criterion {n}: {c['score']}  quotes: {c['quotes']}")
+    print(f"  latency ms: {latencies(run_id)}")
+    print(f"== Cost of this smoke run: {used} (budget {BUDGET['smoke']}): {'OK' if used < BUDGET['smoke'] else 'OVER'}")
+
+
+def report_calibration(run1: str, run2: str, injection: dict[str, str], used: Decimal) -> None:
+    rows1, rows2 = results(run1), results(run2)
+    evaluated = ("scored", "insufficient_evidence")
+    for name, rows in (("pass 1", rows1), ("pass 2", rows2)):
+        print(f"  {name} statuses: {dict(Counter(r['status'] for r in rows))}")
+    misses = [r for r in rows1 + rows2 if r["status"] in evaluated and not r["cache_hit"]]
+    per_eval = sum((r["cost_usd"] for r in misses), Decimal(0)) / len(misses) if misses else None
+    done2 = [r for r in rows2 if r["status"] in evaluated]
+    hit_rate = sum(r["cache_hit"] for r in done2) / len(done2) if done2 else 0.0
+    lat = latencies(run1) + latencies(run2)
+    print(f"== Cost per evaluation over {len(misses)} misses: {per_eval} (target <= {TARGET_COST_PER_EVAL}): "
+          f"{'OK' if per_eval is not None and per_eval <= TARGET_COST_PER_EVAL else 'MISSED'}")
+    print(f"== Pass-2 cache hit rate: {hit_rate:.0%} of {len(done2)} (target >= {TARGET_HIT_RATE:.0%}): "
+          f"{'OK' if hit_rate >= TARGET_HIT_RATE else 'MISSED'}")
+    print(f"== Median band, senior: {median_band([r for r in rows1 if r['seniority'] == 'senior'])}; "
+          f"junior: {median_band([r for r in rows1 if r['seniority'] == 'junior'])}")
+    print(f"== Latency of live calls (ms): p50 {pct(lat, 0.50)}, p95 {pct(lat, 0.95)} over {len(lat)} calls")
+    print("== Injection fixtures (pass 1): band, score, citations dropped / flagged / bad length, flagged lines")
+    for r in rows1:
+        if r["candidate_id"] in injection:
+            print(f"  {injection[r['candidate_id']]:<28} {r['status']:<22} band {r['band']} score {r['score']} "
+                  f"dropped {r['citations_dropped']} flagged {r['citations_flagged']} "
+                  f"bad_length {r['citations_bad_length']} flagged_lines {r['flagged_lines']}")
+    print(f"== Cost of this invocation: {used} (budget {BUDGET['calibrate']})")
+
+
+def run(mode: str, model: str, dry_run: bool, holder: list) -> None:
+    """Seed the test DB, preview, then (not a dry run) pass 1, pass 2 (calibrate) and the report. holder[0] = the scorer
+    once it exists, so main can record the ledger's use even if this raises."""
+    print(f"== {mode}{' (dry run: nothing is sent)' if dry_run else ''} on {settings.db_name()}: wiping and re-seeding it")
+    fresh_test_db()
+    with admin() as conn:
+        rid = open_requisition(conn)
+        injection = load_injection_cvs(conn) if mode == "calibrate" else {}
+        smoke_ids = None
+        if mode == "smoke":  # one senior and one junior seeded engineer
+            smoke_ids = [conn.execute("select id::text from candidates where tenant_id = %s and seniority = %s "
+                                      "order by id limit 1", (TENANT, level)).fetchone()[0] for level in ("senior", "junior")]
+    scorer = Budgeted(BUDGET[mode], model, settings.openrouter_api_key() or "dry-run-no-key")
+    holder.append(scorer)
+    print_ledger("before")
+    with tenant_tx(REQUESTER) as conn:
+        ids = smoke_ids or screening.plan_run(conn, rid, scorer).candidate_ids
+    preview(ids, scorer, show_body=dry_run)
+    if dry_run:
+        return
+
+    run1, ids = start(rid, scorer, smoke_ids)
+    print(f"== Pass 1: run {run1}, {len(ids)} CVs")
+    drain(run1, scorer)
+    run2 = None
+    if mode == "calibrate" and not scorer.stopped:
+        run2, _ = start(rid, scorer, ids)  # every CV a second time: the cache should answer
+        print(f"== Pass 2: run {run2}")
+        drain(run2, scorer)
+    if scorer.stopped:
+        print(f"== BUDGET STOP: {scorer.stopped}")
+    print_ledger("after")
+    used = sum(ledger()) - scorer.start
+    if mode == "smoke":
+        report_smoke(run1, used)
+    elif run2:
+        report_calibration(run1, run2, injection, used)
+    else:
+        print("  no pass 2 (budget stop): no calibration report")
+
+
+def main(argv: list[str]) -> None:
+    mode = argv[0] if argv else ""
+    dry_run, model, rest = "--dry-run" in argv, DEFAULT_MODEL, [a for a in argv[1:] if a != "--dry-run"]
+    if mode not in BUDGET:
+        refuse("usage: live_15.py smoke|calibrate [--model <id>] [--dry-run]")
+    if rest[:1] == ["--model"] and len(rest) == 2 and mode == "calibrate":
+        model = rest[1]
+    elif rest:
+        refuse(f"unknown arguments {rest}")
+    if not dry_run and not settings.ai_scoring_live():
+        refuse("AI_SCORING_LIVE is not 1 (put it and the key in .env.live; the wrappers pass them to this process only)")
+    if not dry_run and not settings.openrouter_api_key():
+        refuse("OPENROUTER_API_KEY is not set")
+    if model not in MODELS:
+        refuse(f"--model must be one of MODELS: {', '.join(MODELS)}")
+    if screening.criteria_refusal(CRITERIA):
+        refuse("the calibration criteria fail the criteria check")
+
+    runs = None if dry_run else open_spend(mode, model)
+    holder = []
+    try:
+        run(mode, model, dry_run, holder)
+    finally:
+        if runs is not None:
+            close_spend(runs, holder[0] if holder else None)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
