@@ -430,7 +430,8 @@ def sims_server(seeded_db):
     log = tempfile.NamedTemporaryFile(prefix="sims-", suffix=".log", delete=False)
     env = dict(os.environ, DB_NAME=TEST_DB)
     proc = subprocess.Popen(
-        [sys.executable, "-m", "uvicorn", "app.sims.main:app", "--host", "127.0.0.1", "--port", str(SIMS_PORT), "--no-access-log"],
+        [sys.executable, "-m", "uvicorn", "app.sims.main:app", "--host", "127.0.0.1", "--port", str(SIMS_PORT), "--no-access-log",
+         "--timeout-graceful-shutdown", "1"],  # the fake OpenRouter's slow mode holds a request for 31 s (row 15)
         env=env, stdout=log, stderr=subprocess.STDOUT,
     )
     deadline = time.monotonic() + 10

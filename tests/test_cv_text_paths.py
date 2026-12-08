@@ -60,6 +60,7 @@ SIMS_CLASS = {
     ("GET", "/sim/bench-erp"): NONE, ("POST", "/sim/bench-erp/fail-next"): NONE,
     ("POST", "/sim/bench-erp/engineers/{erp_id}/roll-off"): NONE, ("POST", "/sim/bench-erp/api/placements"): NONE,
     ("POST", "/sim/bench-erp/seats"): NONE, ("POST", "/sim/bench-erp/seats/{seat_id}/send"): NONE,  # row 10
+    ("POST", "/sim/openrouter/api/v1/chat/completions"): NONE,  # row 15: echoes only the request it got; reads no CV column
     ("GET", "/sim/peoplecore"): NONE, ("POST", "/sim/peoplecore/lock"): NONE, ("GET", "/sim/peoplecore/api/lock"): NONE,
     ("POST", "/sim/peoplecore/api/directory/check"): NONE, ("POST", "/sim/peoplecore/api/hires"): NONE,
     ("GET", "/openapi.json"): NONE, ("GET", "/docs"): NONE, ("GET", "/docs/oauth2-redirect"): NONE, ("GET", "/redoc"): NONE,
@@ -82,6 +83,7 @@ SAMPLE_FORMS = {
     "/sim/bench-erp/api/placements": lambda p: {},
     "/sim/bench-erp/seats": lambda p: {},
     "/sim/bench-erp/seats/{seat_id}/send": lambda p: {},
+    "/sim/openrouter/api/v1/chat/completions": lambda p: {},  # row 15: an empty body; the fake answers with no criteria
     "/sim/peoplecore/lock": lambda p: {"mode": "auto"},
     "/sim/peoplecore/api/directory/check": lambda p: {},
     "/sim/peoplecore/api/hires": lambda p: {},

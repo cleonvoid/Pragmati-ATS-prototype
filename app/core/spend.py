@@ -46,7 +46,7 @@ def cap() -> Decimal:
 
 def worst(request_bytes: int, price_prompt: Decimal, price_completion: Decimal, max_tokens: int = 2000) -> Decimal:
     """A provable upper bound (FR-15-14): a token covers at least one byte, so prompt tokens <= request bytes."""
-    return _up(request_bytes * price_prompt + max_tokens * price_completion)
+    return request_bytes * price_prompt + max_tokens * price_completion  # exact; reserve() rounds it up to the column
 
 
 def reserve(conn, worst_usd: Decimal) -> str | None:

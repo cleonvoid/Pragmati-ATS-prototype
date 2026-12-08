@@ -5,8 +5,8 @@ from typing import Protocol
 
 @dataclass(frozen=True)
 class Usage:
-    prompt_tokens: int
-    completion_tokens: int
+    prompt_tokens: int | None  # None: the provider sent no usable usage
+    completion_tokens: int | None
     cost_usd: Decimal | None  # the billed cost when the provider reports it; None = unknown (settlement fails closed)
 
 

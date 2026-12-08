@@ -68,11 +68,13 @@ def test_openrouter_worst_case_is_measured_on_the_bytes_sent(openrouter):
 def test_openrouter_cv_in_one_data_block_with_a_fresh_nonce(openrouter):
     scorer = fake_scorer()
     first, second = scorer.build(MASKED, CRITERIA), scorer.build(MASKED, CRITERIA)
-    nonces = [re.search(r'<cv_data id="([0-9a-f]+)">', b.decode()).group(1) for b in (first, second)]
+    # read from the decoded user message: in the raw body JSON escapes the tag's quotes (fixed at C-15-005)
+    nonces = [re.search(r'<cv_data id="([0-9a-f]+)">', json.loads(b)["messages"][-1]["content"]).group(1) for b in (first, second)]
     assert nonces[0] != nonces[1], "a random nonce per request"
     assert cv_block(first.decode()).strip() == MASKED.strip()
-    for criterion in CRITERIA:
-        assert criterion in first.decode() and criterion not in cv_block(first.decode()), "criteria go in their own block"
+    user = json.loads(first)["messages"][-1]["content"]
+    for criterion in CRITERIA:  # MASKED itself holds some criteria's words, so look before the cv_data block
+        assert criterion in user.split("<cv_data", 1)[0], "criteria go in their own block, before the CV"
 
 
 def test_openrouter_planted_cv_data_tags_are_neutralised(openrouter):
