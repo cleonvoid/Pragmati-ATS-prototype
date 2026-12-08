@@ -98,11 +98,14 @@ def release(conn, reservation_id: str) -> bool:
 def sweep(conn) -> int:
     """Release the current tenant's reservations open for over 10 minutes (a worker that died mid-call), one
     scoring_reservation_swept event each. Returns how many."""
+    stale = "status = 'open' and created_at < clock_timestamp() - make_interval(mins => %s)"
+    if not conn.execute(f"select exists (select 1 from scoring_reservations where {stale})", (SWEEP_AFTER_MINUTES,)).fetchone()[0]:
+        return 0  # runs every loop for every tenant: an empty pass takes no lock and no transaction id
     note_locks(conn, ("scoring reservation", "stale"))  # every stale one of this tenant; ids unknown until the update
     rows = conn.execute(
-        "update scoring_reservations set status = 'swept', closed_at = clock_timestamp() "
-        "where status = 'open' and created_at < clock_timestamp() - make_interval(mins => %s) "
-        "returning id, worst_usd, extract(epoch from closed_at - created_at)::int", (SWEEP_AFTER_MINUTES,)).fetchall()
+        f"update scoring_reservations set status = 'swept', closed_at = clock_timestamp() where {stale} "
+        # age_sec is an event count (at most 1,000,000: core/events.py); an older reservation must still be swept
+        "returning id, worst_usd, least(extract(epoch from closed_at - created_at)::int, 1000000)", (SWEEP_AFTER_MINUTES,)).fetchall()
     if rows:
         note_locks(conn, LEDGER)
         conn.execute("update scoring_ledger set reserved_usd = reserved_usd - %s where id = 1", (sum(r[1] for r in rows),))

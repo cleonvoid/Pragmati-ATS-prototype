@@ -4,7 +4,7 @@
 The contract these tests pin (conftest "AI screening (row 15)"): app.core.spend functions take the worker's connection
 and never commit; the caller's transaction does. scoring_ledger (id = 1: spent_usd, reserved_usd, check spent + reserved
 <= 9.99) and scoring_reservations (id, worst_usd, status open | settled | released | swept, actual_usd, created_at,
-closed_at) have no RLS and are granted to pragmati_worker only. The end-to-end halves of AC-15-12, 13, 16 and 17 (through
+closed_at) are granted to pragmati_worker only (reservations carry tenant RLS, A11; the ledger row has none). The end-to-end halves of AC-15-12, 13, 16 and 17 (through
 the worker and the fake endpoint) are in test_screening_worker.py.
 
 Name keywords for `pytest -k`: spend, race.
@@ -253,3 +253,75 @@ def test_spend_race_two_reservations_room_for_one(books):
     assert outcome.get("id", "not run") is None, "the second reservation must find no room once the first committed"
     spent, reserved = ledger(books)
     assert spent + reserved <= D("5.00") and reserved == D("0.01")
+
+
+# The sweep must never stop the outbox (Opus review of the lifted ceiling) ------------------------------------------------
+
+
+def test_spend_sweep_reclaims_a_reservation_older_than_the_events_age_bound(books):
+    """age_sec is an event count (0..1,000,000 s = 11.6 days): a worker killed mid-call and stopped for two weeks must still
+    sweep, not roll back on every loop."""
+    old = plant(books, "silico", "12 days")
+    assert as_worker(spend().sweep, "silico") == 1
+    assert books.execute("select status from scoring_reservations where id = %s", (old,)).fetchone()[0] == "swept"
+    assert events_named(books, "scoring_reservation_swept", reservation_id=old)[0]["age_sec"] == 1_000_000
+
+
+def test_spend_sweep_with_nothing_stale_writes_nothing(books):
+    """It runs every loop for every tenant: an empty pass must not take a transaction id (a WAL write and flush each time)."""
+    plant(books, "silico", "1 minute")
+    swept, xid = as_worker(lambda c: (spend().sweep(c), c.execute("select pg_current_xact_id_if_assigned()").fetchone()[0]))
+    assert (swept, xid) == (0, None)
+
+
+class Noted:
+    """An outbox handler for this test only: records the tenant of every row it is given."""
+
+    def __init__(self):
+        self.tenants = []
+
+    def run_job(self, conn, payload):
+        self.tenants.append(conn.execute("select current_setting('app.tenant_id')").fetchone()[0])
+
+    def on_dead(self, conn, payload):
+        pass
+
+
+def test_a_failing_sweep_does_not_stop_the_outbox_or_the_other_tenants(books, monkeypatch, capsys):
+    """One tenant's sweep raising (a ledger check, a grant, a bad value) must not skip that tenant's outbox row or any later
+    tenant's: the loop logs it (class and tenant, nothing else) and goes on."""
+    from app import worker
+    from app.core import outbox
+
+    s = spend()
+    for tenant in ("carbon_bank", "silico"):
+        as_worker(lambda c: outbox.enqueue(c, "sweep.test", f"sweep-test-{tenant}", {}), tenant)
+    real = s.sweep
+
+    def sweep_that_fails_for_the_first_tenant(conn):
+        if conn.execute("select current_setting('app.tenant_id')").fetchone()[0] == "carbon_bank":
+            raise RuntimeError("planted")
+        return real(conn)
+
+    monkeypatch.setattr(s, "sweep", sweep_that_fails_for_the_first_tenant)
+    handler = Noted()
+    assert worker.run_once({"sweep.test": handler}) == 2
+    assert sorted(handler.tenants) == ["carbon_bank", "silico"]
+    out = capsys.readouterr().out
+    assert "sweep failed for carbon_bank (RuntimeError)" in out and "planted" not in out
+
+
+def test_sweep_once_goes_on_to_the_next_tenant_after_one_fails(books, monkeypatch):
+    from app import worker
+
+    s = spend()
+    plant(books, "silico", "11 minutes")
+    real = s.sweep
+
+    def sweep_that_fails_for_the_first_tenant(conn):
+        if conn.execute("select current_setting('app.tenant_id')").fetchone()[0] == "carbon_bank":
+            raise RuntimeError("planted")
+        return real(conn)
+
+    monkeypatch.setattr(s, "sweep", sweep_that_fails_for_the_first_tenant)
+    assert worker.sweep_once() == 1

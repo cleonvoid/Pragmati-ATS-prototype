@@ -1,6 +1,6 @@
-"""Every page proofs 01–09 open answers 200, with the database at the migration ceiling (012) and with every migration
-(013). A page that reads a table a later migration adds would 500 on the demo DB until that feature's PROOF; C-10-005's
-simulator page did (Hoang, C-10-005 approval).
+"""Every page proofs 01–09 open answers 200, with the database at the migration ceiling docker-compose.yml sets (if it
+sets one) and with every migration. A page that reads a table a later migration adds would 500 on the demo DB until that
+feature's PROOF; C-10-005's simulator page did (Hoang, C-10-005 approval).
 
 Each case builds a scratch database as `init` does (seed.run() with MIGRATIONS_MAX), starts the app and the sims as
 real processes against it, and walks the pages as the personas the proofs use. pragmati_test and the demo DB are not
@@ -10,6 +10,7 @@ Name keywords for `pytest -k`: pages_at_each_migration.
 """
 
 import re
+from pathlib import Path
 
 import httpx
 import psycopg
@@ -34,7 +35,19 @@ def cookie(persona: str) -> dict:
     return {COOKIE: issue_token(persona)}
 
 
-@pytest.fixture(params=["012", None], ids=["ceiling_012", "all_migrations"])
+def compose_ceiling() -> str | None:
+    """MIGRATIONS_MAX as docker-compose.yml sets it for the demo services (a commented-out line doesn't count), or None."""
+    found = re.search(r'^\s*MIGRATIONS_MAX:\s*"?(\d+)"?\s*(?:#.*)?$', (Path(__file__).parent.parent / "docker-compose.yml").read_text(),
+                      re.MULTILINE)
+    return found.group(1) if found else None
+
+
+# Every row with a migration runs one level behind until its PROOF (the demo DB sits at the ceiling), so while the compose
+# file sets one, its level is a state the demo really runs in: test it as well as the latest. With none, the latest only.
+LEVELS = [compose_ceiling(), None] if compose_ceiling() else [None]
+
+
+@pytest.fixture(params=LEVELS, ids=lambda level: f"ceiling_{level}" if level else "all_migrations")
 def scratch(request, seeded_db, monkeypatch):
     """(admin connection, ceiling) on a seeded scratch DB with the app and sims processes running against it."""
     from app import seed, settings
@@ -78,8 +91,11 @@ def an_import_row_being_fixed(admin) -> tuple[str, str]:
 def test_pages_at_each_migration_answer_200(scratch):
     admin, ceiling = scratch
     applied = {n for (n,) in admin.execute("select name from schema_migrations")}
-    # the case is what it says: at the ceiling 012 is the last one applied; without it 013 (requisitions) is there too
-    assert ("013_requisitions.sql" in applied) == (ceiling is None) and "012_guest_links.sql" in applied, sorted(applied)[-2:]
+    # the case is what it says: at a ceiling that level is the last one applied; without one, the newest file is
+    from app.db import migrate
+
+    newest = max(migrate.migration_number(p) for p in migrate.MIGRATIONS_DIR.glob("*.sql"))
+    assert max(int(n[:3]) for n in applied) == (int(ceiling) if ceiling else newest), sorted(applied)[-2:]
 
     (cb,) = standard_candidates(admin, "carbon_bank", 1)
     (si,) = standard_candidates(admin, "silico", 1)

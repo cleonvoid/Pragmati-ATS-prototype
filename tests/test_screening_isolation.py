@@ -3,7 +3,7 @@ AC-15-20 (planted row), 22).
 
 screening_runs and screening_results: tenant + pod RLS, FORCE; results also need the candidate to be visible to the caller
 (the candidates policy hides exec_band_L9 from all but hr_exec). scoring_cache: tenant RLS, FORCE, worker only.
-scoring_ledger and scoring_reservations: no RLS, worker only; the app reads the budget through scoring_budget().
+scoring_ledger (no RLS) and scoring_reservations (tenant RLS): worker only; the app reads the budget through scoring_budget().
 Approver, guest, masker and integration roles get nothing on the new tables.
 
 Name keywords for `pytest -k`: isolation.

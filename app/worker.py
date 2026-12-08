@@ -275,13 +275,16 @@ def run_once(handlers: dict | None = None) -> int:
 
 
 def sweep_tenant(conn: psycopg.Connection, tenant_id: str) -> int:
-    """Reclaim this tenant's stale spend reservations (FR-15-18), in its own short transaction, under its RLS."""
-    with conn.transaction():
-        # shortcut: the demo DB sits at MIGRATIONS_MAX 014 (no ledger) until PROOF-15; drop this check with the ceiling
-        if conn.execute("select to_regclass('public.scoring_reservations')").fetchone()[0] is None:
-            return 0
-        set_system_context(conn, tenant_id)
-        return spend.sweep(conn)
+    """Reclaim this tenant's stale spend reservations (FR-15-18), in its own short transaction, under its RLS. A sweep that
+    raises is logged (tenant and error class only) and skipped: it must never stop this tenant's outbox work or the next
+    tenants' (run_once calls it before process_one)."""
+    try:
+        with conn.transaction():
+            set_system_context(conn, tenant_id)
+            return spend.sweep(conn)
+    except Exception as exc:
+        log(f"sweep failed for {tenant_id} ({type(exc).__name__})")
+        return 0
 
 
 def sweep_once() -> int:
