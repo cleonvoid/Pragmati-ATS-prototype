@@ -156,6 +156,11 @@ def openrouter_api_key() -> str | None:
     return os.environ.get("OPENROUTER_API_KEY") or None
 
 
+def scoring_cap_usd() -> str | None:
+    """The spend cap from the env, as given (app/core/spend.py cap() parses it and never lets it exceed the hard cap)."""
+    return os.environ.get("SCORING_CAP_USD", "").strip() or None
+
+
 def openrouter_url() -> str:
     return os.environ.get("OPENROUTER_URL", "https://openrouter.ai/api/v1")
 

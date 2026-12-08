@@ -30,7 +30,7 @@ from app.adapters import scoring
 from app.adapters.inbound import review_fix, unified_import
 from app.config import tenants as tenant_config
 from app.config.tenants import TENANTS
-from app.core import availability, hires, outbox, requisitions
+from app.core import availability, hires, outbox, requisitions, spend
 from app.db.migrate import status_line
 
 HEARTBEAT_SECONDS = 5
@@ -223,8 +223,25 @@ def run_once(handlers: dict | None = None) -> int:
     handled = 0
     with psycopg.connect(settings.worker_dsn()) as conn:
         for tenant_id in TENANTS:
+            sweep_tenant(conn, tenant_id)
             handled += process_one(conn, tenant_id, handlers)
     return handled
+
+
+def sweep_tenant(conn: psycopg.Connection, tenant_id: str) -> int:
+    """Reclaim this tenant's stale spend reservations (FR-15-18), in its own short transaction, under its RLS."""
+    with conn.transaction():
+        # shortcut: the demo DB sits at MIGRATIONS_MAX 014 (no ledger) until PROOF-15; drop this check with the ceiling
+        if conn.execute("select to_regclass('public.scoring_reservations')").fetchone()[0] is None:
+            return 0
+        set_system_context(conn, tenant_id)
+        return spend.sweep(conn)
+
+
+def sweep_once() -> int:
+    """The sweep alone, for every tenant (run_once does the same each loop). Returns how many reservations it reclaimed."""
+    with psycopg.connect(settings.worker_dsn()) as conn:
+        return sum(sweep_tenant(conn, tenant_id) for tenant_id in TENANTS)
 
 
 def main(once: bool = False) -> None:
@@ -234,7 +251,9 @@ def main(once: bool = False) -> None:
     log("started")
     try:
         scoring.select()  # flag on and no key: refuse to start, never fall back to the stand-in (FR-15-08)
-    except RuntimeError as exc:  # our own fixed messages, no values
+        if settings.ai_scoring_live():
+            log(f"spend cap {spend.cap()} USD")  # an unparsable SCORING_CAP_USD refuses to start (FR-15-13)
+    except (RuntimeError, ValueError) as exc:  # our own fixed messages, no values
         log(f"refusing to start: {exc}")
         sys.exit(2)
     log(status_line(settings.worker_dsn()))  # the migration ceiling, visible in docker compose logs

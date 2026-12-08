@@ -47,6 +47,12 @@ paths:
 - A row matching a candidate the uploader can't see (e.g. `exec_band_L9`, current or old contact) is never merged: `needs_review` `restricted_match`, HR-only; the uploader sees only "N rows held for HR review". A row matching a restricted candidate and anyone else is `restricted_match` whoever uploads or fixes it (B-35). Who may see restricted candidates: `pool.sees_restricted`.
 - Fixing a needs-review row runs in the worker: the request saves `import_rows.edited` (`raw` never changes), moves `needs_review` → `fix_queued` in one conditional update and enqueues `import.fix_row`; the worker runs `pool.import_row(fix_of=row_id)` as `system`. The poll reads only `import_row_status`. Only the uploading pod can change, fix or see a job's review rows.
 
+## Scoring and spend
+- Only `mask(purpose="model")` text goes into a scoring request; the band is computed in `app/core/screening.py`, never taken from the model.
+- Every live call is preceded by `spend.reserve()` on the worst case of the exact bytes sent; no reservation, no call (`cap_reached`). The reservation is released in a `finally` unless it was settled; a billed answer is settled, even a malformed one.
+- No transaction is open and no row lock is held during a model call: reserve and settle are separate short transactions.
+- `spend` functions never commit and always close a reservation through a conditional update on its status. Within one transaction: the reservation row before the ledger row. Money is `Decimal`/`numeric`, rounded up, never float (events carry USD as a number).
+
 ## Telemetry
 - Every user action and worker step writes one `events` row (`event_name`, `ui_trigger`, `tenant_context`, `properties`, `ts`). `emit()` enforces an allowlist per event name in `app/core/events.py` (UUID ids, bounded counts, `latency_ms`, `duration_sec`, codes from fixed lists); a new event extends it there. A test searches events and stored payloads for every seeded name, email, phone (3 forms) and national ID.
 - Messages in `app/core/` are templates with a `{system}` slot filled from `handoff_system_name` / `held_message` in `tenants.py`.

@@ -111,6 +111,7 @@ ID = _id
 COUNT = _int_between(0, 1_000_000)
 LATENCY_MS = _number_between(0, 3_600_000)
 DURATION_SEC = _number_between(0, 86_400)
+USD = _number_between(0, 10)  # row 15: an amount in USD (the ledger's absolute ceiling is 9.99)
 REASON = _code(REASON_CODES)
 BOOL = lambda v: isinstance(v, bool)  # noqa: E731
 LIFETIME_HOURS = lambda v: isinstance(v, int) and not isinstance(v, bool) and v in LINK_LIFETIMES_HOURS  # noqa: E731
@@ -187,6 +188,8 @@ ALLOWED = {
     # Not in FR-10-14's list (C-10-005): the seat's twins of rolloff_requeued and rolloff_failed.
     "requisition_seat_requeued": {"seat_id": SEAT_REF, "outbox_id": ID},
     "requisition_seat_failed": {"seat_id": SEAT_REF, "outbox_id": ID, "reason": REASON},
+    # Row 15 (SPEC-15 FR-15-18); the other FR-15-21 events arrive with C-15-006.
+    "scoring_reservation_swept": {"reservation_id": ID, "worst_usd": USD, "age_sec": COUNT},
 }
 
 UI_TRIGGER = re.compile(r"[a-z][a-z0-9_]{0,47}")
