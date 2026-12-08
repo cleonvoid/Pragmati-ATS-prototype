@@ -22,7 +22,8 @@ SWEEP_AFTER_MINUTES = 10
 CENT_PLACES = Decimal("0.000001")  # numeric(10, 6)
 
 
-def _up(amount: Decimal) -> Decimal:
+def usd_up(amount: Decimal) -> Decimal:
+    """Money as the ledger stores it: 6 places, rounded up."""
     return amount.quantize(CENT_PLACES, rounding=ROUND_CEILING)  # never round money down into a bound
 
 
@@ -51,7 +52,7 @@ def worst(request_bytes: int, price_prompt: Decimal, price_completion: Decimal, 
 
 def reserve(conn, worst_usd: Decimal) -> str | None:
     """Hold worst_usd on the shared ledger if it fits under the cap; returns the reservation id, or None (no call)."""
-    worst_usd = _up(worst_usd)
+    worst_usd = usd_up(worst_usd)
     note_locks(conn, LEDGER)
     fits = conn.execute(
         "update scoring_ledger set reserved_usd = reserved_usd + %(w)s "
@@ -67,7 +68,7 @@ def reserve(conn, worst_usd: Decimal) -> str | None:
 def settle(conn, reservation_id: str, actual_usd: Decimal | None) -> bool:
     """Count what the call cost (None: no usable usage, so the whole reservation counts) and free the hold. An actual
     above the reservation is counted in full (the caller emits llm_cost_overrun). False if not open (or not ours)."""
-    actual = None if actual_usd is None else _up(actual_usd)
+    actual = None if actual_usd is None else usd_up(actual_usd)
     note_locks(conn, ("scoring reservation", reservation_id))
     row = conn.execute(
         "update scoring_reservations set status = 'settled', actual_usd = coalesce(%s, worst_usd), "

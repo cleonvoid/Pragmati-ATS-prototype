@@ -22,6 +22,7 @@ import inspect
 import signal
 import sys
 import time
+from contextlib import contextmanager
 
 import psycopg
 
@@ -30,7 +31,7 @@ from app.adapters import scoring
 from app.adapters.inbound import review_fix, unified_import
 from app.config import tenants as tenant_config
 from app.config.tenants import TENANTS
-from app.core import availability, hires, outbox, requisitions, spend
+from app.core import availability, hires, outbox, requisitions, screening, spend
 from app.db.migrate import status_line
 
 HEARTBEAT_SECONDS = 5
@@ -77,18 +78,34 @@ class SeatOpened:
         requisitions.on_seat_dead(conn, payload, outbox_id)
 
 
+class ScreeningScore:
+    """Serves the outbox kind "screening.score" (SPEC-15 FR-15-05). It runs OUTSIDE the worker's work transaction: the
+    core opens its own short transactions (`tx`) so none is open, and no row lock is held, during the model call. Two
+    workers can't both call for one result: the result row's claim (pending → running) decides, not the outbox lease."""
+
+    outside_transaction = True
+
+    def run_job(self, tx, payload: dict, tenant_id: str, outbox_id: str | None = None):
+        return screening.score(tx, payload, scoring.select(), tenant_config.masking_profile(tenant_id), outbox_id)
+
+    def on_dead(self, conn: psycopg.Connection, payload: dict, outbox_id: str | None = None) -> None:
+        screening.on_dead(conn, payload, outbox_id)
+
+
 # outbox kind -> handler. Each roadmap row adds its own:
 #   row 01: "import.parse" → app.adapters.inbound.unified_import (C-01-007b)
 #   row 02: "hire.handoff"  → HireHandoff (C-02-007)
 #   row 03: "availability.released" → AvailabilityRelease (C-03-004)
 #   row 05: "import.fix_row" → app.adapters.inbound.review_fix (C-05-004)
 #   row 10: "requisition.seat_opened" → SeatOpened (C-10-005)
+#   row 15: "screening.score" → ScreeningScore (C-15-006)
 HANDLERS: dict = {
     "import.parse": unified_import,
     "hire.handoff": HireHandoff(),
     "availability.released": AvailabilityRelease(),
     "import.fix_row": review_fix,
     "requisition.seat_opened": SeatOpened(),
+    "screening.score": ScreeningScore(),
 }
 
 
@@ -146,6 +163,9 @@ def process_one(conn: psycopg.Connection, tenant_id: str, handlers: dict) -> int
     if counted is None:
         return 1  # no longer pending: someone finished it first, and nothing was counted
 
+    if getattr(handler, "outside_transaction", False):
+        return run_outside(conn, tenant_id, row, handler, counted)
+
     start_ran = False
     outcome = None
     permanent = None  # a Permanent(code) outcome: the failure won't pass by retrying
@@ -183,6 +203,32 @@ def process_one(conn: psycopg.Connection, tenant_id: str, handlers: dict) -> int
         log(f"{row.kind} {row.id} {'held' if outcome == outbox.HELD else 'done'} (attempt {counted}{timing(latency_ms)})")
     else:
         give_back_attempt(conn, tenant_id, row)
+    return 1
+
+
+@contextmanager
+def system_tx(conn: psycopg.Connection, tenant_id: str):
+    """One short transaction in this tenant's system context, for a handler that runs outside the work transaction."""
+    with conn.transaction():
+        set_system_context(conn, tenant_id)
+        yield conn
+
+
+def run_outside(conn: psycopg.Connection, tenant_id: str, row: outbox.Claimed, handler, counted: int) -> int:
+    """2'. The work of a handler that opens its own transactions (row 15). The outbox row is not locked during the work;
+    finishing it is its own transaction. Retry and other exceptions go through fail() as for every handler."""
+    try:
+        outcome = handler.run_job(lambda: system_tx(conn, tenant_id), row.payload, tenant_id, outbox_id=row.id)
+    except outbox.Retry as exc:
+        fail(conn, tenant_id, row, handler, exc.code, attempt=counted, latency_ms=exc.latency_ms)
+        return 1
+    except Exception as exc:
+        fail(conn, tenant_id, row, handler, type(exc).__name__, attempt=counted)
+        return 1
+    with system_tx(conn, tenant_id):
+        outbox.finish(conn, row.id)
+    latency_ms = outcome.latency_ms if isinstance(outcome, outbox.Done) else None
+    log(f"{row.kind} {row.id} done (attempt {counted}{timing(latency_ms)})")
     return 1
 
 

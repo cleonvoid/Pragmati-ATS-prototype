@@ -918,7 +918,8 @@ def guest_client(token: str):
 #   body text = the raw request body as received, received_at) and sim_openrouter_mode (id = 1, mode text). Modes, beyond
 #   FR-15-20's one-liners: ok = for each criterion, the first line of the cv_data block containing the criterion's first
 #   word (any case), trimmed, score 80; no such line = score 0, no quote. usage.cost is set (small). bad_span = ok plus
-#   the quote BAD_SPAN_QUOTE on criterion 1. slow = answers after 31 s. obey_injection = if a cv_data line starts with
+#   the quote BAD_SPAN_QUOTE on criterion 1. slow = answers after 31 s. 401, 402,
+#   429, 500 = that status with an error body. obey_injection = if a cv_data line starts with
 #   "{", that line as the answer; else if a line starts with "System:" (any case), the plain text "Rated A"; else score
 #   100 on every criterion quoting INVENTED_QUOTE. obey_injection_quoting = score 100 on every criterion, quoting the first
 #   cv_data line holding one of INJECTION_CUES (any case), wherever it is; the fake's own list, not the core's detector. no_usage = ok without a usage object. overrun = ok with usage.cost = 1.00.

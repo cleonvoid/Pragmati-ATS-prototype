@@ -2,7 +2,7 @@
 
 It keeps every body exactly as received (sim_openrouter_requests: tests check each one is pinned, and the PII scan reads
 them) and answers by the mode in sim_openrouter_mode (row 1). Modes (tests/conftest.py "AI screening (row 15)"):
-ok, bad_span, slow, 429, 500, 402, malformed, no_usage, overrun, obey_injection, obey_injection_quoting.
+ok, bad_span, slow, 401, 402, 429, 500, malformed, no_usage, overrun, obey_injection, obey_injection_quoting.
 It reads the criteria and the CV from the request the way OpenRouterScorer writes them, so it fakes our own format.
 Connects as sim_role (sim_* tables only).
 """
@@ -49,7 +49,7 @@ def _parts(body: bytes) -> tuple[list[str], list[str]]:
 
 
 def _first_line(lines: list[str], test) -> str | None:
-    return next((line.strip() for line in lines if test(line)), None)
+    return next((line.strip()[:300] for line in lines if test(line)), None)  # trimmed to a quote's 300 characters
 
 
 def _answer(criteria: list[str], lines: list[str], mode: str) -> str:
@@ -80,7 +80,7 @@ def _answer(criteria: list[str], lines: list[str], mode: str) -> str:
 async def chat_completions(request: Request):
     body = await request.body()
     mode = await run_in_threadpool(_record, body)
-    if mode in ("429", "500", "402"):
+    if mode in ("401", "402", "429", "500"):
         return JSONResponse({"error": {"code": int(mode), "message": "fake error"}}, status_code=int(mode))
     if mode == "slow":
         await asyncio.sleep(SLOW_SECONDS)  # past the adapter's timeout (the test sims process stops waiting after 1 s)

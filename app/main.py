@@ -10,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from app import settings
 from app.adapters.inbound import erp_events, rest_api
 from app.db.migrate import status_line
-from app.web import guest, hires, impact, imports, pool, requisitions, routes, shortlists
+from app.web import guest, hires, impact, imports, pool, requisitions, routes, screening, shortlists
 from app.web.access_log import add_access_log
 
 @asynccontextmanager
@@ -32,6 +32,7 @@ app.include_router(impact.router)
 app.include_router(guest.router)
 app.include_router(shortlists.router)
 app.include_router(requisitions.router)
+app.include_router(screening.router)
 app.mount("/static", StaticFiles(directory=Path(__file__).parent / "web" / "static"), name="static")
 
 

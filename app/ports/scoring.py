@@ -18,12 +18,15 @@ class RawScore:
 
 
 class ScoringError(Exception):
-    """A call that gave no answer. `code` is from a fixed list (events.py); the message holds no values."""
+    """A call that gave no answer. `code` is from a fixed list (events.py); the message holds no values.
+    cost_unknown: the request may have reached the provider (a timeout after sending, a connection lost mid-request), so
+    the core counts the full reservation (SPEC-15 FR-15-17); False when nothing can have been billed."""
 
-    def __init__(self, code: str, retryable: bool):
+    def __init__(self, code: str, retryable: bool, cost_unknown: bool = False):
         super().__init__(code)
         self.code = code
         self.retryable = retryable
+        self.cost_unknown = cost_unknown
 
 
 class ScoringPort(Protocol):

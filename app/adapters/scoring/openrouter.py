@@ -24,9 +24,6 @@ from app.ports.scoring import RawScore, ScoringError, Usage
 # Model id -> USD per million tokens (as OpenRouter lists them) and the provider order; changed only by a commit.
 MODELS = {
     "anthropic/claude-haiku-5.5": {"prompt": Decimal("0.10"), "completion": Decimal("0.50"), "order": ["anthropic"]},
-    # Calibration only (live_calibrate_15.sh --model). Only Sail Research (fp4) serves it at these prices (endpoint list
-    # read Dec 8); with allow_fallbacks false and max_price pinned, OpenRouter refuses rather than routes dearer.
-    "deepseek/deepseek-v4.1-flash-1017": {"prompt": Decimal("0.02"), "completion": Decimal("0.20"), "order": ["sail-research"]},
 }
 DEFAULT_MODEL = "anthropic/claude-haiku-5.5"
 MAX_TOKENS = 2000
@@ -122,10 +119,13 @@ class OpenRouterScorer:
         try:
             with httpx.Client(timeout=self._timeout) as client:
                 response = client.post(self._url, content=body, headers=headers)
+        # from None: no httpx exception (or its request) attached. cost_unknown: the request may have been billed.
+        except (httpx.ConnectError, httpx.ConnectTimeout):
+            raise ScoringError("connect_error", True) from None  # never reached the provider
         except httpx.TimeoutException:
-            raise ScoringError("timeout", True) from None  # from None: no httpx exception (or its request) attached
+            raise ScoringError("timeout", True, cost_unknown=True) from None
         except httpx.HTTPError:
-            raise ScoringError("connect_error", True) from None
+            raise ScoringError("connection_lost", True, cost_unknown=True) from None
         status = response.status_code
         if status != 200:
             code, retryable = STATUS_CODES.get(status, ("http_5xx", True) if status >= 500 else ("http_4xx", False))

@@ -1,6 +1,6 @@
 # PLAN-15: AI screening with cited evidence (masked text only, capped spend)
 
-**Status:** Building (C-15-006) — next: start_run, worker screening.score, events, migration 016  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
+**Status:** Building (C-15-007) — next: confirm panel layout, filter and sort by criterion, polling, template polish  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
 **Spec:** [SPEC-15](../spec/SPEC-15.md) (approved Dec 8) · **Branch:** `feat/15-ai-screening` (off `full-app`) · **Mode:** full workflow, Opus
 **Estimate:** about 13.5 h (C-001 90 m, C-002 90 m, C-003 105 m, C-004 90 m, C-005 90 m, C-006 120 m, C-007 120 m,
 C-008 60 m + reruns, C-009 60 m). Cut: Dec 14 EOD (ICT), with rows 11–14 still to come after this one.
@@ -79,8 +79,8 @@ from C-15-002 until PROOF-15, whose step deletes the line. The test DB always ha
 | C-15-003 | `ScoringPort`, `StandInScorer`, selector + pytest guard; criteria checks, chunks, validate, band; suspicious-line detection (FR-15-25) | 05, 06, 07, 08, 09, 10 (validate part), 33, 34 | their tests pass | done | opus |
 | C-15-004 | Spend: cap, worst, reserve, settle (overrun, no usage), release, sweep + `worker.sweep_once` (per-tenant loop); core rules block | 12, 13, 14, 16, 17, 18, 37 | `test_spend_ledger.py` passes incl. the race with the wait shown | done | opus |
 | C-15-005 | Fake OpenRouter in `sims`; `OpenRouterScorer` (pinned body, `cv_data` block, error mapping) | 10, 13, 15, 29, 30, 31 | `test_openrouter_adapter.py`, `test_prompt_injection.py` pass | done | opus |
-| C-15-006 | `start_run` (candidate ids selected under the requester's RLS, stored on the run); worker `screening.score` (claim, L9, mask, cache, spend, store; scores only the stored list); events; migration 016 (`citations_bad_length`) | 04, 11, 19, 20, 21, 23, 24, 35, 36 | `test_screening_worker.py`, `test_screening_runs.py`, PII and events scans pass | todo | opus |
-| C-15-007 | Pages: criteria form, preview/confirm (exact count, estimate), run page (filter/sort by criterion; per-criterion "Insufficient evidence"; no "try again" on `malformed_output`) | 01, 02, 03, 10 (page part), 22, 25 | `test_screening_pages.py` passes; human checks H-15-007-1…3 | todo | sonnet |
+| C-15-006 | `start_run` (candidate ids selected under the requester's RLS, stored on the run); worker `screening.score` (claim, L9, mask, cache, spend, store; scores only the stored list); events; migration 016 (`citations_bad_length`, `halted_reason`); the three routes in minimal form (criteria POST, start/preview with count and estimate, plain run page with `data-*` markers and fixed messages; Hoang at C-15-005 STOP) | 04, 11, 19, 20, 21, 23, 24, 35, 36 | `test_screening_worker.py`, `test_screening_runs.py`, PII and events scans pass | done | opus |
+| C-15-007 | Pages on the C-15-006 routes: confirm panel layout, filter and sort by criterion, polling, template polish (per-criterion "Insufficient evidence"; no "try again" on `malformed_output`) | 01, 02, 03, 10 (page part), 22, 25 | `test_screening_pages.py` passes; human checks H-15-007-1…3 | todo | sonnet |
 | C-15-008 | `proof_15.sh` (stand-in, 50 CVs, re-run hit rate, timings) + all proofs rerun | 26, 28 | `scripts/run_proofs.sh`: every proof N passed, 0 failed | todo | sonnet |
 | C-15-009 | `live_smoke_15.sh`, `live_calibrate_15.sh --model` (test DB, injection section) | 27, 32 | refusal without flag/key shown; Hoang runs both live (H-15-009-1, 2) | todo | opus |
 
@@ -109,7 +109,7 @@ from C-15-002 until PROOF-15, whose step deletes the line. The test DB always ha
 - **H-15-009-1** Hoang sets `AI_SCORING_LIVE=1` and the key in `.env`, runs `live_smoke_15.sh`: 1–2 CVs scored with quotes,
   cost printed, under $0.25, ledger before/after. ACs: AC-15-27.
   Result:
-- **H-15-009-2** Hoang runs `live_calibrate_15.sh` (and optionally `--model deepseek/deepseek-v4.1-flash-1017`): cost per
+- **H-15-009-2** Hoang runs `live_calibrate_15.sh` (Haiku only; `--model` accepts only ids from `MODELS`): cost per
   evaluation ≤ $0.08, pass-2 hit rate ≥ 80%, senior vs junior bands, injection section. ACs: AC-15-27, 32.
   Result:
 - **H-15-Q2** Outside limit on the OpenRouter key (~$6 if settable): what was set. ACs: none (SPEC Q2).

@@ -26,7 +26,8 @@ import pii_scan
 
 D = Decimal
 NEW_EVENTS = ("screening_started", "screening_refused", "screening_evaluated", "screening_not_screened", "screening_failed",
-              "scoring_cap_reached", "llm_cost_overrun", "scoring_reservation_swept", "screening_run_finished")
+              "scoring_cap_reached", "llm_cost_overrun", "scoring_reservation_swept", "screening_run_finished",
+              "scoring_run_halted")
 
 
 def admin():
@@ -144,7 +145,8 @@ def test_worker_malformed_is_retried_3_times_then_failed(client, live):
     assert (result["status"], result["reason_code"]) == ("failed", "malformed_output")
     assert len(failed) == 1 and failed[0]["code"] == "malformed_output" and failed[0]["attempts"] == 3
     assert spent > 0 and reserved == 0, "a billed malformed answer is settled (counted), not released"
-    assert "Screening failed: malformed_output, try again" in run_page(client, rid, run_id).text
+    page = run_page(client, rid, run_id).text  # deterministic: not offered as "try again" (SPEC-15 change log, C-15-003)
+    assert "Screening failed: malformed_output" in page and "malformed_output, try again" not in page
 
 
 def test_worker_bad_span_is_dropped_and_counted(client, live):
@@ -162,9 +164,9 @@ def test_worker_bad_span_is_dropped_and_counted(client, live):
 # AC-15-13 -------------------------------------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("mode, code, requests", [
-    ("slow", "timeout", 3), ("429", "http_429", 3), ("500", "http_5xx", 3), ("402", "provider_credit", 1)])
+@pytest.mark.parametrize("mode, code, requests", [("429", "http_429", 3), ("500", "http_5xx", 3)])
 def test_worker_failures_release_the_reservation(client, live, mode, code, requests):
+    """Nothing billed: the provider answered an error status (SPEC-15 change log at C-15-005: a timeout counts, below)."""
     live.mode(mode)
     with admin() as a:
         start = ledger(a)
@@ -177,6 +179,71 @@ def test_worker_failures_release_the_reservation(client, live, mode, code, reque
         assert a.execute("select count(*) from scoring_reservations where status = 'open'").fetchone()[0] == 0
     assert (result["status"], result["reason_code"]) == ("failed", code)
     assert f"Screening failed: {code}, try again" in run_page(client, rid, run_id).text
+
+
+# AC-15-38: an unknown outcome counts its full reservation ------------------------------------------------------------
+
+
+def test_worker_timeouts_count_a_full_reservation_each(client, live):
+    live.mode("slow")
+    with admin() as a:
+        spent_before, _ = ledger(a)
+        seen = a.execute("select count(*) from scoring_reservations").fetchone()[0]
+    rid, run_id, ids = run_with(client, 1)
+    run_worker(skip_backoff=True)
+    assert live.count() == 3
+    with admin() as a:
+        rows = a.execute("select worst_usd, actual_usd, status from scoring_reservations order by created_at offset %s",
+                         (seen,)).fetchall()
+        spent, reserved = ledger(a)
+        result = run_results(a, run_id)[ids[0]]
+    assert len(rows) == 3, "each retry takes a new reservation"
+    assert all(status == "settled" and actual == worst for worst, actual, status in rows), "fail closed: actual = worst"
+    assert spent - spent_before == sum(r[0] for r in rows) and reserved == 0
+    assert (result["status"], result["reason_code"]) == ("failed", "timeout")
+
+
+def test_worker_timeouts_the_cap_still_blocks(client, live):
+    spend = need("app.core.spend", "C-15-004")
+    scorer = fake_scorer()
+    sample = screening_cv({"name": "Screen Person 00000", "email": "x@example.vn", "phone": "0966000000"}, DEFAULT_CV_LINES)
+    worst = spend.worst(len(scorer.build(sample, CRITERIA)), scorer.price_prompt, scorer.price_completion)
+    live.mode("slow")
+    with admin() as a:
+        set_spent(a, str(D("5.00") - worst * D("2.5")))  # room for two attempts, not three
+    rid, run_id, ids = run_with(client, 1)
+    run_worker(skip_backoff=True)
+    assert live.count() == 2, "the third attempt finds no room and sends nothing"
+    with admin() as a:
+        result = run_results(a, run_id)[ids[0]]
+        spent, reserved = ledger(a)
+    assert result["status"] == "cap_reached" and reserved == 0 and spent <= D("5.00")
+
+
+# AC-15-39: 401 and 402 halt the run -------------------------------------------------------------------------------------
+
+HALT_MESSAGE = {"provider_auth": "Screening stopped: the AI provider refused the API key (provider_auth)",
+                "provider_credit": "Screening stopped: the AI provider account is out of credit (provider_credit)"}
+
+
+@pytest.mark.parametrize("mode, code", [("401", "provider_auth"), ("402", "provider_credit")])
+def test_worker_auth_or_credit_halts_the_whole_run(client, live, mode, code):
+    live.mode(mode)
+    with admin() as a:
+        start = ledger(a)
+    rid, run_id, ids = run_with(client, 3)
+    run_worker(skip_backoff=True)
+    assert live.count() == 1, "nothing more is sent for the run"
+    with admin() as a:
+        results = run_results(a, run_id)
+        halted = a.execute("select halted_reason from screening_runs where id = %s", (run_id,)).fetchone()[0]
+        events = events_named(a, "scoring_run_halted", run_id=run_id)
+        assert ledger(a) == start, "a refused call is released"
+    assert {(r["status"], r["reason_code"]) for r in results.values()} == {("not_screened", code)}
+    assert halted == code and len(events) == 1 and events[0]["reason"] == code
+    page = run_page(client, rid, run_id).text
+    assert page.count("data-halted=") == 1 and f'data-halted="{code}"' in page
+    assert HALT_MESSAGE[code] in page and "Nothing more is sent for this run." in page
 
 
 # AC-15-12 (end to end), AC-15-16, AC-15-17 ----------------------------------------------------------------------------
@@ -323,6 +390,47 @@ def test_worker_two_workers_one_row_one_request(client, live):
     for t in threads:
         t.join(timeout=30)
     assert live.count() == 1
+
+
+# Lock order (Hoang, C-15-005 STOP): result row → reservation → ledger in every transaction --------------------------
+
+
+def test_worker_lock_order_final_transaction_and_error_paths(client, live):
+    """The final transaction (store → cache → settle), the error path with a release (429) and the one with a full
+    settle (timeout) all run under the runtime check: a LockOrderViolation would end as the outbox row's last_error."""
+    paths = {}
+    for mode in ("ok", "429", "slow"):
+        live.mode(mode)
+        rid, run_id, ids = run_with(client, 1)
+        run_worker(skip_backoff=True)
+        with admin() as a:
+            result = run_results(a, run_id)[ids[0]]
+            errors = {r[0] for r in a.execute(
+                "select last_error from outbox where kind = 'screening.score' and payload->>'run_id' = %s", (run_id,))}
+        paths[mode] = (result["status"], result["reason_code"], "LockOrderViolation" in errors)
+    assert paths == {"ok": ("scored", None, False), "429": ("failed", "http_429", False), "slow": ("failed", "timeout", False)}
+
+
+def test_worker_lock_order_settle_then_store_is_refused(client, live):
+    """Planted: the ledger (rank 10) and then the result row (rank 8) in one transaction raises before the row lock."""
+    from app.core import screening, spend
+    from app.core.locks import LockOrderViolation
+    from app.worker import set_system_context
+
+    rid, run_id, ids = run_with(client, 1)
+    with psycopg.connect(conftest_worker_dsn()) as conn:
+        with pytest.raises(LockOrderViolation, match="screening result row asked for after a scoring ledger row"):
+            with conn.transaction():
+                set_system_context(conn, "silico")
+                spend.reserve(conn, D("0.001"))
+                screening.store_result(conn, run_id, ids[0], "scored", band_="A", score=90)
+    with admin() as a:
+        assert run_results(a, run_id)[ids[0]]["status"] == "pending" and ledger(a)[1] == 0, "rolled back"
+
+
+def conftest_worker_dsn():
+    from conftest import worker_dsn
+    return worker_dsn()
 
 
 # AC-15-24 -------------------------------------------------------------------------------------------------------------

@@ -45,7 +45,7 @@ def test_migration_015_applies_on_a_seeded_014_database(seeded_db, monkeypatch):
         assert len(requisitions) >= 2 and decisions, "the seed made row 10's requisitions and decisions"
 
         monkeypatch.delenv("MIGRATIONS_MAX")  # the PROOF step: delete the ceiling
-        assert migrate.migrate() == ["015_screening.sql"]
+        assert migrate.migrate() == ["015_screening.sql", "016_screening_halt_and_citations.sql"]
 
         with psycopg.connect(settings.admin_dsn(SCRATCH_DB), autocommit=True) as conn:
             assert snapshot(conn) == before, "015 changed a seeded requisition or its timeline"

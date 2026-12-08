@@ -37,7 +37,7 @@ def ScoringError():
 def test_openrouter_models_table_and_prices():
     a = adapter()
     assert a.DEFAULT_MODEL == PINNED_MODEL
-    assert {PINNED_MODEL, "deepseek/deepseek-v4.1-flash-1017"} <= set(a.MODELS)
+    assert set(a.MODELS) == {PINNED_MODEL}, "Haiku only (SPEC-15 change log at C-15-005)"
     scorer = fake_scorer()
     assert scorer.model_code == PINNED_MODEL and scorer.max_tokens == 2000
     assert scorer.price_prompt == Decimal("0.10") / 1_000_000 and scorer.price_completion == Decimal("0.50") / 1_000_000
@@ -113,13 +113,15 @@ def test_openrouter_malformed_and_bad_span_come_back_as_content(openrouter):
 
 
 @pytest.mark.parametrize("mode, code, retryable", [
-    ("429", "http_429", True), ("500", "http_5xx", True), ("402", "provider_credit", False), ("slow", "timeout", True),
+    ("429", "http_429", True), ("500", "http_5xx", True), ("402", "provider_credit", False), ("401", "provider_auth", False),
+    ("slow", "timeout", True),
 ])
 def test_openrouter_errors_map_to_codes(openrouter, mode, code, retryable):
     openrouter.mode(mode)
     with pytest.raises(ScoringError()) as caught:
         fake_scorer(timeout=0.5).score(MASKED, CRITERIA)
     assert (caught.value.code, caught.value.retryable) == (code, retryable)
+    assert caught.value.cost_unknown is (mode == "slow"), "only a timeout after sending may have been billed"
     assert FAKE_KEY not in str(caught.value) and FAKE_KEY not in repr(caught.value), "the key never reaches an error"
 
 
@@ -127,7 +129,7 @@ def test_openrouter_unreachable_is_a_retryable_connect_error():
     scorer = adapter().OpenRouterScorer(url="http://127.0.0.1:8199/api/v1", api_key=FAKE_KEY, timeout=1.0)
     with pytest.raises(ScoringError()) as caught:
         scorer.score(MASKED, CRITERIA)
-    assert (caught.value.code, caught.value.retryable) == ("connect_error", True)
+    assert (caught.value.code, caught.value.retryable, caught.value.cost_unknown) == ("connect_error", True, False)
 
 
 def test_openrouter_sends_the_key_only_in_the_header(openrouter):
