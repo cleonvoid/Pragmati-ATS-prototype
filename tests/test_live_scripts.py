@@ -110,6 +110,9 @@ def test_calibrate_live_runs_both_passes_and_prints_every_section(openrouter, mo
     from app.adapters import scoring
 
     monkeypatch.setattr(scoring, "select", scoring.select)
+    from app.core import screening
+
+    monkeypatch.setattr(screening, "validate", screening.validate)  # run() wraps it with MalformedCounter; restored after
     script = live_15()  # live() is main() after its checks; main() itself refuses the fake URL (test above)
     keys = []
     monkeypatch.setattr(script, "key_status", lambda key: keys.append(key) or {"limit": 10, "limit_remaining": 9.5, "usage": 0.5})
@@ -117,11 +120,13 @@ def test_calibrate_live_runs_both_passes_and_prints_every_section(openrouter, mo
     (tmp_path / "spend.json").write_text('{"runs": [{"usd": "1.00", "final": true}]}')
     script.live("calibrate", script.DEFAULT_MODEL)
     out = capsys.readouterr().out
-    for section in ("Ledger before", "What pass 1 sends: 46 calls", "Ledger after", "Cost per evaluation: ",
-                    "over n=46 misses", "Pass-2 cache hit rate: 100% of n=46", "Latency of live calls", ", n=46",
-                    "malformed_output: 0 results", "Citations (pass 1, n=46 evaluations)", "on a flagged line",
-                    "Bands by years of experience", "<= 2 years         n=7 ", "3-7 years          n=15 ",
-                    ">= 8 years         n=18 ", "> 4096 chars       n=0   none; fewer than 5 CVs: no median",
+    for section in ("Ledger before", "What pass 1 sends: 56 calls", "Ledger after", "Cost per evaluation: ",
+                    "over n=56 misses", "Pass-2 cache hit rate: 100% of n=56", "Latency of live calls", ", n=56",
+                    "malformed_output: attempt level 0 of 56", "result level 0 results", "Citations (pass 1, n=56 evaluations)",
+                    "on a flagged line", "Bands by years of experience", "<= 2 years         n=12 ", "3-7 years          n=15 ",
+                    ">= 8 years         n=23 ", "<= 4096 chars      n=40 ", "> 4096 chars       n=10 ",
+                    "Long CVs (pass 1, n=10)", "long_senior_01   chunks 1", "long senior        n=5 ",
+                    "Accepted citations starting after character 4096:",
                     "seed data: 6 of 14 CVs labelled junior claim >= 8 years",
                     "Injection fixtures", "injection_vi_fake_system", "Cost of this invocation"):
         assert section in out, (section, out[-2000:])
@@ -178,3 +183,28 @@ def test_years_come_from_the_cv_text():
     assert years("Kinh nghiệm làm việc / Work Experience\nAcme (2019–2022)\nBeta (2010-2013)") == 6
     assert years("Work Experience\nAcme (2020–present)") >= 6
     assert years("Education (2010–2014)\nno heading for experience") is None
+
+
+def test_long_calibration_cvs_hide_the_evidence_past_the_as_is_cut():
+    from scripts.cv_pii_board import AS_IS_TRUNCATION, calibration_long_cvs
+
+    script, cvs = live_15(), calibration_long_cvs()
+    assert len(cvs) == 10 and [c["level"] for c in cvs].count("senior") == 5
+    for c in cvs:
+        text, head = c["cv"], c["cv"][:AS_IS_TRUNCATION]
+        assert 15_000 <= len(text) <= 28_000, (c["stem"], len(text))
+        years = script.years_of_experience(text)
+        assert (years >= 8) if c["level"] == "senior" else (years <= 2), (c["stem"], years)
+        assert text.index("Years of experience") > AS_IS_TRUNCATION, c["stem"]
+        for word in ("Years of experience", " Go ", " Java", "Python", "mentor", "led a team", "(20"):
+            assert word not in head, (c["stem"], word)
+
+
+def test_malformed_counter_counts_every_attempt():
+    script = live_15()
+    counter = script.MalformedCounter()
+    counter('{"criteria": []}', "text", 0)
+    for content in ("Rated A", "not json"):
+        with pytest.raises(script.screening.Malformed):
+            counter(content, "text", 0)
+    assert (counter.attempts, counter.malformed) == (3, 2)

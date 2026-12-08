@@ -99,6 +99,11 @@ SPEC-01 (pool search filters), SPEC-03 (outbox, worker, `Retry`), ADR-2026-002 "
   Also: citation drops by reason (length, not in the text, flagged line) over all returned citations, the
   `malformed_output` count, injection fixtures separately, cost per evaluation, pass-2 hits and p50/p95, each with n.
   The seed labels disagree with the CVs (6 of 14 "junior" claim ≥ 8 years): backlog B-38.
+- **Long CVs in calibration (test DB only):** 10 bilingual CVs of 15,105–27,642 characters (`scripts/cv_pii_board.py`
+  `calibration_long_cvs`), 5 senior and 5 junior by their own text, the first 4,096 characters generic and the decisive
+  evidence after them. The report adds their chunks, bands, and the accepted citations starting after character 4,096
+  (count and share): the truncation-defect evidence. `malformed_output` is counted per attempt (every malformed answer)
+  and per result. Worst case with them: $0.262 for pass 1, $0.786 if every call took 3 attempts (budget $1.50).
 
 ## Decided already (INTENT-15, ADR-2026-002, CLAUDE.md; not open)
 - Only `mask(purpose="model")` text leaves the system; `Withheld` → no call, with the reason shown. `exec_band_L9` is never

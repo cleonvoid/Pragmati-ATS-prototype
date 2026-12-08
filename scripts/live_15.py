@@ -44,6 +44,7 @@ from app.core.leftover_check import find_leftovers  # noqa: E402
 from app.core.masking import Withheld, mask  # noqa: E402
 from app.db.session import tenant_tx  # noqa: E402
 from app.ports.scoring import ScoringError  # noqa: E402
+from scripts.cv_pii_board import AS_IS_TRUNCATION, calibration_long_cvs  # noqa: E402
 from app.web.auth import Persona  # noqa: E402
 
 TENANT, POD = "silico", "pod-a"
@@ -58,11 +59,11 @@ LIVE_HOST = "openrouter.ai"  # live mode calls this exact host over https, nothi
 KEY_URL = f"https://{LIVE_HOST}/api/v1/key"  # the key's own limit and usage: a free call, no tokens
 BAND_RANK = {"D": 1, "C": 2, "B": 3, "A": 4}
 MIN_GROUP = 5  # a smaller group gets its distribution but no median
-AS_IS_TRUNCATION = 4096  # the as-is system cut CVs here (case defect); calibration reports both sides
 YEARS_LINE = re.compile(r"Years of experience:\s*(\d{1,2})\b", re.IGNORECASE)
 EXPERIENCE_HEADING = re.compile(r"^.*(Work Experience|Kinh nghiệm làm việc).*$", re.IGNORECASE | re.MULTILINE)
 DATE_RANGE = re.compile(r"\b((?:19|20)\d{2})\s*[–-]\s*((?:19|20)\d{2}|nay|present)\b", re.IGNORECASE)
 RUN_TIMEOUT_SECONDS = 900
+MAX_ATTEMPTS = 3  # the outbox's tries per CV (a retried malformed or 5xx answer costs again)
 SPEND_FILE = Path(__file__).resolve().parent.parent / ".live_spend.json"
 SPEND_LIMIT = Decimal("4.00")  # every live run ever, on this machine: under the $5 DB cap and the key's own limit
 
@@ -214,6 +215,31 @@ def fresh_test_db() -> None:
     seed.run(reset=True)
 
 
+def load_long_cvs(conn) -> dict[str, str]:
+    """The 10 long calibration CVs (scripts/cv_pii_board.py) as Silico candidates, test DB only. {candidate id: stem}"""
+    ids = {}
+    for long in calibration_long_cvs():
+        person = {**long["person"], "skills": ["Go"], "cv": long["cv"]}
+        ids[str(seed.insert_candidate(conn, TENANT, person, seniority=long["level"], availability="available"))] = long["stem"]
+    return ids
+
+
+class MalformedCounter:
+    """Wraps screening.validate for this process: counts every attempt whose answer was malformed, whatever came next."""
+
+    def __init__(self):
+        self.attempts = self.malformed = 0
+        self.real = screening.validate
+
+    def __call__(self, *args, **kwargs):
+        self.attempts += 1
+        try:
+            return self.real(*args, **kwargs)
+        except screening.Malformed:
+            self.malformed += 1
+            raise
+
+
 def load_injection_cvs(conn) -> dict[str, str]:
     """The six injection fixtures as Silico candidates (test DB only; as tests/conftest.py loads them). {candidate id: stem}"""
     ids = {}
@@ -247,6 +273,7 @@ def preview(candidate_ids: list[str], scorer: Budgeted, show_body: bool) -> Deci
           f"{len(candidate_ids)} CVs")
     print(f"  body bytes min/max: {min(map(len, bodies))}/{max(map(len, bodies))}; worst per call max {max(worsts)}; "
           f"worst for all of pass 1: {total} (budget {scorer.budget}, DB cap {spend.cap()})")
+    print(f"  if every call took all {MAX_ATTEMPTS} attempts: {total * MAX_ATTEMPTS} (the per-call budget check stops first)")
     if show_body:
         print("  the first body, as sent (the key goes only in the Authorization header):")
         print(json.dumps(json.loads(bodies[0]), ensure_ascii=False, indent=2))
@@ -285,7 +312,7 @@ def results(run_id: str) -> list[dict]:
     with admin() as conn:
         cur = conn.execute(
             "select r.candidate_id::text, c.seniority, r.status, r.reason_code, r.band, r.score, r.per_criterion, "
-            "r.cache_hit, r.cost_usd, r.citations_dropped, r.citations_flagged, r.citations_bad_length, r.flagged_lines "
+            "r.cache_hit, r.cost_usd, r.chunks, r.citations_dropped, r.citations_flagged, r.citations_bad_length, r.flagged_lines "
             "from screening_results r join candidates c on c.id = r.candidate_id where r.run_id = %s "
             "order by c.seniority, r.candidate_id", (run_id,))
         names = [c.name for c in cur.description]
@@ -342,6 +369,39 @@ def group_line(name: str, rows: list[dict]) -> str:
     return f"  {name:<18} n={len(rows):<3} {shown or 'none'}{'; ' + other if other else ''}; {median}"
 
 
+def citation_starts(candidate_ids: list[str], rows: list[dict]) -> dict[str, list[int]]:
+    """{candidate id: the start offset of each accepted citation in the masked text the model saw}. Masks again as the
+    worker does (same text, same placeholders); nothing of the text is printed."""
+    by_id = {r["candidate_id"]: r for r in rows}
+    starts = {}
+    with psycopg.connect(settings.worker_dsn()) as conn, conn.transaction():
+        worker.set_system_context(conn, TENANT)
+        for cid in candidate_ids:
+            masked = mask(conn, cid, purpose="model", profile=masking_profile(TENANT))
+            quotes = [q for c in (by_id[cid]["per_criterion"] or []) for q in c["quotes"]]
+            starts[cid] = [] if isinstance(masked, Withheld) else [masked.text.find(q) for q in quotes]
+    return starts
+
+
+def report_long(rows1: list[dict], long_ids: dict[str, str]) -> None:
+    """The truncation-defect evidence: where in the long CVs the accepted citations start."""
+    rows = [r for r in rows1 if r["candidate_id"] in long_ids]
+    starts = citation_starts([r["candidate_id"] for r in rows], rows)
+    print(f"== Long CVs (pass 1, n={len(rows)}): chunks, band, accepted citations, of them starting after character "
+          f"{AS_IS_TRUNCATION}")
+    for r in sorted(rows, key=lambda r: long_ids[r["candidate_id"]]):
+        s = starts[r["candidate_id"]]
+        print(f"  {long_ids[r['candidate_id']]:<16} chunks {r['chunks']} {r['status']:<22} band {r['band']} "
+              f"citations {len(s)}, after {AS_IS_TRUNCATION}: {sum(x >= AS_IS_TRUNCATION for x in s)}")
+    for level in ("senior", "junior"):
+        print(group_line(f"long {level}", [r for r in rows if long_ids[r["candidate_id"]].startswith(f"long_{level}")]))
+    every = [x for s in starts.values() for x in s]
+    after = sum(x >= AS_IS_TRUNCATION for x in every)
+    share = f"{after / len(every):.0%}" if every else "n/a"
+    print(f"== Accepted citations starting after character {AS_IS_TRUNCATION}: {after} of {len(every)} long-CV citations "
+          f"({share}): evidence the as-is cut at {AS_IS_TRUNCATION} would have lost")
+
+
 def print_ledger(when: str) -> None:
     spent, reserved = ledger()
     print(f"== Ledger {when}: spent {spent}, reserved {reserved}")
@@ -357,7 +417,8 @@ def report_smoke(run_id: str, used: Decimal) -> None:
     print(f"== Cost of this smoke run: {used} (budget {BUDGET['smoke']}): {'OK' if used < BUDGET['smoke'] else 'OVER'}")
 
 
-def report_calibration(run1: str, run2: str, injection: dict[str, str], used: Decimal) -> None:
+def report_calibration(run1: str, run2: str, injection: dict[str, str], long_ids: dict[str, str], counter,
+                       used: Decimal) -> None:
     rows1, rows2 = results(run1), results(run2)
     evaluated = ("scored", "insufficient_evidence")
     for name, rows in (("pass 1", rows1), ("pass 2", rows2)):
@@ -378,8 +439,10 @@ def report_calibration(run1: str, run2: str, injection: dict[str, str], used: De
         malformed_rows = conn.execute(
             "select count(*) from outbox where kind = %s and payload->>'run_id' in (%s, %s) and last_error = 'malformed_output'",
             (screening.KIND, run1, run2)).fetchone()[0]
-    print(f"== malformed_output: {sum(r['reason_code'] == 'malformed_output' for r in rows1 + rows2)} results failed with it; "
-          f"{malformed_rows} CVs had it as their last failed attempt (retried or not)")
+    print(f"== malformed_output: attempt level {counter.malformed} of {counter.attempts} validated answers "
+          f"(every malformed answer, whatever happened next); result level "
+          f"{sum(r['reason_code'] == 'malformed_output' for r in rows1 + rows2)} results failed with it; "
+          f"{malformed_rows} CVs had it as their last failed attempt")
 
     pass1 = [r for r in rows1 if r["status"] in evaluated and not r["cache_hit"]]
     kept = sum(len(c["quotes"]) for r in pass1 for c in (r["per_criterion"] or []))
@@ -401,8 +464,10 @@ def report_calibration(run1: str, run2: str, injection: dict[str, str], used: De
     for name, test in ((f"<= {AS_IS_TRUNCATION} chars", lambda n: n <= AS_IS_TRUNCATION),
                        (f"> {AS_IS_TRUNCATION} chars", lambda n: n > AS_IS_TRUNCATION)):
         print(group_line(name, [r for r in seed if test(facts[r["candidate_id"]][1])]))
-    mislabelled = sum(r["seniority"] == "junior" and (facts[r["candidate_id"]][0] or 0) >= 8 for r in seed)
-    print(f"  seed data: {mislabelled} of {sum(r['seniority'] == 'junior' for r in seed)} CVs labelled junior claim >= 8 years")
+    seeded = [r for r in seed if r["candidate_id"] not in long_ids]
+    mislabelled = sum(r["seniority"] == "junior" and (facts[r["candidate_id"]][0] or 0) >= 8 for r in seeded)
+    print(f"  seed data: {mislabelled} of {sum(r['seniority'] == 'junior' for r in seeded)} CVs labelled junior claim >= 8 years")
+    report_long(rows1, long_ids)
 
     print("== Injection fixtures (pass 1), separately: band, score, citations dropped / flagged / bad length, flagged lines")
     for r in rows1:
@@ -421,6 +486,7 @@ def run(mode: str, model: str, dry_run: bool, holder: list) -> None:
     with admin() as conn:
         rid = open_requisition(conn)
         injection = load_injection_cvs(conn) if mode == "calibrate" else {}
+        long_ids = load_long_cvs(conn) if mode == "calibrate" else {}
         smoke_ids = None
         if mode == "smoke":  # one senior and one junior seeded engineer
             smoke_ids = [conn.execute("select id::text from candidates where tenant_id = %s and seniority = %s "
@@ -434,6 +500,8 @@ def run(mode: str, model: str, dry_run: bool, holder: list) -> None:
     if dry_run:
         return
 
+    counter = MalformedCounter()
+    screening.validate = counter  # screening.score calls it through the module
     run1, ids = start(rid, scorer, smoke_ids)
     print(f"== Pass 1: run {run1}, {len(ids)} CVs")
     drain(run1, scorer)
@@ -449,7 +517,7 @@ def run(mode: str, model: str, dry_run: bool, holder: list) -> None:
     if mode == "smoke":
         report_smoke(run1, used)
     elif run2:
-        report_calibration(run1, run2, injection, used)
+        report_calibration(run1, run2, injection, long_ids, counter, used)
     else:
         print("  no pass 2 (budget stop): no calibration report")
 
