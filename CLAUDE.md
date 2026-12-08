@@ -38,6 +38,7 @@ A full-stack prototype of recruiting workflows for two clients, Carbon Bank and 
 - **Lock rows in one order:** requisition → shortlist → guest link → outbox → import → candidate → hire → submittals → screening result → scoring reservation → scoring ledger, only through `app/core/locks.py`: `lock_for_update` takes them, and the outbox row, submittals and the three screening ranks are reported to `note_locks` just before the statement that locks them ( detail in `.claude/rules/core.md`).
 - **A migration that has run anywhere is never edited:** add a new one (checksums enforce it, and a hook blocks the edit).
 - **Commit before `git checkout`, `reset`, `stash`, `restore` or `clean`** when there's uncommitted work; these commands ask for permission. To read an old version, use `git show <rev>:<path>`.
+- **Keep the guide true:** any change that alters a step, label, persona or known issue documented in `docs/guide/HOW-TO.md` updates the guide in the same commit (small changes and bug fixes too, not just rows).
 - **Before a merge:** the full suite (quote the `N failed, M passed` line) and, if templates or CSS changed, every proof script via `scripts/run_proofs.sh`.
 - **Triage:** a leak or an isolation failure gets fixed now; over-masking or a fail-safe hold-back becomes a known limit (a backlog stub, see the skill).
 - **AI screening (row 15):** real model calls only behind the flag, spend cap enforced in the database, masked text only, stand-in in tests: see ADR-2026-002.

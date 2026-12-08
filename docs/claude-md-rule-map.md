@@ -137,6 +137,8 @@ Legend: **G** = new CLAUDE.md (always loaded) · **db / core / web / tests** = `
 | Seed counts proofs 01–07 rely on (42/21/2; recruiter 57, HR exec 58) don't change | SPEC-01 AC-01-03, PLAN-01, README | tests (paths now include fixtures/** and app/seed.py) |
 | demo_activity.sh never touches the reserved showcase cases | the script's header comment, README | tests |
 | Read the area rules + case-facts before writing INTENT, SPEC or PLAN | (new) | skill, in each of the three steps |
+| PROOF ends by updating `docs/guide/HOW-TO.md` for the row (walked over HTTP, unwalked steps marked UNVERIFIED, on-camera known issues into the recording box); a row is not Done until then | (new, Dec 9) | skill (PROOF last step; roadmap "done" line) + `docs/templates/PLAN.md` (Done check) + `docs/templates/ROADMAP.md` and ROADMAP-03 (row status comment) |
+| Any change that alters a step, label, persona or known issue in `docs/guide/HOW-TO.md` updates the guide in the same commit (small changes and bugs too) | (new, Dec 9) | G (Hard rules: "Keep the guide true") |
 
 ## Also changed
 - `docs/WORKFLOW.md` → `.claude/skills/workflow/SKILL.md`. Fixed in it: "merge into main" → full-app --no-ff; a STOP after every card before the commit (your change 2); "Checks" = the suite + run_proofs, never the seed resets; the "Nothing pulled after Dec 6 18:00" line deleted (stale).
