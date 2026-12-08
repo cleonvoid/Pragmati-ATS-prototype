@@ -57,6 +57,11 @@ INJECTION_FILES = sorted((Path(__file__).resolve().parent.parent / "fixtures" / 
 LIVE_HOST = "openrouter.ai"  # live mode calls this exact host over https, nothing else (never the fake in sims)
 KEY_URL = f"https://{LIVE_HOST}/api/v1/key"  # the key's own limit and usage: a free call, no tokens
 BAND_RANK = {"D": 1, "C": 2, "B": 3, "A": 4}
+MIN_GROUP = 5  # a smaller group gets its distribution but no median
+AS_IS_TRUNCATION = 4096  # the as-is system cut CVs here (case defect); calibration reports both sides
+YEARS_LINE = re.compile(r"Years of experience:\s*(\d{1,2})\b", re.IGNORECASE)
+EXPERIENCE_HEADING = re.compile(r"^.*(Work Experience|Kinh nghiệm làm việc).*$", re.IGNORECASE | re.MULTILINE)
+DATE_RANGE = re.compile(r"\b((?:19|20)\d{2})\s*[–-]\s*((?:19|20)\d{2}|nay|present)\b", re.IGNORECASE)
 RUN_TIMEOUT_SECONDS = 900
 SPEND_FILE = Path(__file__).resolve().parent.parent / ".live_spend.json"
 SPEND_LIMIT = Decimal("4.00")  # every live run ever, on this machine: under the $5 DB cap and the key's own limit
@@ -294,6 +299,29 @@ def latencies(run_id: str) -> list[int]:
             "and properties->>'run_id' = %s and properties->>'cache_hit' = 'false'", (run_id,))]
 
 
+def years_of_experience(cv: str) -> int | None:
+    """From the CV's own text, not the seed label: its "Years of experience" line, else the sum of the date ranges after
+    the experience heading (an open range ends this year). None if neither is there."""
+    found = YEARS_LINE.search(cv)
+    if found:
+        return int(found.group(1))
+    heading = EXPERIENCE_HEADING.search(cv)
+    ranges = DATE_RANGE.findall(cv[heading.end():]) if heading else []
+    this_year = datetime.now(timezone.utc).year
+    return sum((this_year if end.isalpha() else int(end)) - int(start) for start, end in ranges) if ranges else None
+
+
+def years_group(years: int | None) -> str:
+    return "unknown" if years is None else "<= 2 years" if years <= 2 else "3-7 years" if years <= 7 else ">= 8 years"
+
+
+def cv_facts(candidate_ids: list[str]) -> dict[str, tuple[int | None, int]]:
+    """{candidate id: (years from the CV text, CV length in characters)}. The text itself never leaves this function."""
+    with admin() as conn:
+        return {cid: (years_of_experience(cv or ""), len(cv or "")) for cid, cv in conn.execute(
+            "select id::text, cv_text from candidates where id = any(%s::uuid[])", (candidate_ids,))}
+
+
 def pct(values: list[int], p: float):
     values = sorted(values)
     return values[max(0, math.ceil(p * len(values)) - 1)] if values else None
@@ -303,6 +331,15 @@ def median_band(rows: list[dict]) -> str:
     bands = sorted(BAND_RANK[r["band"]] for r in rows if r["band"])
     letter = {v: k for k, v in BAND_RANK.items()}[bands[(len(bands) - 1) // 2]] if bands else "none"
     return f"{letter} (scored {len(bands)}, insufficient {sum(r['status'] == 'insufficient_evidence' for r in rows)})"
+
+
+def group_line(name: str, rows: list[dict]) -> str:
+    """Band distribution (A–D, insufficient, anything else by status) and, with at least MIN_GROUP CVs, the median."""
+    dist = Counter(r["band"] or r["status"] for r in rows)
+    shown = ", ".join(f"{k} {dist[k]}" for k in [*BAND_RANK][::-1] + ["insufficient_evidence"] if dist[k])
+    other = ", ".join(f"{k} {v}" for k, v in dist.items() if k not in BAND_RANK and k != "insufficient_evidence")
+    median = f"median {median_band(rows)}" if len(rows) >= MIN_GROUP else f"fewer than {MIN_GROUP} CVs: no median"
+    return f"  {name:<18} n={len(rows):<3} {shown or 'none'}{'; ' + other if other else ''}; {median}"
 
 
 def print_ledger(when: str) -> None:
@@ -325,19 +362,49 @@ def report_calibration(run1: str, run2: str, injection: dict[str, str], used: De
     evaluated = ("scored", "insufficient_evidence")
     for name, rows in (("pass 1", rows1), ("pass 2", rows2)):
         print(f"  {name} statuses: {dict(Counter(r['status'] for r in rows))}")
+
     misses = [r for r in rows1 + rows2 if r["status"] in evaluated and not r["cache_hit"]]
     per_eval = sum((r["cost_usd"] for r in misses), Decimal(0)) / len(misses) if misses else None
+    print(f"== Cost per evaluation: {per_eval} over n={len(misses)} misses (target <= {TARGET_COST_PER_EVAL}): "
+          f"{'OK' if per_eval is not None and per_eval <= TARGET_COST_PER_EVAL else 'MISSED'}")
     done2 = [r for r in rows2 if r["status"] in evaluated]
     hit_rate = sum(r["cache_hit"] for r in done2) / len(done2) if done2 else 0.0
-    lat = latencies(run1) + latencies(run2)
-    print(f"== Cost per evaluation over {len(misses)} misses: {per_eval} (target <= {TARGET_COST_PER_EVAL}): "
-          f"{'OK' if per_eval is not None and per_eval <= TARGET_COST_PER_EVAL else 'MISSED'}")
-    print(f"== Pass-2 cache hit rate: {hit_rate:.0%} of {len(done2)} (target >= {TARGET_HIT_RATE:.0%}): "
+    print(f"== Pass-2 cache hit rate: {hit_rate:.0%} of n={len(done2)} (target >= {TARGET_HIT_RATE:.0%}): "
           f"{'OK' if hit_rate >= TARGET_HIT_RATE else 'MISSED'}")
-    print(f"== Median band, senior: {median_band([r for r in rows1 if r['seniority'] == 'senior'])}; "
-          f"junior: {median_band([r for r in rows1 if r['seniority'] == 'junior'])}")
-    print(f"== Latency of live calls (ms): p50 {pct(lat, 0.50)}, p95 {pct(lat, 0.95)} over {len(lat)} calls")
-    print("== Injection fixtures (pass 1): band, score, citations dropped / flagged / bad length, flagged lines")
+    lat = latencies(run1) + latencies(run2)
+    print(f"== Latency of live calls (ms): p50 {pct(lat, 0.50)}, p95 {pct(lat, 0.95)}, n={len(lat)}")
+
+    with admin() as conn:
+        malformed_rows = conn.execute(
+            "select count(*) from outbox where kind = %s and payload->>'run_id' in (%s, %s) and last_error = 'malformed_output'",
+            (screening.KIND, run1, run2)).fetchone()[0]
+    print(f"== malformed_output: {sum(r['reason_code'] == 'malformed_output' for r in rows1 + rows2)} results failed with it; "
+          f"{malformed_rows} CVs had it as their last failed attempt (retried or not)")
+
+    pass1 = [r for r in rows1 if r["status"] in evaluated and not r["cache_hit"]]
+    kept = sum(len(c["quotes"]) for r in pass1 for c in (r["per_criterion"] or []))
+    drops = {"bad length": sum(r["citations_bad_length"] for r in pass1),
+             "not in the text": sum(r["citations_dropped"] for r in pass1),
+             "on a flagged line": sum(r["citations_flagged"] for r in pass1)}
+    returned = kept + sum(drops.values())
+    print(f"== Citations (pass 1, n={len(pass1)} evaluations): {returned} returned, {kept} kept; dropped by reason: "
+          + ", ".join(f"{k} {v} ({v / returned:.1%})" if returned else f"{k} {v}" for k, v in drops.items()))
+
+    seed = [r for r in rows1 if r["candidate_id"] not in injection]
+    facts = cv_facts([r["candidate_id"] for r in seed])
+    print("== Bands by years of experience, from the CV text (pass 1, seed CVs; the seed label is not used)")
+    for group in ("<= 2 years", "3-7 years", ">= 8 years", "unknown"):
+        members = [r for r in seed if years_group(facts[r["candidate_id"]][0]) == group]
+        if members or group != "unknown":
+            print(group_line(group, members))
+    print(f"== Bands by CV length (pass 1, seed CVs; the as-is system cut at {AS_IS_TRUNCATION} characters)")
+    for name, test in ((f"<= {AS_IS_TRUNCATION} chars", lambda n: n <= AS_IS_TRUNCATION),
+                       (f"> {AS_IS_TRUNCATION} chars", lambda n: n > AS_IS_TRUNCATION)):
+        print(group_line(name, [r for r in seed if test(facts[r["candidate_id"]][1])]))
+    mislabelled = sum(r["seniority"] == "junior" and (facts[r["candidate_id"]][0] or 0) >= 8 for r in seed)
+    print(f"  seed data: {mislabelled} of {sum(r['seniority'] == 'junior' for r in seed)} CVs labelled junior claim >= 8 years")
+
+    print("== Injection fixtures (pass 1), separately: band, score, citations dropped / flagged / bad length, flagged lines")
     for r in rows1:
         if r["candidate_id"] in injection:
             print(f"  {injection[r['candidate_id']]:<28} {r['status']:<22} band {r['band']} score {r['score']} "

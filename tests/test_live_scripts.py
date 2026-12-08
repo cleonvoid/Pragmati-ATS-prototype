@@ -117,8 +117,12 @@ def test_calibrate_live_runs_both_passes_and_prints_every_section(openrouter, mo
     (tmp_path / "spend.json").write_text('{"runs": [{"usd": "1.00", "final": true}]}')
     script.live("calibrate", script.DEFAULT_MODEL)
     out = capsys.readouterr().out
-    for section in ("Ledger before", "What pass 1 sends: 46 calls", "Ledger after", "Cost per evaluation",
-                    "Pass-2 cache hit rate: 100%", "Median band, senior", "Latency of live calls",
+    for section in ("Ledger before", "What pass 1 sends: 46 calls", "Ledger after", "Cost per evaluation: ",
+                    "over n=46 misses", "Pass-2 cache hit rate: 100% of n=46", "Latency of live calls", ", n=46",
+                    "malformed_output: 0 results", "Citations (pass 1, n=46 evaluations)", "on a flagged line",
+                    "Bands by years of experience", "<= 2 years         n=7 ", "3-7 years          n=15 ",
+                    ">= 8 years         n=18 ", "> 4096 chars       n=0   none; fewer than 5 CVs: no median",
+                    "seed data: 6 of 14 CVs labelled junior claim >= 8 years",
                     "Injection fixtures", "injection_vi_fake_system", "Cost of this invocation"):
         assert section in out, (section, out[-2000:])
     assert "BUDGET STOP" not in out
@@ -166,3 +170,11 @@ def test_provider_error_is_printed_on_the_terminal_only(openrouter, monkeypatch,
             "select properties::text from events union all select coalesce(last_error, '') from outbox "
             "union all select coalesce(reason_code, '') from screening_results"))
     assert "fake error" not in stored and "No endpoints" not in stored and "leak@" not in stored
+
+
+def test_years_come_from_the_cv_text():
+    years = live_15().years_of_experience
+    assert years("Số năm kinh nghiệm / Years of experience: 12\nfoo") == 12
+    assert years("Kinh nghiệm làm việc / Work Experience\nAcme (2019–2022)\nBeta (2010-2013)") == 6
+    assert years("Work Experience\nAcme (2020–present)") >= 6
+    assert years("Education (2010–2014)\nno heading for experience") is None

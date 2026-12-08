@@ -93,6 +93,12 @@ SPEC-01 (pool search filters), SPEC-03 (outbox, worker, `Retry`), ADR-2026-002 "
 - **Exact error status (FR-15-17):** a provider error is stored as `http_<status>` (`http_404`), never as text. The live
   scripts alone print, on the terminal only, the status, OpenRouter's `error.code` and `error.message` (300 characters,
   "[redacted]" if `find_leftovers` flags it) and the request's model and provider settings.
+- **Calibration report (FR-15-22, before the run):** CVs are grouped by their own text, not the seed label: the "Years of
+  experience" line, else the dated roles after the experience heading (≤ 2, 3–7, ≥ 8 years), and by length (≤ 4,096 vs
+  > 4,096 characters, the as-is truncation defect). Each group shows its band distribution; a median only with ≥ 5 CVs.
+  Also: citation drops by reason (length, not in the text, flagged line) over all returned citations, the
+  `malformed_output` count, injection fixtures separately, cost per evaluation, pass-2 hits and p50/p95, each with n.
+  The seed labels disagree with the CVs (6 of 14 "junior" claim ≥ 8 years): backlog B-38.
 
 ## Decided already (INTENT-15, ADR-2026-002, CLAUDE.md; not open)
 - Only `mask(purpose="model")` text leaves the system; `Withheld` → no call, with the reason shown. `exec_band_L9` is never
