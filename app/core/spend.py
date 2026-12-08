@@ -5,13 +5,17 @@ can't both fit under the cap (the second waits on the row lock, then sees the fi
 is also a row of the worker's current tenant (RLS), for settle/release/sweep and their events. Every close is a
 conditional UPDATE on the reservation's status, so settle, release and sweep apply at most once between them.
 Money is Decimal / numeric, never float, and rounded up to the column's 6 places. None of these functions commits:
-the caller's transaction does. Lock order: the reservation row before the ledger row (reserve inserts, locking none).
+the caller's transaction does. Lock order (app/core/locks.py RANKS): scoring reservation → scoring ledger, both reported
+to note_locks just before the statement that locks them; inserting a reservation locks none.
 """
 
 from decimal import ROUND_CEILING, Decimal, InvalidOperation
 
 from app import settings
 from app.core.events import emit
+from app.core.locks import note_locks
+
+LEDGER = ("scoring ledger", "1")
 
 HARD_CAP_USD = Decimal("5.00")
 SWEEP_AFTER_MINUTES = 10
@@ -48,6 +52,7 @@ def worst(request_bytes: int, price_prompt: Decimal, price_completion: Decimal, 
 def reserve(conn, worst_usd: Decimal) -> str | None:
     """Hold worst_usd on the shared ledger if it fits under the cap; returns the reservation id, or None (no call)."""
     worst_usd = _up(worst_usd)
+    note_locks(conn, LEDGER)
     fits = conn.execute(
         "update scoring_ledger set reserved_usd = reserved_usd + %(w)s "
         "where id = 1 and spent_usd + reserved_usd + %(w)s <= %(cap)s returning id",
@@ -63,12 +68,14 @@ def settle(conn, reservation_id: str, actual_usd: Decimal | None) -> bool:
     """Count what the call cost (None: no usable usage, so the whole reservation counts) and free the hold. An actual
     above the reservation is counted in full (the caller emits llm_cost_overrun). False if not open (or not ours)."""
     actual = None if actual_usd is None else _up(actual_usd)
+    note_locks(conn, ("scoring reservation", reservation_id))
     row = conn.execute(
         "update scoring_reservations set status = 'settled', actual_usd = coalesce(%s, worst_usd), "
         "closed_at = clock_timestamp() where id = %s and status = 'open' returning worst_usd, actual_usd",
         (actual, reservation_id)).fetchone()
     if row is None:
         return False
+    note_locks(conn, LEDGER)
     conn.execute("update scoring_ledger set spent_usd = spent_usd + %s, reserved_usd = reserved_usd - %s where id = 1",
                  (row[1], row[0]))
     return True
@@ -76,11 +83,13 @@ def settle(conn, reservation_id: str, actual_usd: Decimal | None) -> bool:
 
 def release(conn, reservation_id: str) -> bool:
     """Give the hold back (the call failed before any cost). False if not open (or not ours)."""
+    note_locks(conn, ("scoring reservation", reservation_id))
     row = conn.execute(
         "update scoring_reservations set status = 'released', closed_at = clock_timestamp() "
         "where id = %s and status = 'open' returning worst_usd", (reservation_id,)).fetchone()
     if row is None:
         return False
+    note_locks(conn, LEDGER)
     conn.execute("update scoring_ledger set reserved_usd = reserved_usd - %s where id = 1", (row[0],))
     return True
 
@@ -88,11 +97,13 @@ def release(conn, reservation_id: str) -> bool:
 def sweep(conn) -> int:
     """Release the current tenant's reservations open for over 10 minutes (a worker that died mid-call), one
     scoring_reservation_swept event each. Returns how many."""
+    note_locks(conn, ("scoring reservation", "stale"))  # every stale one of this tenant; ids unknown until the update
     rows = conn.execute(
         "update scoring_reservations set status = 'swept', closed_at = clock_timestamp() "
         "where status = 'open' and created_at < clock_timestamp() - make_interval(mins => %s) "
         "returning id, worst_usd, extract(epoch from closed_at - created_at)::int", (SWEEP_AFTER_MINUTES,)).fetchall()
     if rows:
+        note_locks(conn, LEDGER)
         conn.execute("update scoring_ledger set reserved_usd = reserved_usd - %s where id = 1", (sum(r[1] for r in rows),))
     for rid, worst_usd, age_sec in rows:
         emit(conn, "scoring_reservation_swept", "worker",

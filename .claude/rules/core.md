@@ -11,8 +11,8 @@ paths:
 # Core, adapters, worker
 
 ## Lock order
-- **One lock order for rows: requisition row → shortlist row → guest link row → outbox row → import row → candidate row → hire row → submittals.** A transaction takes only the rows it needs, in that order, and never goes back to an earlier one.
-- Requisition, shortlist, guest link, import, candidate and hire rows are locked **only** through `app/core/locks.py` `lock_for_update`. The outbox row (rank 3) and submittals (rank 7) report through `note_locks` right before the statement that locks them. At runtime `LockOrderViolation` is raised before a backwards lock, unless that exact row is already held.
+- **One lock order for rows: requisition row → shortlist row → guest link row → outbox row → import row → candidate row → hire row → submittals → screening result → scoring reservation → scoring ledger.** A transaction takes only the rows it needs, in that order, and never goes back to an earlier one.
+- Requisition, shortlist, guest link, import, candidate and hire rows are locked **only** through `app/core/locks.py` `lock_for_update`. The outbox row (rank 3), submittals (rank 7), the screening result (8, the worker's claim), scoring reservations (9) and the scoring ledger row (10) report through `note_locks` right before the statement that locks them. A screening path takes no import, candidate or hire lock. At runtime `LockOrderViolation` is raised before a backwards lock, unless that exact row is already held.
 - `tests/test_lock_order.py` fails on any other row lock on `candidates`, `hires` or `import_rows`, on an outbox `FOR UPDATE` in a function that doesn't call `note_locks`, and on a link-then-shortlist path. A guest request locks only its own link row. Retry locks its outbox row whatever its status. Inserting an outbox row locks none. Paths and reasoning: the `locks.py` docstring.
 - **Plain UPDATEs are not tracked** (KL-03-02): an UPDATE on `candidates`, `hires` or `import_rows` happens only after `lock_for_update` in the same transaction.
 - Known limit KL-03-01: the worker holds the candidate and hire locks during the placement send (up to the 2 s timeout). Later: hold only the outbox row during HTTP.
@@ -51,7 +51,7 @@ paths:
 - Only `mask(purpose="model")` text goes into a scoring request; the band is computed in `app/core/screening.py`, never taken from the model.
 - Every live call is preceded by `spend.reserve()` on the worst case of the exact bytes sent; no reservation, no call (`cap_reached`). The reservation is released in a `finally` unless it was settled; a billed answer is settled, even a malformed one.
 - No transaction is open and no row lock is held during a model call: reserve and settle are separate short transactions.
-- `spend` functions never commit and always close a reservation through a conditional update on its status. Within one transaction: the reservation row before the ledger row. Money is `Decimal`/`numeric`, rounded up, never float (events carry USD as a number).
+- `spend` functions never commit and always close a reservation through a conditional update on its status. Within one transaction: the result row, then the reservation, then the ledger row (ranks 8–10). Money is `Decimal`/`numeric`, rounded up, never float (events carry USD as a number).
 
 ## Telemetry
 - Every user action and worker step writes one `events` row (`event_name`, `ui_trigger`, `tenant_context`, `properties`, `ts`). `emit()` enforces an allowlist per event name in `app/core/events.py` (UUID ids, bounded counts, `latency_ms`, `duration_sec`, codes from fixed lists); a new event extends it there. A test searches events and stored payloads for every seeded name, email, phone (3 forms) and national ID.

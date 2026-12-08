@@ -135,6 +135,18 @@ def test_spend_ledger_check_is_the_absolute_ceiling(books):
         set_spent(books, "9.99", "0.01")
 
 
+def test_spend_ledger_then_reservation_breaks_the_lock_order(books):
+    """Lock ranks (Hoang, C-15-004 STOP): scoring reservation (9) before scoring ledger (10). A transaction that reserved
+    (the ledger row) and then settles another reservation is refused before it locks."""
+    from app.core.locks import LockOrderViolation
+
+    s = spend()
+    held = as_worker(lambda c: s.reserve(c, D("0.001")))
+    with pytest.raises(LockOrderViolation, match="scoring reservation row asked for after a scoring ledger row"):
+        as_worker(lambda c: (s.reserve(c, D("0.001")), s.settle(c, held, D("0.001"))))
+    assert ledger(books) == (D("0"), D("0.001")), "the refused transaction rolled back; the first hold is untouched"
+
+
 # AC-15-14 -------------------------------------------------------------------------------------------------------------
 
 
