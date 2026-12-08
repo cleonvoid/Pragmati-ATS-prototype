@@ -8,7 +8,7 @@
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 | NN | | feature / small feature | | | | | todo |
 
-<!-- Row status: todo → building → done (done = its PROOF approved) -->
+<!-- Row status: todo → building → done (done = its PROOF approved and docs/guide/HOW-TO.md updated for the row) -->
 
 ## Notes
 <dependencies, cuttable cards>

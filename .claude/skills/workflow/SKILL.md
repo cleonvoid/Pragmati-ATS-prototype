@@ -49,7 +49,7 @@ Before stopping, update the PLAN's Status line with the current card and one lin
   and offer two options — add it to the active roadmap (the human places it) or park it in *Parked*. Never build off-roadmap.
 - New work found while building a card is not built inside that card: add a card to the PLAN if it serves the same ACs,
   otherwise park it. Say which at the next STOP.
-- A row is `done` when its feature's PROOF is approved. When every row is done: set the roadmap `Status: Done`, draft the
+- A row is `done` when its feature's PROOF is approved **and `docs/guide/HOW-TO.md` is updated for it** (PROOF's last step). When every row is done: set the roadmap `Status: Done`, draft the
   next `ROADMAP-NN` from the ADRs' open items, the *Parked* list, and what the users asked for. **STOP** for approval.
 - Small changes and bugs don't need a row.
 
@@ -127,7 +127,15 @@ The fast lane ends when the human says so, or when the feature's PROOF is approv
   AC ids. A Human check with a blank result is not a pass: ask the human to run it, or list it as open at the STOP.
 - Give the human a short checklist of what to try in the app and what they must see, including the *now* edge cases.
 - Personal data or access → try to break it: call it without logging in, change an id, look for data a stranger
-  shouldn't see. Write it all in the PROOF log. **STOP.** On OK: commit, merge the branch, and set the PLAN's Status to Done.
+  shouldn't see. Write it all in the PROOF log.
+- **Last step, before the STOP: update `docs/guide/HOW-TO.md` for this row.**
+  - Add or edit the feature's section: available on main / full-app only, setup, steps (each with what you should see),
+    a failure path, and what shows in the event console (and `/impact`). Row and card ids go only in its "Source" line.
+  - Walk the new steps over HTTP on the running stack (curl, one cookie jar per persona), the way the guide was first
+    walked. A step you couldn't walk is marked **UNVERIFIED** in the guide, with why (add it to the guide's Unverified list).
+  - If the row adds a known issue to avoid on camera, add it to the recording runbook's known-issues box.
+  - Show the guide's diff at the STOP. A row is not Done until this is OK'd.
+- **STOP.** On OK: commit, merge the branch, and set the PLAN's Status to Done.
 
 ## Already settled for this project
 
