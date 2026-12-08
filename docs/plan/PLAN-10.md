@@ -103,15 +103,15 @@ environment from C-10-003 until PROOF-10, whose step deletes the line (CLAUDE.md
 ### C-10-006 Requisition pages (steps: `docs/plan/cards/C-10-006.md`, "Human checks")
 - **H-10-006-1** As the Carbon Bank recruiter, create a requisition. As the HQ/Risk approver, approve; as the branch
   manager, approve: it reads Open, the timeline shows both steps with times and no person's name. ACs: AC-10-02, AC-10-14.
-  Result:
+  Result: PASS (Hoang, Dec 8)
 - **H-10-006-2** As the branch manager: the nav shows only Requisitions; `/pool`, `/hires` and a candidate URL give 403;
   the event console shows only requisition events. Create a second requisition and reject it as the HQ/Risk approver:
   the branch manager's buttons are gone. ACs: AC-10-03, AC-10-08.
-  Result:
+  Result: PASS (Hoang, Dec 8)
 ### C-10-005 Seat events (steps: `docs/plan/cards/C-10-005.md`, "Human checks")
 - **H-10-005-1** In the Bench ERP simulator, Open seat for Pod A: the page shows `202 in N ms`; Pod A's `/requisitions`
   lists it as Open within a few seconds; Pod B's doesn't. Resend: still one. ACs: AC-10-06, AC-10-09, AC-10-14.
-  Result:
+  Result: PASS (Hoang, Dec 8)
 
 ## PROOF log
 (Results of the Human checks are copied in here with their dates: evidence "human checked: H-10-00X-N, <date>: <what was seen>".)
@@ -131,7 +131,7 @@ environment from C-10-003 until PROOF-10, whose step deletes the line (CLAUDE.md
 | AC-10-11 | PASS | proof_10 §8: both approvers' requests seen waiting on the held requisition row (pg_blocking_pids, 2), both 303, open, one requisition_opened; test_requisitions.py race (approver waits on approver) |
 | AC-10-12 | PASS | proof_10 §11: test_approval_port.py, test_no_core_branching.py 0 failed |
 | AC-10-13 | PASS | proof_10 §5: pragmati_integration inserts a requisition.seat_opened row, sees 0 hand-offs |
-| AC-10-14 | PASS (automated half) | proof_10 §5: Open seat in the simulator → 303, page shows "202 in 9 ms", Pod A lists it, Pod B doesn't; browser half: H-10-005-1 |
+| AC-10-14 | PASS | proof_10 §5: Open seat in the simulator → 303, page shows "202 in 9 ms", Pod A lists it, Pod B doesn't; human checked: H-10-005-1, H-10-006-1, Dec 8: PASS (Hoang) |
 | AC-10-15 | PASS | proof_10 §7: both login roles, 12 reads on candidate, CV, contact, hire, note, import, shortlist tables → permission denied; grants exactly FR-10-15's |
 | AC-10-16 | PASS | proof_10 §6: with app.tenant_id switched to silico, both approver roles read 0 Silico requisitions, decisions and requisition events (migration 014, Hoang's PROOF finding) and a decision on the seat is refused; the Silico id under Carbon Bank refused; nothing written. test_approver_role.py (tenant-bound reads, test first) |
 | AC-10-17 | PASS | proof_10 §4: both append-only triggers present, tgenabled O |
@@ -142,3 +142,4 @@ environment from C-10-003 until PROOF-10, whose step deletes the line (CLAUDE.md
 
 PROOF-10, Dec 8 (ats-fullapp, after a fresh up --build; MIGRATIONS_MAX deleted, log "migrations: ceiling none, applied up to 013"): 110 PASS / 0 FAIL. Reruns: PROOF-01, 02, 03, 05 ALL PASS (61, 63, 129, 27 PASS lines); PROOF-06 37/0; 07 78/0; 08 78/0; 09 141/0 (its step 0 now checks "012 applied" rather than "latest is 012"). pytest: 1282 passed, 0 failed.
 PROOF-10 rerun, Dec 8, after migration 014 (log "migrations: ceiling none, applied up to 014"): 113 PASS / 0 FAIL; burst n=50, p95 83.7 ms, max 86.5 ms. pytest: 1284 passed, 0 failed.
+Human checks, Dec 8 (Hoang, after seed --reset): H-10-005-1 PASS, H-10-006-1 PASS, H-10-006-2 PASS.
