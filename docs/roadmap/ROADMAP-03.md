@@ -28,6 +28,8 @@ is in scope.
 - 08 comes first because 09 (guests see only masked CVs) and 15 (only masked text leaves the system) depend on it.
 - 10 replaces the `AutoApprove` stub; 12 reuses its `ApprovalPort` for dual sign-off.
 - 12 must not add a second hire path: an accepted offer goes through the same hires core, outbox and `HiringEventsPort` as rows 02 and 03.
+- **Row 14, from row 15 (SPEC-15):** erasure must also delete the candidate's `screening_results` and the `scoring_cache`
+  rows built from their masked text (both hold quotes from the CV).
 - Backlog pulls (Dec 7, Hoang): **B-02 → row 10** (first card), **B-11 → row 14** (first card).
 - Out-of-scope API paths now placed: `POST /v1/shortlists/{id}/approve` → 09; `DELETE /v1/candidates/{id}` → 14.
   `POST /v1/applications` (the guest portal's apply path) stays out of scope.

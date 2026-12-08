@@ -25,7 +25,7 @@ A full-stack prototype of recruiting workflows for two clients, Carbon Bank and 
 
 ## Architecture (ADR-2026-001; graded)
 - One client-neutral core, with per-client adapters chosen by `app/config/tenants.py`. `app/core/` never names a tenant, a client system (PeopleCore, VN-PaySync, Bench ERP) or "payroll" (`tests/test_no_core_branching.py`). A new client is a new adapter, never a change to the core.
-- Ports (`app/ports/`): `HcmDirectoryPort`, `HiringEventsPort` and `ApprovalPort` (Carbon Bank: `PeopleCoreDirectory`, `PeopleCoreHandoff`, `MatrixApproval`; Silico: `NoHcmDirectory`, `BenchErpEvents`, `ClientErpApproval`). `ScoringPort` comes in row 15. Storage is Postgres with RLS.
+- Ports (`app/ports/`): `HcmDirectoryPort`, `HiringEventsPort` and `ApprovalPort` (Carbon Bank: `PeopleCoreDirectory`, `PeopleCoreHandoff`, `MatrixApproval`; Silico: `NoHcmDirectory`, `BenchErpEvents`, `ClientErpApproval`). `ScoringPort` (row 15) is client-neutral and chosen by a flag, not per tenant: `StandInScorer` by default, `OpenRouterScorer` only with `AI_SCORING_LIVE=1`. Storage is Postgres with RLS.
 - Inbound adapters open the transaction and set tenant context. Outbound adapters never receive a DB connection. Adapters reach the simulators only over HTTP.
 
 ## Hard rules
