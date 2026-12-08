@@ -200,6 +200,7 @@ def run_page(request: Request, requisition_id: str, run_id: str, persona: Viewer
     query = urlencode({k: v for k, v in shown.items() if v is not None})
     context = {"requisition_id": ids[0], "run": run, "halt_text": HALT_TEXT.get(run["halted_reason"]), "total": total,
                "done": done, "shown": shown,
+               "needs_criterion": n is None and (low is not None or sort == "criterion"),  # else ignored without a word
                "poll_url": f"/requisitions/{ids[0]}/screenings/{ids[1]}" + (f"?{query}" if query else "")}
     if "HX-Request" in request.headers:  # a poll: only the part that changes
         return templates.TemplateResponse(request, "_screening_results.html", context)

@@ -14,5 +14,6 @@
   <label><input type="checkbox" name="sort" value="criterion"{% if shown.sort %} checked{% endif %}> Sort by this criterion</label>
   <button type="submit">Apply</button>
 </form>
+{% if needs_criterion %}<p data-needs-criterion role="status">Pick one criterion to filter by score or to sort: with "All", every result is shown in band order.</p>{% endif %}
 {% include "_screening_results.html" %}
 {% endblock %}

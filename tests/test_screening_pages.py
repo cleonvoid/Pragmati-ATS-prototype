@@ -57,6 +57,16 @@ def test_pages_sort_by_one_criterion(ranked, client):
     assert page_results(r.text)[:2] == [ids["A"], ids["D"]]
 
 
+def test_pages_score_or_sort_without_a_criterion_says_so(ranked, client):
+    rid, run_id, ids = ranked
+    everyone = page_results(run_page(client, rid, run_id).text)
+    for params in ({"min": 50}, {"sort": "criterion"}, {"min": 50, "sort": "criterion"}):
+        r = run_page(client, rid, run_id, **params)
+        assert "data-needs-criterion" in r.text and page_results(r.text) == everyone, params
+    assert "data-needs-criterion" not in run_page(client, rid, run_id).text
+    assert "data-needs-criterion" not in run_page(client, rid, run_id, criterion=2, min=50).text
+
+
 def test_pages_filter_and_sort_call_no_model(client, live):
     rid = new_requisition(client)
     with psycopg.connect(admin_dsn(), autocommit=True) as admin:
