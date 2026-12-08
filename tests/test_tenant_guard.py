@@ -64,6 +64,21 @@ INSERTS = {
         "insert into requisition_decisions (tenant_id, pod_id, requisition_id, step, decision) "
         "select %s, 'cb-ta', id, 'branch', 'approve' from requisitions where title = 'guard parent' and tenant_id = 'carbon_bank'"
     ),
+    # row 15 (015). A result's parent run (valid tenant) is made in the same statement; reservations are tenant data too (A11).
+    "screening_runs": (
+        "insert into screening_runs (tenant_id, pod_id, requisition_id, candidate_ids, criteria, criteria_sha256, model_code, prompt_version, candidates, started_by_role) "
+        "select %s, 'cb-ta', id, array[gen_random_uuid()], array['crit'], 's', 'm', 'p', 1, 'recruiter' "
+        "from requisitions where title = 'guard parent' and tenant_id = 'carbon_bank'"
+    ),
+    "screening_results": (
+        "with r as (insert into screening_runs (tenant_id, pod_id, requisition_id, candidate_ids, criteria, criteria_sha256, model_code, prompt_version, candidates, started_by_role) "
+        "           select 'carbon_bank', 'cb-ta', id, array[gen_random_uuid()], array['crit'], 's', 'm', 'p', 1, 'recruiter' "
+        "           from requisitions where title = 'guard parent' and tenant_id = 'carbon_bank' returning id) "
+        "insert into screening_results (run_id, tenant_id, pod_id, candidate_id) "
+        "select r.id, %s, 'cb-ta', c.id from r, (select id from candidates where tenant_id = 'carbon_bank' limit 1) c"
+    ),
+    "scoring_cache": "insert into scoring_cache (tenant_id, cache_key, result, model_code, prompt_version) values (%s, 'k', '{}', 'm', 'p')",
+    "scoring_reservations": "insert into scoring_reservations (tenant_id, worst_usd) values (%s, 0.001)",
 }
 
 

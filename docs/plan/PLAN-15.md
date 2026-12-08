@@ -1,6 +1,6 @@
 # PLAN-15: AI screening with cited evidence (masked text only, capped spend)
 
-**Status:** Building (C-15-002) — next: migration 015 (with `candidate_ids`, `scoring_reservations.tenant_id`)  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
+**Status:** Building (C-15-003) — next: port, stand-in, selector, criteria checks, chunks, validate, band, detection  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
 **Spec:** [SPEC-15](../spec/SPEC-15.md) (approved Dec 8) · **Branch:** `feat/15-ai-screening` (off `full-app`) · **Mode:** full workflow, Opus
 **Estimate:** about 13.5 h (C-001 90 m, C-002 90 m, C-003 105 m, C-004 90 m, C-005 90 m, C-006 120 m, C-007 120 m,
 C-008 60 m + reruns, C-009 60 m). Cut: Dec 14 EOD (ICT), with rows 11–14 still to come after this one.
@@ -75,9 +75,9 @@ from C-15-002 until PROOF-15, whose step deletes the line. The test DB always ha
 | Card | Job | ACs | Done-check | Status | Model |
 | --- | --- | --- | --- | --- | --- |
 | C-15-001 | Acceptance tests from SPEC-15 + injection fixtures + socket guard (fail first) | all | the new tests run and fail for the right reason; the rest of the suite still passes | done | opus |
-| C-15-002 | Migration 015, grants, RLS, ledger, `scoring_budget()`, compose ceiling, env | 01, 22, (12–14 tables) | `test_screening_isolation.py`, guard and migration tests pass; demo DB starts at ceiling 014 | todo | opus |
+| C-15-002 | Migration 015, grants, RLS (reservations per tenant, A11), ledger, `scoring_budget()`, compose ceiling, env | 01, 22, 37 (RLS), (12–14 tables) | `test_screening_isolation.py`, guard and migration tests pass; demo DB starts at ceiling 014 | done | opus |
 | C-15-003 | `ScoringPort`, `StandInScorer`, selector + pytest guard; criteria checks, chunks, validate, band; suspicious-line detection (FR-15-25) | 05, 06, 07, 08, 09, 10 (validate part), 33, 34 | their tests pass | todo | opus |
-| C-15-004 | Spend: cap, worst, reserve, settle (overrun, no usage), release, sweep; core rules block | 12, 13, 14, 16, 17, 18 | `test_spend_ledger.py` passes incl. the race with the wait shown | todo | opus |
+| C-15-004 | Spend: cap, worst, reserve, settle (overrun, no usage), release, sweep + `worker.sweep_once` (per-tenant loop); core rules block | 12, 13, 14, 16, 17, 18, 37 | `test_spend_ledger.py` passes incl. the race with the wait shown | todo | opus |
 | C-15-005 | Fake OpenRouter in `sims`; `OpenRouterScorer` (pinned body, `cv_data` block, error mapping) | 10, 13, 15, 29, 30, 31 | `test_openrouter_adapter.py`, `test_prompt_injection.py` pass | todo | opus |
 | C-15-006 | `start_run` (candidate ids selected under the requester's RLS, stored on the run); worker `screening.score` (claim, L9, mask, cache, spend, store; scores only the stored list); events | 04, 11, 19, 20, 21, 23, 24, 35, 36 | `test_screening_worker.py`, `test_screening_runs.py`, PII and events scans pass | todo | opus |
 | C-15-007 | Pages: criteria form, preview/confirm (exact count, estimate), run page (filter/sort by criterion) | 01, 02, 03, 22, 25 | `test_screening_pages.py` passes; human checks H-15-007-1…3 | todo | sonnet |
@@ -85,7 +85,7 @@ from C-15-002 until PROOF-15, whose step deletes the line. The test DB always ha
 | C-15-009 | `live_smoke_15.sh`, `live_calibrate_15.sh --model` (test DB, injection section) | 27, 32 | refusal without flag/key shown; Hoang runs both live (H-15-009-1, 2) | todo | opus |
 
 ## Trace check
-- [x] Every AC has at least one card (AC-15-01…36; 35 and 36 from the C-15-001 change log).
+- [x] Every AC has at least one card (AC-15-01…37; 35–37 from the SPEC-15 change log).
 - [x] Every card names its ACs.
 - [x] C-15-001 is the acceptance tests.
 - [x] The plan follows the Stack, Architecture and Rules in CLAUDE.md: httpx only, no SDK or new dependency; the core names
@@ -156,3 +156,4 @@ from C-15-002 until PROOF-15, whose step deletes the line. The test DB always ha
 | AC-15-34 | | |
 | AC-15-35 | | |
 | AC-15-36 | | |
+| AC-15-37 | | |

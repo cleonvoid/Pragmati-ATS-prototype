@@ -907,9 +907,10 @@ def guest_client(token: str):
 #   validate(content, masked_text, n_criteria, flagged_lines=()) -> Validated(per_criterion, citations_dropped,
 #   citations_flagged) or raises Malformed, band(per_criterion) -> (status, band, score).
 # - app.core.spend: HARD_CAP_USD, cap(), worst(request_bytes, price_prompt, price_completion, max_tokens=2000),
-#   reserve(conn, worst_usd) -> reservation id | None (the row's tenant_id = the connection's app.tenant_id), settle(conn,
-#   id, actual_usd | None) -> bool, release(conn, id) -> bool, sweep(conn) -> int (every tenant's reservations; each event
-#   in the reservation's tenant). None of them commits: the caller's transaction does.
+#   reserve(conn, worst_usd) -> reservation id | None (the row's tenant_id = the connection's app.tenant_id; the cap is
+#   checked on the one shared ledger row), settle(conn, id, actual_usd | None) -> bool, release(conn, id) -> bool,
+#   sweep(conn) -> int (the current tenant's stale reservations; RLS). None of them commits: the caller's transaction does.
+#   app.worker.sweep_once() -> int runs sweep for every tenant in run_once's per-tenant loop.
 # - screening_runs.candidate_ids uuid[]: the list selected at Start under the requester's RLS; the worker scores exactly it.
 # - python -m app.worker --once drains the queue and exits.
 # - The fake endpoint (sims): POST /sim/openrouter/api/v1/chat/completions. Tables sim_openrouter_requests (id bigserial,

@@ -1,5 +1,5 @@
 """C-15-001 (built by C-15-002 and C-15-004): the spend ledger (SPEC-15 FR-15-13, 14, 16, 17, 18; AC-15-12 (DB race),
-13, 14, 16, 17, 18; change log A11: reservations carry a tenant, the cap stays global).
+13, 14, 16, 17, 18, 37; change log A11: reservations are per-tenant rows under RLS, the cap is one shared ledger row).
 
 The contract these tests pin (conftest "AI screening (row 15)"): app.core.spend functions take the worker's connection
 and never commit; the caller's transaction does. scoring_ledger (id = 1: spent_usd, reserved_usd, check spent + reserved
@@ -34,14 +34,14 @@ def books(fresh_db):
         yield admin
 
 
-def as_worker(fn):
-    """Run fn(conn) in one committed transaction on a new worker connection, with the system context of one tenant (the
-    sweep writes an event)."""
+def as_worker(fn, tenant: str = "silico"):
+    """Run fn(conn) in one committed transaction on a new worker connection, in the system context of one tenant (as the
+    worker does: reservations are that tenant's rows; the ledger row is shared)."""
     from app.worker import set_system_context
 
     with psycopg.connect(worker_dsn()) as conn:
         with conn.transaction():
-            set_system_context(conn, "silico")
+            set_system_context(conn, tenant)
             return fn(conn)
 
 
@@ -138,23 +138,68 @@ def test_spend_ledger_check_is_the_absolute_ceiling(books):
 # AC-15-14 -------------------------------------------------------------------------------------------------------------
 
 
+def plant(books, tenant: str, age: str, worst: str = "0.003") -> str:
+    """An open reservation of a tenant, created age ago, with its amount added to the ledger (as reserve() would)."""
+    rid = books.execute("insert into scoring_reservations (tenant_id, worst_usd, status, created_at) "
+                        "values (%s, %s, 'open', clock_timestamp() - %s::interval) returning id", (tenant, worst, age)).fetchone()[0]
+    books.execute("update scoring_ledger set reserved_usd = reserved_usd + %s where id = 1", (worst,))
+    return str(rid)
+
+
 def test_spend_sweep_releases_reservations_older_than_10_minutes(books):
     s = spend()
-    old, recent = (books.execute(
-        "insert into scoring_reservations (tenant_id, worst_usd, status, created_at) "
-        "values (%s, 0.003, 'open', clock_timestamp() - %s) returning id", (tenant, age)).fetchone()[0]
-        for tenant, age in (("carbon_bank", "11 minutes"), ("silico", "9 minutes")))
-    set_spent(books, "0", "0.006")
-    assert as_worker(s.sweep) == 1
-    status = dict(books.execute("select id, status from scoring_reservations where id in (%s, %s)", (old, recent)))
+    old, recent = plant(books, "silico", "11 minutes"), plant(books, "silico", "9 minutes")
+    assert as_worker(s.sweep, "silico") == 1
+    status = {str(k): v for k, v in books.execute("select id, status from scoring_reservations where id in (%s, %s)", (old, recent))}
     assert status == {old: "swept", recent: "open"}
     assert ledger(books) == (D("0"), D("0.003"))
-    swept = events_named(books, "scoring_reservation_swept", reservation_id=str(old))
+    swept = events_named(books, "scoring_reservation_swept", reservation_id=old)
     assert len(swept) == 1 and swept[0]["age_sec"] >= 660 and D(str(swept[0]["worst_usd"])) == D("0.003")
-    tenant = books.execute("select tenant_id from events where event_name = 'scoring_reservation_swept' "
-                           "and properties->>'reservation_id' = %s", (str(old),)).fetchone()[0]
-    assert tenant == "carbon_bank", "the event lands in the reservation's tenant, whichever tenant the worker was on"
     assert as_worker(lambda c: s.settle(c, old, D("0.001"))) is False, "a swept reservation can't be settled"
+
+
+# Change log A11 (AC-15-37): one shared cap, per-tenant reservations -----------------------------------------------------
+
+
+def test_spend_cap_is_shared_across_tenants(books):
+    """Carbon Bank's spend counts against Silico's next reservation: one ledger row, one cap."""
+    s = spend()
+    set_spent(books, "4.98")
+    cb = as_worker(lambda c: s.reserve(c, D("0.015")), "carbon_bank")
+    assert cb is not None
+    assert as_worker(lambda c: s.reserve(c, D("0.01")), "silico") is None, "0.015 reserved by Carbon Bank leaves 0.005"
+    as_worker(lambda c: s.settle(c, cb, D("0.012")), "carbon_bank")
+    assert ledger(books) == (D("4.992"), D("0"))
+    assert as_worker(lambda c: s.reserve(c, D("0.01")), "silico") is None, "Carbon Bank's spend still counts"
+    assert as_worker(lambda c: s.reserve(c, D("0.008")), "silico") is not None
+
+
+def test_spend_a_tenant_session_sees_only_its_reservations(books):
+    s = spend()
+    cb = as_worker(lambda c: s.reserve(c, D("0.001")), "carbon_bank")
+    si = as_worker(lambda c: s.reserve(c, D("0.001")), "silico")
+    seen = {t: as_worker(lambda c: [str(r[0]) for r in c.execute("select id from scoring_reservations")], t)
+            for t in ("carbon_bank", "silico")}
+    assert seen == {"carbon_bank": [str(cb)], "silico": [str(si)]}
+    assert as_worker(lambda c: s.release(c, cb), "silico") is False, "another tenant's reservation can't be touched"
+    assert as_worker(lambda c: s.release(c, cb), "carbon_bank") is True
+
+
+def test_spend_sweep_reclaims_every_tenants_stale_reservations(books):
+    """The worker's sweep runs the per-tenant loop of run_once (set_system_context, then the step) over every tenant,
+    so each stale reservation is reclaimed and its event lands in its own tenant."""
+    from app import worker
+
+    old = {t: plant(books, t, "11 minutes") for t in ("carbon_bank", "silico")}
+    recent = plant(books, "carbon_bank", "1 minute")
+    if not hasattr(worker, "sweep_once"):
+        pytest.fail("app.worker.sweep_once does not exist yet (built by C-15-004)", pytrace=False)
+    assert worker.sweep_once() == 2
+    tenants = {r[1]: r[0] for r in books.execute(
+        "select tenant_id, properties->>'reservation_id' from events where event_name = 'scoring_reservation_swept'")}
+    assert tenants == {old["carbon_bank"]: "carbon_bank", old["silico"]: "silico"}
+    assert ledger(books) == (D("0"), D("0.003")), "only the recent reservation is still held"
+    assert books.execute("select status from scoring_reservations where id = %s", (recent,)).fetchone()[0] == "open"
 
 
 # AC-15-12 (the ADR done test, database half) --------------------------------------------------------------------------

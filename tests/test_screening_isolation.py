@@ -89,11 +89,46 @@ def test_isolation_a_planted_l9_result_is_invisible_to_the_recruiter(fresh_db):
         rid = open_requisition(admin, "carbon_bank", "cb-ta")
         l9 = add_candidates(admin, "carbon_bank", 1, tier="exec_band_L9")[0]
         run_id = admin.execute(
-            "insert into screening_runs (tenant_id, pod_id, requisition_id, criteria, criteria_sha256, model_code, "
-            "prompt_version, candidates, est_max_usd, started_by_role) values ('carbon_bank', 'cb-ta', %s, %s, 'x', "
-            "'standin-v1', 'p', 1, 0, 'hr_exec') returning id", (rid, CRITERIA)).fetchone()[0]
+            "insert into screening_runs (tenant_id, pod_id, requisition_id, candidate_ids, criteria, criteria_sha256, "
+            "model_code, prompt_version, candidates, est_max_usd, started_by_role) values ('carbon_bank', 'cb-ta', %s, "
+            "array[%s::uuid], %s, 'x', 'standin-v1', 'p', 1, 0, 'hr_exec') returning id", (rid, l9, CRITERIA)).fetchone()[0]
         admin.execute("insert into screening_results (run_id, tenant_id, pod_id, candidate_id, status) "
                       "values (%s, 'carbon_bank', 'cb-ta', %s, 'pending')", (run_id, l9))
     where = f"where run_id = '{run_id}'"
     assert app_count("screening_results", "carbon_bank", "cb-ta", "recruiter", where) == 0
     assert app_count("screening_results", "carbon_bank", "cb-ta", "hr_exec", where) == 1
+
+
+
+# scoring_budget() is a security definer (the app has no grant on the ledger): locked down like guest_link_candidates()
+# (row 09, C-09-002 STOP): fixed search_path with pg_temp last, every table schema-qualified, execute only as granted.
+
+
+def test_isolation_scoring_budget_is_a_locked_down_definer_function(fresh_db):
+    with psycopg.connect(admin_dsn(), autocommit=True) as admin:
+        row = admin.execute(
+            "select p.prosecdef, pg_get_userbyid(p.proowner), p.proconfig, p.prosrc, "
+            "exists (select 1 from aclexplode(p.proacl) a where a.grantee = 0) "
+            "from pg_proc p where p.proname = 'scoring_budget' and p.pronamespace = 'public'::regnamespace").fetchone()
+        assert row is not None, "migration 015 creates scoring_budget()"
+        definer, owner, config, body, public_execute = row
+        may_execute = {name for (name,) in admin.execute(
+            "select rolname from pg_roles where not rolsuper and rolname <> %s "
+            "and has_function_privilege(oid, 'scoring_budget()', 'EXECUTE')", (owner,))}
+    assert definer and owner == "pragmati_owner"
+    assert config == ["search_path=public, pg_temp"], "a fixed search_path, pg_temp last"
+    assert "public.scoring_ledger" in body, "the table is schema-qualified"
+    assert public_execute is False
+    assert may_execute == {"pragmati_app", "pragmati_worker"}
+
+
+def test_isolation_scoring_budget_ignores_a_planted_temp_table(fresh_db):
+    with psycopg.connect(app_dsn()) as conn:
+        with conn.transaction():
+            set_persona(conn, "silico", "pod-a", "recruiter")
+            conn.execute("create temp table scoring_ledger (id int, spent_usd numeric, reserved_usd numeric)")
+            conn.execute("insert into scoring_ledger values (1, 4.99, 0.01)")
+            conn.execute("grant select on pg_temp.scoring_ledger to public")  # so a definer function resolving to it could read it
+            assert conn.execute("select count(*) from pg_temp.scoring_ledger").fetchone()[0] == 1, "the app planted its row"
+            assert conn.execute("select spent_usd, reserved_usd from scoring_budget()").fetchone() == (0, 0), \
+                "the function read the temp table"

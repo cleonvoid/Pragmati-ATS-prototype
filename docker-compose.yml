@@ -30,6 +30,14 @@ x-app-env: &app-env
   ATS_URL: ${ATS_URL:-http://app:8000}
   BENCH_ERP_WEBHOOK_SECRET: ${BENCH_ERP_WEBHOOK_SECRET:-bench_webhook_dev_only}
   BENCH_ERP_EVENTS_SECRET: ${BENCH_ERP_EVENTS_SECRET:-bench_events_dev_only}
+  # AI screening (row 15): the stand-in unless AI_SCORING_LIVE=1; the cap env can only lower the $5.00 constant; the key
+  # comes from .env only (never a default here).
+  AI_SCORING_LIVE: ${AI_SCORING_LIVE:-0}
+  SCORING_CAP_USD: ${SCORING_CAP_USD:-5.00}
+  OPENROUTER_URL: ${OPENROUTER_URL:-https://openrouter.ai/api/v1}
+  OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+  # Row 15's migration 015 runs on the test DB only until PROOF-15, whose step deletes this line (database rules).
+  MIGRATIONS_MAX: "014"
 
 x-app: &app-service
   build: .
