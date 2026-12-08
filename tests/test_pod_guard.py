@@ -5,6 +5,7 @@ as '' on that connection, and a policy comparing `pod_id = current_setting('app.
 Pod-private notes are the "notes don't leak" demo, so this hole matters.
 """
 
+import psycopg
 import pytest
 from psycopg import errors
 
@@ -60,7 +61,27 @@ POD_TABLES = {
         "insert into shortlist_decisions (tenant_id, pod_id, link_id, item_id, decision, reason) "
         "select %s, %s, l.id, i.id, 'approve', 'good_match' from l, i",
     ),
+    # row 10 (013): requisitions and their decisions are pod-private. The decision's parent is a valid Silico Pod A row.
+    "requisitions": ("pod_id", "insert into requisitions (tenant_id, pod_id, title, headcount, source, status) values (%s, %s, 't', 1, 'app', 'open')"),
+    "requisition_decisions": (
+        "pod_id",  # the parent: a Silico Pod A requisition made by the app (fixture below)
+        "insert into requisition_decisions (tenant_id, pod_id, requisition_id, step, decision) "
+        "select %s, %s, id, 'branch', 'approve' from requisitions where title = 'guard parent' and pod_id = 'pod-a'",
+    ),
 }
+
+
+@pytest.fixture(autouse=True)
+def _a_requisition_made_by_the_app(seeded_db):
+    """requisition_decisions' line needs a parent requisition whose requester isn't the superuser running the insert
+    (the database refuses a requester's own decision, row 10). One made by pragmati_app, created if missing."""
+    from conftest import app_dsn
+
+    with psycopg.connect(app_dsn()) as conn:
+        set_persona(conn, "silico", "pod-a", "recruiter")
+        if conn.execute("select count(*) from requisitions where title = 'guard parent'").fetchone()[0] == 0:
+            conn.execute("insert into requisitions (tenant_id, pod_id, title, headcount, source, status) "
+                         "values ('silico', 'pod-a', 'guard parent', 1, 'app', 'pending_approval')")
 
 
 def test_the_insert_list_covers_every_pod_column(admin_conn):

@@ -72,6 +72,24 @@ def masker_db_password() -> str:
     return os.environ["MASKER_DB_PASSWORD"]
 
 
+def branch_approver_db_password() -> str:
+    return os.environ["BRANCH_APPROVER_DB_PASSWORD"]
+
+
+def risk_approver_db_password() -> str:
+    return os.environ["RISK_APPROVER_DB_PASSWORD"]
+
+
+APPROVER_PASSWORDS = {"pragmati_branch_approver": branch_approver_db_password,
+                      "pragmati_risk_approver": risk_approver_db_password}
+
+
+def approver_dsn(login_role: str) -> str:
+    """An approver persona's own login role (row 10, migration 013): requisitions, decisions, requisition events only.
+    A KeyError for any other name: this never connects as a role it doesn't know."""
+    return _dsn(login_role, APPROVER_PASSWORDS[login_role]())
+
+
 def guest_jwt_secret() -> str:
     """Signs guest link tokens. Separate from DEV_JWT_SECRET, so a persona token is never a guest token (FR-09-03)."""
     return os.environ["GUEST_JWT_SECRET"]

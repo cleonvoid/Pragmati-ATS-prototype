@@ -4,7 +4,7 @@ Five ports, as in the Week 2 architecture diagram (ADR-2026-001):
 
 - HcmDirectoryPort   (built)  is this hire valid in the client's HR system?
 - HiringEventsPort   (built)  tell the client's system about a hire or placement
-- ApprovalPort       (stub)   has the offer been approved? AutoApprove for both clients
+- ApprovalPort       (built)  who approves a requisition (row 10); offers still always approved (row 12)
 - ScoringPort        not built here: AI scoring is out of scope for this prototype.
 - StoragePort        not built as code: storage is Postgres with RLS for both clients;
                      the difference (RLS by tenant and role vs by pod) is in the policies

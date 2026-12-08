@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block content %}
+  <h1>Requisitions</h1>
+  {% if error %}<p class="error" data-error>{{ error }}</p>{% endif %}
+  {% if items %}
+    <table>
+      <thead><tr><th>Title</th><th>Headcount</th><th>Status</th>{% if ui.branch_field %}<th>Branch</th>{% endif %}<th>Approval</th><th>Created (ICT)</th></tr></thead>
+      <tbody>
+        {% for r in items %}
+          <tr data-requisition-id="{{ r.id }}">
+            <td><a href="/requisitions/{{ r.id }}">{{ r.title }}</a></td>
+            <td>{{ r.headcount }}</td>
+            <td data-requisition-status="{{ r.status }}">{{ r.status_label }}</td>
+            {% if ui.branch_field %}<td>{{ r.branch_code or "–" }}</td>{% endif %}
+            <td>
+              {% for s in r.steps %}
+                <div data-step="{{ s.step }}" data-step-state="{{ s.state }}">{{ s.label }}: {{ s.state }}{% if s.at %} {{ s.at.strftime("%d %b %H:%M") }}{% endif %}</div>
+              {% else %}
+                <span class="muted">Opened by the client's ERP</span>
+              {% endfor %}
+            </td>
+            <td>{{ r.created_at.strftime("%d %b %H:%M") }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p class="muted">Your pod has no requisitions yet.</p>
+  {% endif %}
+  {% if can_create %}
+    <h2>New requisition</h2>
+    <form method="post" action="/requisitions" data-form="create-requisition">
+      <label>Title <input name="title" maxlength="120" required value="{{ typed.title or '' }}"></label>
+      <label>Headcount <input name="headcount" type="number" min="1" max="50" required value="{{ typed.headcount or '1' }}"></label>
+      {% if ui.branch_field %}
+        <label>Branch
+          <select name="branch_code" required>
+            <option value="">Choose…</option>
+            {% for b in branches %}<option value="{{ b }}" {% if typed.branch_code == b %}selected{% endif %}>{{ b }}</option>{% endfor %}
+          </select>
+        </label>
+      {% endif %}
+      <button type="submit" class="btn primary">Create</button>
+    </form>
+  {% endif %}
+{% endblock %}

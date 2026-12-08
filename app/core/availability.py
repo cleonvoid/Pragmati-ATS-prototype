@@ -28,22 +28,11 @@ def receive(conn, idempotency_key: str, payload: dict) -> str:
                  time: that same row is reset (attempts 0, error cleared, due now), and `rolloff_requeued` says so.
                  This is how the ERP's Resend recovers a failed roll-off.
       MISMATCH   the id is known, its row is dead, and the body differs: nothing changes (the caller answers 409).
-    The row is locked while it is checked, so two Resends at once requeue it once; the second sees it pending."""
-    if outbox.enqueue(conn, OUTBOX_KIND, idempotency_key, payload) is not None:
-        return ACCEPTED
-    note_locks(conn, ("outbox row", idempotency_key))
-    row = conn.execute(
-        "select id::text, status, payload from outbox where idempotency_key = %s and kind = %s for update",
-        (idempotency_key, OUTBOX_KIND),
-    ).fetchone()
-    if row is None or row[1] != "dead":
-        return DUPLICATE
-    outbox_id, _, stored = row
-    if stored != payload:
-        return MISMATCH
-    outbox.reset(conn, outbox_id)
-    emit(conn, "rolloff_requeued", RECEIVE_TRIGGER, {"erp_id": payload["external_ref"], "outbox_id": outbox_id})
-    return REQUEUED
+    The row is locked while it is checked, so two Resends at once requeue it once (outbox.receive_once)."""
+    outcome, outbox_id = outbox.receive_once(conn, OUTBOX_KIND, idempotency_key, payload)
+    if outcome == REQUEUED:
+        emit(conn, "rolloff_requeued", RECEIVE_TRIGGER, {"erp_id": payload["external_ref"], "outbox_id": outbox_id})
+    return outcome
 
 
 def run_release(conn, payload: dict, outbox_id: str) -> None:

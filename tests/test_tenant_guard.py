@@ -58,12 +58,33 @@ INSERTS = {
         "insert into shortlist_decisions (tenant_id, pod_id, link_id, item_id, decision, reason) "
         "select %s, 'pod-a', l.id, i.id, 'approve', 'good_match' from l, i"
     ),
+    # row 10 (013). A decision's parent requisition has a valid tenant; the composite FK also refuses a mismatch.
+    "requisitions": "insert into requisitions (tenant_id, pod_id, title, headcount, source, status) values (%s, 'cb-ta', 't', 1, 'app', 'open')",
+    "requisition_decisions": (  # the parent: a Carbon Bank requisition made by the app (fixture below)
+        "insert into requisition_decisions (tenant_id, pod_id, requisition_id, step, decision) "
+        "select %s, 'cb-ta', id, 'branch', 'approve' from requisitions where title = 'guard parent' and tenant_id = 'carbon_bank'"
+    ),
 }
+
+
+@pytest.fixture(autouse=True)
+def _a_requisition_made_by_the_app(seeded_db):
+    """requisition_decisions' line needs a parent requisition whose requester isn't the superuser running the insert
+    (the database refuses a requester's own decision, row 10). One made by pragmati_app, created if missing."""
+    from conftest import app_dsn
+
+    with psycopg.connect(app_dsn()) as conn:
+        set_persona(conn, "carbon_bank", "cb-ta", "recruiter")
+        if conn.execute("select count(*) from requisitions where title = 'guard parent'").fetchone()[0] == 0:
+            conn.execute("insert into requisitions (tenant_id, pod_id, title, headcount, source, status) "
+                         "values ('carbon_bank', 'cb-ta', 'guard parent', 1, 'app', 'pending_approval')")
 
 
 # Reference tables: they name what is valid (tenants, pods) rather than hold a tenant's data. No grants for the app
 # roles, so no RLS and no INSERTS line; their tenant_id still has to be a foreign key to tenants.
-REFERENCE_TABLES = {"pods"}
+# approval_steps (row 10, 013): which login role may decide which step for which tenant; no tenant data, read only by
+# the approver roles, and the decision check compares it with the requisition's tenant, never with app.tenant_id.
+REFERENCE_TABLES = {"pods", "approval_steps"}
 
 
 def tables_with_tenant_id(conn):

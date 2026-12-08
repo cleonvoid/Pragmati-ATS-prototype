@@ -25,6 +25,7 @@
     </div>
     {% if persona %}
       <nav class="nav">
+        {% if not is_approver(persona) %}
         <a href="/pool" {% if path.startswith("/pool") or path.startswith("/candidates") %}aria-current="page"{% endif %}>Pool</a>
         <a href="/imports" {% if path.startswith("/imports") %}aria-current="page"{% endif %}>Import</a>
         {% set nav = hire_nav(persona) %}
@@ -32,6 +33,8 @@
         <a href="/shortlists" data-nav="shortlists" {% if path.startswith("/shortlists") %}aria-current="page"{% endif %}>Shortlists</a>
         <a href="/" {% if path == "/" %}aria-current="page"{% endif %}>Overview</a>
         <a href="/impact" data-nav="impact" {% if path.startswith("/impact") %}aria-current="page"{% endif %}>Impact</a>
+        {% endif %}
+        <a href="/requisitions" data-nav="requisitions" {% if path.startswith("/requisitions") %}aria-current="page"{% endif %}>Requisitions</a>
       </nav>
       <form method="post" action="/logout" class="signout"><button type="submit">Sign out</button></form>
     {% endif %}

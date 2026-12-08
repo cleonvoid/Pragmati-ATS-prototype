@@ -2,7 +2,7 @@
 
 The core never asks "which client is this?"; it asks this map for the tenant's adapter.
 Adapter paths are strings: each adapter is built in the roadmap row that first uses it
-(PeopleCore*: row 02, BenchErpEvents: row 03, AutoApprove: row 02).
+(PeopleCore*: row 02, BenchErpEvents: row 03, MatrixApproval / ClientErpApproval: row 10).
 
 "hire_handoff" means "this tenant's hand-off adapters exist" (decided Dec 4, SPEC-02), not "a Carbon Bank feature":
 Silico's flag flips to True in row 03 (C-03-005), when NoHcmDirectory and BenchErpEvents are built.
@@ -53,12 +53,16 @@ TENANTS = {
         "impact_labels": {},
         "impact_empty_notes": {},
         "masking": {"salary": True, "employers": False},  # row 08 (D1): what a guest's blind CV hides beyond PII
+        # Row 10: the requisition pages. create_in_app: recruiters and HR execs start requisitions here (with a branch);
+        # step_labels: the words for each approval step (the core knows only the step codes).
+        "requisition_ui": {"create_in_app": True, "branch_field": True,
+                           "step_labels": {"branch": "Branch manager", "hq_risk": "HQ / Risk"}},
         "handoff_system_name": "PeopleCore",  # what messages call the client's system; the core never names it
         "held_message": "Waiting for the payroll lock to lift",  # what a held hire says; the core holds no client word
         "adapters": {
             "hcm_directory": "app.adapters.carbon_bank.PeopleCoreDirectory",
             "hiring_events": "app.adapters.carbon_bank.PeopleCoreHandoff",
-            "approval": "app.adapters.auto_approve.AutoApprove",
+            "approval": "app.adapters.carbon_bank.MatrixApproval",
         },
     },
     "silico": {
@@ -88,12 +92,13 @@ TENANTS = {
         "availability_source": "bench_erp",
         "erp_events_secret_env": "BENCH_ERP_EVENTS_SECRET",
         "masking": {"salary": False, "employers": True},
+        "requisition_ui": {"create_in_app": False, "branch_field": False, "step_labels": {}},  # seats come from the ERP
         "handoff_system_name": "Bench ERP",
         "held_message": "Waiting for the Bench ERP to accept hand-offs again",
         "adapters": {
             "hcm_directory": "app.adapters.silico.NoHcmDirectory",
             "hiring_events": "app.adapters.silico.BenchErpEvents",
-            "approval": "app.adapters.auto_approve.AutoApprove",
+            "approval": "app.adapters.silico.ClientErpApproval",
         },
     },
 }
@@ -102,10 +107,22 @@ TENANTS = {
 PERSONAS = {
     "cb_recruiter": {"label": "Carbon Bank · Recruiter", "tenant_id": "carbon_bank", "pod_id": "cb-ta", "role": "recruiter"},
     "cb_hr_exec": {"label": "Carbon Bank · HR exec", "tenant_id": "carbon_bank", "pod_id": "cb-ta", "role": "hr_exec"},
+    # Row 10: approvers. Their requests connect as their own login role (APPROVER_DB_ROLES) and reach only /requisitions*.
+    "cb_branch_manager": {"label": "Carbon Bank · Branch manager", "tenant_id": "carbon_bank", "pod_id": "cb-ta", "role": "branch_manager"},
+    "cb_risk_approver": {"label": "Carbon Bank · HQ/Risk approver", "tenant_id": "carbon_bank", "pod_id": "cb-ta", "role": "risk_approver"},
     "silico_pod_a": {"label": "Silico · Pod A", "tenant_id": "silico", "pod_id": "pod-a", "role": "recruiter"},
     "silico_pod_b": {"label": "Silico · Pod B", "tenant_id": "silico", "pod_id": "pod-b", "role": "recruiter"},
     "silico_pod_c": {"label": "Silico · Pod C", "tenant_id": "silico", "pod_id": "pod-c", "role": "recruiter"},
 }
+
+
+# Row 10: an approver persona's role → the DB login role its requests connect as (migration 013, approval_steps).
+APPROVER_DB_ROLES = {"branch_manager": "pragmati_branch_approver", "risk_approver": "pragmati_risk_approver"}
+
+
+def approver_db_role(role: str) -> str | None:
+    """The login role an approver persona connects as, or None for a role that isn't an approver."""
+    return APPROVER_DB_ROLES.get(role)
 
 
 def find_persona(tenant_id: str, pod_id: str, role: str) -> str | None:
@@ -137,6 +154,11 @@ def handoff_events(tenant_id: str) -> dict:
 def hire_ui(tenant_id: str) -> dict:
     """The hires pages' words and fields for this tenant: {"nav", "form_title", "submit", "fields"}."""
     return TENANTS[tenant_id]["hire_ui"]
+
+
+def requisition_ui(tenant_id: str) -> dict:
+    """The requisition pages' words and fields for this tenant (row 10): {"create_in_app", "branch_field", "step_labels"}."""
+    return dict(TENANTS[tenant_id]["requisition_ui"])
 
 
 def masking_profile(tenant_id: str) -> dict:

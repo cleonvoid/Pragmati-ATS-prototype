@@ -46,6 +46,8 @@ PERSONAS = {
     "silico_pod_a": ("silico", "pod-a", "recruiter"),
     "silico_pod_b": ("silico", "pod-b", "recruiter"),
     "silico_pod_c": ("silico", "pod-c", "recruiter"),
+    "cb_branch_manager": ("carbon_bank", "cb-ta", "branch_manager"),  # row 10: an approver persona
+    "cb_risk_approver": ("carbon_bank", "cb-ta", "risk_approver"),  # row 10: an approver persona
 }
 
 
@@ -70,6 +72,20 @@ def worker_dsn():
     # .get(): until the role and its env var exist (C-01-003) this fails as "role does not
     # exist / password authentication failed", which is the real reason, not a KeyError.
     return _dsn("pragmati_worker", os.environ.get("WORKER_DB_PASSWORD", ""))
+
+
+# Row 10: each approver persona connects as its own login role (members of the group role pragmati_approver).
+APPROVER_LOGINS = {
+    "cb_branch_manager": ("pragmati_branch_approver", "BRANCH_APPROVER_DB_PASSWORD"),
+    "cb_risk_approver": ("pragmati_risk_approver", "RISK_APPROVER_DB_PASSWORD"),
+}
+
+
+def approver_dsn(persona: str) -> str:
+    """The DSN of an approver persona's own login role. .get(): until C-10-003 the role and its env var don't exist, and
+    the test fails on "password authentication failed / role does not exist", the real reason."""
+    role, env = APPROVER_LOGINS[persona]
+    return _dsn(role, os.environ.get(env, ""))
 
 
 def set_persona(conn, tenant_id, pod_id, role):
@@ -609,14 +625,14 @@ def signed_headers(secret: str, key: str, body: bytes, ts: int | None = None) ->
     }
 
 
-def _start_server(module: str, port: int, name: str):
-    """Start `uvicorn <module>` on 127.0.0.1:<port> against the test DB; wait for /healthz. Returns (process, log path)."""
+def _start_server(module: str, port: int, name: str, db_name: str = TEST_DB):
+    """Start `uvicorn <module>` on 127.0.0.1:<port> against the test DB (or db_name); wait for /healthz. Returns (process, log path)."""
     import httpx
 
     if _port_open(port):
         pytest.fail(f"port {port} is already in use: a {name} process from an earlier run is still up", pytrace=False)
     log = tempfile.NamedTemporaryFile(prefix=f"{name}-", suffix=".log", delete=False)
-    env = dict(os.environ, DB_NAME=TEST_DB)
+    env = dict(os.environ, DB_NAME=db_name)
     proc = subprocess.Popen(
         [sys.executable, "-m", "uvicorn", module, "--host", "127.0.0.1", "--port", str(port), "--no-access-log"],
         env=env, stdout=log, stderr=subprocess.STDOUT,
@@ -667,6 +683,19 @@ def erp_event(erp_id: str, release_date: str, key: str | None = None, ts: int | 
     started = time.perf_counter()
     r = httpx.post(f"{ATS_BASE}/v1/erp/events", content=body, headers=headers, timeout=5)
     return r, (time.perf_counter() - started) * 1000
+
+
+def seat_body(seat_id: str = "ERP-SEAT-0001", pod_id: str = "pod-a", title: str = "Senior React engineer",
+              headcount=3, **changes) -> bytes:
+    """A Bench ERP `seat.opened` event body (row 10, SPEC-10 FR-10-09)."""
+    body = {"type": "seat.opened", "seat_id": seat_id, "pod_id": pod_id, "title": title, "headcount": headcount}
+    body.update(changes)
+    return json.dumps(body).encode()
+
+
+def seat_event(key: str | None = None, **fields):
+    """POST a signed seat.opened event to the test ATS over real HTTP. Returns (response, ms)."""
+    return erp_event("", "", key=key, body=seat_body(**fields))
 
 
 def placement_body(**changes) -> bytes:

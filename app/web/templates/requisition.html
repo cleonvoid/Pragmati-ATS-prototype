@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block content %}
+  <p><a href="/requisitions">← Requisitions</a></p>
+  <h1>{{ r.title }}</h1>
+  <p class="status" data-requisition-status="{{ r.status }}">{{ r.status_label }}</p>
+  <p class="muted">Headcount {{ r.headcount }}{% if r.branch_code %} · branch {{ r.branch_code }}{% endif %}
+    · created {{ r.created_at.strftime("%d %b %Y %H:%M") }} ICT{% if r.opened_at %} · opened {{ r.opened_at.strftime("%d %b %Y %H:%M") }} ICT{% endif %}</p>
+  {% if error %}<p class="error" data-error {% if refused %}data-refused="{{ refused }}"{% endif %}>{{ error }}</p>{% endif %}
+
+  <h2>Approval</h2>
+  {% if r.steps %}
+    {# The database's time and the step; never who. #}
+    <ol data-timeline>
+      {% for s in r.steps %}
+        <li data-step="{{ s.step }}" data-step-state="{{ s.state }}">
+          {{ s.label }}: {{ s.state }}{% if s.at %} · {{ s.at.strftime("%d %b %Y %H:%M:%S") }} ICT{% endif %}{% if s.reason_text %} · {{ s.reason_text }}{% endif %}
+        </li>
+      {% endfor %}
+    </ol>
+  {% else %}
+    <p class="muted">The client opened this seat in its own ERP, so it needed no approval here.</p>
+  {% endif %}
+
+  {% if r.can_decide %}
+    <form method="post" action="/requisitions/{{ r.id }}/decisions" data-form="decide">
+      <label>Reason (needed to reject)
+        <select name="reason">
+          <option value="">–</option>
+          {% for code, text in reasons.items() %}<option value="{{ code }}">{{ text }}</option>{% endfor %}
+        </select>
+      </label>
+      <button type="submit" name="decision" value="approve" class="btn primary" data-action="approve">Approve</button>
+      <button type="submit" name="decision" value="reject" class="btn" data-action="reject">Reject</button>
+    </form>
+  {% endif %}
+{% endblock %}

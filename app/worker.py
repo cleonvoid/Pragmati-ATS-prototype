@@ -28,7 +28,7 @@ from app import settings
 from app.adapters.inbound import review_fix, unified_import
 from app.config import tenants as tenant_config
 from app.config.tenants import TENANTS
-from app.core import availability, hires, outbox
+from app.core import availability, hires, outbox, requisitions
 from app.db.migrate import status_line
 
 HEARTBEAT_SECONDS = 5
@@ -65,16 +65,28 @@ class AvailabilityRelease:
         availability.on_dead(conn, payload, outbox_id)
 
 
+class SeatOpened:
+    """Serves the outbox kind "requisition.seat_opened" (SPEC-10): the client's ERP opened a seat in a pod."""
+
+    def run_job(self, conn: psycopg.Connection, payload: dict, outbox_id: str | None = None):
+        return requisitions.open_from_seat(conn, payload, outbox_id)
+
+    def on_dead(self, conn: psycopg.Connection, payload: dict, outbox_id: str | None = None) -> None:
+        requisitions.on_seat_dead(conn, payload, outbox_id)
+
+
 # outbox kind -> handler. Each roadmap row adds its own:
 #   row 01: "import.parse" → app.adapters.inbound.unified_import (C-01-007b)
 #   row 02: "hire.handoff"  → HireHandoff (C-02-007)
 #   row 03: "availability.released" → AvailabilityRelease (C-03-004)
 #   row 05: "import.fix_row" → app.adapters.inbound.review_fix (C-05-004)
+#   row 10: "requisition.seat_opened" → SeatOpened (C-10-005)
 HANDLERS: dict = {
     "import.parse": unified_import,
     "hire.handoff": HireHandoff(),
     "availability.released": AvailabilityRelease(),
     "import.fix_row": review_fix,
+    "requisition.seat_opened": SeatOpened(),
 }
 
 

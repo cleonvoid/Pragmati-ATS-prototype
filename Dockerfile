@@ -5,7 +5,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /code
 
-COPY requirements.txt constraints.txt .
+COPY requirements.txt constraints.txt ./
 # --only-binary: if any package has no wheel for Python 3.15, fail here instead of building from source.
 RUN pip install --no-cache-dir --only-binary=:all: -r requirements.txt -c constraints.txt
 

@@ -1,6 +1,6 @@
 """The one place that locks shortlist, guest link, import, candidate and hire rows (CLAUDE.md Rules: one lock order for rows).
 
-Order, everywhere: shortlist row → guest link row → outbox row → import row → candidate row → hire row → submittals. A transaction takes only the rows it
+Order, everywhere: requisition row (row 10) → shortlist row → guest link row → outbox row → import row → candidate row → hire row → submittals. A transaction takes only the rows it
 needs, in that order, and never goes back to an earlier one. `lock_for_update` makes the middle of that order
 structural: it always locks the import row first, then the candidate, then the hire (each only if asked). Every
 `select … for update` on `import_rows`, `candidates` or `hires` in the app is in this function; tests/test_lock_order.py
@@ -33,7 +33,7 @@ before_locking = None
 # row never waits, so it can't close a cycle). The transaction is told apart by its id: a row lock always gives the
 # transaction one, so a new transaction on the same connection starts again.
 # Not tracked: any other plain UPDATE (it locks its rows too); the rule for those is KL-03-02 (CLAUDE.md).
-RANKS = {"shortlist": 1, "guest link": 2, "outbox row": 3, "import row": 4, "candidate": 5, "hire": 6, "submittals": 7}
+RANKS = {"requisition": 0, "shortlist": 1, "guest link": 2, "outbox row": 3, "import row": 4, "candidate": 5, "hire": 6, "submittals": 7}
 _taken = weakref.WeakKeyDictionary()  # connection -> (transaction id, (highest rank, its kind), {(kind, row id) held})
 
 
@@ -43,9 +43,9 @@ class LockOrderViolation(RuntimeError):
 
 def _check_order(conn, xid: str, asked: list[tuple[str, str]]) -> None:
     """Raise before any lock is taken if this call breaks the order; otherwise remember what it locks."""
-    held_xid, highest, rows = _taken.get(conn, (None, (0, None), set()))
+    held_xid, highest, rows = _taken.get(conn, (None, (-1, ""), set()))  # -1: below the requisition row's rank 0
     if held_xid != xid:
-        highest, rows = (0, None), set()
+        highest, rows = (-1, ""), set()
     for kind, row_id in asked:
         if RANKS[kind] < highest[0] and (kind, row_id) not in rows:
             raise LockOrderViolation(f"{kind} row asked for after a {highest[1]} row in the same transaction")
@@ -77,7 +77,7 @@ def candidate_of(conn, hire_id: str) -> str | None:
 
 def lock_for_update(
     conn, candidate_id: str | None = None, hire_id: str | None = None, *, import_row_id: str | None = None,
-    shortlist_id: str | None = None, link_id: str | None = None,
+    shortlist_id: str | None = None, link_id: str | None = None, requisition_id: str | None = None,
 ) -> LockedCandidate | None:
     """Lock, for the rest of the transaction and in this order: the shortlist row, the guest link row, the import row
     (each if its id is given), the candidate (if `candidate_id` is given), then the hire (if `hire_id` is given too). A second caller waits at the
@@ -95,8 +95,10 @@ def lock_for_update(
         before_locking(conn)
     # note_locks reads pg_current_xact_id(), which assigns the id now if needed; the first lock would assign one anyway.
     note_locks(conn, *[(kind, given) for kind, given in (
-        ("shortlist", shortlist_id), ("guest link", link_id), ("import row", import_row_id), ("candidate", candidate_id),
+        ("requisition", requisition_id), ("shortlist", shortlist_id), ("guest link", link_id), ("import row", import_row_id), ("candidate", candidate_id),
         ("hire", hire_id if candidate_id is not None else None)) if given is not None])
+    if requisition_id is not None:  # row 10: rank 0, before everything else
+        conn.execute("select 1 from requisitions where id = %s for update", (str(requisition_id),))
     if shortlist_id is not None:
         conn.execute("select 1 from shortlists where id = %s for update", (str(shortlist_id),))
     if link_id is not None:

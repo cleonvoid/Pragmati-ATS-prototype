@@ -4,14 +4,14 @@ import json
 from pathlib import Path
 from urllib.parse import parse_qs
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
-from app.config.tenants import PERSONAS, TENANTS
+from app.config.tenants import PERSONAS, TENANTS, approver_db_role
 from app.core import pool
 from app.core.events import redact_for_viewer
-from app.db.session import tenant_tx
+from app.db.session import approver_tx, tenant_tx
 from app.web.auth import COOKIE_NAME, TOKEN_SECONDS, Persona, issue_token, read_token
 
 router = APIRouter()
@@ -22,15 +22,24 @@ templates.env.globals["hire_nav"] = lambda persona: (
     TENANTS[persona.tenant_id]["hire_ui"]["nav"] if persona and TENANTS[persona.tenant_id]["hire_handoff"] else None)
 
 
+# base.html: an approver persona sees only the Requisitions link (row 10, FR-10-13).
+templates.env.globals["is_approver"] = lambda persona: bool(persona and approver_db_role(persona.role))
+
+
 class NotLoggedIn(Exception):
     """No valid persona cookie. Turned into a 401 picker page by app.main."""
 
 
 def current_persona(request: Request) -> Persona:
-    """FastAPI dependency: the persona from the cookie, or 401. Runs before any DB access."""
+    """FastAPI dependency: the persona from the cookie, or 401. Runs before any DB access.
+
+    Also the approver route gate (row 10, FR-10-13): every internal route reads its persona through here, so an approver
+    persona gets 403 on every route but /requisitions*. (/events/recent reads the cookie itself and picks approver_tx.)"""
     persona = read_token(request.cookies.get(COOKIE_NAME))
     if persona is None:
         raise NotLoggedIn()
+    if approver_db_role(persona.role) and not request.scope["route"].path.startswith("/requisitions"):
+        raise HTTPException(403, "Approvers see only requisitions.")
     return persona
 
 
@@ -65,7 +74,7 @@ async def login(request: Request):
     key = form.get("persona", [""])[0]
     if key not in PERSONAS:
         return render_picker(request, 400, error="Unknown persona.")
-    response = RedirectResponse("/", status_code=303)
+    response = RedirectResponse("/requisitions" if approver_db_role(PERSONAS[key]["role"]) else "/", status_code=303)
     response.set_cookie(
         COOKIE_NAME,
         issue_token(key),
@@ -137,7 +146,8 @@ def recent_events(request: Request, all: str = ""):
     if persona is None:
         return HTMLResponse('<p class="muted">Signed out: pick a persona.</p>', status_code=401)
     show_all = all == "1"
-    with tenant_tx(persona) as conn:  # RLS: this tenant's events only
+    tx = approver_tx if approver_db_role(persona.role) else tenant_tx  # an approver reads only requisition events (013)
+    with tx(persona) as conn:  # RLS: this tenant's events only
         # `seed --reset-hires` writes a demo_reset event. By default the console starts at the latest one (it is shown
         # as the first line); "show all" lifts that. Nothing is ever deleted.
         reset_id = conn.execute("select max(id) from events where event_name = 'demo_reset'").fetchone()[0]
@@ -151,16 +161,17 @@ def recent_events(request: Request, all: str = ""):
         # Which of the candidate ids in these events can this viewer read? Asked under their own RLS,
         # so exec_band_L9 (for a recruiter) and unknown ids both come back as "not visible".
         wanted = {p["candidate_id"].lower() for *_, p in rows if isinstance(p, dict) and isinstance(p.get("candidate_id"), str)}
-        visible = {r[0] for r in conn.execute("select id::text from candidates where id::text = any(%s)", (list(wanted),))}
+        # Each lookup runs only if an event asks for it: an approver's role can't read these tables at all (AC-10-21).
+        visible = {r[0] for r in conn.execute("select id::text from candidates where id::text = any(%s)", (list(wanted),))} if wanted else set()
         wanted_hires = {p["hire_id"].lower() for *_, p in rows if isinstance(p, dict) and isinstance(p.get("hire_id"), str)}
-        visible_hires = {r[0] for r in conn.execute("select id::text from hires where id::text = any(%s)", (list(wanted_hires),))}
+        visible_hires = {r[0] for r in conn.execute("select id::text from hires where id::text = any(%s)", (list(wanted_hires),))} if wanted_hires else set()
         # An import row id is shown only to the pod that uploaded the row's job (SPEC-05 FR-05-15).
         wanted_rows = {p["row_id"].lower() for *_, p in rows if isinstance(p, dict) and isinstance(p.get("row_id"), str)}
         visible_rows = {r[0] for r in conn.execute(
             "select r.id::text from import_rows r join import_jobs j on j.id = r.job_id"
             " where r.id::text = any(%s) and j.uploaded_by_pod = %s",
             (list(wanted_rows), persona.pod_id),
-        )}
+        )} if wanted_rows else set()
     events = []
     for event_id, ts, name, trigger, context, props in rows:
         context, props = redact_for_viewer(context, props, persona.pod_id, visible, visible_hires, visible_rows,

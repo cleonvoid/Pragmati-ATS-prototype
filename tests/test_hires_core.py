@@ -49,21 +49,19 @@ def fields(national_id, branch_code="CB-HN-01", start_date=START):
 
 def confirm(hire_id, national_id, **kw):
     """hires.confirm as the web layer calls it: the tenant's own adapters, in one transaction that commits."""
-    from app.adapters.auto_approve import AutoApprove
-    from app.adapters.carbon_bank import PeopleCoreDirectory
+    from app.adapters.carbon_bank import MatrixApproval, PeopleCoreDirectory
     from app.core import hires
 
     with core() as conn:
-        return hires.confirm(conn, hire_id, fields(national_id, **kw), PeopleCoreDirectory(), AutoApprove())
+        return hires.confirm(conn, hire_id, fields(national_id, **kw), PeopleCoreDirectory(), MatrixApproval())
 
 
 def record_offer(candidate_id, national_id, **kw):
-    from app.adapters.auto_approve import AutoApprove
-    from app.adapters.carbon_bank import PeopleCoreDirectory
+    from app.adapters.carbon_bank import MatrixApproval, PeopleCoreDirectory
     from app.core import hires
 
     with core() as conn:
-        return hires.record_offer(conn, candidate_id, fields(national_id, **kw), PeopleCoreDirectory(), AutoApprove())
+        return hires.record_offer(conn, candidate_id, fields(national_id, **kw), PeopleCoreDirectory(), MatrixApproval())
 
 
 def an_accepted_hire(conn, candidate_id, national_id=None, branch_code="CB-HN-01") -> str:
