@@ -1,6 +1,6 @@
 # PLAN-10: Requisition approval (Carbon Bank matrix) and standalone seat requests (Silico)
 
-**Status:** Proof (PROOF-10 113/0 after migration 014, every proof rerun 0 FAIL, 1284 passed) — next: Hoang's browser checks H-10-005-1, H-10-006-1, H-10-006-2  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
+**Status:** Done (PROOF-10 113/0, 21/21 ACs PASS, browser checks H-10-005-1, H-10-006-1, H-10-006-2 PASS, Hoang Dec 8; merged into full-app 40c8e3a)  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
 **Spec:** [SPEC-10](../spec/SPEC-10.md) (approved Dec 7) · **Branch:** `feat/10-approvals` (off `full-app`) · **Mode:** fast lane, Opus
 **Estimate:** about 11 h (C-001 45 m, C-002 90 m, C-003 150 m (+30 m: the approver role), C-004 105 m, C-005 90 m,
 C-006 75 m, C-007 + reruns 90 m). Cut: Dec 14 EOD (ICT).
