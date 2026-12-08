@@ -5,7 +5,8 @@ Five ports, as in the Week 2 architecture diagram (ADR-2026-001):
 - HcmDirectoryPort   (built)  is this hire valid in the client's HR system?
 - HiringEventsPort   (built)  tell the client's system about a hire or placement
 - ApprovalPort       (built)  who approves a requisition (row 10); offers still always approved (row 12)
-- ScoringPort        not built here: AI scoring is out of scope for this prototype.
+- ScoringPort        (row 15)  score masked CV text against criteria; client-neutral, chosen by a flag
+                     (AI_SCORING_LIVE), not per tenant: app/adapters/scoring/select()
 - StoragePort        not built as code: storage is Postgres with RLS for both clients;
                      the difference (RLS by tenant and role vs by pod) is in the policies
                      (db/migrations/002_rls_and_grants.sql), not in Python.
@@ -17,5 +18,7 @@ Method signatures may be refined by each row's SPEC before its adapter is built.
 from app.ports.approval import ApprovalPort
 from app.ports.hcm_directory import DirectoryUnavailable, HcmDirectoryPort, HireCheck
 from app.ports.hiring_events import Delivery, HiringEventsPort
+from app.ports.scoring import RawScore, ScoringError, ScoringPort, Usage
 
-__all__ = ["ApprovalPort", "Delivery", "DirectoryUnavailable", "HcmDirectoryPort", "HireCheck", "HiringEventsPort"]
+__all__ = ["ApprovalPort", "Delivery", "DirectoryUnavailable", "HcmDirectoryPort", "HireCheck", "HiringEventsPort",
+           "RawScore", "ScoringError", "ScoringPort", "Usage"]

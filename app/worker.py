@@ -26,6 +26,7 @@ import time
 import psycopg
 
 from app import settings
+from app.adapters import scoring
 from app.adapters.inbound import review_fix, unified_import
 from app.config import tenants as tenant_config
 from app.config.tenants import TENANTS
@@ -231,6 +232,11 @@ def main(once: bool = False) -> None:
     signal.signal(signal.SIGTERM, stop)  # docker compose stop
     signal.signal(signal.SIGINT, stop)   # Ctrl+C
     log("started")
+    try:
+        scoring.select()  # flag on and no key: refuse to start, never fall back to the stand-in (FR-15-08)
+    except RuntimeError as exc:  # our own fixed messages, no values
+        log(f"refusing to start: {exc}")
+        sys.exit(2)
     log(status_line(settings.worker_dsn()))  # the migration ceiling, visible in docker compose logs
     last_heartbeat = 0.0
     while running:

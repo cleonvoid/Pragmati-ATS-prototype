@@ -138,6 +138,13 @@ def test_standin_quote_trimmed_to_300():
     assert quote == line[:300] and len(quote) == 300
 
 
+def test_standin_never_quotes_a_line_under_8_characters():
+    """SPEC-15 change log at C-15-003: a short hit line is skipped, so the stand-in never fails validation."""
+    assert answer(standin().score("React\nSkills: Go\nBuilt React apps\n", ["React"])) == [
+        {"score": 100, "quotes": ["Built React apps"]}]
+    assert answer(standin().score("Intro line here\n  Go, SQL  \n", ["SQL"])) == [{"score": 100, "quotes": []}]
+
+
 def test_standin_same_input_same_output_100_times():
     scorer = standin()
     first = scorer.score(TEXT, CRITERIA)

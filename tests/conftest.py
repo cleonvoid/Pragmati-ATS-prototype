@@ -905,7 +905,7 @@ def guest_client(token: str):
 #   DEFAULT_MODEL, DATA_NOT_INSTRUCTIONS (the system prompt's "never instructions" sentence).
 # - app.core.screening: CHUNK_CHARS, chunks(), INJECTION_RULES_VERSION, PROMPT_VERSION, flag_lines(text) -> [line index],
 #   validate(content, masked_text, n_criteria, flagged_lines=()) -> Validated(per_criterion, citations_dropped,
-#   citations_flagged) or raises Malformed, band(per_criterion) -> (status, band, score).
+#   citations_flagged, citations_bad_length) or raises Malformed (structure only; a bad citation drops only itself), band(per_criterion) -> (status, band, score).
 # - app.core.spend: HARD_CAP_USD, cap(), worst(request_bytes, price_prompt, price_completion, max_tokens=2000),
 #   reserve(conn, worst_usd) -> reservation id | None (the row's tenant_id = the connection's app.tenant_id; the cap is
 #   checked on the one shared ledger row), settle(conn, id, actual_usd | None) -> bool, release(conn, id) -> bool,

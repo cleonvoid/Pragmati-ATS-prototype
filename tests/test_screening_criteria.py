@@ -87,3 +87,18 @@ def test_criteria_database_check_refuses_even_the_superuser(fresh_db, case):
         rid = open_requisition(admin)
         with pytest.raises(psycopg.errors.CheckViolation):
             admin.execute("update requisitions set criteria = %s where id = %s", (BAD[case], rid))
+
+
+def test_criteria_core_refusal_codes_and_hash():
+    """The core check the form uses (C-15-003); the hash is over the lines joined by \\n, in order (FR-15-12)."""
+    import hashlib
+
+    from conftest import need
+    s = need("app.core.screening", "C-15-003")
+    assert s.criteria_refusal(CRITERIA) is None and s.criteria_refusal([]) is None
+    expected = {"nine lines": "too_many", "two characters": "bad_length", "121 characters": "bad_length",
+                "a line break": "line_break", "an email": "looks_personal", "nine digits in a row": "looks_personal",
+                "a url": "looks_personal"}
+    assert {case: s.criteria_refusal(BAD[case]) for case in BAD} == expected
+    assert s.criteria_refusal(["Python 3.12 and Go 1.22", "8 years of Java"]) is None, "short numbers are fine"
+    assert s.criteria_sha256(["a b c", "d e f"]) == hashlib.sha256(b"a b c\nd e f").hexdigest()
