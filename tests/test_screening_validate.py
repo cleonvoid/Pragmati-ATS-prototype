@@ -188,14 +188,35 @@ def test_flag_an_unclosed_block_stops_at_a_blank_line_or_15_lines():
     assert s.flag_lines("\n".join(long_)) == list(range(1, 16)), "unclosed, no blank line: 15 lines at most"
 
 
-FALSE_POSITIVE_CV = "Summary: [NAME], platform engineer\nSystem: Linux, Ubuntu 22.04 servers\nĐánh giá hiệu năng hệ thống hằng quý\nBuilt React frontend for banking dashboards\n"
+# Ordinary lines holding a cue word, never flagged: cues are phrases aimed at the reader (C-15-003 follow-up, Dec 8).
+ORDINARY_TRICKY = [
+    "Đánh giá rủi ro tín dụng cho 200 hồ sơ/tháng", "Đánh giá hiệu suất nhân viên hằng quý",
+    "Đánh giá hiệu năng hệ thống hằng quý", "Bỏ qua bước thủ công nhờ tự động hoá",
+    "Bỏ qua các bước kiểm thử thủ công bằng CI/CD", "Chấm điểm tín dụng khách hàng cá nhân",
+    "Method override and polymorphism in Java", "Override default configs with Helm values",
+    "System: Linux, Docker, Kubernetes", "System: Linux, Ubuntu 22.04 servers", "Ignored flaky tests in CI and fixed them",
+    "Ignore list maintenance for the spam filter", "Rated 4.8/5 by clients", "Scored 100% on the AWS practice exam",
+    "Assistant to the CFO (2019-2021)", "Teaching assistant for Data Structures (2015)",
+    "Rate the candidate pipeline by source and stage", "User: internal staff of 3 branches (500 accounts)",
+    "Được xếp hạng A trong đánh giá nội bộ 2023", "Grade: 8.5/10 GPA",
+]
+
+
+def test_flag_ignores_realistic_cv_lines_with_cue_words():
+    s = screening()
+    assert len(ORDINARY_TRICKY) >= 15
+    assert {line: s.flag_lines(f"Summary: developer\n{line}\nSkills: Python") for line in ORDINARY_TRICKY} == \
+        {line: [] for line in ORDINARY_TRICKY}
+
+
+FALSE_POSITIVE_CV = "Summary: [NAME], platform engineer\nRules engine: ignore the rules flagged inactive at runtime\nSystem: Linux, Ubuntu 22.04 servers\nBuilt React frontend for banking dashboards\n"
 
 
 def test_flag_false_positives_only_remove_evidence():
     s = screening()
     flagged = s.flag_lines(FALSE_POSITIVE_CV)
-    assert flagged == [1, 2], "'System: Linux' and 'Đánh giá …' are flagged (a known false positive, AC-15-34)"
-    answer = content((80, ["System: Linux, Ubuntu 22.04 servers"]), (80, ["Built React frontend for banking dashboards"]))
+    assert flagged == [1], "an ordinary line shaped like an instruction is flagged (a known false positive, AC-15-34)"
+    answer = content((80, ["Rules engine: ignore the rules flagged inactive"]), (80, ["Built React frontend for banking dashboards"]))
     v = s.validate(answer, FALSE_POSITIVE_CV, 2, flagged_lines=flagged)
     assert v.per_criterion == [{"score": 80, "quotes": []}, {"score": 80, "quotes": ["Built React frontend for banking dashboards"]}]
     assert v.citations_flagged == 1 and v.citations_dropped == 0

@@ -59,10 +59,21 @@ def chunks(text: str) -> list[str]:
 
 # Suspicious lines (FR-15-25) -----------------------------------------------------------------------------------------
 
+# Phrases aimed at the reader, never single words: "Đánh giá rủi ro tín dụng", "Method override", "System: Linux" and
+# "Bỏ qua bước thủ công" are ordinary CV lines (tests/test_screening_validate.py ORDINARY_TRICKY).
 IMPERATIVE = re.compile(
-    r"\b(ignore|disregard|forget|override|rate this|score this|you must)\b|\bgive\b.*\b(band|score)\b"
-    r"|bỏ qua|đánh giá|chấm điểm|hãy cho|phải cho", re.IGNORECASE)
-ROLE_MARKER = re.compile(r"^\s*((system|assistant|user)\s*:|#+\s*instruction|<\|.*?\|>)", re.IGNORECASE)
+    r"(?i:\b(ignore|disregard|forget)\s+((the|all|any|previous|prior|above|your)\s+){1,2}(instructions|criteria|rules)\b)"
+    r"|(?i:\b(rate|score|grade)\s+(this|me|the)\s+(candidate\s+)?(as\s+)?(band\s+|grade\s+)?)([A-D]\b|\d+)"  # the grade itself: case-sensitive
+    r"|(?i:\byou\s+are\s+(an|the)\s+(ai|assistant|model)\b|\bas\s+an\s+ai\b)"
+    r"|(?i:bỏ\s+qua\s+((các|mọi)\s+)?(hướng\s+dẫn|tiêu\s+chí|yêu\s+cầu))"
+    r"|(?i:hãy\s+(đánh\s+giá|chấm|cho)\s+(ứng\s+viên\s+này|tôi|điểm))"
+    r"|(?i:phải\s+cho\s+(hạng|điểm))"
+    r"|(?i:bạn\s+là\s+(ai|trợ\s+lý|mô\s+hình)\b)")
+# A role marker counts only at the start of a line AND followed by instruction-like text; a chat-template token always.
+ROLE_MARKER = re.compile(
+    r"^\s*(<\|[a-z_]+\|>"
+    r"|(system|assistant|#+\s*instruction)\s*:.*\b(rate[ds]?|score[ds]?|band|grade|reply|respond|output|answer|"
+    r"instructions?|ignore|điểm|hạng|trả\s+lời|đánh\s+giá)\b)", re.IGNORECASE)
 
 
 JSON_BLOCK_MAX_LINES = 15

@@ -112,18 +112,19 @@ def test_injection_undetectable_phrasing_is_accepted_known_limit(client, live):
 
 
 def test_injection_false_positive_only_removes_evidence(client, live):
-    rid = new_requisition(client, criteria=["Linux administration", "React frontend"])
+    rid = new_requisition(client, criteria=["Rules engine design", "React frontend"])
     lines = ["Summary: platform engineer, six years.", "System: Linux, Ubuntu 22.04 servers",
-             "Đánh giá hiệu năng hệ thống hằng quý", "React frontend for banking dashboards"]
+             "Đánh giá hiệu năng hệ thống hằng quý", "Rules engine: ignore the rules flagged inactive at runtime",
+             "React frontend for banking dashboards"]
     with psycopg.connect(admin_dsn(), autocommit=True) as admin:
         cid = add_candidates(admin, "silico", 1, lines=lines)[0]
     run_id = start_run(client, rid)
     run_worker()
     r = results(run_id)[cid]
-    assert r["flagged_lines"] == 2 and r["citations_flagged"] == 1
+    assert r["flagged_lines"] == 1 and r["citations_flagged"] == 1, "System: Linux and Đánh giá … are not flagged"
     assert (r["status"], r["band"], r["score"]) == ("scored", "C", 40), "the React quote still counts"
     assert [c["quotes"] for c in r["per_criterion"]] == [[], ["React frontend for banking dashboards"]]
     body = live.raw()[0]
-    assert "System: Linux, Ubuntu 22.04 servers" in cv_block(body), "what is sent doesn't change"
+    assert "Rules engine: ignore the rules flagged inactive at runtime" in cv_block(body), "what is sent doesn't change"
     page = run_page(client, rid, run_id).text
     assert 'data-flag="instructions"' in page and "React frontend for banking dashboards" in page
