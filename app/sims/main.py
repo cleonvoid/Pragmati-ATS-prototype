@@ -9,13 +9,14 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from app.sims import bench_erp, peoplecore
+from app.sims import bench_erp, openrouter, peoplecore
 from app.web.access_log import add_access_log
 
 app = FastAPI(title="Pragmati simulators", version="0.1.0")
 add_access_log(app)
 app.include_router(peoplecore.router)
 app.include_router(bench_erp.router)
+app.include_router(openrouter.router)
 
 
 @app.exception_handler(RequestValidationError)

@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Screening run</h1>
+<p><a href="/requisitions/{{ requisition_id }}">Back to the requisition</a></p>
+{# Filter and sort read the stored results only: a plain GET, no model call. #}
+<form method="get" data-form="run-filter">
+  <label>Criterion
+    <select name="criterion">
+      <option value="">All</option>
+      {% for text in run.criteria %}<option value="{{ loop.index }}"{% if shown.criterion == loop.index %} selected{% endif %}>{{ loop.index }}. {{ text }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Score at least <input type="number" name="min" min="0" max="100" value="{{ shown.min if shown.min is not none else '' }}"></label>
+  <label><input type="checkbox" name="sort" value="criterion"{% if shown.sort %} checked{% endif %}> Sort by this criterion</label>
+  <button type="submit">Apply</button>
+</form>
+{% if needs_criterion %}<p data-needs-criterion role="status">Pick one criterion to filter by score or to sort: with "All", every result is shown in band order.</p>{% endif %}
+{% include "_screening_results.html" %}
+{% endblock %}

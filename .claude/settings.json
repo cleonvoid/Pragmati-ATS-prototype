@@ -34,9 +34,18 @@
   "permissions": {
     "deny": [
       "Read(./.env)",
+      "Read(./.env.live)",
+      "Read(./.live_spend.json)",
+      "Edit(./.env.live)",
+      "Edit(./.live_spend.json)",
+      "Write(./.env.live)",
+      "Write(./.live_spend.json)",
       "Bash(cat .env*)",
       "Bash(less .env*)",
-      "Bash(grep * .env*)"
+      "Bash(grep * .env*)",
+      "Bash(cat .live_spend*)",
+      "Bash(less .live_spend*)",
+      "Bash(grep * .live_spend*)"
     ],
     "ask": [
       "Bash(git checkout:*)",

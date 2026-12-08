@@ -25,7 +25,7 @@ A full-stack prototype of recruiting workflows for two clients, Carbon Bank and 
 
 ## Architecture (ADR-2026-001; graded)
 - One client-neutral core, with per-client adapters chosen by `app/config/tenants.py`. `app/core/` never names a tenant, a client system (PeopleCore, VN-PaySync, Bench ERP) or "payroll" (`tests/test_no_core_branching.py`). A new client is a new adapter, never a change to the core.
-- Ports (`app/ports/`): `HcmDirectoryPort`, `HiringEventsPort` and `ApprovalPort` (Carbon Bank: `PeopleCoreDirectory`, `PeopleCoreHandoff`, `MatrixApproval`; Silico: `NoHcmDirectory`, `BenchErpEvents`, `ClientErpApproval`). `ScoringPort` comes in row 15. Storage is Postgres with RLS.
+- Ports (`app/ports/`): `HcmDirectoryPort`, `HiringEventsPort` and `ApprovalPort` (Carbon Bank: `PeopleCoreDirectory`, `PeopleCoreHandoff`, `MatrixApproval`; Silico: `NoHcmDirectory`, `BenchErpEvents`, `ClientErpApproval`). `ScoringPort` (row 15) is client-neutral and chosen by a flag, not per tenant: `StandInScorer` by default, `OpenRouterScorer` only with `AI_SCORING_LIVE=1`. Storage is Postgres with RLS.
 - Inbound adapters open the transaction and set tenant context. Outbound adapters never receive a DB connection. Adapters reach the simulators only over HTTP.
 
 ## Hard rules
@@ -35,7 +35,7 @@ A full-stack prototype of recruiting workflows for two clients, Carbon Bank and 
 - **Isolation is enforced in the database, not in app code:** FORCE RLS on every tenant table, the app connects as a role that doesn't own the tables, and each kind of caller has its own DB role (app, worker, integration, guest, masker, approvers). Without a valid tenant context the answer is `401` or zero rows, never a default tenant.
 - **Never show another pod's name; hires and notes are pod-private; tenant and pod isolation is enforced in the DB.**
 - **Guests and every masked view read CV text and contacts only through `mask()`.** `pragmati_guest` can read no raw CV or contact column.
-- **Lock rows in one order:** requisition → shortlist → guest link → outbox → import → candidate → hire → submittals, only through `app/core/locks.py`: `lock_for_update` takes them, and the outbox row and submittals are reported to `note_locks` just before the statement that locks them ( detail in `.claude/rules/core.md`).
+- **Lock rows in one order:** requisition → shortlist → guest link → outbox → import → candidate → hire → submittals → screening result → scoring reservation → scoring ledger, only through `app/core/locks.py`: `lock_for_update` takes them, and the outbox row, submittals and the three screening ranks are reported to `note_locks` just before the statement that locks them ( detail in `.claude/rules/core.md`).
 - **A migration that has run anywhere is never edited:** add a new one (checksums enforce it, and a hook blocks the edit).
 - **Commit before `git checkout`, `reset`, `stash`, `restore` or `clean`** when there's uncommitted work; these commands ask for permission. To read an old version, use `git show <rev>:<path>`.
 - **Before a merge:** the full suite (quote the `N failed, M passed` line) and, if templates or CSS changed, every proof script via `scripts/run_proofs.sh`.

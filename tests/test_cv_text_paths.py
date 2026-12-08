@@ -3,6 +3,7 @@
 Every route of the app and the simulators has a class:
   RAW_INTERNAL  internal views that show the raw CV today by design (Q4: unchanged)
   MASKED        the output of masking.mask() only (the guest view stub)
+  MASKED_QUOTES excerpts of mask()'s output only, never a planted personal value (row 15's run page: validated quotes)
   NONE          never any CV text
 A new route without a class fails test_every_route_is_classified, naming it, so rows 09 and 15 must classify theirs.
 The crawl calls every route as every persona with a planted candidate whose CV holds a non-personal sentinel phrase.
@@ -25,6 +26,7 @@ PLANTED = {"name": "Kiều Phương Thảo", "email": "test.cvpii.crawl@example.
 CV = f"{SENTINEL}.\nHọ tên / Name: {PLANTED['name']}\nEmail: {PLANTED['email']}\nPhone: {PLANTED['phone']}\n"
 
 RAW, MASKED, NONE = "RAW_INTERNAL", "MASKED", "NONE"
+QUOTES = "MASKED_QUOTES"
 ROUTE_CLASS = {
     # the app
     ("GET", "/candidates/{candidate_id}"): RAW,  # the CV tab
@@ -53,6 +55,11 @@ ROUTE_CLASS = {
     # row 10: requisitions carry no CV text
     ("GET", "/requisitions"): NONE, ("POST", "/requisitions"): NONE, ("GET", "/requisitions/{requisition_id}"): NONE,
     ("POST", "/requisitions/{requisition_id}/decisions"): NONE,
+    # row 15: the run page shows validated quotes of mask(purpose="model")'s text only; the forms show no CV text
+    ("GET", "/requisitions/{requisition_id}/screenings/{run_id}"): QUOTES,
+    ("POST", "/requisitions/{requisition_id}/criteria"): NONE,
+    ("POST", "/requisitions/{requisition_id}/screenings/preview"): NONE,
+    ("POST", "/requisitions/{requisition_id}/screenings"): NONE,
 }
 GUEST_ROUTES = {(m, p) for m, p in ROUTE_CLASS if p.startswith(("/g/", "/guest", "/v1/shortlists/"))}  # the guest cookie's
 SIMS_CLASS = {
@@ -60,6 +67,7 @@ SIMS_CLASS = {
     ("GET", "/sim/bench-erp"): NONE, ("POST", "/sim/bench-erp/fail-next"): NONE,
     ("POST", "/sim/bench-erp/engineers/{erp_id}/roll-off"): NONE, ("POST", "/sim/bench-erp/api/placements"): NONE,
     ("POST", "/sim/bench-erp/seats"): NONE, ("POST", "/sim/bench-erp/seats/{seat_id}/send"): NONE,  # row 10
+    ("POST", "/sim/openrouter/api/v1/chat/completions"): NONE,  # row 15: echoes only the request it got; reads no CV column
     ("GET", "/sim/peoplecore"): NONE, ("POST", "/sim/peoplecore/lock"): NONE, ("GET", "/sim/peoplecore/api/lock"): NONE,
     ("POST", "/sim/peoplecore/api/directory/check"): NONE, ("POST", "/sim/peoplecore/api/hires"): NONE,
     ("GET", "/openapi.json"): NONE, ("GET", "/docs"): NONE, ("GET", "/docs/oauth2-redirect"): NONE, ("GET", "/redoc"): NONE,
@@ -82,12 +90,16 @@ SAMPLE_FORMS = {
     "/sim/bench-erp/api/placements": lambda p: {},
     "/sim/bench-erp/seats": lambda p: {},
     "/sim/bench-erp/seats/{seat_id}/send": lambda p: {},
+    "/sim/openrouter/api/v1/chat/completions": lambda p: {},  # row 15: an empty body; the fake answers with no criteria
     "/sim/peoplecore/lock": lambda p: {"mode": "auto"},
     "/sim/peoplecore/api/directory/check": lambda p: {},
     "/sim/peoplecore/api/hires": lambda p: {},
     "/v1/shortlists/{shortlist_id}/approve": lambda p: {"item_id": str(uuid.uuid4()), "decision": "approve", "reason": "no_reason"},
     "/requisitions": lambda p: {"title": "Crawl requisition", "headcount": "1", "branch_code": "CB-HN-01"},
     "/requisitions/{requisition_id}/decisions": lambda p: {"decision": "approve"},
+    "/requisitions/{requisition_id}/criteria": lambda p: {"lines": ["Crawl criterion"]},
+    "/requisitions/{requisition_id}/screenings/preview": lambda p: {"skill": ""},
+    "/requisitions/{requisition_id}/screenings": lambda p: {"skill": "", "confirm": "1"},
     "/shortlists": lambda p: {"title": "Crawl shortlist"},
     "/shortlists/{shortlist_id}/items": lambda p: {"candidate_id": str(uuid.uuid4())},
     "/shortlists/{shortlist_id}/items/{item_id}/remove": lambda p: {},
@@ -174,7 +186,7 @@ def planted(fresh_db, client, sims_server, ats_server):
         # Row 09's path parameters: ids no one owns and a token that isn't one, so the persona crawl gets 401/404 there; the
         # guest crawl (below) builds a real link.
         params[tenant] = {"candidate_id": cid, "job_id": job, "row_id": row, "hire_id": hire, "erp_id": "ERP-ENG-137", "seat_id": "ERP-SEAT-0001",
-                          "requisition_id": str(uuid.uuid4()), "shortlist_id": str(uuid.uuid4()), "item_id": str(uuid.uuid4()), "link_id": str(uuid.uuid4()),
+                          "requisition_id": str(uuid.uuid4()), "run_id": str(uuid.uuid4()), "shortlist_id": str(uuid.uuid4()), "item_id": str(uuid.uuid4()), "link_id": str(uuid.uuid4()),
                           "token": "not-a-guest-token"}
     return params
 
@@ -212,7 +224,7 @@ def test_responses_carry_cv_text_only_as_classified(planted, client):
                 problems.append(f"{persona} {method} {path}: {r.status_code}")
             if cls == NONE and has:
                 problems.append(f"{persona} {method} {path}: CV text in a NONE route")
-            if cls == MASKED and has and any(v in body for v in PLANTED.values()):
+            if cls in (MASKED, QUOTES) and any(v in body for v in PLANTED.values()):
                 problems.append(f"{persona} {method} {path}: a MASKED route returned a planted value")
             seen_raw_sentinel |= cls == RAW and has
     login(client, "cb_recruiter")
@@ -295,6 +307,7 @@ def test_guest_crawl_finds_no_raw_cv_text(planted, client):
 
 ALLOWED_CV_FILES = {
     "core/masking.py", "core/pool.py", "adapters/inbound/boards.py", "web/imports.py", "seed.py", "web/templates/candidate.html",
+    "core/screening.py",  # row 15: octet_length(cv_text) only, for the confirm step's estimate (SPEC-15 FR-15-03)
 }
 CV_READ = re.compile(r"cv_text|[\"']Summary[\"']|\[[\"']cv[\"']\]|get\([\"']cv[\"']")
 

@@ -147,6 +147,24 @@ def bench_erp_events_secret() -> str:
     return os.environ["BENCH_ERP_EVENTS_SECRET"]
 
 
+def ai_scoring_live() -> bool:
+    """Real model calls only when exactly "1" (ADR-2026-002); anything else is the stand-in."""
+    return os.environ.get("AI_SCORING_LIVE", "0") == "1"
+
+
+def openrouter_api_key() -> str | None:
+    return os.environ.get("OPENROUTER_API_KEY") or None
+
+
+def scoring_cap_usd() -> str | None:
+    """The spend cap from the env, as given (app/core/spend.py cap() parses it and never lets it exceed the hard cap)."""
+    return os.environ.get("SCORING_CAP_USD", "").strip() or None
+
+
+def openrouter_url() -> str:
+    return os.environ.get("OPENROUTER_URL", "https://openrouter.ai/api/v1")
+
+
 def secret(env_name: str) -> str | None:
     """A secret by its env var name (tenants.py names it); None if it isn't set, so the caller fails closed."""
     return os.environ.get(env_name) or None

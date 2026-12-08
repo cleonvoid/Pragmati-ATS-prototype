@@ -1,6 +1,7 @@
 """The one place that locks shortlist, guest link, import, candidate and hire rows (CLAUDE.md Rules: one lock order for rows).
 
-Order, everywhere: requisition row (row 10) → shortlist row → guest link row → outbox row → import row → candidate row → hire row → submittals. A transaction takes only the rows it
+Order, everywhere: requisition row (row 10) → shortlist row → guest link row → outbox row → import row → candidate row → hire row → submittals
+→ screening result → scoring reservation → scoring ledger (row 15). A transaction takes only the rows it
 needs, in that order, and never goes back to an earlier one. `lock_for_update` makes the middle of that order
 structural: it always locks the import row first, then the candidate, then the hire (each only if asked). Every
 `select … for update` on `import_rows`, `candidates` or `hires` in the app is in this function; tests/test_lock_order.py
@@ -33,7 +34,11 @@ before_locking = None
 # row never waits, so it can't close a cycle). The transaction is told apart by its id: a row lock always gives the
 # transaction one, so a new transaction on the same connection starts again.
 # Not tracked: any other plain UPDATE (it locks its rows too); the rule for those is KL-03-02 (CLAUDE.md).
-RANKS = {"requisition": 0, "shortlist": 1, "guest link": 2, "outbox row": 3, "import row": 4, "candidate": 5, "hire": 6, "submittals": 7}
+# Row 15 (Hoang, C-15-004 STOP): screening result (C-15-006's claim), scoring reservation, scoring ledger, after the rest;
+# reported through note_locks by app/core/screening.py and app/core/spend.py. A screening path locks no import row,
+# candidate or hire (mask() only reads), so outbox row → screening result holds.
+RANKS = {"requisition": 0, "shortlist": 1, "guest link": 2, "outbox row": 3, "import row": 4, "candidate": 5, "hire": 6, "submittals": 7,
+         "screening result": 8, "scoring reservation": 9, "scoring ledger": 10}
 _taken = weakref.WeakKeyDictionary()  # connection -> (transaction id, (highest rank, its kind), {(kind, row id) held})
 
 

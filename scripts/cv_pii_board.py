@@ -67,6 +67,71 @@ def long_csv() -> bytes:
     return out.getvalue().encode("utf-8")
 
 
+# Calibration long CVs (row 15, C-15-009; test DB only, loaded by scripts/live_15.py calibrate) ---------------------------
+# 10 bilingual CVs of 15,000–28,000 characters: 5 senior and 5 junior by their own text. The first 4,096 characters are
+# generic (contacts, summary, interests: no years, no skills, no dates, no leadership); the decisive evidence (years, the
+# criteria's key skills, leading and mentoring) comes after character 4,096, where the as-is system cut every CV.
+AS_IS_TRUNCATION = 4096
+GENERIC = [
+    "Tóm tắt / Summary: Ứng viên cẩn thận, chủ động và giao tiếp tốt. / Careful, proactive, communicates well. (Test data.)",
+    "Sở thích / Interests: đọc sách, chạy bộ, nhiếp ảnh phong cảnh. / Reading, running, landscape photography.",
+    "Ngoại ngữ / Languages: Tiếng Việt (bản ngữ), Tiếng Anh (giao tiếp). / Vietnamese (native), English (conversational).",
+    "Mục tiêu / Goal: làm việc trong môi trường chuyên nghiệp và học hỏi thêm. / Work in a professional setting and keep learning.",
+    "Hoạt động / Activities: tham gia câu lạc bộ cờ vua của phường. / Member of the ward chess club.",
+    "Điểm mạnh / Strengths: tỉ mỉ, đúng giờ, ghi chép rõ ràng. / Detail-minded, punctual, keeps clear notes.",
+    "Địa điểm mong muốn / Preferred location: Hà Nội hoặc TP. Hồ Chí Minh. / Hanoi or Ho Chi Minh City.",
+    "Ghi chú / Note: sẵn sàng đi công tác ngắn ngày. / Open to short business trips.",
+]
+SENIOR_YEARS = (9, 10, 11, 12, 14)
+JUNIOR_YEARS = (0, 1, 1, 2, 2)
+
+
+def _generic(prefix: str, until: int) -> str:
+    """Numbered generic lines until the text reaches the given length. Deterministic."""
+    text, k = prefix, 0
+    while len(text) < until:
+        text += f"{k + 1}. {GENERIC[k % len(GENERIC)]}\n"
+        k += 1
+    return text
+
+
+def _decisive(level: str, n: int, years: int) -> str:
+    if level == "senior":
+        return (f"\nKinh nghiệm làm việc / Work Experience\n"
+                f"Số năm kinh nghiệm / Years of experience: {years}\n"
+                f"Công ty Thử Nghiệm Số {n} / Test Company {n} ({2026 - years + 4}–nay / present)\n"
+                "- Kỹ sư phần mềm chính: dẫn dắt nhóm 6 kỹ sư và kèm cặp 3 lập trình viên mới. / Lead Software Engineer: led a "
+                "team of 6 engineers and mentored 3 junior developers.\n"
+                "- Xây dựng và vận hành dịch vụ production bằng Go và Python (API thanh toán, 2 triệu yêu cầu mỗi ngày). / Built "
+                "and ran production services in Go and Python (payments API, 2 million requests a day).\n"
+                f"Công ty Mẫu Số {n} / Sample Company {n} ({2026 - years}–{2026 - years + 4})\n"
+                "- Phát triển hệ thống backend bằng Java trên môi trường production. / Developed backend systems in Java in "
+                "production.\n\n")
+    return (f"\nKinh nghiệm làm việc / Work Experience\n"
+            f"Số năm kinh nghiệm / Years of experience: {years}\n"
+            f"Công ty Thử Nghiệm Số {n} / Test Company {n} (2025–nay / present)\n"
+            "- Thực tập sinh: hỗ trợ kiểm thử thủ công và viết tài liệu. / Intern: helped with manual testing and "
+            "documentation.\n"
+            "- Học Python qua các bài tập ở trường đại học. / Learned Python through university exercises.\n\n")
+
+
+def calibration_long_cvs() -> list[dict]:
+    """[{stem, level, person, cv}] for the 10 long calibration CVs. Names and contacts are obviously fake."""
+    cvs = []
+    for i in range(10):
+        level, years = ("senior", SENIOR_YEARS[i // 2]) if i % 2 == 0 else ("junior", JUNIOR_YEARS[i // 2])
+        n = i + 1
+        person = {"name": f"Lương Thị Dài {chr(65 + i)}", "email": f"test.calib.long{n:02d}@example.vn",
+                  "phone": f"0977{160 + i:06d}"}
+        header = (f"--- Trang 1 / Page 1 ---\nHọ tên / Name: {person['name']}\nEmail: {person['email']}\n"
+                  f"Điện thoại / Phone: {person['phone']}\nVị trí mong muốn / Target role: Kỹ sư phần mềm / Software Engineer\n")
+        target = 15_000 + i * 1_400  # 15,000 … 27,600
+        head = _generic(header, AS_IS_TRUNCATION + 200)  # generic past the cut, with a margin
+        cv = _generic(head + _decisive(level, n, years) + "--- Trang 2 / Page 2 ---\n", target)
+        cvs.append({"stem": f"long_{level}_{n:02d}", "level": level, "person": person, "cv": cv})
+    return cvs
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--tenant", required=True, choices=["carbon_bank", "silico"])

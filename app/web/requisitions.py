@@ -16,7 +16,7 @@ from fastapi.responses import RedirectResponse
 
 from app.config import tenants as tenant_config
 from app.config.tenants import PERSONAS, approver_db_role
-from app.core import requisitions
+from app.core import requisitions, screening
 from app.db.session import approver_tx, tenant_tx
 from app.ports import DirectoryUnavailable
 from app.web.auth import Persona
@@ -103,10 +103,15 @@ def _detail(request: Request, persona: Persona, requisition_id: str, status_code
     approval = tenant_config.adapter(persona.tenant_id, "approval")
     with tx_for(persona) as conn:
         found = requisitions.load(conn, approval, requisition_id)
+        row = conn.execute("select criteria from requisitions where id = %s", (requisition_id,)).fetchone()
+        runs = screening.list_runs(conn, requisition_id) if found and persona.role in CREATORS else []
+    runs = [{**run, "created_at": run["created_at"].astimezone(ICT)} for run in runs]
     if not found:
         return _not_found(request, persona)
+    criteria = list(row[0] or [])
     return _render(request, persona, "requisition.html", status_code, r=_shown(persona, found[0]),
-                   reasons=REASON_LABELS, error=error, refused=refused)
+                   reasons=REASON_LABELS, error=error, refused=refused, can_screen=persona.role in CREATORS,
+                   criteria=criteria, runs=runs, criteria_inputs=criteria + [""] * min(3, 8 - len(criteria)))
 
 
 @router.get("/requisitions", summary="Your pod's requisitions, with each approval step's state and time")

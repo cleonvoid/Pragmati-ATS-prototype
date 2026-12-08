@@ -45,6 +45,13 @@ def test_adapters_outbound_ones_exist():
     assert {"peoplecore.py", "approval.py", "bench_erp.py"} <= names
 
 
+
+def test_adapters_scoring_ones_exist():
+    """Row 15 (FR-15-06): the scoring adapters are outbound too, so the scan below covers them; it must find them."""
+    names = {p.relative_to(ADAPTERS).as_posix() for p in outbound_modules(ADAPTERS)}
+    assert {"scoring/standin.py", "scoring/openrouter.py"} <= names, "app/adapters/scoring/ arrives with C-15-003, 005"
+
+
 def test_adapters_outbound_never_touch_the_database():
     assert find_db_use(ADAPTERS) == []
 

@@ -32,6 +32,8 @@ SCANNED = [
     ("outbox", "payload"),
     ("outbox", "last_error"),
     ("sim_webhook_log", "payload"),
+    # Row 15 (SPEC-15 Security): every body the fake OpenRouter endpoint received: only masked text may leave.
+    ("sim_openrouter_requests", "body"),
     # Row 05 (SPEC-05): the pod-private status of a fixed review row. It must never hold personal data.
     ("import_row_status", "tenant_id"),
     ("import_row_status", "pod_id"),

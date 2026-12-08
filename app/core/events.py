@@ -69,6 +69,14 @@ REQUISITION_REFUSALS = {
     "requester_cannot_decide", "same_actor_twice", "step_not_allowed",  # raised by the database (migration 013)
 }
 SEAT_REF_PATTERN = re.compile(r"ERP-SEAT-\d{4,6}")
+# Row 15 (SPEC-15 FR-15-02, 05, 17, 21).
+SCREENING_REFUSALS = {"no_criteria", "requisition_not_open", "no_candidates", "too_many_candidates"}
+SCREENING_OUTCOMES = {"scored", "insufficient_evidence"}
+HALT_REASONS = {"provider_auth", "provider_credit"}
+NOT_SCREENED_REASONS = {"confidential"} | WITHHELD_REASONS | HALT_REASONS
+SCREENING_FAILURES = {"timeout", "connect_error", "connection_lost", "http_429", "provider_refused",
+                      "malformed_output", "worker_error"}
+HTTP_ERROR_CODE = re.compile(r"http_[45]\d\d")  # a provider's exact error status (http_404, http_503): a code, never its text
 PLACEHOLDER_KINDS = (
     "name", "email", "phone", "national_id", "url", "address", "employer", "salary", "birth_date", "age", "gender",
     "ethnicity", "religion", "marital_status", "referee",
@@ -111,6 +119,11 @@ ID = _id
 COUNT = _int_between(0, 1_000_000)
 LATENCY_MS = _number_between(0, 3_600_000)
 DURATION_SEC = _number_between(0, 86_400)
+USD = _number_between(0, 10)  # row 15: an amount in USD (the ledger's absolute ceiling is 9.99)
+# A scorer's model code ("standin-v1", or a provider's "vendor/model" id): a fixed shape, not a list, because the core
+# never names a vendor (tests/test_no_core_branching.py); an id can't hold a space, an @ or 9 digits in a row.
+MODEL_CODE_PATTERN = re.compile(r"[a-z0-9][a-z0-9.-]{0,40}(/[a-z0-9][a-z0-9.-]{0,60})?")
+MODEL_CODE = lambda v: isinstance(v, str) and MODEL_CODE_PATTERN.fullmatch(v) is not None and not re.search(r"\d{9}", v)  # noqa: E731
 REASON = _code(REASON_CODES)
 BOOL = lambda v: isinstance(v, bool)  # noqa: E731
 LIFETIME_HOURS = lambda v: isinstance(v, int) and not isinstance(v, bool) and v in LINK_LIFETIMES_HOURS  # noqa: E731
@@ -187,6 +200,25 @@ ALLOWED = {
     # Not in FR-10-14's list (C-10-005): the seat's twins of rolloff_requeued and rolloff_failed.
     "requisition_seat_requeued": {"seat_id": SEAT_REF, "outbox_id": ID},
     "requisition_seat_failed": {"seat_id": SEAT_REF, "outbox_id": ID, "reason": REASON},
+    # Row 15 (SPEC-15 FR-15-21): ids, codes, counts and USD only; never a band, score, criterion or quote.
+    "scoring_reservation_swept": {"reservation_id": ID, "worst_usd": USD, "age_sec": COUNT},
+    "screening_started": {"requisition_id": ID, "run_id": ID, "candidates": COUNT, "live": BOOL, "est_max_usd": USD},
+    "screening_refused": {"requisition_id": ID, "code": _code(SCREENING_REFUSALS)},
+    "screening_evaluated": {
+        "run_id": ID, "candidate_id": ID, "model": MODEL_CODE, "cache_hit": BOOL, "token_cost_usd": USD,
+        "latency_ms": LATENCY_MS, "chunks": COUNT, "citations_dropped": COUNT, "citations_bad_length": COUNT,
+        "citations_flagged": COUNT, "flagged_lines": COUNT, "outcome": _code(SCREENING_OUTCOMES),
+    },
+    "screening_not_screened": {"run_id": ID, "candidate_id": ID, "reason": _code(NOT_SCREENED_REASONS)},
+    "screening_failed": {"run_id": ID, "candidate_id": ID, "code": lambda v: _code(SCREENING_FAILURES)(v) or (isinstance(v, str) and HTTP_ERROR_CODE.fullmatch(v) is not None),
+                         "attempts": COUNT},
+    "scoring_cap_reached": {"run_id": ID, "candidate_id": ID, "cap_usd": USD, "spent_usd": USD, "reserved_usd": USD},
+    "llm_cost_overrun": {"run_id": ID, "candidate_id": ID, "reserved_usd": USD, "actual_usd": USD},
+    "scoring_run_halted": {"run_id": ID, "reason": _code(HALT_REASONS)},
+    "screening_run_finished": {
+        "run_id": ID, "scored": COUNT, "insufficient": COUNT, "not_screened": COUNT, "failed": COUNT,
+        "cap_reached": COUNT, "cache_hits": COUNT, "total_cost_usd": USD,
+    },
 }
 
 UI_TRIGGER = re.compile(r"[a-z][a-z0-9_]{0,47}")

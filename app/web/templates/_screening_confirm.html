@@ -1,0 +1,18 @@
+{# The confirm step: the exact count and the cost before anything starts. Start is an htmx form: a refusal swaps in
+   here, a started run answers HX-Redirect to the run page. #}
+<div data-screening-confirm data-candidates="{{ plan.candidate_ids|length }}" data-scorer="{{ 'live' if plan.live else 'standin' }}"{% if plan.live %} data-est-max-usd="{{ plan.est_max_usd }}" data-remaining-usd="{{ '%.2f'|format(remaining) }}"{% endif %}>
+  <p><strong>{{ plan.candidate_ids|length }} candidates</strong> will be screened against {{ plan.criteria|length }} criteria.</p>
+  {% if plan.live %}
+  <p>Model: {{ model }} · estimated maximum cost ${{ est_cents }} · remaining budget ${{ '%.2f'|format(remaining) }}</p>
+  {% if over_budget %}<p role="alert">The estimate is above the remaining budget: later CVs will end "Spend cap reached".</p>{% endif %}
+  {% else %}
+  <p>Stand-in scorer: no cost, not AI</p>
+  {% endif %}
+  <form method="post" action="/requisitions/{{ plan.requisition_id }}/screenings" hx-post="/requisitions/{{ plan.requisition_id }}/screenings" hx-target="#screening-confirm" hx-swap="innerHTML">
+    <input type="hidden" name="skill" value="{{ form.skill }}">
+    <input type="hidden" name="seniority" value="{{ form.seniority }}">
+    <input type="hidden" name="availability" value="{{ form.availability }}">
+    <input type="hidden" name="confirm" value="1">
+    <button type="submit" class="btn primary" data-action="screen-start">Screen {{ plan.candidate_ids|length }} candidates</button>
+  </form>
+</div>

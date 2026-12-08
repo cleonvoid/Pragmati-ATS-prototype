@@ -68,6 +68,21 @@ POD_TABLES = {
         "insert into requisition_decisions (tenant_id, pod_id, requisition_id, step, decision) "
         "select %s, %s, id, 'branch', 'approve' from requisitions where title = 'guard parent' and pod_id = 'pod-a'",
     ),
+    # row 15 (015): runs and results are pod-private. The parents (a Silico Pod A requisition and run) are valid.
+    "screening_runs": (
+        "pod_id",
+        "insert into screening_runs (tenant_id, pod_id, requisition_id, candidate_ids, criteria, criteria_sha256, model_code, prompt_version, candidates, started_by_role) "
+        "select %s, %s, id, array[gen_random_uuid()], array['crit'], 's', 'm', 'p', 1, 'recruiter' "
+        "from requisitions where title = 'guard parent' and pod_id = 'pod-a'",
+    ),
+    "screening_results": (
+        "pod_id",
+        "with r as (insert into screening_runs (tenant_id, pod_id, requisition_id, candidate_ids, criteria, criteria_sha256, model_code, prompt_version, candidates, started_by_role) "
+        "           select 'silico', 'pod-a', id, array[gen_random_uuid()], array['crit'], 's', 'm', 'p', 1, 'recruiter' "
+        "           from requisitions where title = 'guard parent' and pod_id = 'pod-a' returning id) "
+        "insert into screening_results (run_id, tenant_id, pod_id, candidate_id) "
+        "select r.id, %s, %s, c.id from r, (select id from candidates where tenant_id = 'silico' limit 1) c",
+    ),
 }
 
 
