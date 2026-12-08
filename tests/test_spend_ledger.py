@@ -1,5 +1,5 @@
 """C-15-001 (built by C-15-002 and C-15-004): the spend ledger (SPEC-15 FR-15-13, 14, 16, 17, 18; AC-15-12 (DB race),
-13, 14, 16, 17, 18).
+13, 14, 16, 17, 18; change log A11: reservations carry a tenant, the cap stays global).
 
 The contract these tests pin (conftest "AI screening (row 15)"): app.core.spend functions take the worker's connection
 and never commit; the caller's transaction does. scoring_ledger (id = 1: spent_usd, reserved_usd, check spent + reserved
@@ -81,7 +81,8 @@ def test_spend_reserve_fits_under_the_cap_or_returns_none(books):
     assert ledger(books) == (D("4.99"), D("0"))
     rid = as_worker(lambda c: s.reserve(c, D("0.01")))
     assert rid is not None and ledger(books) == (D("4.99"), D("0.01"))
-    assert books.execute("select status, worst_usd from scoring_reservations where id = %s", (rid,)).fetchone() == ("open", D("0.01"))
+    assert books.execute("select status, worst_usd, tenant_id from scoring_reservations where id = %s",
+                         (rid,)).fetchone() == ("open", D("0.01"), "silico"), "the reservation carries the worker's tenant (A11)"
 
 
 def test_spend_settle_counts_the_actual_and_frees_the_reservation(books):
@@ -140,8 +141,9 @@ def test_spend_ledger_check_is_the_absolute_ceiling(books):
 def test_spend_sweep_releases_reservations_older_than_10_minutes(books):
     s = spend()
     old, recent = (books.execute(
-        "insert into scoring_reservations (worst_usd, status, created_at) values (0.003, 'open', clock_timestamp() - %s) "
-        "returning id", (age,)).fetchone()[0] for age in ("11 minutes", "9 minutes"))
+        "insert into scoring_reservations (tenant_id, worst_usd, status, created_at) "
+        "values (%s, 0.003, 'open', clock_timestamp() - %s) returning id", (tenant, age)).fetchone()[0]
+        for tenant, age in (("carbon_bank", "11 minutes"), ("silico", "9 minutes")))
     set_spent(books, "0", "0.006")
     assert as_worker(s.sweep) == 1
     status = dict(books.execute("select id, status from scoring_reservations where id in (%s, %s)", (old, recent)))
@@ -149,6 +151,9 @@ def test_spend_sweep_releases_reservations_older_than_10_minutes(books):
     assert ledger(books) == (D("0"), D("0.003"))
     swept = events_named(books, "scoring_reservation_swept", reservation_id=str(old))
     assert len(swept) == 1 and swept[0]["age_sec"] >= 660 and D(str(swept[0]["worst_usd"])) == D("0.003")
+    tenant = books.execute("select tenant_id from events where event_name = 'scoring_reservation_swept' "
+                           "and properties->>'reservation_id' = %s", (str(old),)).fetchone()[0]
+    assert tenant == "carbon_bank", "the event lands in the reservation's tenant, whichever tenant the worker was on"
     assert as_worker(lambda c: s.settle(c, old, D("0.001"))) is False, "a swept reservation can't be settled"
 
 

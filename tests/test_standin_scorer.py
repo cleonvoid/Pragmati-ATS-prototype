@@ -90,18 +90,25 @@ def test_standin_selector_refuses_the_live_adapter_under_pytest(monkeypatch):
 
 
 def worker_output(env_changes: dict, drop: tuple = ()) -> tuple[int | None, str]:
-    """Start python -m app.worker on the test DB; it must exit by itself within 20 s. Returns (exit code, output)."""
+    """Run python -m app.worker --once on the test DB (drain, then exit). Returns (exit code, output); (None, …) if it
+    was still running after 30 s, a guard only."""
     env = {k: v for k, v in os.environ.items() if k not in drop}
     env.update(DB_NAME=TEST_DB, **env_changes)
     try:
-        done = subprocess.run([sys.executable, "-m", "app.worker"], env=env, capture_output=True, text=True, timeout=20)
+        done = subprocess.run([sys.executable, "-m", "app.worker", "--once"], env=env, capture_output=True, text=True, timeout=30)
     except subprocess.TimeoutExpired as exc:
         out = (exc.stdout or b"").decode(errors="replace") if isinstance(exc.stdout, bytes) else (exc.stdout or "")
         return None, out
     return done.returncode, done.stdout + done.stderr
 
 
-def test_standin_never_replaces_a_missing_key(seeded_db):
+def test_standin_worker_once_drains_and_exits(fresh_db):
+    code, out = worker_output({"AI_SCORING_LIVE": "0"})
+    assert code == 0, f"exit {code}: {out[-300:]}"
+    assert "stopped" in out
+
+
+def test_standin_never_replaces_a_missing_key(fresh_db):
     code, out = worker_output({"AI_SCORING_LIVE": "1"}, drop=("OPENROUTER_API_KEY",))
     assert code not in (None, 0), f"the worker kept running or exited 0: {out[-300:]}"
     assert "AI_SCORING_LIVE=1 but OPENROUTER_API_KEY is not set" in out

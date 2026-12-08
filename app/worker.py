@@ -20,6 +20,7 @@ personal data ("Key (email_norm)=(...)").
 
 import inspect
 import signal
+import sys
 import time
 
 import psycopg
@@ -225,7 +226,8 @@ def run_once(handlers: dict | None = None) -> int:
     return handled
 
 
-def main() -> None:
+def main(once: bool = False) -> None:
+    """The loop. once=True (`python -m app.worker --once`): drain the queue, then exit; 1 if the loop hit an error."""
     signal.signal(signal.SIGTERM, stop)  # docker compose stop
     signal.signal(signal.SIGINT, stop)   # Ctrl+C
     log("started")
@@ -240,12 +242,16 @@ def main() -> None:
             busy = run_once()
         except Exception as exc:  # e.g. the database restarting: say what kind of error, then try again
             log(f"loop error ({type(exc).__name__})")
+            if once:
+                sys.exit(1)
             busy = 0
             time.sleep(1)
         if not busy:
+            if once:
+                break
             time.sleep(IDLE_SECONDS)  # short sleeps so SIGTERM stops us at once
     log("stopped")
 
 
 if __name__ == "__main__":
-    main()
+    main(once="--once" in sys.argv[1:])

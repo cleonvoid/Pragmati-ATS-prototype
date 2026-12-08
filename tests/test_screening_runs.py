@@ -1,4 +1,4 @@
-"""C-15-001 (built by C-15-006 and C-15-007): starting a screening run (SPEC-15 FR-15-02…04; AC-15-02, 03, 04).
+"""C-15-001 (built by C-15-006 and C-15-007): starting a screening run (SPEC-15 FR-15-02…04; AC-15-02, 03, 04, 35, 36).
 
 The contract these tests pin (SPEC-15 API contract):
 - POST /requisitions/{id}/screenings/preview (form: skill, seniority, availability): 200 confirm fragment marked
@@ -19,8 +19,8 @@ import re
 import psycopg
 import pytest
 
-from conftest import (CRITERIA, admin_dsn, add_candidates, events_named, login, open_requisition, run_results, screen,
-                      set_criteria, start_run)
+from conftest import (CRITERIA, admin_dsn, add_candidates, events_named, login, new_requisition, open_requisition, run_page,
+                      run_results, run_worker, screen, set_criteria, start_run)
 
 STANDIN_TEXT = "Stand-in scorer: no cost, not AI"
 
@@ -166,3 +166,70 @@ def test_runs_keep_their_criteria_snapshot(silico, client):
     assert set_criteria(client, rid, ["Kubernetes in production"]).status_code == 303
     with psycopg.connect(admin_dsn(), autocommit=True) as admin:
         assert admin.execute("select criteria from screening_runs where id = %s", (run_id,)).fetchone()[0] == CRITERIA
+
+
+
+# Change log A13, A14 (AC-15-35, AC-15-36) ------------------------------------------------------------------------------
+# Candidates are tenant-wide (the pool is shared by a tenant's pods), so "another pod's candidate" does not exist; what a
+# recruiter must never get into a run is an L9 candidate or another tenant's candidate.
+
+
+def stored_list(run_id: str) -> list[str]:
+    with psycopg.connect(admin_dsn(), autocommit=True) as admin:
+        return sorted(str(c) for c in admin.execute(
+            "select candidate_ids from screening_runs where id = %s", (run_id,)).fetchone()[0])
+
+
+def test_runs_hr_exec_may_start_and_l9_is_not_screened(fresh_db, client):
+    rid = new_requisition(client, "cb_recruiter")
+    with psycopg.connect(admin_dsn(), autocommit=True) as admin:
+        standard = add_candidates(admin, "carbon_bank", 2)
+        l9 = add_candidates(admin, "carbon_bank", 1, tier="exec_band_L9")[0]
+    login(client, "cb_hr_exec")
+    run_id = start_run(client, rid)
+    assert stored_list(run_id) == sorted(standard + [l9]), "the HR exec's list holds the L9 candidate"
+    run_worker()
+    with psycopg.connect(admin_dsn(), autocommit=True) as admin:
+        result = run_results(admin, run_id)[l9]
+        masked = admin.execute("select count(*) from events where event_name in ('cv_masked', 'cv_mask_withheld') "
+                               "and properties->>'candidate_id' = %s", (l9,)).fetchone()[0]
+    assert (result["status"], result["reason_code"], result["band"], result["score"]) == ("not_screened", "confidential", None, None)
+    assert masked == 0, "no mask for L9, even for the stand-in"
+    assert "Not screened: confidential candidate" in run_page(client, rid, run_id).text
+
+
+def test_runs_count_shown_equals_the_stored_list(silico, client):
+    rid, ids = silico
+    preview = screen(client, rid, preview=True)
+    assert 'data-candidates="3"' in preview.text
+    run_id = start_run(client, rid)
+    assert stored_list(run_id) == sorted(ids)
+    with psycopg.connect(admin_dsn(), autocommit=True) as admin:
+        assert sorted(run_results(admin, run_id)) == sorted(ids)
+        assert admin.execute("select candidates from screening_runs where id = %s", (run_id,)).fetchone()[0] == 3
+
+
+def test_runs_worker_scores_exactly_the_stored_list(silico, client):
+    rid, ids = silico
+    run_id = start_run(client, rid)
+    with psycopg.connect(admin_dsn(), autocommit=True) as admin:
+        add_candidates(admin, "silico", 2)  # match the filter, but arrive after Start
+    run_worker()
+    with psycopg.connect(admin_dsn(), autocommit=True) as admin:
+        results = run_results(admin, run_id)
+    assert sorted(results) == sorted(ids) and stored_list(run_id) == sorted(ids)
+    assert {r["status"] for r in results.values()} <= {"scored", "insufficient_evidence"}
+
+
+def test_runs_recruiter_run_never_holds_l9_or_another_tenants(fresh_db, client):
+    rid = new_requisition(client, "cb_recruiter")
+    with psycopg.connect(admin_dsn(), autocommit=True) as admin:
+        standard = add_candidates(admin, "carbon_bank", 2)
+        add_candidates(admin, "carbon_bank", 1, tier="exec_band_L9")
+        add_candidates(admin, "silico", 2)  # the same skill, another tenant
+    assert 'data-candidates="2"' in screen(client, rid, preview=True).text
+    run_id = start_run(client, rid)
+    assert stored_list(run_id) == sorted(standard)
+    run_worker()  # the worker, as system, must not re-run the filter (it would see L9)
+    with psycopg.connect(admin_dsn(), autocommit=True) as admin:
+        assert sorted(run_results(admin, run_id)) == sorted(standard)
