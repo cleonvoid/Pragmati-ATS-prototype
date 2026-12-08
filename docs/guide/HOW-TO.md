@@ -1,0 +1,554 @@
+# HOW-TO: run every feature of the Pragmati ATS prototype
+
+For: Hoang, tired, days from now. Plain words. Every step says what to click or type, and what you should see.
+
+**How this was checked (Dec 9, 2026).** Every step was run against the real stacks, but **over HTTP with curl** (one cookie jar per persona; the same requests the buttons send), not by clicking in a browser. So the pages, texts, codes and numbers below are real. What nobody has looked at is how it *looks*, and the live refresh in a browser (polling rows, the event panel). Those are listed in "Unverified" at the end, and marked **UNVERIFIED** where they matter.
+
+**Words used below**
+- *Console* = the "Events" panel on the right of every signed-in page. It refreshes by itself every 2 seconds.
+- *Persona* = who you are. Pick it in the top-left dropdown ("Switch persona") and press **Go**.
+- *Sim* = a pretend outside system (PeopleCore for Carbon Bank payroll, Bench ERP for Silico). They live on port 8001.
+- Every name, email, phone and ID in the data is fake.
+
+---
+
+## 1. Start and stop
+
+### 1.1 Which stack is running?
+
+Only one stack can run at a time: all of them use ports **8000** (the app) and **8001** (the sims).
+
+~~~bash
+docker ps --format '{{.Label "com.docker.compose.project"}}  {{.Names}}  {{.Ports}}'
+~~~
+
+| Project name you see | Which stack | Code it runs |
+| --- | --- | --- |
+| `ats-fullapp` | full-app stack | `full-app` (all features) |
+| `artifact10` | main stack | `main` (frozen; rows 00–07 only) |
+| `main-proof` | throwaway copy of main | the `week3-submission` tag, in a second folder |
+
+Nothing printed = nothing is running. A second check from the page: open http://localhost:8000/login. **7 personas in the dropdown = full-app. 5 = main.** On main, `/shortlists` and `/requisitions` give a "Not found" page.
+
+Before you pick a persona, http://localhost:8000 answers **401 with the persona picker. That is correct** (no persona, no tenant, never a default). http://localhost:8001 on its own answers 404; the sim pages are under `/sim/…`.
+
+### 1.2 Full-app stack (project `ats-fullapp`)
+
+~~~bash
+cd /Users/cleon/Development/artifact10
+git branch --show-current              # must be full-app (or a branch cut from it)
+scripts/fullapp_up.sh                  # = docker compose -p ats-fullapp up --build -d
+curl -s http://localhost:8000/healthz  # ready when it prints {"ok":true} (about 5-10 s)
+docker compose -p ats-fullapp ps -a    # init = Exited (0) is normal; app, sims, worker, db = Up
+~~~
+
+Then open http://localhost:8000 and pick a persona.
+
+**Stop** (never `-v`: it deletes the database):
+
+~~~bash
+docker compose -p ats-fullapp down
+~~~
+
+Every full-app command needs `-p ats-fullapp`. `scripts/fullapp_up.sh` refuses to start while another stack holds the ports ("REFUSED: another stack is running…"): stop that one first.
+
+### 1.3 Main stack (project `artifact10`)
+
+Main is frozen. You only look at it; you never commit on it (a hook blocks it). The project name is the folder name, so it has to run from `/Users/cleon/Development/artifact10`, which means checking out `main` in this folder.
+
+~~~bash
+cd /Users/cleon/Development/artifact10
+docker compose -p ats-fullapp down                 # stop the other stack first
+git status                                         # must be clean; commit any work first
+git checkout main
+docker compose up --build -d                       # no -p: the project is "artifact10"
+curl -s http://localhost:8000/healthz              # {"ok":true}
+~~~
+
+Stop and go back:
+
+~~~bash
+docker compose down                                # no -v
+git checkout full-app
+scripts/fullapp_up.sh
+~~~
+
+**UNVERIFIED:** I did not run this route. I used the throwaway copy (1.4) so that main's own volume (`artifact10_pgdata`, it exists) and image (`pragmati-ats:dev`) stayed untouched. The commands are the ones in main's README and compose file. `.env` is untracked and stays in the folder; main does not need it.
+
+### 1.4 Throwaway copy of main (project `main-proof`)
+
+Use this to try main without switching branches. It has its own folder, project, image and volume. (No such worktree stands now: I built it for this guide, walked it, and removed it.)
+
+~~~bash
+cd /Users/cleon/Development/artifact10
+docker compose -p ats-fullapp down                                             # one stack at a time
+git worktree add --detach /Users/cleon/Development/artifact10-main-proof week3-submission
+cd /Users/cleon/Development/artifact10-main-proof
+sed -i '' 's/pragmati-ats:dev/pragmati-ats:mainproof/' docker-compose.yml     # own image tag, so main's image is not replaced
+docker compose -p main-proof up --build -d
+curl -s http://localhost:8000/healthz
+export COMPOSE_PROJECT_NAME=main-proof        # main's scripts call plain "docker compose"; this points them at this stack
+~~~
+
+It was up and healthy about 15 s after the command (images cached).
+
+**Tear down** (here `-v` is right: it only deletes this copy's own database):
+
+~~~bash
+cd /Users/cleon/Development/artifact10-main-proof
+docker compose -p main-proof down -v
+unset COMPOSE_PROJECT_NAME
+cd /Users/cleon/Development/artifact10
+git worktree remove --force /Users/cleon/Development/artifact10-main-proof    # --force because of the sed edit
+docker rmi pragmati-ats:mainproof
+scripts/fullapp_up.sh                                                          # bring full-app back
+~~~
+
+The `week3-submission` tag and `main` are the same code (no commits between them).
+
+### 1.5 Reset the demo database
+
+| What | Full-app | Main (artifact10 / main-proof) |
+| --- | --- | --- |
+| Wipe everything and re-seed | `docker compose -p ats-fullapp exec app python -m app.seed --reset` | `docker compose exec app python -m app.seed --reset` (main-proof: add `-p main-proof`) |
+| Clear only Carbon Bank's hires, set the lock to `auto`, restore the 3 seeded hires; imports, notes and Silico survive | same, with `--reset-hires` | same, with `--reset-hires` (**UNVERIFIED on main**: only run on full-app) |
+
+You see (after `--reset`): `seed loaded: {'candidates': 56, 'hires': 3, 'submittals': 6, 'pod_notes': 4, 'sim_bench_engineers': 40}`.
+You see (after `--reset-hires`): `reset-hires: removed N hires, … lock set to auto; 3 seeded hires restored; demo_reset event written`. The console then starts at that `demo_reset` event; tick **Show all** to see older ones. Nothing is ever deleted from events.
+
+Starting the stack again (`up`) never wipes anything: the seed only loads into an empty database. Wipe only on purpose. Careful: every proof script except proof_02 wipes the demo DB (section 5).
+
+---
+
+## 2. Personas
+
+Dropdown at the top left of every page. Anyone may pick anyone (it is a dev stub); the **database** decides what each can see.
+
+| Persona (dropdown text) | Tenant · pod · role | On | Can see / do | Cannot |
+| --- | --- | --- | --- | --- |
+| Carbon Bank · Recruiter | carbon_bank · cb-ta · recruiter | both | Pool (15 candidates on a fresh seed), imports, hires, the pod's notes. Full-app also: shortlists, requisitions (create one), blind CV, screening | The hidden candidate (HR only); decide an approval |
+| Carbon Bank · HR exec | carbon_bank · cb-ta · hr_exec | both | Everything the recruiter sees **plus** the hidden candidate (16 on a fresh seed) | Decide an approval |
+| Carbon Bank · Branch manager | carbon_bank · cb-ta · branch_manager | full-app | After login you land on **Requisitions**. Approve or reject the "Branch manager" step | Everything else: `/`, Pool and Impact answer **403**; creating a requisition is 403 |
+| Carbon Bank · HQ/Risk approver | carbon_bank · cb-ta · risk_approver | full-app | Same, for the "HQ / Risk" step | Same |
+| Silico · Pod A / B / C | silico · pod-a / pod-b / pod-c · recruiter | both | The pool of 40 engineers (one pool for all pods), **only their own pod's** notes, hires, withdrawn list and requisitions | Another pod's name (pages say "your pod", "another pod", "N other pods"); another pod's notes, hires, requisitions |
+
+Notes:
+- Recruiter and HR exec share one pod (`cb-ta`), so they share notes and import review rows. The hidden candidate is the one thing HR sees and the recruiter does not.
+- The persona is a cookie (8 hours). It is shared by ports 8000 and 8001, so the sims know who you are too.
+- Approvers use their own database login. That is why they get 403 on pages the others use.
+- The page "Overview" (`/`) shows the persona's tenant, pod, role, the pod's notes and how many candidates are visible.
+- Sidebar: Pool, Import, Hires (Carbon Bank) or Placements (Silico), Shortlists (full-app), Overview, Impact, Requisitions (full-app).
+
+---
+
+## 3. Features
+
+Each section: where it exists, what to set up, the steps, failures to try, and what the console and `/impact` show. Row numbers and card ids are only in the "Source" line.
+
+### 3.1 Import a board export
+
+**Available on:** main and full-app (same on both).
+**Persona:** Carbon Bank · Recruiter.
+**Setup:** fresh database (1.5). Do the files **in this order**; the counts below depend on it.
+
+1. Sidebar → **Import**. You see "Import candidates", a **Board** dropdown (itviec, topdev, linkedin), a file picker ("Export file (JSON, ZIP or CSV, up to 10 MB)") and **Upload**.
+2. Board **itviec**, file `fixtures/itviec_export.zip` (the ZIP as it comes) → **Upload**. A job row appears at once and updates by itself until done. You see: `itviec · itviec_export.zip · … · done · 23 rows: 20 new, 3 merged, 0 to review`.
+3. Board **topdev**, `fixtures/topdev_export.csv` → `21 rows: 12 new, 8 merged, 1 to review`.
+4. Board **linkedin**, `fixtures/linkedin_export.csv` → `21 rows: 10 new, 10 merged, 1 to review`.
+5. Sidebar → **Overview**. You see **Candidates visible: 57** (HR exec: 58).
+6. Click the board name of a job (e.g. "topdev"). You see "21 rows read: 12 new candidates, 8 merged into someone already in the pool, 1 need a look." and a **Rows to review** list.
+
+**Failure paths to try**
+- Upload `topdev_export.csv` with board **itviec** selected. The job ends `failed · file_unreadable`; its page says "Nothing was imported (file_unreadable). Check the board and the file, then upload again."
+- The API has the key rules (the form makes a new key every time): `POST /v1/candidates/import` with no `Idempotency-Key` header → 400; the same key and file again → the same job; the same key with a different file → 409; no cookie → 401 (all four tried).
+
+**Console:** `import_started`, `import_completed` (counts only). **/impact (Carbon Bank):** tile *Imports*: "Rows merged into a candidate already in the pool: 32.3 % (21 of 65 rows, 3 imports). 2 rows need review."
+
+*Source: row 01. Proof 01. Dedupe is by email or phone, never by name.*
+
+### 3.2 Fix (or discard) a review row
+
+**Available on:** main and full-app.
+**Setup:** the three imports of 3.1. Review rows: TopDev row 5 and LinkedIn row 1 (both "missing_name_and_contact").
+
+1. Sidebar → **Import** → click **topdev**. Under **Rows to review** you see "Row 5 · missing_name_and_contact · needs_review" with the raw fields.
+2. Click **Edit and import** on that row. A small form opens: Name, Email, Phone, Skills.
+3. Type Name `How To Fixer`, Email `how.to.fix@example.vn`, Phone `+84 900 000 777`, Skills `Go, SQL` → **Import**. You see "Importing your edit…", then within about a second "**Imported after edit: new candidate**" with a link to the profile ("Consent not verified").
+4. The job page now says "**Fixed later: 1 (0 held for HR review)**" (that line updates on reload). Overview: 58 candidates (HR: 59).
+
+Or press **Discard** on a row: "Discarded. The row is kept for audit."
+
+**Failure paths to try**
+- Phone `123` → the form stays open: "**Phone not recognised: check the number**". Nothing is imported.
+- Press Import twice fast: the second answer is a 409 saying "Already being imported." (or "Already imported." if the worker was quicker; both are right, see B-28).
+- Discard a row twice → 409 "Already discarded."
+- Silico · Pod A posts to the same fix URL → "This row is not available." (404). Only the pod that uploaded the file may change its rows.
+- **Held for HR (the hidden candidate):** in the edit form type the hidden candidate's email `test.vu.minh.khai.exec@example.vn` (the HR exec sees it on that profile). You see "**Held for HR review**" and the row leaves the recruiter's list; the job says "Fixed later: 0 (1 held for HR review)". Switch to HR exec: the row shows `restricted_match` with only **Discard**. Nothing was merged. (Tried on both main and full-app.)
+
+**Console:** `import_row_fixed` (outcome `created`), `import_row_discarded`. A viewer who can't see the hidden candidate gets `outcome: held_for_hr` and `row_id: hidden`.
+
+*Source: row 05, FIX-03. Known issues on main: B-30, B-35 (section 6); both fixed on full-app. Proof 05.*
+
+### 3.3 Search the shared pool, and "contacted by another pod"
+
+**Available on:** main and full-app.
+**Setup:** fresh seed. Use the Silico personas: 40 engineers shared by three pods.
+
+1. Pick **Silico · Pod B** → **Pool**. You see "One search covers every pod in your organisation." and boxes: Skill, Seniority, Availability, Name contains → **Search**.
+2. Skill `.NET`, Seniority **Junior** → Search. You see "2 results": **Huỳnh Bảo An** (assigned; "active in your pod", "active in 1 other pod", "**contacted this week by another pod**") and Lê Minh Nhi (Available from a date).
+3. Pick **Silico · Pod A**, same search. An now reads "active in your pod, active in 1 other pod", "contacted this week by **your** pod". Nhi has no contact line.
+4. As Pod A open **Lê Minh Nhi** → **Log contact**. You come back to her profile.
+5. Pick **Pod B**, search again: Nhi now shows "contacted this week by another pod". Her profile shows the same orange line.
+6. Notes are private: as Pod A open An → tab **Notes** → type a note → **Save note**. It shows under Notes ("Only your pod can see these."). As Pod B the same tab says "No notes yet."
+
+Never shown anywhere: another pod's name. Carbon Bank has one pod, so this only plays with Silico.
+
+**Failure paths to try**
+- A candidate id that doesn't exist, or `/candidates/not-a-uuid`: the same "Not found" page (404).
+- Skill `Go` does not find "Django" (whole skill only).
+- Pod B on an engineer another pod has **placed**: no Log contact (3.7).
+
+**Console:** `pool_search` (counts, latency), `contact_logged`, `pod_note_added`. The other pod's id shows as `another-pod`. (Known: Pod B can still see *that* Pod A added a note; B-39.)
+
+*Source: row 01 (console: row 04). Proof 01.*
+
+### 3.4 Hidden candidate (HR exec only)
+
+**Available on:** main and full-app.
+**Setup:** fresh seed. The hidden person is "Vũ Minh Khải", tier `exec_band_L9`.
+
+1. Pick **Carbon Bank · HR exec** → **Overview**. You see "Candidates visible: 16" and a block "**Restricted (visible to HR exec only)**" with the name and `exec_band_L9`.
+2. **Pool** → Name contains `Khải` → Search. HR: "1 result".
+3. Pick **Carbon Bank · Recruiter** → Overview: "Candidates visible: 15", no Restricted block. Pool → Name contains `Khải` → "0 results No one matches."
+4. As the recruiter open HR's profile URL (copy it from HR's address bar). You see "Not found There is nothing here." (404). A made-up id gives the exact same page, so nobody can tell the person exists.
+
+**Failure paths to try**
+- Recruiter fixes an import row with the hidden person's email → "Held for HR review" (3.2).
+- Full-app only: recruiter opens `…/candidates/<hidden id>/blind` → 404 (HR → 200); adds the hidden id to a shortlist → "Not found" (404). Screening for skill `Treasury`: recruiter "No candidates match these filters."; HR "1 candidates will be screened".
+
+**Console:** a recruiter's console shows `hidden` where the id would be.
+
+*Source: rows 01, 05, 08, 09, 15. Proofs 01, 05. Known issues B-30 and B-35 (main only): section 6.*
+
+### 3.5 Hire → payroll hand-off, including the lock (Carbon Bank)
+
+**Available on:** main and full-app (identical).
+**Setup:** the three imports of 3.1 (the candidate is in them). PeopleCore lock on **auto** (default). Candidate: **Bùi Hải Phong**. Fake IDs from `fixtures/clinic_task2_ids.md`: valid `999705132188`, typo `99970532188` (a digit dropped).
+
+1. Pick **Carbon Bank · Recruiter** → **Pool** → Name contains `Phong` → open **Bùi Hải Phong** (first of 3).
+2. Tab **Hire** → "Record accepted offer": National ID, Branch (choose `CB-HN-01`), Start date (e.g. 2027-01-15) → **Record offer**, with the **typo** ID.
+3. You see the form again with "**National ID must be 12 digits**" (the number is not echoed). Sidebar → **Hires**: Phong is `rejected`.
+4. Open http://localhost:8001/sim/peoplecore. You see "Payroll lock … Not locked: hand-offs are accepted · Mode: auto" and the next real window (the 23rd 00:00 for 48 h, Vietnam time). Press **on**. You see "Payroll lock LOCKED: hand-off writes are refused (423), directory reads still work · Mode: on".
+5. Back on Phong's **Hire** tab type the **valid** ID, branch, date → **Record offer**. You land on **Hires**.
+6. After a couple of seconds Phong shows `held` and "**Waiting for the payroll lock to lift**". Not failed, just waiting.
+7. In the sim press **off**. Within 5 seconds Phong turns `sent` (ID shown as `•••••••••188`). In the sim, **Received hires** lists it: masked ID, `CB-HN-01`, time.
+8. Press **auto** to put the lock back.
+
+Also on **Hires** (fresh seed): three seeded hires waiting with a **Confirm** form: Hồ Văn Trang (valid ID `999292724925`), Hồ Ngọc Quân (11-digit ID: the bad one) and Lê Thanh Khánh (the payroll-lock demo; ID `999913941750`). Type the ID, pick a branch and a date → **Confirm**. Trang goes validated → queued → sent.
+
+**Failure paths to try**
+- Typo ID (step 3). Empty ID on Confirm: "National ID is required". Quân's 11 digits: "National ID must be 12 digits".
+- The same valid ID for a second candidate after the first was sent: rejected with "… already on a PeopleCore worker" (or already queued).
+- Lock on, then record: held (step 6). A hold never counts as a failed try.
+- **Retry** and **Cancel hire** appear on a *failed* hire. **UNVERIFIED:** a Carbon Bank hire was never made to fail, so I did not press them (Silico's failed hire: 3.7).
+- `GET /v1/hires/<hire id>` (signed in) gives status, reason, outbox status, attempts; no name or ID. Held: `{"status":"held","reason":"system_locked","outbox_status":"held","attempts":0}`; later `sent`, `done`, `attempts: 1`.
+
+**Console (newest first):** `hire_rejected`, `hire_validated`, `handoff_held`, `handoff_released`, `handoff_sent`. **/impact:** tile *Hand-off to PeopleCore*: "Hires held: 1 · released: 1 · still held now, in your pod: 0 · Hires sent more than once: 0 (must be 0) · Tries used by held hires: 1 try × 1 hire."
+
+**Warning:** on the real 23rd and 24th of a month **auto** is locked for real (until the 25th 00:00 Vietnam time). **UNVERIFIED:** not tried on those dates.
+
+*Source: row 02. Proof 02 (inside 03). Clinic task 2.*
+
+### 3.6 Bench ERP roll-off (Silico)
+
+**Available on:** main and full-app.
+**Setup:** fresh seed. Persona **Silico · Pod B**.
+
+1. **Pool** → Skill `Go`, Seniority **Senior**, Availability **Available** → Search. You see "**0 results** No one matches."
+2. Open http://localhost:8001/sim/bench-erp. You see "Placement webhook: Accepting placements" and an **Engineers** table (ERP id, Seniority, Skills, Client, Roll-off date, ATS answer). Five engineers have a roll-off date; `ERP-ENG-111` is senior, Go, gRPC, AWS, 2026-12-11.
+3. Press **Roll off** on `ERP-ENG-111` **once**. The row says "rolled off", a **Resend** button, and "**202 in N ms**" (about 20 ms).
+4. Back in the app, search again. You see "1 result": **Đặng Thanh Giang**, senior, "**Available from 2026-12-11**", Go, gRPC, AWS. Every pod sees it.
+
+**Failure paths to try**
+- **Resend** sends the same event id again: `202` "duplicate", nothing changes.
+- A forged message (terminal; the secret is read from the compose file, nothing is typed in). Run from the folder of the stack you are using:
+
+~~~bash
+cd /Users/cleon/Development/artifact10
+SECRET=$(grep -o 'BENCH_ERP_EVENTS_SECRET:-[a-z_]*' docker-compose.yml | head -1 | sed 's/.*:-//')
+KEY=$(python3 -c 'import uuid; print(uuid.uuid4())'); TS=$(date +%s)
+BODY='{"type":"engineer.rolled_off","erp_id":"ERP-ENG-137","release_date":"2026-12-10"}'
+SIG="sha256=$(printf '%s.%s.%s' "$TS" "$KEY" "$BODY" | openssl dgst -sha256 -hmac "$SECRET" -r | cut -d' ' -f1)"
+send() { curl -s -w ' %{http_code}\n' http://localhost:8000/v1/erp/events -H "X-Pragmati-Timestamp: $TS" -H "X-Pragmati-Signature: $SIG" -H "Idempotency-Key: $KEY" -H 'Content-Type: application/json' --data-binary "$1"; }
+send "$BODY"                # {"status":"accepted"} 202
+send "$BODY"                # {"status":"duplicate"} 202   (same event again: nothing changes)
+send "${BODY/137/138}"       # {"error":"bad_signature"} 401   (one byte changed, old signature)
+~~~
+
+  (This block was run as written on the main copy: 202, 202 duplicate, 401. The same three checks ran on full-app through an equivalent script.) Also tried: a body signed with the *other* direction's secret → `401 bad_signature`; a signed but invalid body (`erp_id` `nope`) → `422 invalid_event` naming the fields only. A timestamp more than 300 s off → `401 clock_skew`: **UNVERIFIED** by hand (a test covers it).
+
+**Console:** `bench_rolloff_received` (candidate id, latency). **/impact (Silico):** *Roll-offs and placements*: "roll-off received → worker makes the engineer searchable: n = … median … ms (too few for a p95)", plus the fixed line "ATS reply to the ERP (the 202): p95 19 ms, n = 23 — measured in proof_03".
+
+**Trap (B-24, main and full-app):** click **Roll off** once and wait for "202 in N ms". A double-click sends two roll-offs.
+
+*Source: row 03. Proof 03.*
+
+### 3.7 Placement, other pods blocked, withdrawn banner (Silico)
+
+**Available on:** main and full-app.
+**Setup:** fresh seed. The engineer is **Huỳnh Bảo An** (`ERP-ENG-136`, junior .NET): active in Pod A **and** Pod B. Persona **Silico · Pod A**.
+
+1. **Pool** → Skill `.NET`, Seniority **Junior** → open **Huỳnh Bảo An**. Tab **Placement** shows "**Record placement (client confirmed)**" with only a **Start date**.
+2. Pick a date (e.g. 2027-01-15) → **Record placement**. You land on **Placements** (sidebar). The row goes queued → **sent** in a second or two.
+3. In the Bench ERP sim, **Received placements** lists it: hire ref, `ERP-ENG-136`, the date, Signature "**valid**", Answer **201**. No pod name anywhere.
+4. Pick **Silico · Pod B** → **Pool**: a banner "**1 of your pod's submittals were withdrawn in the last 14 days → view**". Click **view**: "Huỳnh Bảo An · time · Withdrawn when another pod placed this candidate".
+5. Open An's profile as Pod B: "**Placed by another pod**" and "**Your pod's submittal was withdrawn**". No Log contact, no Record placement.
+6. **Pod C**, **Pod A** and Carbon Bank see no banner (C had no submittal; A placed).
+7. In the sim press **Roll off** on `ERP-ENG-136`. Pod B's profile of An: "Available from …" and **Log contact** is back.
+
+**Failure paths to try**
+- As Pod B, force it anyway (a second Record placement or a Log contact on a placed engineer): **409**, and `submittal_collision_blocked` in the console. (Tried with direct POSTs, not from the page: the page hides the buttons.)
+- **Bench ERP down:** in the sim press **Fail the next 3 calls** ("Failing the next 3 calls with 503"). Record a placement for another engineer (e.g. Lê Minh Nhi). After about 3–5 seconds it turns `failed`: "**Bench ERP didn't answer**" with **Retry** and **Cancel hire**. The 3 failures are used up by then (the sim says "Accepting placements" again; **Clear** also works). Press **Retry**: it goes `sent`. Console: `webhook_alert`, `hire_retried`, `webhook_delivered`.
+
+**Console:** `hire_validated`, `submittal_withdrawn` (one per other pod), `webhook_delivered`, `submittal_collision_blocked`. **/impact (Silico):** "Placement sent to Bench ERP: n = … median … ms".
+
+*Source: rows 03 and 06. Proofs 03, 06.*
+
+### 3.8 Event console
+
+**Available on:** main and full-app. On every signed-in page, right side, "Events" (click to fold).
+
+1. Do anything (a search is enough). Within 2 seconds the top entry is `pool_search` with `ui_trigger`, `tenant_context` and `properties` (JSON, times in ICT, newest first, last 20).
+2. After `--reset-hires` the list starts at `demo_reset` and a **Show all** box appears.
+
+**Rules to check:** another pod's id reads `another-pod`; an unreadable candidate reads `hidden`; no names, emails, phones or IDs ever. Signed out, `/events/recent` answers 401 "Signed out: pick a persona."
+
+**Known (B-39):** the console is per tenant, so Pod B sees *that* Pod A added a note or ran a screening (ids only). Don't leave it in view while demoing pod privacy.
+
+*Source: row 04 (Artifact 12). Each feature above lists its own event names.*
+
+### 3.9 /impact
+
+**Available on:** main and full-app. Sidebar → **Impact**. Approver personas get 403.
+
+1. Fresh seed: every Carbon Bank tile says "**no events yet**" (never 0).
+2. Run `scripts/demo_activity.sh` (section 6; about 10 s) or do 3.1, 3.5, 3.6, 3.7 by hand. Reload.
+3. **Carbon Bank:** *Imports*, *Hand-off to PeopleCore*, *Personal data in events* ("Contacts and national IDs found in the event log: 0 (scanned N values you can read)"). **Silico:** *Imports* ("no events yet … No Silico board import in this data"), *Roll-offs and placements*, *Personal data in events*.
+4. The header says how many events the figures come from and since when. A p95 appears only from 20 values; below that you see the median and max "too few for a p95".
+
+Read-only: no button changes anything. Signed out → 401.
+
+*Source: row 07. Proof 07.*
+
+### 3.10 Approvals (requisitions)
+
+**Available on:** **full-app only** (main: 404).
+
+**A. Carbon Bank: two approvals, either order**
+1. Pick **Carbon Bank · Recruiter** → **Requisitions**. A fresh seed has two: "Relationship manager, SME" (branch manager already approved) and "Teller, Hai Phong branch". Below: "New requisition".
+2. Title `How-to requisition`, Headcount `1`, Branch `CB-HN-02` → **Create**. You land on its page: "**Waiting for approval**", "Branch manager: waiting", "HQ / Risk: waiting".
+3. Pick **Carbon Bank · HQ/Risk approver** (you land on Requisitions). Open the requisition. You see "Reason (needed to reject)" and **Approve** / **Reject**. Press **Approve**. The page: "HQ / Risk: approved · date time ICT". Still "Waiting for approval".
+4. Pick **Carbon Bank · Branch manager** → open it → **Approve**. The status turns "**Open**", with "opened … ICT" and both steps approved with seconds. (Either order works.)
+
+**B. Reject**
+5. Another new requisition. As Branch manager choose a **Reason** (Budget not available, Headcount freeze, Duplicate request, Role not justified, Other) → **Reject**. Status "**Rejected**", "Branch manager: rejected · … · Headcount freeze". If the risk approver then tries to approve: 409.
+
+**C. Silico: the client opens a seat**
+6. Open http://localhost:8001/sim/bench-erp → **Seats**. Type Pod id `pod-a`, Title `Senior Go engineer`, Headcount `2` → **Open seat**. The new row says "**202 in N ms**".
+7. Pick **Silico · Pod A** → **Requisitions**: "Senior Go engineer · 2 · **Open** · Opened by the client's ERP". Its page says "The client opened this seat in its own ERP, so it needed no approval here." Pod B and C: "Your pod has no requisitions yet."; the same URL as Pod B → 404.
+8. The sim's **Resend** (same event id) leaves one requisition. Two seats come pre-listed: `ERP-SEAT-0001` (opens for Pod A) and `ERP-SEAT-0002` (Pod B): press **Send**.
+
+**Failure paths to try**
+- Reject without a reason → "**Choose a reason to reject.**" (422).
+- Decide twice (a finished step, or after a reject) → 409; a decision can't be changed.
+- Recruiter has no Approve/Reject buttons; forcing the POST → 403. Branch manager creating a requisition → 403. Headcount `0` → "Headcount must be a number from 1 to 50."
+- Seat for a pod that doesn't exist (Pod id `pod-z`): the sim row says "**422 in N ms**" and no requisition appears.
+
+**Console:** requisition and decision events (ids and codes, never the title). `/requisitions` lists each step with its time.
+
+*Source: row 10. Proof 10.*
+
+### 3.11 Blind CV
+
+**Available on:** **full-app only** (main: no `/blind` page).
+**Setup:** the three imports of 3.1 (Carbon Bank); or a fresh seed for Silico.
+
+1. **Carbon Bank · Recruiter** → open **Bùi Hải Phong** → tab **CV**. You see the CV and two links: "**Blind CV (what a guest will see)**" and "Add to shortlist".
+2. Click **Blind CV**. Page "Blind CV: What a guest will see. Personal details are replaced by placeholders such as [NAME]." The CV reads "Họ tên / Name: [NAME] …" with the rest intact.
+3. **Silico · Pod A**, same on Huỳnh Bảo An: `[NAME]` and `[EMPLOYER]` (Silico also hides employers; Carbon Bank hides salary instead. That is per-client configuration).
+4. Want nasty CVs? `docker compose -p ats-fullapp exec -T app python scripts/cv_pii_board.py --tenant carbon_bank > cv_pii.csv` makes a TopDev file of tricky cases (odd phone forms, IDs, profile URLs). **UNVERIFIED:** I did not import it by hand (proof 08 does).
+
+**Failure paths to try**
+- Hidden candidate: recruiter → 404, HR exec → 200.
+- A CV that can't be masked safely shows "**This CV couldn't be masked safely, so it isn't shown. Nothing was shared.**" **UNVERIFIED:** I found no input that triggers it by hand.
+
+**Console:** `cv_masked` (counts per placeholder kind, never the values).
+
+*Source: row 08. Proof 08.*
+
+### 3.12 Guest review links
+
+**Available on:** **full-app only** (main: no Shortlists).
+**Setup:** Carbon Bank imports done. Use a **private window** for the guest, so the persona cookie doesn't interfere.
+
+1. **Carbon Bank · Recruiter** → sidebar **Shortlists** → "New shortlist": Title `How-to shortlist` (internal; the reviewer never sees it) → **Create**.
+2. Open **Bùi Hải Phong** → tab **CV** → **Add to shortlist** → on the list press **Add here**. The shortlist page lists "Bùi Hải Phong" with **Remove**.
+3. On the shortlist page, "New link (one per reviewer)": Reviewer `Reviewer one`, pick **24 hours** or **72 hours** → **Create link**. You see "**Link created**" and the full URL **once**. Copy it now. (It starts with `http://localhost:8000/g/…`. Treat it as a password.)
+4. Private window → paste the URL. You land on "**Candidates to review**" → "Candidate 1". Click it: the masked CV and "Your decision": **Approve** / **Reject**, **Reason**, optional **Comment** (500 characters) → **Send**.
+5. Approve with reason "good match" → back on the item; the list shows "your decision: approve (good match)".
+6. Back as the recruiter: the shortlist page shows "Reviewer one · active · until …", "Last opened …", and "Bùi Hải Phong: approve (good match), time · latest" with the comment. **These times are in UTC** (the rest of the app uses ICT).
+7. Press **Revoke**. The guest's window now says "Open the review link you were sent." (410). Opening the link again: 410.
+
+Reasons: approve = strong match, good match, no reason; reject = skills gap, experience level, availability, budget, location, other.
+
+**Failure paths to try**
+- Reject with no reason, or Reject with "good match": 422 "Check the form: pick a decision and a reason that goes with it; a comment can be at most 500 characters."
+- Change one letter of the link: 404. Guest opens `/pool`, `/shortlists` or a profile: 401. A guest item that isn't on the list: 404.
+- Another pod's persona on the shortlist URL: 404. Adding the hidden candidate: 404; adding one already listed: 409 "This candidate is already on the shortlist."
+- Remove (the button on the shortlist) → "No candidates yet."
+- **UNVERIFIED:** an expired link (needs the wait); two links on the same list.
+
+**Console:** `guest_link_created`, `guest_link_opened`, `cv_masked`, `guest_cv_viewed`, `guest_decision_recorded`, `guest_link_revoked`, `guest_link_refused`. Never the token or the comment.
+
+*Source: row 09. Proof 09.*
+
+### 3.13 AI screening (stand-in mode)
+
+**Available on:** **full-app only**. In this mode no network call is made and nothing costs money (`AI_SCORING_LIVE` is 0). The stand-in is a fixed rule, not an AI: it checks the wiring, not the quality.
+**Setup:** an **Open** requisition: the one from 3.10 (Carbon Bank, after both approvals) or a Silico seat (Pod A). Carbon Bank imports done.
+
+1. **Carbon Bank · Recruiter** → **Requisitions** → open the Open requisition. Section **Screening**: up to 8 boxes. Type `Knows AML and KYC rules` and `At least 5 years in compliance` → **Save criteria**.
+2. "Screen candidates": Skill `AML` (Seniority and Availability **Any**) → **Screen**. A panel says "**7 candidates will be screened against 2 criteria. Stand-in scorer: no cost, not AI**" with the button **Screen 7 candidates**.
+3. Press it. The run page says "N of 7 candidates done · in progress", then "**7 of 7 candidates done · finished**". Each candidate: "Candidate · Band B · score 54", a line per criterion and the quoted evidence from the masked CV. (In my run the stand-in gave every one of them B / 54: that is how it is, not a bug.)
+4. Filters on the run page: **Criterion** (pick 1), **Score at least**, **Sort by this criterion** → **Apply**. With "All" selected it says "Pick one criterion to filter by score or to sort: with "All", every result is shown in band order."
+5. Back on the requisition, "**Past runs**": "finished · 7 candidates · 0 cache hits".
+6. **Silico · Pod A**, on its seat: criteria `Production experience with Go`, `Has mentored other engineers`; Skill `Go`, Seniority **Senior** → 2 candidates. Run it **again**: the new run says "2 cache hits" and each candidate shows "cached" (a repeat CV costs 0).
+
+**Failure paths to try**
+- A criterion shorter than 3 characters: "Each criterion must be 3 to 120 characters."
+- A criterion with an email or phone: "Criteria can't contain contact details or ids".
+- Hidden candidate: skill `Treasury` → recruiter "No candidates match these filters."; HR "1 candidates will be screened".
+- Another pod's run URL → 404.
+- **UNVERIFIED:** the prompt-injection CVs (`fixtures/screening/`; only the tests load them) and the "possible instructions in CV" flag.
+
+**Console:** `screening_evaluated`, `cv_masked`, `screening_run_finished`, `screening_refused` (ids and outcomes; no scores or quotes).
+
+**Live mode (real AI, real money): not here.** Two opt-in scripts: `scripts/live_smoke_15.sh` and `scripts/live_calibrate_15.sh`. They read the key from `.env.live` only (gitignored), run on the **test** database, and cap spending. The key goes **only** in `.env.live`: never in `.env`, never in chat, never in this file. Safe any time: `scripts/live_smoke_15.sh --dry-run` wipes and re-seeds the **test** database, prints what it *would* send and the budget math (budget 0.25, cap 5.00), and sends nothing (run, verified). The live runs themselves: **UNVERIFIED** (never run, on purpose).
+
+*Source: row 15. Proof 15.*
+
+---
+
+## 4. Simulators (port 8001; any persona cookie)
+
+### 4.1 PeopleCore (Carbon Bank payroll): http://localhost:8001/sim/peoplecore
+
+| Control | What it does |
+| --- | --- |
+| **Payroll lock** line | "Not locked: hand-offs are accepted" or "LOCKED: hand-off writes are refused (423), directory reads still work"; the mode, the next monthly window, and "Now". |
+| **auto** | Follows the calendar: locked from the 23rd 00:00 for 48 hours (Vietnam time). |
+| **on** | Locked now, whatever the date. New hires become `held`. |
+| **off** | Open now, whatever the date. Held hires are sent within 5 s. |
+| **Received hires** table | Every hire it accepted: masked national ID, branch, time (ICT). No names. |
+
+Directory reads (is this ID already a worker?) work even while locked. The sim's own API needs a bearer key and is only for the app; don't call it by hand.
+
+### 4.2 Bench ERP (Silico): http://localhost:8001/sim/bench-erp
+
+| Control | What it does |
+| --- | --- |
+| **Placement webhook** line | "Accepting placements", or "Failing the next N calls with 503". |
+| **Fail the next 3 calls** | The next 3 placement sends from the ATS answer 503. Use it to show a failed hire. |
+| **Clear** | Cancels the failing. |
+| **Engineers** table | ERP id, seniority, skills, client, roll-off date (the 5 scheduled first), the button, "ATS answer". |
+| **Roll off** | Sends a signed `engineer.rolled_off` to the ATS. Row shows "rolled off" and "202 in N ms". **Click once** (B-24). |
+| **Resend** | Sends the same event id again: `202` duplicate, nothing changes. |
+| **Seats** (full-app only) | Pod id + Title + Headcount + **Open seat**: sends a signed `seat.opened`. Row shows "ATS answer". **Send** / **Resend** on a listed seat. A wrong pod id → 422. |
+| **Received placements** | Every placement the ATS sent: time, hire ref, ERP id, start date, Signature (valid), Answer (201 first time, 200 repeat, 503 while failing). No pod names. |
+
+### 4.3 Fake OpenRouter
+Lives on the same port (`/chat/completions`) and is used only by the automated tests. No page, nothing to click. **UNVERIFIED** by hand.
+
+---
+
+## 5. Proofs and tests
+
+Commands run from `/Users/cleon/Development/artifact10` with the stack up. A proof script prints PASS/FAIL lines and ends with `PROOF-NN live checks: ALL PASS`, exit 0. **Every proof except proof_02 wipes the demo DB** and leaves a fresh seed (so /impact is empty afterwards): run `demo_activity.sh` last.
+
+### 5.1 Full-app (measured Dec 9)
+
+| Command | Takes | A pass looks like |
+| --- | --- | --- |
+| `scripts/run_proofs.sh` (all ten, one after another; `scripts/run_proofs.sh 07 09` for some) | **340 s (5 min 40 s)** | Ten lines `PROOF-NN live checks: ALL PASS`, each followed by "(counted in its log: N PASS lines, 0 FAIL lines)" |
+| `docker compose -p ats-fullapp exec app pytest` | **255 s (4 min 15 s)** | `1517 passed, 1 warning in 255.33s` (the warning is a harmless OpenTelemetry deprecation) |
+| `scripts/smoke_00.sh` | about 7 s | `PASS: AC-00-01` |
+
+PASS lines per proof: 01 → 61, 02 → 63, 03 → 129 (includes 02: don't add both), 05 → 27, 06 → 37, 07 → 78, 08 → 78, 09 → 141, 10 → 113, 15 → 90. The README still says "768 passed": that is main's number. Full-app's is 1517.
+
+### 5.2 Main (measured Dec 9, on the throwaway copy)
+
+Run each from the main folder with `COMPOSE_PROJECT_NAME` set to the stack (1.4). Main has no `run_proofs.sh`.
+
+| Command | Took | Result |
+| --- | --- | --- |
+| `scripts/smoke_00.sh` | 7 s | `PASS: AC-00-01` |
+| `scripts/proof_01.sh` | 8 s | ALL PASS |
+| `scripts/proof_03.sh` (includes proof_02) | 54 s | ALL PASS |
+| `scripts/proof_05.sh` | 5 s | ALL PASS on the first run (see B-28) |
+| `scripts/proof_06.sh` | 4 s | `PROOF-06: 34 PASS / 0 FAIL`, ALL PASS (see B-29) |
+| `scripts/proof_07.sh` | 23 s | `PROOF-07: 78 PASS / 0 FAIL`, ALL PASS |
+| `docker compose exec app pytest` | 124 s | `768 passed, 1 warning in 123.23s` |
+
+I did not count the PASS lines of each main proof (README's counts: 01 → 61, 03 → 129, 05 → 27, 06 → 34, 07 → 78). `proof_02.sh` alone was not run on main (it runs inside 03).
+
+### 5.3 Known flakes
+
+- **B-28 (main only):** PROOF-05's second fix POST can race the worker: the answer is "Already imported." instead of "Already being imported.", and the check fails. **Rerun PROOF-05 once.** (Fixed on full-app. Passed first time on main on Dec 9.)
+- **B-29 (main only):** PROOF-06 prints **34** PASS for 37 checks (the page scans are counted in a subshell). A failing page scan would not turn the total red, so on main read the PASS/FAIL lines, not just the total. Full-app prints 37 / 0.
+- **Clock skew (B-37, main and full-app, not fixed):** `tests/test_bench_erp_sim.py::test_bench_sim_clock_skew_over_300_s_is_401[301]` fails once in a while (it plants "now + 301 s" and rounding can make that exactly 300). **Run the suite once more**; it passes. It passed on Dec 9 in all runs.
+
+---
+
+## 6. Recording runbook (main only)
+
+The recording is done on **main**, checked out in the artifact10 folder (project `artifact10`). The order that works (verified end to end on the throwaway copy with the same commands, except the checkout):
+
+1. Stop everything else: `docker compose -p ats-fullapp down` (and `docker compose -p main-proof down -v` if that copy exists).
+2. `git status` clean (commit first), then `git checkout main`. **UNVERIFIED** (see 1.3).
+3. `docker compose up --build -d`. Ready when `curl -s http://localhost:8000/healthz` prints `{"ok":true}`.
+4. `scripts/smoke_00.sh` → `PASS: AC-00-01`.
+5. (Only if you want the proofs.) `scripts/proof_01.sh` … `proof_07.sh`. They wipe the DB.
+6. `docker compose exec app python -m app.seed --reset` if the DB has leftovers (a proof leaves it freshly seeded already).
+7. `scripts/demo_activity.sh` **last** (about 10 s). It prints "demo_activity: done". It drives only real routes: the three board imports, a new Carbon Bank hire held by the lock then sent, the Silico roll-off of `ERP-ENG-138` and a Pod A placement for `ERP-ENG-100`. A second run on the same DB refuses ("this database already has its imports"): reset first if you must.
+8. Open http://localhost:8000/impact and record. The lock is back on `auto`.
+
+Story cases it leaves untouched for you: `ERP-ENG-111` (roll off, Đặng Thanh Giang), `ERP-ENG-136` (two-pod placement, Huỳnh Bảo An), `ERP-ENG-137`, the three seeded hires, and the five task-2 candidates (imported by the script). Already used by the script, so don't show them as new: `ERP-ENG-138` (rolled off) and `ERP-ENG-100` (placed).
+
+### Known issues on main (read before pressing record)
+
+| Item | What happens | What to avoid on camera |
+| --- | --- | --- |
+| **B-24** | Double-clicking **Roll off** sends two roll-offs: two events in the console, the impact count doubles. (Found by reading the code; not reproduced.) | Click **Roll off** **once** and wait for "202 in N ms". To show it again use **Resend** (idempotent). Don't refresh right after a click. |
+| **B-28** | PROOF-05 can fail its second fix check on a race ("Already imported." vs "Already being imported."). Both answers are right. | If you show proofs, run PROOF-05 and **rerun it once** if that check fails. Don't call a first-run fail a bug. |
+| **B-29** | PROOF-06's closing line says "34 PASS" for 37 checks; a failing page scan wouldn't be counted. | Don't read the total aloud as "37". Show the PASS lines, or say "34 counted, 3 log scans printed". Seen Dec 9: 34 PASS / 0 FAIL. |
+| **B-30** | If the **HR exec fixes** a recruiter's review row using the hidden candidate's contact, the recruiter's job page, poll and console reveal a merge into someone they can't see. (Needs an HR-exec fix; no clinic task does it. Fixed on full-app; not reproduced on main.) | **Don't fix any review row as HR exec** with the hidden candidate's email or phone. The recruiter-side hold ("Held for HR review") is fine to show. |
+| **B-35** | If the **HR exec uploads** a file where one row matches a regular candidate by email and the hidden candidate by phone (or the reverse), the recruiter sees that row (reason `matches_two_candidates` and the contacts), which tells them a hidden person exists. (Fixed on full-app; not reproduced on main.) | **Don't merge or import into the hidden candidate as HR**, and don't upload as HR a file whose rows match two people. Upload as the **recruiter** (the three fixtures are fine). |
+| B-39 (also reachable) | The console shows *that* another pod acted (ids only). | Keep the console folded or off-screen while you switch pods during the notes and contact steps. |
+| B-38 (also reachable) | Some Silico "junior" CVs claim 8–10 years (I saw 8 on a junior). | Don't open a junior's CV and call them junior on camera; search by skill instead. |
+
+---
+
+## Unverified (delete a line when you've done it)
+
+1. **Nothing was clicked in a browser.** Looks, layout, the live refresh of job rows, hire rows and the console panel, and the **private window** guest step were not seen. Responses were checked over HTTP.
+2. **Main from the artifact10 folder** (checkout main + `docker compose up`): not run (1.3, and 6 step 2). The throwaway copy was used.
+3. `--reset-hires` on main.
+4. Carbon Bank **Retry** / **Cancel hire** buttons (a failed Carbon Bank hire was never made). Silico's Retry was pressed.
+5. The real **23rd–24th lock window** with `auto`.
+6. A **clock-skew** 401 by hand.
+7. The "**couldn't be masked safely**" blind-CV message; importing the `cv_pii_board.py` file by hand.
+8. An **expired** guest link; a second link on one list.
+9. The **prompt-injection** flag in screening; **live AI mode** (both live scripts; only `--dry-run` of the smoke one was run).
+10. **B-24, B-30 and B-35** are taken from the backlog notes, not reproduced on main.
+11. Per-proof PASS counts on main were not counted (`ALL PASS` was seen).
+12. The fake OpenRouter endpoint by hand.
