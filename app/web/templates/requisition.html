@@ -33,4 +33,41 @@
       <button type="submit" name="decision" value="reject" class="btn" data-action="reject">Reject</button>
     </form>
   {% endif %}
+
+  {% if can_screen %}
+  <h2>Screening</h2>
+  {# htmx 4: hx-* on the form that fires. A refusal (422) is swapped into the target; a save answers HX-Redirect. #}
+  <form method="post" action="/requisitions/{{ r.id }}/criteria" hx-post="/requisitions/{{ r.id }}/criteria" hx-target="#criteria-error" hx-swap="innerHTML" data-form="criteria">
+    <p class="muted">Up to 8 criteria, one per box, 3 to 120 characters each. No contact details or ids.</p>
+    {% for text in criteria_inputs %}<p><input name="lines" value="{{ text }}" maxlength="120" aria-label="Criterion {{ loop.index }}"></p>{% endfor %}
+    <button type="submit" class="btn" data-action="save-criteria">Save criteria</button>
+    <span id="criteria-error" aria-live="polite"></span>
+  </form>
+  {% if criteria %}
+  <h3>Screen candidates</h3>
+  <form method="post" action="/requisitions/{{ r.id }}/screenings/preview" hx-post="/requisitions/{{ r.id }}/screenings/preview" hx-target="#screening-confirm" hx-swap="innerHTML" data-form="screen-filters">
+    <label>Skill <input name="skill"></label>
+    <label>Seniority
+      <select name="seniority"><option value="">Any</option>{% for level in ("junior", "mid", "senior") %}<option value="{{ level }}">{{ level | capitalize }}</option>{% endfor %}</select>
+    </label>
+    <label>Availability
+      <select name="availability"><option value="">Any</option><option value="available">Available</option><option value="assigned">Assigned</option></select>
+    </label>
+    <button type="submit" class="btn primary" data-action="screen-preview">Screen</button>
+  </form>
+  <div id="screening-confirm" aria-live="polite"></div>
+  {% endif %}
+  {% if runs %}
+  <h3>Past runs</h3>
+  <ul data-runs>
+    {% for run in runs %}
+    <li data-run="{{ run.id }}" data-finished="{{ 'yes' if run.finished_at else 'no' }}">
+      <a href="/requisitions/{{ r.id }}/screenings/{{ run.id }}">{{ run.created_at.strftime("%d %b %Y %H:%M") }} ICT</a>
+      · {% if run.halted_reason %}halted ({{ run.halted_reason }}){% elif run.finished_at %}finished{% else %}in progress{% endif %}
+      · {{ run.candidates }} candidates · {{ run.cache_hits }} cache hits{% if run.cost_usd %} · cost ${{ run.cost_usd }}{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% endif %}
 {% endblock %}

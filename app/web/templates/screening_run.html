@@ -2,24 +2,17 @@
 {% block content %}
 <h1>Screening run</h1>
 <p><a href="/requisitions/{{ requisition_id }}">Back to the requisition</a></p>
-<p data-run="{{ run.id }}" data-finished="{{ 'yes' if run.finished_at else 'no' }}">{{ run.candidates }} candidates · {{ 'finished' if run.finished_at else 'in progress' }}</p>
-{% if halt_text %}<p data-halted="{{ run.halted_reason }}" role="alert">{{ halt_text }} Nothing more is sent for this run.</p>{% endif %}
-<ol>
-  {% for r in run.results %}
-  <li data-result="{{ r.candidate_id }}" data-status="{{ r.status }}" data-chunks="{{ r.chunks }}"{% if r.band %} data-band="{{ r.band }}" data-score="{{ r.score }}"{% endif %}>
-    <a href="/candidates/{{ r.candidate_id }}">Candidate</a> · {{ r.text }}
-    {% if r.flagged_lines %}<span data-flag="instructions">possible instructions in CV</span>{% endif %}
-    {% if r.chunks > 1 %}<span>{{ r.chunks }} chunks</span>{% endif %}
-    {% if r.per_criterion %}
-    <ol>
-      {% for c in r.per_criterion %}
-      <li data-criterion="{{ loop.index }}" data-criterion-score="{{ c.score }}">{{ run.criteria[loop.index0] }}: {% if c.quotes %}{{ c.score }}{% else %}Insufficient evidence{% endif %}
-        {% for q in c.quotes %}<blockquote>{{ q }}</blockquote>{% endfor %}
-      </li>
-      {% endfor %}
-    </ol>
-    {% endif %}
-  </li>
-  {% endfor %}
-</ol>
+{# Filter and sort read the stored results only: a plain GET, no model call. #}
+<form method="get" data-form="run-filter">
+  <label>Criterion
+    <select name="criterion">
+      <option value="">All</option>
+      {% for text in run.criteria %}<option value="{{ loop.index }}"{% if shown.criterion == loop.index %} selected{% endif %}>{{ loop.index }}. {{ text }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Score at least <input type="number" name="min" min="0" max="100" value="{{ shown.min if shown.min is not none else '' }}"></label>
+  <label><input type="checkbox" name="sort" value="criterion"{% if shown.sort %} checked{% endif %}> Sort by this criterion</label>
+  <button type="submit">Apply</button>
+</form>
+{% include "_screening_results.html" %}
 {% endblock %}

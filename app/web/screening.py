@@ -12,7 +12,9 @@ from decimal import ROUND_CEILING, Decimal
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Form, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from urllib.parse import urlencode
+
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from app.adapters import scoring
 from app.core import screening
@@ -72,6 +74,13 @@ def _ids(*values: str) -> list[str] | None:
         return None
 
 
+def _go(request: Request, url: str):
+    """Send the browser on: a 303, or HX-Redirect for an htmx form (fetch() would follow a 303 and swap the page into it)."""
+    if "HX-Request" in request.headers:
+        return Response(status_code=200, headers={"HX-Redirect": url})
+    return RedirectResponse(url, status_code=303)
+
+
 def _fragment(attr: str, code: str, text: str) -> HTMLResponse:
     return HTMLResponse(f'<p {attr}="{code}" role="alert">{html.escape(text, quote=False)}</p>', status_code=422)
 
@@ -91,7 +100,7 @@ def save_criteria(request: Request, requisition_id: str, persona: Viewer,
         found = conn.execute("update requisitions set criteria = %s where id = %s returning id", (kept, ids[0])).fetchone()
     if found is None:
         return _not_found(request, persona)
-    return RedirectResponse(f"/requisitions/{ids[0]}", status_code=303)
+    return _go(request, f"/requisitions/{ids[0]}")
 
 
 def _plan(persona: Persona, requisition_id: str, form: dict, start: bool):
@@ -146,12 +155,30 @@ def start(request: Request, requisition_id: str, persona: Viewer, skill: FilterF
         return _fragment("data-refused", refused, START_REFUSED[refused])
     if plan is None:
         return _not_found(request, persona)
-    return RedirectResponse(f"/requisitions/{ids[0]}/screenings/{run_id}", status_code=303)
+    return _go(request, f"/requisitions/{ids[0]}/screenings/{run_id}")
+
+
+def _int(value: str | None, low: int, high: int) -> int | None:
+    """A whole number in low..high, else None: a bad filter value is ignored, never a 500."""
+    try:
+        n = int(value)
+    except (TypeError, ValueError):
+        return None
+    return n if low <= n <= high else None
+
+
+def _criterion_score(result: dict, n: int) -> int | None:
+    """Criterion n's score as the band counts it (no valid quote = 0, FR-15-10); None if the result has no per-criterion data."""
+    shown = result["per_criterion"]
+    if not shown or n > len(shown):
+        return None
+    return shown[n - 1]["score"] if shown[n - 1]["quotes"] else 0
 
 
 @router.get("/requisitions/{requisition_id}/screenings/{run_id}",
-            summary="A run's results (masked quotes only); 404 for another pod's or tenant's run")
-def run_page(request: Request, requisition_id: str, run_id: str, persona: Viewer):
+            summary="A run's results (masked quotes only), ?criterion=N&min=M filters, sort=criterion sorts; 404 for another pod's run")
+def run_page(request: Request, requisition_id: str, run_id: str, persona: Viewer, criterion: str | None = None,
+             min: str | None = None, sort: str | None = None):
     ids = _ids(requisition_id, run_id)
     if ids is None or persona.role not in SCREENERS:
         return _not_found(request, persona)
@@ -161,5 +188,19 @@ def run_page(request: Request, requisition_id: str, run_id: str, persona: Viewer
         return _not_found(request, persona)
     for r in run["results"]:
         r["text"] = status_text(r)
-    return _render(request, persona, "screening_run.html", requisition_id=ids[0], run=run,
-                   halt_text=HALT_TEXT.get(run["halted_reason"]))
+    total = len(run["results"])
+    done = sum(r["status"] not in ("pending", "running") for r in run["results"])
+    n, low = _int(criterion, 1, len(run["criteria"])), _int(min, 0, 100)
+    by_score = n is not None and sort == "criterion"
+    if n is not None and low is not None:  # stored rows only: no model call
+        run["results"] = [r for r in run["results"] if (_criterion_score(r, n) is not None and _criterion_score(r, n) >= low)]
+    if by_score:  # stable: ties and results without per-criterion data keep the band order
+        run["results"].sort(key=lambda r: (_criterion_score(r, n) is None, -(_criterion_score(r, n) or 0)))
+    shown = {"criterion": n, "min": low if n is not None else None, "sort": "criterion" if by_score else None}
+    query = urlencode({k: v for k, v in shown.items() if v is not None})
+    context = {"requisition_id": ids[0], "run": run, "halt_text": HALT_TEXT.get(run["halted_reason"]), "total": total,
+               "done": done, "shown": shown,
+               "poll_url": f"/requisitions/{ids[0]}/screenings/{ids[1]}" + (f"?{query}" if query else "")}
+    if "HX-Request" in request.headers:  # a poll: only the part that changes
+        return templates.TemplateResponse(request, "_screening_results.html", context)
+    return _render(request, persona, "screening_run.html", **context)

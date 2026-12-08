@@ -14,7 +14,7 @@ import re
 import psycopg
 import pytest
 
-from conftest import (add_candidates, admin_dsn, new_requisition, page_results, run_page, run_worker, start_run)
+from conftest import (add_candidates, admin_dsn, login, new_requisition, page_results, run_page, run_worker, start_run)
 
 # Stand-in scores against CRITERIA (React production experience / Leads code reviews / Vietnamese and English):
 CVS = {
@@ -85,3 +85,56 @@ def test_pages_bad_filter_values_are_refused_or_ignored_not_500(ranked, client):
     rid, run_id, _ = ranked
     for params in ({"criterion": 9}, {"criterion": "x"}, {"min": 101, "criterion": 1}, {"sort": "band;drop"}):
         assert run_page(client, rid, run_id, **params).status_code in (200, 422), params
+
+
+def test_pages_requisition_page_has_criteria_and_screen_forms(fresh_db, client):
+    rid = new_requisition(client)
+    page = client.get(f"/requisitions/{rid}").text
+    assert 'data-form="criteria"' in page and 'data-form="screen-filters"' in page
+
+
+def test_pages_unfinished_run_polls_and_finished_stops(fresh_db, client):
+    rid = new_requisition(client)
+    with psycopg.connect(admin_dsn(), autocommit=True) as admin:
+        add_candidates(admin, "silico", 2)
+    run_id = start_run(client, rid)
+    waiting = client.get(f"/requisitions/{rid}/screenings/{run_id}?criterion=2&min=50", headers={"HX-Request": "true"})
+    assert "<html" not in waiting.text  # a poll gets only the part that changes
+    assert "hx-trigger" in waiting.text and "criterion=2&amp;min=50" in waiting.text  # the poll keeps the filter
+    run_worker()
+    assert "hx-trigger" not in client.get(f"/requisitions/{rid}/screenings/{run_id}", headers={"HX-Request": "true"}).text
+
+
+def test_pages_malformed_output_has_no_try_again():
+    from app.web.screening import status_text
+    base = {"status": "failed", "band": None, "score": None}
+    assert status_text({**base, "reason_code": "malformed_output"}) == "Screening failed: malformed_output"
+    assert status_text({**base, "reason_code": "timeout"}).endswith("try again")
+
+
+def test_pages_past_runs_list_is_pod_scoped_newest_first(fresh_db, client):
+    rid = new_requisition(client)  # Pod A
+    with psycopg.connect(admin_dsn(), autocommit=True) as admin:
+        add_candidates(admin, "silico", 1)
+    first = start_run(client, rid)
+    run_worker()
+    with psycopg.connect(admin_dsn(), autocommit=True) as admin:
+        add_candidates(admin, "silico", 1)  # a different candidate set, so Start makes a second run
+    second = start_run(client, rid)
+    page = client.get(f"/requisitions/{rid}").text
+    listed = re.findall(r'<li data-run="([0-9a-f-]{36})"', page)
+    assert listed == [second, first]
+    assert f'/requisitions/{rid}/screenings/{first}"' in page
+    login(client, "silico_pod_b")
+    assert client.get(f"/requisitions/{rid}").status_code == 404  # Pod A's requisition: no list, no ids
+    own = new_requisition(client, "silico_pod_b")
+    assert "data-runs" not in client.get(f"/requisitions/{own}").text
+
+
+def test_pages_criterion_filter_takes_only_an_index_of_the_runs_criteria(ranked, client):
+    rid, run_id, _ = ranked
+    for bad in ("<script>alert(1)</script>", "99", "0", "-1", "2'--"):
+        text = run_page(client, rid, run_id, criterion=bad, min=0).text
+        assert "<script>alert" not in text and "alert(1)" not in text and "'--" not in text, bad  # never echoed
+        assert "(criterion " not in text, bad  # not applied
+    assert "(criterion 2)" in run_page(client, rid, run_id, criterion=2, min=0).text

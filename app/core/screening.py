@@ -304,6 +304,20 @@ def start_run(conn, plan: RunPlan, scorer) -> str:
     return run_id
 
 
+def list_runs(conn, requisition_id: str) -> list[dict]:
+    """The requisition's runs as the caller may see them (RLS: their tenant and pod only), newest first, each with the
+    cost and cache hits of the results they can see."""
+    cur = conn.execute(
+        """
+        select r.id::text, r.created_at, r.finished_at, r.halted_reason, r.candidates, r.model_code,
+               coalesce(sum(s.cost_usd), 0) as cost_usd, count(s.id) filter (where s.cache_hit) as cache_hits
+          from screening_runs r left join screening_results s on s.run_id = r.id
+         where r.requisition_id = %s
+         group by r.id order by r.created_at desc, r.id
+        """, (requisition_id,))
+    return [dict(zip([c.name for c in cur.description], row)) for row in cur.fetchall()]
+
+
 def load_run(conn, requisition_id: str, run_id: str) -> dict | None:
     """A run and its results as the caller may see them (RLS: another pod's or tenant's run is None; an L9 result only
     for hr_exec). Order: scored by band A→D then score, then the rest."""
