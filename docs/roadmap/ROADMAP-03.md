@@ -45,6 +45,10 @@ is in scope.
   free text, owning pod only) can hold personal data about the candidate: erasure must clear them on the erased
   candidate's items and remove those `shortlist_items`; the PII scan must cover the column.
 
+## Build order and cuts (Hoang, Dec 8)
+- **Order: 15 → 14 → 11.** Rows 12 and 13 are **cut if not started by end of Dec 12** (ICT). **Dec 14 is a buffer day**
+  (no new row starts on it).
+
 ## Cut list (if behind, in order)
 1. Row 13 (job posting).
 2. Row 14's dashboards (keep retention and B-11).
