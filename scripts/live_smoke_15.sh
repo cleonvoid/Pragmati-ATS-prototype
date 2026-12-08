@@ -14,7 +14,9 @@ live_env=""
 if [[ " $* " != *" --dry-run "* ]]; then
   [ -f .env.live ] || { echo "REFUSED: no .env.live (AI_SCORING_LIVE=1 and OPENROUTER_API_KEY=...); live settings never go in .env" >&2; exit 2; }
   set -a; source .env.live; set +a  # into this shell only
-  live_env="-e AI_SCORING_LIVE -e OPENROUTER_API_KEY"  # names only: docker takes the values from this shell
+  # names only for these two (docker takes the values from this shell); the URL is fixed here, so the container's
+  # (possibly the fake endpoint's) is never used live. live_15.py also refuses any host but openrouter.ai.
+  live_env="-e AI_SCORING_LIVE -e OPENROUTER_API_KEY -e OPENROUTER_URL=https://openrouter.ai/api/v1"
 fi
 
 status=0

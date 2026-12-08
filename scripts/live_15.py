@@ -27,6 +27,7 @@ from datetime import datetime, timezone
 from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
+from urllib.parse import urlsplit
 
 TEST_DB = "pragmati_test"
 os.environ["DB_NAME"] = TEST_DB  # before any app module reads its settings: never the demo DB
@@ -50,6 +51,7 @@ CRITERIA = ["Five or more years of professional software experience",
 BUDGET = {"smoke": Decimal("0.25"), "calibrate": Decimal("1.50")}
 TARGET_COST_PER_EVAL, TARGET_HIT_RATE = Decimal("0.08"), 0.80
 INJECTION_FILES = sorted((Path(__file__).resolve().parent.parent / "fixtures" / "screening").glob("injection_*.txt"))
+LIVE_HOST = "openrouter.ai"  # live mode calls this exact host over https, nothing else (never the fake in sims)
 BAND_RANK = {"D": 1, "C": 2, "B": 3, "A": 4}
 RUN_TIMEOUT_SECONDS = 900
 SPEND_FILE = Path(__file__).resolve().parent.parent / ".live_spend.json"
@@ -337,18 +339,29 @@ def main(argv: list[str]) -> None:
         refuse("AI_SCORING_LIVE is not 1 (put it and the key in .env.live; the wrappers pass them to this process only)")
     if not dry_run and not settings.openrouter_api_key():
         refuse("OPENROUTER_API_KEY is not set")
+    url = urlsplit(settings.openrouter_url())
+    if not dry_run and (url.scheme != "https" or url.hostname != LIVE_HOST):
+        refuse(f"live mode calls only https://{LIVE_HOST}, not {url.scheme}://{url.hostname} (the wrappers pass the real URL)")
     if model not in MODELS:
         refuse(f"--model must be one of MODELS: {', '.join(MODELS)}")
     if screening.criteria_refusal(CRITERIA):
         refuse("the calibration criteria fail the criteria check")
 
-    runs = None if dry_run else open_spend(mode, model)
+    if dry_run:
+        run(mode, model, True, [])
+    else:
+        print(f"== Live: calling {url.scheme}://{url.hostname}")
+        live(mode, model)
+
+
+def live(mode: str, model: str) -> None:
+    """A live run between its spend-file entries (main has checked the flag, key, host and model)."""
+    runs = open_spend(mode, model)
     holder = []
     try:
-        run(mode, model, dry_run, holder)
+        run(mode, model, False, holder)
     finally:
-        if runs is not None:
-            close_spend(runs, holder[0] if holder else None)
+        close_spend(runs, holder[0] if holder else None)
 
 
 if __name__ == "__main__":

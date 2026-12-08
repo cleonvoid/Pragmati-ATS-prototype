@@ -29,6 +29,9 @@ def live_15():
     ({"AI_SCORING_LIVE": "1"}, ["calibrate"]),
     ({"AI_SCORING_LIVE": "1", "OPENROUTER_API_KEY": FAKE_KEY}, ["calibrate", "--model", "openai/not-pinned"]),
     ({"AI_SCORING_LIVE": "1", "OPENROUTER_API_KEY": FAKE_KEY}, ["smoke", "--model", "anthropic/claude-haiku-5.5"]),
+    ({"AI_SCORING_LIVE": "1", "OPENROUTER_API_KEY": FAKE_KEY}, ["smoke"]),  # OPENROUTER_URL is the fake (conftest)
+    ({"AI_SCORING_LIVE": "1", "OPENROUTER_API_KEY": FAKE_KEY, "OPENROUTER_URL": "http://openrouter.ai/api/v1"}, ["calibrate"]),
+    ({"AI_SCORING_LIVE": "1", "OPENROUTER_API_KEY": FAKE_KEY, "OPENROUTER_URL": "https://openrouter.ai.evil.example/api/v1"}, ["smoke"]),
 ])
 def test_live_script_refuses_before_touching_anything(monkeypatch, capsys, env, args):
     script = live_15()
@@ -89,6 +92,7 @@ def test_live_script_refuses_when_cumulative_spend_would_pass_4_usd(monkeypatch,
     monkeypatch.setattr(script, "fresh_test_db", lambda: pytest.fail("the DB was touched before the refusal"))
     monkeypatch.setenv("AI_SCORING_LIVE", "1")
     monkeypatch.setenv("OPENROUTER_API_KEY", FAKE_KEY)
+    monkeypatch.setenv("OPENROUTER_URL", "https://openrouter.ai/api/v1")  # refused on spend first; the socket guard blocks it anyway
     with pytest.raises(SystemExit) as exit_:
         script.main(["smoke"])  # 3.80 + 0.25 > 4.00
     assert exit_.value.code == 2 and "4.00" in capsys.readouterr().err
@@ -98,18 +102,16 @@ def test_live_script_refuses_when_cumulative_spend_would_pass_4_usd(monkeypatch,
     assert spend_file.read_text() == "not json"
 
 
-def test_calibrate_main_runs_both_passes_and_prints_every_section(openrouter, monkeypatch, capsys, tmp_path):
+def test_calibrate_live_runs_both_passes_and_prints_every_section(openrouter, monkeypatch, capsys, tmp_path):
     import json
 
     from app.adapters import scoring
 
     monkeypatch.setattr(scoring, "select", scoring.select)
-    monkeypatch.setenv("AI_SCORING_LIVE", "1")
-    monkeypatch.setenv("OPENROUTER_API_KEY", FAKE_KEY)  # OPENROUTER_URL is the fake (conftest)
-    script = live_15()
+    script = live_15()  # live() is main() after its checks; main() itself refuses the fake URL (test above)
     monkeypatch.setattr(script, "SPEND_FILE", tmp_path / "spend.json")  # never the real one
     (tmp_path / "spend.json").write_text('{"runs": [{"usd": "1.00", "final": true}]}')
-    script.main(["calibrate"])
+    script.live("calibrate", script.DEFAULT_MODEL)
     out = capsys.readouterr().out
     for section in ("Ledger before", "What pass 1 sends: 46 calls", "Ledger after", "Cost per evaluation",
                     "Pass-2 cache hit rate: 100%", "Median band, senior", "Latency of live calls",
