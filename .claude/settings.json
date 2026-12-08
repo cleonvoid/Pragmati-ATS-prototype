@@ -33,7 +33,10 @@
   },
   "permissions": {
     "deny": [
-      "Read(./.env)"
+      "Read(./.env)",
+      "Bash(cat .env*)",
+      "Bash(less .env*)",
+      "Bash(grep * .env*)"
     ],
     "ask": [
       "Bash(git checkout:*)",
