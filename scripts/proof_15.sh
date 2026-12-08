@@ -155,7 +155,7 @@ check "no reject, advance, approve or shortlist control; no hire or submittal fo
 check "a criterion with no valid quote reads 'Insufficient evidence'" yes "$([ "$(grep -c 'Insufficient evidence' "$J/all.page")" -ge 1 ] && echo yes || echo no)"
 check "a bad filter value is ignored: 200 and not echoed" "200 0" "$(code -b "$J/pa" "$BASE/requisitions/$RA/screenings/$R3?criterion=%3Cscript%3E&min=x") $(page pa "$RA" "$R3" "?criterion=%3Cscript%3Ealert(1)%3C/script%3E" | grep -c 'alert(1)')"
 check "the requisition page lists the 3 past runs" 3 "$(curl -s -b "$J/pa" "$BASE/requisitions/$RA" | grep -c '<li data-run=')"
-check "no OpenRouter request in the sims table, none in any service log" "0 0" "$(sql "select count(*) from sim_openrouter_requests") $(docker compose logs --no-color app worker sims | grep -ci 'openrouter')"
+check "no OpenRouter request in the sims table, none in any service log" "0 0" "$(sql "select count(*) from sim_openrouter_requests") $(docker compose logs --no-color app worker sims | grep -i 'openrouter' | grep -vc 'StatReload detected changes')"  # a dev reload of openrouter.py is not a request
 
 echo "== 5. Isolation (AC-15-22)"
 check "Pod B: Pod A's run page is 404" 404 "$(code -b "$J/pb" "$BASE/requisitions/$RA/screenings/$R1")"

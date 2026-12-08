@@ -108,7 +108,7 @@ from C-15-002 until PROOF-15, whose step deletes the line. The test DB always ha
 ### C-15-009 Live scripts (steps: `docs/plan/cards/C-15-009.md`, "Human checks")
 - **H-15-009-1** Hoang puts `AI_SCORING_LIVE=1` and the key in `.env.live` (never `.env`), runs `live_smoke_15.sh`: 1–2 CVs scored with quotes,
   cost printed, under $0.25, ledger before/after. ACs: AC-15-27.
-  Result:
+  Result: Dec 8, Hoang: pass. deepseek/deepseek-v4.1-flash-1017, 2 CVs (1 senior, 1 junior) both scored band A (75, 78) with exact VI/EN quotes on all 3 criteria; cost $0.000257 in total (budget $0.25); ledger 0 → 0.000257, none reserved; latency 3,102 / 2,636 ms; key limit_remaining 9.99998 of 10. (An earlier run with a non-course key and the Haiku body: both calls http_4xx, $0, which led to the C-15-009 model change.)
 - **H-15-009-2** Hoang runs `live_calibrate_15.sh` (DeepSeek Flash; `--model` accepts only ids from `MODELS`): cost per
   evaluation ≤ $0.08, pass-2 hit rate ≥ 80%, senior vs junior bands, injection section. ACs: AC-15-27, 32.
   Result:
