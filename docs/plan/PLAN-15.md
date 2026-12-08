@@ -34,7 +34,7 @@ from C-15-002 until PROOF-15, whose step deletes the line. The test DB always ha
   `test_spend_ledger.py` (incl. the race), `test_openrouter_adapter.py`, `test_screening_worker.py`,
   `test_screening_isolation.py`, `test_prompt_injection.py`, `test_screening_pages.py`. Changed: `conftest.py` (socket guard
   for OpenRouter hosts, fake-endpoint mode fixture, injection fixture loader), `pii_scan.py` (+ `sim_openrouter_requests`),
-  `scan_logs.py` (`sk-or-`), `test_no_core_branching.py` (+ "openrouter", "anthropic", "haiku"), `test_adapters_no_db.py`
+  `scan_logs.py` (`sk-or-`), `test_no_core_branching.py` (+ "openrouter", "anthropic", "deepseek"), `test_adapters_no_db.py`
   (+ `app/adapters/scoring/`), `test_cv_text_paths.py` (worker path through `mask()` only), `test_tenant_guard.py`,
   `test_pod_guard.py`, `test_zz_no_pii_in_events.py` (new events).
 - `scripts/proof_15.sh` (new), `scripts/run_proofs.sh` (+ 15), `scripts/live_smoke_15.sh`, `scripts/live_calibrate_15.sh` (new).
@@ -109,11 +109,11 @@ from C-15-002 until PROOF-15, whose step deletes the line. The test DB always ha
 - **H-15-009-1** Hoang puts `AI_SCORING_LIVE=1` and the key in `.env.live` (never `.env`), runs `live_smoke_15.sh`: 1–2 CVs scored with quotes,
   cost printed, under $0.25, ledger before/after. ACs: AC-15-27.
   Result:
-- **H-15-009-2** Hoang runs `live_calibrate_15.sh` (Haiku only; `--model` accepts only ids from `MODELS`): cost per
+- **H-15-009-2** Hoang runs `live_calibrate_15.sh` (DeepSeek Flash; `--model` accepts only ids from `MODELS`): cost per
   evaluation ≤ $0.08, pass-2 hit rate ≥ 80%, senior vs junior bands, injection section. ACs: AC-15-27, 32.
   Result:
-- **H-15-Q2** Outside limit on the OpenRouter key (~$6 if settable): what was set. ACs: none (SPEC Q2).
-  Result:
+- **H-15-Q2** The OpenRouter key's own limit. ACs: none (SPEC Q2).
+  Result: Dec 8, Hoang: the course key has a fixed $10 limit (one-time, no top-up); the ~$6 outside limit is dropped (SPEC-15 change log at C-15-009).
 
 ## PROOF log
 (Results of the Human checks are copied in here with their dates.)

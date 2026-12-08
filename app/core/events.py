@@ -74,8 +74,9 @@ SCREENING_REFUSALS = {"no_criteria", "requisition_not_open", "no_candidates", "t
 SCREENING_OUTCOMES = {"scored", "insufficient_evidence"}
 HALT_REASONS = {"provider_auth", "provider_credit"}
 NOT_SCREENED_REASONS = {"confidential"} | WITHHELD_REASONS | HALT_REASONS
-SCREENING_FAILURES = {"timeout", "connect_error", "connection_lost", "http_429", "http_5xx", "provider_refused",
-                      "http_4xx", "malformed_output", "worker_error"}
+SCREENING_FAILURES = {"timeout", "connect_error", "connection_lost", "http_429", "provider_refused",
+                      "malformed_output", "worker_error"}
+HTTP_ERROR_CODE = re.compile(r"http_[45]\d\d")  # a provider's exact error status (http_404, http_503): a code, never its text
 PLACEHOLDER_KINDS = (
     "name", "email", "phone", "national_id", "url", "address", "employer", "salary", "birth_date", "age", "gender",
     "ethnicity", "religion", "marital_status", "referee",
@@ -209,7 +210,8 @@ ALLOWED = {
         "citations_flagged": COUNT, "flagged_lines": COUNT, "outcome": _code(SCREENING_OUTCOMES),
     },
     "screening_not_screened": {"run_id": ID, "candidate_id": ID, "reason": _code(NOT_SCREENED_REASONS)},
-    "screening_failed": {"run_id": ID, "candidate_id": ID, "code": _code(SCREENING_FAILURES), "attempts": COUNT},
+    "screening_failed": {"run_id": ID, "candidate_id": ID, "code": lambda v: _code(SCREENING_FAILURES)(v) or (isinstance(v, str) and HTTP_ERROR_CODE.fullmatch(v) is not None),
+                         "attempts": COUNT},
     "scoring_cap_reached": {"run_id": ID, "candidate_id": ID, "cap_usd": USD, "spent_usd": USD, "reserved_usd": USD},
     "llm_cost_overrun": {"run_id": ID, "candidate_id": ID, "reserved_usd": USD, "actual_usd": USD},
     "scoring_run_halted": {"run_id": ID, "reason": _code(HALT_REASONS)},

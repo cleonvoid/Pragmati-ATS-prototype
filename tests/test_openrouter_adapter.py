@@ -3,8 +3,8 @@ AC-15-10 (fake modes), 13 (error mapping), 15, 29).
 
 The contract these tests pin (conftest "AI screening (row 15)"): OpenRouterScorer(url, api_key, model, timeout) has
 build(masked_text, criteria) -> bytes (the exact body, measured once, sent as is) and send(body) -> RawScore; it raises
-ScoringError(code, retryable) with codes timeout, connect_error, http_429, http_5xx (retryable) and provider_credit (402),
-provider_auth (401), provider_refused (403), http_4xx (not). MODELS maps a model id to its prices (USD per million
+ScoringError(code, retryable) with codes timeout, connect_error, http_429, http_5NN (retryable) and provider_credit (402),
+provider_auth (401), provider_refused (403), http_4NN (not): the exact status, never the answer's text. MODELS maps a model id to its prices (USD per million
 tokens, as OpenRouter lists them) and provider order. The `openrouter` fixture checks every body the fake receives.
 
 Name keywords for `pytest -k`: openrouter.
@@ -37,10 +37,11 @@ def ScoringError():
 def test_openrouter_models_table_and_prices():
     a = adapter()
     assert a.DEFAULT_MODEL == PINNED_MODEL
-    assert set(a.MODELS) == {PINNED_MODEL}, "Haiku only (SPEC-15 change log at C-15-005)"
+    assert set(a.MODELS) == {PINNED_MODEL, "deepseek/deepseek-v4-flash-0731"}, "DeepSeek Flash only (SPEC-15 change log, C-15-009)"
+    assert not any(m.startswith("~") for m in a.MODELS), "never an alias"
     scorer = fake_scorer()
     assert scorer.model_code == PINNED_MODEL and scorer.max_tokens == 2000
-    assert scorer.price_prompt == Decimal("0.10") / 1_000_000 and scorer.price_completion == Decimal("0.50") / 1_000_000
+    assert scorer.price_prompt == Decimal("0.30") / 1_000_000 and scorer.price_completion == Decimal("1.20") / 1_000_000
 
 
 def test_openrouter_body_is_pinned(openrouter):
@@ -59,7 +60,7 @@ def test_openrouter_worst_case_is_measured_on_the_bytes_sent(openrouter):
     received = openrouter.raw()
     assert len(received) == 1 and received[0].encode("utf-8") == body, "the body sent is the body measured"
     worst = spend.worst(len(body), scorer.price_prompt, scorer.price_completion)
-    assert worst == len(body) * Decimal("0.10") / 1_000_000 + 2000 * Decimal("0.50") / 1_000_000
+    assert worst == len(body) * Decimal("0.30") / 1_000_000 + 2000 * Decimal("1.20") / 1_000_000
 
 
 # AC-15-29 -------------------------------------------------------------------------------------------------------------
@@ -113,7 +114,8 @@ def test_openrouter_malformed_and_bad_span_come_back_as_content(openrouter):
 
 
 @pytest.mark.parametrize("mode, code, retryable", [
-    ("429", "http_429", True), ("500", "http_5xx", True), ("402", "provider_credit", False), ("401", "provider_auth", False),
+    ("429", "http_429", True), ("500", "http_500", True), ("503", "http_503", True), ("404", "http_404", False),
+    ("400", "http_400", False), ("402", "provider_credit", False), ("401", "provider_auth", False),
     ("slow", "timeout", True),
 ])
 def test_openrouter_errors_map_to_codes(openrouter, mode, code, retryable):

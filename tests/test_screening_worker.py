@@ -18,7 +18,7 @@ from decimal import Decimal
 import psycopg
 import pytest
 
-from conftest import (BAD_SPAN_QUOTE, CRITERIA, DEFAULT_CV_LINES, admin_dsn, add_candidates, events_named, fake_scorer,
+from conftest import (PINNED_MODEL, BAD_SPAN_QUOTE, CRITERIA, DEFAULT_CV_LINES, admin_dsn, add_candidates, events_named, fake_scorer,
                       ledger, load_injection_cvs, login, need, new_requisition, run_page, run_results, run_worker, screen,
                       screening_cv, set_criteria, set_spent, start_run)
 
@@ -82,7 +82,7 @@ def test_worker_live_scores_with_quotes_and_counts_the_cost(client, live):
         results = run_results(a, run_id)
         spent, reserved = ledger(a)
     for r in results.values():
-        assert (r["status"], r["band"], r["score"], r["model_code"]) == ("scored", "B", 53, "anthropic/claude-haiku-5.5")
+        assert (r["status"], r["band"], r["score"], r["model_code"]) == ("scored", "B", 53, PINNED_MODEL)
         assert [c["quotes"] for c in r["per_criterion"]] == [
             ["Experience: Built React dashboards for a logistics company."], [], ["Languages: Vietnamese and English."]]
         assert r["cost_usd"] > 0 and r["cache_hit"] is False and r["chunks"] == 1
@@ -164,7 +164,7 @@ def test_worker_bad_span_is_dropped_and_counted(client, live):
 # AC-15-13 -------------------------------------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("mode, code, requests", [("429", "http_429", 3), ("500", "http_5xx", 3)])
+@pytest.mark.parametrize("mode, code, requests", [("429", "http_429", 3), ("500", "http_500", 3)])
 def test_worker_failures_release_the_reservation(client, live, mode, code, requests):
     """Nothing billed: the provider answered an error status (SPEC-15 change log at C-15-005: a timeout counts, below)."""
     live.mode(mode)

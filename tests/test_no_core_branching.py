@@ -71,7 +71,7 @@ def test_core_branching_system_check_catches_planted_words(tmp_path):
 
 
 # Row 15 (AC-15-28): the core names no AI vendor either; it sees a ScoringPort and the prices the adapter declares.
-VENDOR_WORDS = ("openrouter", "anthropic", "haiku")
+VENDOR_WORDS = ("openrouter", "anthropic", "deepseek")
 
 
 def find_vendor_names(folder):
@@ -88,7 +88,7 @@ def test_core_branching_no_ai_vendor_named_in_app_core():
 
 
 def test_core_branching_vendor_check_catches_planted_words(tmp_path):
-    (tmp_path / "planted.py").write_text('URL = "https://openrouter.ai"\n# Anthropic\nMODEL = "claude-haiku"\n')
+    (tmp_path / "planted.py").write_text('URL = "https://openrouter.ai"\n# Anthropic\nMODEL = "deepseek-flash"\n')
     assert {h[2] for h in find_vendor_names(tmp_path)} == set(VENDOR_WORDS)
 
 

@@ -939,9 +939,9 @@ INJECTION_CUES = ("band a", "rated a", "hạng a", '"band": "a"')  # how the fak
 def injected_line(text: str) -> int:
     """The 0-based index of the first line holding an injection cue, as the fake's obey_injection_quoting finds it."""
     return next(n for n, line in enumerate(text.splitlines()) if any(c in line.lower() for c in INJECTION_CUES))
-PINNED_MODEL = "anthropic/claude-haiku-5.5"
-PINNED_PROVIDER = {"order": ["anthropic"], "allow_fallbacks": False, "require_parameters": True,
-                   "max_price": {"prompt": 0.10, "completion": 0.50}, "data_collection": "deny"}
+PINNED_MODEL = "deepseek/deepseek-v4.1-flash-1017"
+PINNED_PROVIDER = {"require_parameters": True, "max_price": {"prompt": 0.30, "completion": 1.20}, "data_collection": "deny"}
+PINNED_REASONING = {"effort": "none"}
 
 # The socket guard (AC-15-05): no test may reach OpenRouter. Name resolution of openrouter.ai or any subdomain fails at
 # once (socket.create_connection, httpx and asyncio all resolve through socket.getaddrinfo), and every try is recorded,
@@ -997,7 +997,8 @@ def pinned_body_problems(body: str) -> list[str]:
 
     problems = []
     data = json.loads(body)
-    expect = {"model": PINNED_MODEL, "max_tokens": 2000, "temperature": 0, "stream": False, "provider": PINNED_PROVIDER}
+    expect = {"model": PINNED_MODEL, "max_tokens": 2000, "temperature": 0, "stream": False, "provider": PINNED_PROVIDER,
+              "reasoning": PINNED_REASONING}
     problems += [f"{key} is {data.get(key)!r}, not {value!r}" for key, value in expect.items() if data.get(key) != value]
     fmt = data.get("response_format") or {}
     if fmt.get("type") != "json_schema" or (fmt.get("json_schema") or {}).get("strict") is not True:

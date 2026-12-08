@@ -582,11 +582,11 @@ def on_dead(conn, payload: dict, outbox_id: str | None = None) -> None:
     """The last attempt failed: the result is failed with the row's last code (in the worker's failure transaction)."""
     run_id, cid = payload["run_id"], payload["candidate_id"]
     row = conn.execute("select last_error, attempts from outbox where id = %s", (outbox_id,)).fetchone() if outbox_id else None
-    code = row[0] if row and row[0] in FAILURE_CODES else "worker_error"
+    code = row[0] if row and (row[0] in FAILURE_CODES or re.fullmatch(r"http_5\d\d", row[0])) else "worker_error"
     if store_result(conn, run_id, cid, "failed", from_status=("pending", "running"), reason_code=code):
         emit(conn, "screening_failed", "worker", {"run_id": run_id, "candidate_id": cid, "code": code,
                                                   "attempts": row[1] if row else 0})
     finish_run_if_done(conn, run_id)
 
 
-FAILURE_CODES = {"timeout", "connect_error", "connection_lost", "http_429", "http_5xx", "malformed_output"}  # retryable ones
+FAILURE_CODES = {"timeout", "connect_error", "connection_lost", "http_429", "malformed_output"}  # retryable ones, + http_5NN

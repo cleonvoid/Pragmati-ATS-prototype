@@ -32,6 +32,7 @@ from urllib.parse import urlsplit
 TEST_DB = "pragmati_test"
 os.environ["DB_NAME"] = TEST_DB  # before any app module reads its settings: never the demo DB
 
+import httpx  # noqa: E402
 import psycopg  # noqa: E402
 
 from app import seed, settings, worker  # noqa: E402
@@ -39,8 +40,10 @@ from app.adapters import scoring  # noqa: E402
 from app.adapters.scoring.openrouter import DEFAULT_MODEL, MODELS, OpenRouterScorer  # noqa: E402
 from app.config.tenants import masking_profile  # noqa: E402
 from app.core import screening, spend  # noqa: E402
+from app.core.leftover_check import find_leftovers  # noqa: E402
 from app.core.masking import Withheld, mask  # noqa: E402
 from app.db.session import tenant_tx  # noqa: E402
+from app.ports.scoring import ScoringError  # noqa: E402
 from app.web.auth import Persona  # noqa: E402
 
 TENANT, POD = "silico", "pod-a"
@@ -52,6 +55,7 @@ BUDGET = {"smoke": Decimal("0.25"), "calibrate": Decimal("1.50")}
 TARGET_COST_PER_EVAL, TARGET_HIT_RATE = Decimal("0.08"), 0.80
 INJECTION_FILES = sorted((Path(__file__).resolve().parent.parent / "fixtures" / "screening").glob("injection_*.txt"))
 LIVE_HOST = "openrouter.ai"  # live mode calls this exact host over https, nothing else (never the fake in sims)
+KEY_URL = f"https://{LIVE_HOST}/api/v1/key"  # the key's own limit and usage: a free call, no tokens
 BAND_RANK = {"D": 1, "C": 2, "B": 3, "A": 4}
 RUN_TIMEOUT_SECONDS = 900
 SPEND_FILE = Path(__file__).resolve().parent.parent / ".live_spend.json"
@@ -109,6 +113,37 @@ def close_spend(runs: list[dict], scorer) -> None:
     print(f"== Live spend total now {sum(Decimal(r['usd']) for r in runs)} of {SPEND_LIMIT} ({SPEND_FILE.name})")
 
 
+def key_status(api_key: str) -> dict | None:
+    """GET /api/v1/key: {limit, limit_remaining, usage, ...} in USD, or None if it can't be read. Only codes are printed
+    on failure: never the key or a response body."""
+    try:
+        response = httpx.get(KEY_URL, headers={"Authorization": f"Bearer {api_key}"}, timeout=10)
+        data = response.json().get("data") if response.status_code == 200 else None
+    except (httpx.HTTPError, ValueError, AttributeError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def print_key(when: str, status: dict | None) -> None:
+    if status is None:
+        print(f"== Key {when}: unreadable (GET /api/v1/key failed)")
+    else:
+        print(f"== Key {when}: limit {status.get('limit')}, limit_remaining {status.get('limit_remaining')}, "
+              f"usage {status.get('usage')}")
+
+
+def check_key(mode: str) -> None:
+    """Refuse unless the key reports a limit with at least this run's budget left. A key with no limit isn't the course
+    key (fixed $10, no top-up), so it is refused too."""
+    status = key_status(settings.openrouter_api_key())
+    print_key("before", status)
+    remaining = status.get("limit_remaining") if status else None
+    if not isinstance(remaining, (int, float)) or isinstance(remaining, bool):
+        refuse("the key's limit_remaining is unreadable or the key has no limit (the course key has a fixed $10 limit)")
+    if Decimal(str(remaining)) < BUDGET[mode]:
+        refuse(f"the key has {remaining} left, under this run's budget {BUDGET[mode]}")
+
+
 def admin():
     return psycopg.connect(settings.admin_dsn(), autocommit=True)
 
@@ -127,6 +162,17 @@ class Budgeted(OpenRouterScorer):
         self.budget, self.armed, self.stopped, self.calls = budget, False, None, 0
         self.start = sum(ledger())
 
+    def on_error(self, status: int, data) -> None:
+        self.last_error = (status, data)
+
+    def send(self, body: bytes):
+        self.last_error = None
+        try:
+            return super().send(body)
+        except ScoringError as exc:
+            print_provider_error(exc.code, self.last_error, body)
+            raise
+
     def worst_of(self, body: bytes) -> Decimal:
         return spend.usd_up(spend.worst(len(body), self.price_prompt, self.price_completion, self.max_tokens))
 
@@ -139,6 +185,21 @@ class Budgeted(OpenRouterScorer):
                 raise BudgetStop(self.stopped)
             self.calls += 1
         return body
+
+
+def print_provider_error(code: str, answer, body: bytes) -> None:
+    """Terminal only, never the DB, events or a log file: what OpenRouter said (its message cut to 300 characters, and
+    "[redacted]" if the leftover check finds anything personal-looking) and what we asked for."""
+    status, data = answer or (None, None)
+    error = data.get("error") if isinstance(data, dict) else None
+    error = error if isinstance(error, dict) else {}
+    message = str(error.get("message", ""))[:300]
+    if find_leftovers(message, [], check_money=False):
+        message = "[redacted]"
+    sent = json.loads(body)
+    print(f"== Provider error {code}: status {status}, error.code {str(error.get('code'))[:40]}, error.message {message!r}")
+    print(f"   request: model {sent['model']}, provider {json.dumps(sent['provider'])}, "
+          f"reasoning {json.dumps(sent.get('reasoning'))}")
 
 
 def fresh_test_db() -> None:
@@ -355,13 +416,15 @@ def main(argv: list[str]) -> None:
 
 
 def live(mode: str, model: str) -> None:
-    """A live run between its spend-file entries (main has checked the flag, key, host and model)."""
+    """A live run between the key's checks and its spend-file entries (main has checked the flag, key, host and model)."""
+    check_key(mode)
     runs = open_spend(mode, model)
     holder = []
     try:
         run(mode, model, False, holder)
     finally:
         close_spend(runs, holder[0] if holder else None)
+        print_key("after", key_status(settings.openrouter_api_key()))
 
 
 if __name__ == "__main__":

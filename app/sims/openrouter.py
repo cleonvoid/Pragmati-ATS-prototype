@@ -2,7 +2,8 @@
 
 It keeps every body exactly as received (sim_openrouter_requests: tests check each one is pinned, and the PII scan reads
 them) and answers by the mode in sim_openrouter_mode (row 1). Modes (tests/conftest.py "AI screening (row 15)"):
-ok, bad_span, slow, 401, 402, 429, 500, malformed, no_usage, overrun, obey_injection, obey_injection_quoting.
+ok, bad_span, slow, any 4xx/5xx status (e.g. 401, 402, 404, 429, 500), error_with_contact (a 404 whose message holds an
+email, for the live scripts' redaction), malformed, no_usage, overrun, obey_injection, obey_injection_quoting.
 It reads the criteria and the CV from the request the way OpenRouterScorer writes them, so it fakes our own format.
 Connects as sim_role (sim_* tables only).
 """
@@ -80,8 +81,10 @@ def _answer(criteria: list[str], lines: list[str], mode: str) -> str:
 async def chat_completions(request: Request):
     body = await request.body()
     mode = await run_in_threadpool(_record, body)
-    if mode in ("401", "402", "429", "500"):
-        return JSONResponse({"error": {"code": int(mode), "message": "fake error"}}, status_code=int(mode))
+    if re.fullmatch(r"[45]\d\d", mode):
+        return JSONResponse({"error": {"code": int(mode), "message": f"fake error {mode}"}}, status_code=int(mode))
+    if mode == "error_with_contact":
+        return JSONResponse({"error": {"code": 404, "message": "No endpoints found; ask test.leak@example.vn"}}, status_code=404)
     if mode == "slow":
         await asyncio.sleep(SLOW_SECONDS)  # past the adapter's timeout (the test sims process stops waiting after 1 s)
     criteria, lines = _parts(body)

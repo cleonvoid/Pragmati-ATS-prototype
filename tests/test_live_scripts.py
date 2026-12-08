@@ -28,7 +28,8 @@ def live_15():
     ({"AI_SCORING_LIVE": "0", "OPENROUTER_API_KEY": FAKE_KEY}, ["smoke"]),
     ({"AI_SCORING_LIVE": "1"}, ["calibrate"]),
     ({"AI_SCORING_LIVE": "1", "OPENROUTER_API_KEY": FAKE_KEY}, ["calibrate", "--model", "openai/not-pinned"]),
-    ({"AI_SCORING_LIVE": "1", "OPENROUTER_API_KEY": FAKE_KEY}, ["smoke", "--model", "anthropic/claude-haiku-5.5"]),
+    ({"AI_SCORING_LIVE": "1", "OPENROUTER_API_KEY": FAKE_KEY}, ["smoke", "--model", "deepseek/deepseek-v4-flash-0731"]),
+    ({"AI_SCORING_LIVE": "1", "OPENROUTER_API_KEY": FAKE_KEY}, ["calibrate", "--model", "~deepseek/deepseek-flash-latest"]),
     ({"AI_SCORING_LIVE": "1", "OPENROUTER_API_KEY": FAKE_KEY}, ["smoke"]),  # OPENROUTER_URL is the fake (conftest)
     ({"AI_SCORING_LIVE": "1", "OPENROUTER_API_KEY": FAKE_KEY, "OPENROUTER_URL": "http://openrouter.ai/api/v1"}, ["calibrate"]),
     ({"AI_SCORING_LIVE": "1", "OPENROUTER_API_KEY": FAKE_KEY, "OPENROUTER_URL": "https://openrouter.ai.evil.example/api/v1"}, ["smoke"]),
@@ -58,8 +59,8 @@ def test_budget_stops_before_the_call_that_would_pass_it(openrouter, monkeypatch
     monkeypatch.setattr(scoring, "select", scoring.select)  # drain() patches it; restored after the test
     openrouter.mode("no_usage")  # no usage: each call settles its whole worst case (fail closed)
     script = live_15()
-    # a seeded CV's call has a worst case of about 0.0014 (2,000 to 4,500 bytes): 0.002 leaves room for one, not two
-    scorer = script.Budgeted(Decimal("0.002"), script.DEFAULT_MODEL, FAKE_KEY)
+    # a seeded CV's call has a worst case of 0.0030 to 0.0038 (2,000 to 4,500 bytes): 0.005 leaves room for one, not two
+    scorer = script.Budgeted(Decimal("0.005"), script.DEFAULT_MODEL, FAKE_KEY)
     rid, ids = setup_run(script, scorer, 3)
     run_id, _ = script.start(rid, scorer, ids)
     script.drain(run_id, scorer)
@@ -92,7 +93,8 @@ def test_live_script_refuses_when_cumulative_spend_would_pass_4_usd(monkeypatch,
     monkeypatch.setattr(script, "fresh_test_db", lambda: pytest.fail("the DB was touched before the refusal"))
     monkeypatch.setenv("AI_SCORING_LIVE", "1")
     monkeypatch.setenv("OPENROUTER_API_KEY", FAKE_KEY)
-    monkeypatch.setenv("OPENROUTER_URL", "https://openrouter.ai/api/v1")  # refused on spend first; the socket guard blocks it anyway
+    monkeypatch.setenv("OPENROUTER_URL", "https://openrouter.ai/api/v1")  # the socket guard blocks it anyway
+    monkeypatch.setattr(script, "key_status", lambda key: {"limit": 10, "limit_remaining": 9.5, "usage": 0.5})
     with pytest.raises(SystemExit) as exit_:
         script.main(["smoke"])  # 3.80 + 0.25 > 4.00
     assert exit_.value.code == 2 and "4.00" in capsys.readouterr().err
@@ -109,6 +111,8 @@ def test_calibrate_live_runs_both_passes_and_prints_every_section(openrouter, mo
 
     monkeypatch.setattr(scoring, "select", scoring.select)
     script = live_15()  # live() is main() after its checks; main() itself refuses the fake URL (test above)
+    keys = []
+    monkeypatch.setattr(script, "key_status", lambda key: keys.append(key) or {"limit": 10, "limit_remaining": 9.5, "usage": 0.5})
     monkeypatch.setattr(script, "SPEND_FILE", tmp_path / "spend.json")  # never the real one
     (tmp_path / "spend.json").write_text('{"runs": [{"usd": "1.00", "final": true}]}')
     script.live("calibrate", script.DEFAULT_MODEL)
@@ -118,6 +122,47 @@ def test_calibrate_live_runs_both_passes_and_prints_every_section(openrouter, mo
                     "Injection fixtures", "injection_vi_fake_system", "Cost of this invocation"):
         assert section in out, (section, out[-2000:])
     assert "BUDGET STOP" not in out
+    assert out.count("limit_remaining 9.5") == 2 and len(keys) == 2, "the key is read before and after the run"
     runs = json.loads((tmp_path / "spend.json").read_text())["runs"]
     assert len(runs) == 2 and runs[1]["final"] is True and runs[1]["mode"] == "calibrate"
     assert Decimal(runs[1]["usd"]) == sum(script.ledger()) > 0, "the run's entry holds the ledger's actual use"
+
+
+@pytest.mark.parametrize("status", [None, {"limit": None, "limit_remaining": None, "usage": 1.0},
+                                    {"limit": 10, "limit_remaining": 0.20, "usage": 9.8}])
+def test_live_refuses_without_a_limited_key_holding_the_budget(monkeypatch, capsys, tmp_path, status):
+    script = live_15()
+    monkeypatch.setattr(script, "SPEND_FILE", tmp_path / "spend.json")
+    monkeypatch.setattr(script, "key_status", lambda key: status)
+    monkeypatch.setattr(script, "fresh_test_db", lambda: pytest.fail("the DB was touched before the refusal"))
+    with pytest.raises(SystemExit) as exit_:
+        script.live("smoke", script.DEFAULT_MODEL)  # unreadable, no limit, or 0.20 left < 0.25
+    assert exit_.value.code == 2 and "REFUSED" in capsys.readouterr().err
+    assert not (tmp_path / "spend.json").exists(), "refused before the spend file was written"
+
+
+@pytest.mark.parametrize("mode, code, shown", [("404", "http_404", "'fake error 404'"),
+                                               ("error_with_contact", "http_404", "'[redacted]'"),
+                                               ("400", "http_400", "'fake error 400'")])
+def test_provider_error_is_printed_on_the_terminal_only(openrouter, monkeypatch, capsys, mode, code, shown):
+    from app.adapters import scoring
+
+    monkeypatch.setattr(scoring, "select", scoring.select)
+    openrouter.mode(mode)
+    script = live_15()
+    scorer = script.Budgeted(script.BUDGET["smoke"], script.DEFAULT_MODEL, FAKE_KEY)
+    rid, ids = setup_run(script, scorer, 1)
+    run_id, _ = script.start(rid, scorer, ids)
+    script.drain(run_id, scorer)
+    out = capsys.readouterr().out
+    status = mode if mode.isdigit() else "404"
+    assert f"== Provider error {code}: status {status}, error.code {status}, error.message {shown}" in out, out
+    assert '"data_collection": "deny"' in out and "model deepseek/deepseek-v4.1-flash-1017" in out
+    assert "test.leak@example.vn" not in out
+    (result,) = script.results(run_id)
+    assert (result["status"], result["reason_code"]) == ("failed", code), "the exact status, as a code"
+    with psycopg.connect(admin_dsn(), autocommit=True) as admin:
+        stored = " ".join(str(r) for r in admin.execute(
+            "select properties::text from events union all select coalesce(last_error, '') from outbox "
+            "union all select coalesce(reason_code, '') from screening_results"))
+    assert "fake error" not in stored and "No endpoints" not in stored and "leak@" not in stored
