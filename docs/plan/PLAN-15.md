@@ -1,6 +1,6 @@
 # PLAN-15: AI screening with cited evidence (masked text only, capped spend)
 
-**Status:** Approved (Dec 8, Hoang; C-15-003 gains suspicious-line detection, FR-15-25)  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
+**Status:** Building (C-15-001) — next: Hoang decides A11, A13, A14 (SPEC-15 change log), then commit C-15-001  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
 **Spec:** [SPEC-15](../spec/SPEC-15.md) (approved Dec 8) · **Branch:** `feat/15-ai-screening` (off `full-app`) · **Mode:** full workflow, Opus
 **Estimate:** about 13.5 h (C-001 90 m, C-002 90 m, C-003 105 m, C-004 90 m, C-005 90 m, C-006 120 m, C-007 120 m,
 C-008 60 m + reruns, C-009 60 m). Cut: Dec 14 EOD (ICT), with rows 11–14 still to come after this one.

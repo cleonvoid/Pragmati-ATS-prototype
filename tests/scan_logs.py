@@ -19,6 +19,8 @@ import psycopg  # noqa: E402
 
 import pii_scan  # noqa: E402
 
+KEY_PREFIX = "sk-or-"  # OpenRouter API keys start with it (row 15, SPEC-15 Security)
+
 
 def main() -> int:
     logs = sys.stdin.read()
@@ -30,8 +32,10 @@ def main() -> int:
     with psycopg.connect(dsn, autocommit=True) as conn:
         pii = pii_scan.current_pii(conn)
     found = sorted(value for value in pii if value in logs)
-    print(f"scan_logs: {len(logs.splitlines())} log lines, {len(pii)} personal values checked, {len(found)} found")
-    return 1 if found else 0
+    keys = logs.count(KEY_PREFIX)  # row 15: an OpenRouter key must never reach a log
+    print(f"scan_logs: {len(logs.splitlines())} log lines, {len(pii)} personal values checked, {len(found)} found, "
+          f"{keys} API key prefixes ({KEY_PREFIX!r}) found")
+    return 1 if found or keys else 0
 
 
 if __name__ == "__main__":

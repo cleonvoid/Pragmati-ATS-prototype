@@ -70,6 +70,28 @@ def test_core_branching_system_check_catches_planted_words(tmp_path):
     assert {h[2] for h in find_system_names(tmp_path)} == set(SYSTEM_WORDS)
 
 
+# Row 15 (AC-15-28): the core names no AI vendor either; it sees a ScoringPort and the prices the adapter declares.
+VENDOR_WORDS = ("openrouter", "anthropic", "haiku")
+
+
+def find_vendor_names(folder):
+    """(file, line number, word) for every AI vendor word under folder (case-insensitive, comments included)."""
+    hits = []
+    for path in sorted(Path(folder).rglob("*.py")):
+        for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+            hits += [(str(path), n, word) for word in VENDOR_WORDS if word in line.lower()]
+    return hits
+
+
+def test_core_branching_no_ai_vendor_named_in_app_core():
+    assert find_vendor_names(CORE) == []
+
+
+def test_core_branching_vendor_check_catches_planted_words(tmp_path):
+    (tmp_path / "planted.py").write_text('URL = "https://openrouter.ai"\n# Anthropic\nMODEL = "claude-haiku"\n')
+    assert {h[2] for h in find_vendor_names(tmp_path)} == set(VENDOR_WORDS)
+
+
 def test_core_branching_every_tenant_names_its_handoff_system():
     """The messages' words come from config: each tenant has handoff_system_name and held_message."""
     from app.config.tenants import TENANTS, message_names
