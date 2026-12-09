@@ -210,8 +210,17 @@ def client(seeded_db):
 
 
 def login(client, persona):
-    """Pick a persona in the header picker; the client keeps the cookie."""
-    return client.post("/login", data={"persona": persona}, follow_redirects=False)
+    """Pick a persona in the header picker; the client keeps the cookie. The jar is cleared first, and the test fails
+    unless the app accepted this persona and the session cookie holds exactly it: a persona the app doesn't have (yet)
+    fails loudly instead of the test running on as the previous one (C-14-005)."""
+    from app.web.auth import read_token
+
+    client.cookies.clear()
+    r = client.post("/login", data={"persona": persona}, follow_redirects=False)
+    assert r.status_code == 303, f"login as {persona!r} refused: {r.status_code}"
+    session = read_token(client.cookies.get(COOKIE))
+    assert session is not None and session.key == persona, f"login as {persona!r}: the session holds {session}"
+    return r
 
 
 # The worker --------------------------------------------------------------------------

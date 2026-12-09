@@ -62,6 +62,10 @@
     </div>
   {% endif %}
 
+  {% if can_erase %}{# Row 14: HR exec / Delivery lead only; the confirm page says what goes and what stays. #}
+    <p><a class="btn" href="/candidates/{{ p.id }}/erase" data-erase-button>Erase personal data</a></p>
+  {% endif %}
+
   {% set labels = {"notes": "Notes", "cv": "CV", "sources": "Sources", "hire": offer.ui.tab if offer else ""} %}
   <nav class="tabs" aria-label="About this candidate">
     {% for key in ("notes", "cv", "sources", "hire") if key != "hire" or offer %}

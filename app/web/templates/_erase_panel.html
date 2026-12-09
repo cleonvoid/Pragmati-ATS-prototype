@@ -1,0 +1,26 @@
+{# The erase panel (row 14): the confirm step, the result, or why not. An htmx POST swaps only this. #}
+<div id="erase-panel">
+  {% if state == "confirm" %}
+    <div data-erase-confirm>
+      <p><strong>This removes this candidate's personal data. It can't be undone.</strong></p>
+      <p>Goes: name, email, phone, CV text, skills, seniority, availability; every source; every pod's notes; shortlist
+        entries and guest decisions on them; screening results; the personal fields of import rows (skills and years of
+        experience stay); the national ID of a cancelled hire.</p>
+      <p class="muted">Stays: events and outbox rows (ids and counts only), submittals (ids, status, times), import job
+        counts. The candidate then reads as not found everywhere.</p>
+      <form method="post" action="/candidates/{{ cid }}/erase" hx-post="/candidates/{{ cid }}/erase"
+            hx-target="#erase-panel" hx-swap="outerHTML">
+        <button type="submit" class="primary" data-erase-submit>Erase</button>
+        <a class="btn" href="/candidates/{{ cid }}">Cancel</a>
+      </form>
+    </div>
+  {% elif state == "erased" %}
+    <p class="callout" data-erased data-erasure-id="{{ erasure_id }}">Personal data erased. Erasure id: {{ erasure_id }}</p>
+    <p><a href="/pool">← Pool</a></p>
+  {% elif state == "refused" %}
+    <p class="callout amber" data-erase-refused="{{ code }}">{{ message }} Nothing was changed.</p>
+    <p><a href="/candidates/{{ cid }}">← Back to the candidate</a></p>
+  {% else %}
+    <p class="callout amber" data-erase-not-allowed>{{ message }}</p>
+  {% endif %}
+</div>

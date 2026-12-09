@@ -8,7 +8,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from app.config.tenants import PERSONAS, TENANTS, masking_profile, withdrawn_banner_days, withdrawn_row_text
+from app.config.tenants import PERSONAS, TENANTS, erasure_roles, masking_profile, withdrawn_banner_days, withdrawn_row_text
 from app.core import masking, placements, pool
 from app.core.events import emit
 from app.db.session import tenant_tx
@@ -128,7 +128,8 @@ def profile_page(request: Request, candidate_id: str, persona: Annotated[Persona
     return templates.TemplateResponse(
         request, "candidate.html",
         {"persona": persona, "personas": PERSONAS, "p": found, "offer": offer, "journey": journey, "tab": tab,
-         "multi_pod": len(TENANTS[persona.tenant_id]["pods"]) > 1},
+         "multi_pod": len(TENANTS[persona.tenant_id]["pods"]) > 1,
+         "can_erase": persona.role in erasure_roles(persona.tenant_id)},  # row 14: the button only for an erasing role
     )
 
 

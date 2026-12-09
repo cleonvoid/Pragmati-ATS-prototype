@@ -1,6 +1,6 @@
 # PLAN-14: Live dashboards, personal-data retention and erasure (Decree 13)
 
-**Status:** Building (C-14-005) — next: web erase: DELETE /v1/candidates/{id}, confirm page, 401/403/404/409 incl. busy  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
+**Status:** Building (C-14-006) — next: the Delivery lead persona and the needs_pod guard on every pod action  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
 **Spec:** [SPEC-14](../spec/SPEC-14.md) (approved Dec 9) · **Branch:** `feat/14-dashboards-retention` (off `full-app`) · **Mode:** full workflow, Opus
 **Estimate:** about 13 h (C-001 90 m, C-002 30 m, C-003 90 m, C-004 120 m, C-005 75 m, C-006 75 m, C-007 75 m, C-008 90 m,
 C-009 45 m, C-010 45 m). Cut: Dec 14 EOD (ICT). If late, C-14-008 (dashboards) is cut first (INTENT "Out", D12).
@@ -78,7 +78,7 @@ who may do it, the retention rule and the dashboards. This plan builds it in ten
 | C-14-002 | B-11: migration 017 revokes `update, delete` on `events`; grants test; `MIGRATIONS_MAX: "016"` | AC-14-01 | refusal tests pass (grants test at C-14-003); full suite + proofs pass | done | opus |
 | C-14-003 | Migration 018 (erased_at, restrictive policy, eraser role + grants, scoring_cache.candidate_id); `ensure_roles`, `eraser_tx`, settings, compose, `.env.example` | AC-14-06, 12, 08 (policy) | `test_eraser_role.py` passes (grants exact, no `SET ROLE`, flags false, only `erasure.py` imports `eraser_tx`; a compose test fails if any service but `app`, `worker`, `init` has `ERASER_DB_PASSWORD`) | done | opus |
 | C-14-004 | `app/core/erasure.py`: locks (incl. guest links), refusals, table-by-table erase, per-board import allowlist, fix_queued → discarded, `Busy`, events; `erasure_roles` in tenants; migration 019; `pool._merge` treats an erased candidate as gone | AC-14-02, 04, 07 | `test_erasure.py` core tests pass incl. both races with `pg_blocking_pids`; lock-order + no-core-branching pass | done | opus |
-| C-14-005 | Web: `DELETE /v1/candidates/{id}`, confirm page + `POST /candidates/{id}/erase`, button; 401/403/404/409; OpenAPI | AC-14-03, 05, 14 | API and page tests pass; curl shows 200/403/404/409 bodies | todo | opus |
+| C-14-005 | Web: `DELETE /v1/candidates/{id}`, confirm page + `POST /candidates/{id}/erase`, button; 401/403/404/409; OpenAPI | AC-14-03, 05, 14 | API and page tests pass; curl shows 200/403/404/409 bodies | done | opus |
 | C-14-006 | "Silico · Delivery lead" persona (no pod); `needs_pod` guard on every pod action; pool wording | AC-14-13, 05 | `test_delivery_lead.py` passes (T-7 route list, 0 pod rows, 403 with nothing written) | todo | opus |
 | C-14-007 | Migration 020 part 1: last-activity function; `retention.sweep`, worker every 24 h, `python -m app.retention` | AC-14-08 | `test_retention.py` passes; `--dry-run` changes nothing | todo | opus |
 | C-14-008 | Migration 020 part 2: `dashboard_counts()`; `/impact` "Pipeline and pool" section, 10 s refresh | AC-14-09, 13 | `test_dashboards.py` passes; proof_07 unchanged | todo | opus |
