@@ -51,6 +51,7 @@ PERSONAS = {
     "silico_pod_c": ("silico", "pod-c", "recruiter"),
     "cb_branch_manager": ("carbon_bank", "cb-ta", "branch_manager"),  # row 10: an approver persona
     "cb_risk_approver": ("carbon_bank", "cb-ta", "risk_approver"),  # row 10: an approver persona
+    "silico_delivery_lead": ("silico", "", "delivery_lead"),  # row 14: tenant-wide, no pod
 }
 
 

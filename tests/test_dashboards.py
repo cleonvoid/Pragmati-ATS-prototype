@@ -22,7 +22,6 @@ import pytest
 from conftest import (FIXTURES, PERSONAS, admin_dsn, app_dsn, login, make_shortlist, open_requisition, run_worker,
                       set_persona, upload_ok)
 
-PERSONAS = {**PERSONAS, "silico_delivery_lead": ("silico", "", "delivery_lead")}  # local: conftest gains it with C-14-006
 TILE = re.compile(r'data-tile="([^"]+)"[^>]*data-value="(\d+)"')
 TENANT_WIDE = {"cb_hr_exec", "silico_delivery_lead"}
 L9_ROLES = {"hr_exec"}

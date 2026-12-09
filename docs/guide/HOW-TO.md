@@ -28,7 +28,7 @@ docker ps --format '{{.Label "com.docker.compose.project"}}  {{.Names}}  {{.Port
 | `artifact10` | main stack | `main` (frozen; rows 00–07 only) |
 | `main-proof` | throwaway copy of main | the `week3-submission` tag, in a second folder |
 
-Nothing printed = nothing is running. A second check from the page: open http://localhost:8000/login. **7 personas in the dropdown = full-app. 5 = main.** On main, `/shortlists` and `/requisitions` give a "Not found" page.
+Nothing printed = nothing is running. A second check from the page: open http://localhost:8000/login. **8 personas in the dropdown = full-app. 5 = main.** On main, `/shortlists` and `/requisitions` give a "Not found" page.
 
 Before you pick a persona, http://localhost:8000 answers **401 with the persona picker. That is correct** (no persona, no tenant, never a default). http://localhost:8001 on its own answers 404; the sim pages are under `/sim/…`.
 
@@ -127,17 +127,18 @@ Dropdown at the top left of every page. Anyone may pick anyone (it is a dev stub
 | Persona (dropdown text) | Tenant · pod · role | On | Can see / do | Cannot |
 | --- | --- | --- | --- | --- |
 | Carbon Bank · Recruiter | carbon_bank · cb-ta · recruiter | both | Pool (15 candidates on a fresh seed), imports, hires, the pod's notes. Full-app also: shortlists, requisitions (create one), blind CV, screening | The hidden candidate (HR only); decide an approval |
-| Carbon Bank · HR exec | carbon_bank · cb-ta · hr_exec | both | Everything the recruiter sees **plus** the hidden candidate (16 on a fresh seed) | Decide an approval |
+| Carbon Bank · HR exec | carbon_bank · cb-ta · hr_exec | both | Everything the recruiter sees **plus** the hidden candidate (16 on a fresh seed). Full-app also: the **Erase personal data** button on a candidate (row 14; **UNVERIFIED** in the browser until PROOF-14 lifts the migration ceiling: before that, don't click it) | Decide an approval |
 | Carbon Bank · Branch manager | carbon_bank · cb-ta · branch_manager | full-app | After login you land on **Requisitions**. Approve or reject the "Branch manager" step | Everything else: `/`, Pool and Impact answer **403**; creating a requisition is 403 |
 | Carbon Bank · HQ/Risk approver | carbon_bank · cb-ta · risk_approver | full-app | Same, for the "HQ / Risk" step | Same |
 | Silico · Pod A / B / C | silico · pod-a / pod-b / pod-c · recruiter | both | The pool of 40 engineers (one pool for all pods), **only their own pod's** notes, hires, withdrawn list and requisitions | Another pod's name (pages say "your pod", "another pod", "N other pods"); another pod's notes, hires, requisitions |
+| Silico · Delivery lead | silico · (no pod) · delivery_lead | full-app | The whole Silico pool, candidate pages read only ("active in N pods"), the blind CV, Overview, Impact, the event console. Erasing a board-imported candidate (row 14; **UNVERIFIED** until PROOF-14, as for HR exec) | Every pod action (log contact, note, shortlist, import, requisition, screening, placement): **403 "Pick a pod persona for this."**; any pod's notes, hires, shortlists or requisitions (it sees none) |
 
 Notes:
 - Recruiter and HR exec share one pod (`cb-ta`), so they share notes and import review rows. The hidden candidate is the one thing HR sees and the recruiter does not.
 - The persona is a cookie (8 hours). It is shared by ports 8000 and 8001, so the sims know who you are too.
 - Approvers use their own database login. That is why they get 403 on pages the others use.
 - The page "Overview" (`/`) shows the persona's tenant, pod, role, the pod's notes and how many candidates are visible.
-- Sidebar: Pool, Import, Hires (Carbon Bank) or Placements (Silico), Shortlists (full-app), Overview, Impact, Requisitions (full-app).
+- Sidebar: Pool, Import, Hires (Carbon Bank) or Placements (Silico), Shortlists (full-app), Overview, Impact, Requisitions (full-app). The Delivery lead sees only Pool, Overview and Impact.
 
 ---
 
@@ -547,6 +548,7 @@ Story cases it leaves untouched for you: `ERP-ENG-111` (roll off, Đặng Thanh 
 3. `--reset-hires` on main.
 4. Carbon Bank **Retry** / **Cancel hire** buttons (a failed Carbon Bank hire was never made). Silico's Retry was pressed.
 5. The real **23rd–24th lock window** with `auto`.
+6. **Erasing on the demo stack** (row 14: the HR exec and Delivery lead erase button and `DELETE /v1/candidates/{id}`): the demo DB stops at migration 016 until PROOF-14, so erasure was only run against the test DB. The Delivery lead's pool, candidate page and 403s were walked over HTTP (Dec 9).
 6. A **clock-skew** 401 by hand.
 7. The "**couldn't be masked safely**" blind-CV message; importing the `cv_pii_board.py` file by hand.
 8. An **expired** guest link; a second link on one list.

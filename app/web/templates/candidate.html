@@ -14,7 +14,7 @@
     <dt>Availability</dt>
     <dd>
       {% if p.availability == "placed" %}
-        <span class="tag violet">{% if p.placed_by_my_pod %}Placed by your pod{% else %}Placed by another pod{% endif %}</span>
+        <span class="tag violet">{% if not persona.pod_id %}Placed{% elif p.placed_by_my_pod %}Placed by your pod{% else %}Placed by another pod{% endif %}</span>
       {% elif p.availability == "available" and p.available_from %}
         <span class="tag green">Available from {{ p.available_from }}</span>
       {% elif p.availability == "available" %}
@@ -31,7 +31,7 @@
     <dt>Pods</dt>
     <dd class="cap">
       {% if p.active_in_my_pod %}active in your pod{% endif %}
-      {% if p.active_in_other_pods %}{% if p.active_in_my_pod %}, {% endif %}active in {{ p.active_in_other_pods }} other pod{{ "" if p.active_in_other_pods == 1 else "s" }}{% endif %}
+      {% if p.active_in_other_pods %}{% if p.active_in_my_pod %}, {% endif %}active in {{ p.active_in_other_pods }}{{ "" if not persona.pod_id else " other" }} pod{{ "" if p.active_in_other_pods == 1 else "s" }}{% endif %}
       {% if not p.active_in_my_pod and not p.active_in_other_pods %}<span class="muted">not active in any pod</span>{% endif %}
     </dd>
     {% endif %}
@@ -44,20 +44,20 @@
   {% if p.contacted_by_my_pod or p.contacted_by_other_pod %}
     <p class="callout amber cap">
       {% if p.contacted_by_my_pod %}contacted this week by your pod{% endif %}
-      {% if p.contacted_by_other_pod %}{% if p.contacted_by_my_pod %}; {% endif %}contacted this week by another pod{% endif %}
+      {% if p.contacted_by_other_pod %}{% if p.contacted_by_my_pod %}; {% endif %}contacted this week by {{ "another pod" if persona.pod_id else "a pod" }}{% endif %}
     </p>
   {% endif %}
 
   {# Row 03: while the candidate is placed, no pod may submit or place them, and no pod is named. #}
   {% if p.availability == "placed" %}
     {% if p.my_submittal_withdrawn and not p.placed_by_my_pod %}<p class="callout">Your pod's submittal was withdrawn</p>{% endif %}
-  {% else %}
+  {% elif persona.pod_id %}{# a pod-less persona (row 14) takes no pod action #}
     <div class="actions">
       <form method="post" action="/candidates/{{ p.id }}/contact">
-        <button type="submit" class="primary">Log contact</button>
+        <button type="submit" class="primary" data-action="log-contact">Log contact</button>
       </form>
       {% if offer and not offer.placed and not offer.blocked %}
-        <a class="btn" href="?tab=hire">{{ offer.ui.submit }}</a>
+        <a class="btn" href="?tab=hire" data-action="record-placement">{{ offer.ui.submit }}</a>
       {% endif %}
     </div>
   {% endif %}
@@ -81,15 +81,17 @@
     {% else %}
       <p class="muted">No notes yet.</p>
     {% endfor %}
-    <form method="post" action="/candidates/{{ p.id }}/notes" class="add-note">
+    {% if persona.pod_id %}
+    <form method="post" action="/candidates/{{ p.id }}/notes" class="add-note" data-action="add-note">
       <textarea name="body" rows="3" maxlength="2000" required placeholder="Add a note for your pod" aria-label="Add a note"></textarea>
       <div class="form-row"><button type="submit">Save note</button><span class="muted">Only your pod can see these.</span></div>
     </form>
+    {% endif %}
   </section>
 
   <section id="tab-cv" {% if tab != "cv" %}hidden{% endif %}>
     <p><a href="/candidates/{{ p.id }}/blind" data-action="blind-cv">Blind CV (what a guest will see)</a>
-      · <a href="/shortlists?add={{ p.id }}" data-action="add-to-shortlist">Add to shortlist</a></p>
+      {% if persona.pod_id %}· <a href="/shortlists?add={{ p.id }}" data-action="add-to-shortlist">Add to shortlist</a>{% endif %}</p>
     {% if p.cv_text %}<div class="cv">{{ p.cv_text }}</div>{% else %}<p class="muted">No CV text.</p>{% endif %}
   </section>
 

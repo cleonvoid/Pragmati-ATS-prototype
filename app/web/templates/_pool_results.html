@@ -2,7 +2,8 @@
    carries data-availability / data-available-from; the contacted flags carry data-flag. The proof scripts read these
    markers, never the text or the classes, so a restyle doesn't break them (CLAUDE.md Rules, Dec 5).
    Never a pod name: only "your pod" and a count of other pods. The phrases stay lowercase in the HTML (the tests read
-   them); .cap capitalises the first letter on screen. #}
+   them); .cap capitalises the first letter on screen. A pod-less persona (row 14) reads "active in N pods" and
+   "contacted this week by a pod": it has no pod of its own to compare with. #}
 <p class="muted">{{ hits | length }} result{{ "" if hits | length == 1 else "s" }}{% if capped %} (showing the first {{ hits | length }}){% endif %}</p>
 {% if hits %}
 <table class="results">
@@ -19,9 +20,9 @@
       <td class="muted">{{ h.skills | join(", ") or "no skills listed" }}</td>
       <td>
         {% if h.active_in_my_pod %}<div class="cap">active in your pod</div>{% endif %}
-        {% if h.active_in_other_pods %}<div class="cap">active in {{ h.active_in_other_pods }} other pod{{ "" if h.active_in_other_pods == 1 else "s" }}</div>{% endif %}
+        {% if h.active_in_other_pods %}<div class="cap">active in {{ h.active_in_other_pods }}{{ "" if podless else " other" }} pod{{ "" if h.active_in_other_pods == 1 else "s" }}</div>{% endif %}
         {% if h.contacted_by_my_pod %}<div class="cap flag" data-flag="contacted-by-my-pod">contacted this week by your pod</div>{% endif %}
-        {% if h.contacted_by_other_pod %}<div class="cap flag" data-flag="contacted-by-other-pod">contacted this week by another pod</div>{% endif %}
+        {% if h.contacted_by_other_pod %}<div class="cap flag" data-flag="contacted-by-other-pod">contacted this week by {{ "a pod" if podless else "another pod" }}</div>{% endif %}
       </td>
     </tr>
   {% endfor %}

@@ -115,6 +115,8 @@ PERSONAS = {
     "silico_pod_a": {"label": "Silico · Pod A", "tenant_id": "silico", "pod_id": "pod-a", "role": "recruiter"},
     "silico_pod_b": {"label": "Silico · Pod B", "tenant_id": "silico", "pod_id": "pod-b", "role": "recruiter"},
     "silico_pod_c": {"label": "Silico · Pod C", "tenant_id": "silico", "pod_id": "pod-c", "role": "recruiter"},
+    # Row 14 (FR-14-16, D9): tenant-wide, no pod. Reads the pool and candidate pages, erases; every pod action is a 403.
+    "silico_delivery_lead": {"label": "Silico · Delivery lead", "tenant_id": "silico", "pod_id": "", "role": "delivery_lead"},
 }
 
 

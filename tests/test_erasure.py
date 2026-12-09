@@ -27,7 +27,6 @@ from conftest import (FIXTURES, PERSONAS, add_candidates, admin_dsn, guest_dsn, 
                       make_people, make_shortlist, new_cccd, open_requisition, run_worker, search, set_persona,
                       topdev_csv, upload_ok, worker_dsn)
 
-PERSONAS = {**PERSONAS, "silico_delivery_lead": ("silico", "", "delivery_lead")}  # local: conftest gains it with C-14-006
 DEMO_CSV = FIXTURES / "silico_topdev_demo.csv"
 RESERVED_ERP = ("ERP-ENG-111", "ERP-ENG-136", "ERP-ENG-137")
 MESSAGES = {

@@ -16,9 +16,8 @@ import uuid
 import psycopg
 import pytest
 
-from conftest import PERSONAS, admin_dsn, app_dsn, login, search, set_persona
+from conftest import admin_dsn, app_dsn, login, search, set_persona
 
-PERSONAS = {**PERSONAS, "silico_delivery_lead": ("silico", "", "delivery_lead")}  # local: conftest gains it with C-14-006
 LEAD = "silico_delivery_lead"
 MESSAGE = "Pick a pod persona for this."
 NOT_POD_ACTIONS = {  # writes a pod-less persona may reach (or that aren't persona routes at all)
