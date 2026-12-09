@@ -1,6 +1,6 @@
 # PLAN-14: Live dashboards, personal-data retention and erasure (Decree 13)
 
-**Status:** Building (C-14-002) — next: migration 017, events append-only (B-11)  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
+**Status:** Building (C-14-003) — next: migration 018, erasure columns and the eraser role  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
 **Spec:** [SPEC-14](../spec/SPEC-14.md) (approved Dec 9) · **Branch:** `feat/14-dashboards-retention` (off `full-app`) · **Mode:** full workflow, Opus
 **Estimate:** about 13 h (C-001 90 m, C-002 30 m, C-003 90 m, C-004 120 m, C-005 75 m, C-006 75 m, C-007 75 m, C-008 90 m,
 C-009 45 m, C-010 45 m). Cut: Dec 14 EOD (ICT). If late, C-14-008 (dashboards) is cut first (INTENT "Out", D12).
@@ -73,7 +73,7 @@ who may do it, the retention rule and the dashboards. This plan builds it in ten
 | Card | Job | ACs | Done-check | Status | Model |
 | --- | --- | --- | --- | --- | --- |
 | C-14-001 | Acceptance tests from SPEC-14 (fail first), PII scan widened (T-1), `silico_topdev_demo.csv` | all | the new tests run and fail for the right reason; existing suite still green | done | opus |
-| C-14-002 | B-11: migration 017 revokes `update, delete` on `events`; grants test; `MIGRATIONS_MAX: "016"` | AC-14-01 | `test_events_append_only.py` passes; full suite + proofs pass | todo | opus |
+| C-14-002 | B-11: migration 017 revokes `update, delete` on `events`; grants test; `MIGRATIONS_MAX: "016"` | AC-14-01 | refusal tests pass (grants test at C-14-003); full suite + proofs pass | done | opus |
 | C-14-003 | Migration 018 (erased_at, restrictive policy, eraser role + grants, scoring_cache.candidate_id); `ensure_roles`, `eraser_tx`, settings, compose, `.env.example` | AC-14-06, 12, 08 (policy) | `test_eraser_role.py` passes (grants exact, no `SET ROLE`, flags false, only `erasure.py` imports `eraser_tx`; a compose test fails if any service but `app`, `worker`, `init` has `ERASER_DB_PASSWORD`) | todo | opus |
 | C-14-004 | `app/core/erasure.py`: locks, refusals, table-by-table erase, import allowlist, events; `erasure_roles` in tenants | AC-14-02, 04, 07 | `test_erasure.py` core tests pass incl. both races with `pg_blocking_pids`; lock-order + no-core-branching pass | todo | opus |
 | C-14-005 | Web: `DELETE /v1/candidates/{id}`, confirm page + `POST /candidates/{id}/erase`, button; 401/403/404/409; OpenAPI | AC-14-03, 05, 14 | API and page tests pass; curl shows 200/403/404/409 bodies | todo | opus |

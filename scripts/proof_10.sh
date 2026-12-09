@@ -52,9 +52,9 @@ post_event() {
 seat() { echo "{\"type\":\"seat.opened\",\"seat_id\":\"$1\",\"pod_id\":\"${2-pod-a}\",\"title\":\"${3-Proof seat}\",\"headcount\":${4-1}}"; }  # ${n-x}: an empty title stays empty
 
 echo "== 0. Migration 013 on the demo DB; reset; sign in"
-# 013 applied, and no ceiling (a later row's migrations may follow it)
+# 013 applied; no ceiling, or a later row's ceiling (>= 013) while it is unproven
 check "schema_migrations: 013 and 014 are applied" 2 "$(sql "select count(*) from schema_migrations where name in ('013_requisitions.sql', '014_approver_tenant_bound.sql')")"
-check "app log: no ceiling" yes "$([ "$(docker compose logs --no-color app | grep -c 'migrations: ceiling none, applied up to')" -ge 1 ] && echo yes || echo no)"
+check "app log: no ceiling or one >= 013, applied up to >= 013" yes "$(migrated_to 013 app)"
 reset
 for p in "cb cb_recruiter" "hr cb_hr_exec" "bm cb_branch_manager" "rk cb_risk_approver" "pa silico_pod_a" "pb silico_pod_b"; do login $p; done
 check "the seed: two Carbon Bank requisitions, one with the branch approved" "2 1" "$(sql "select count(*) from requisitions where tenant_id = 'carbon_bank'") $(sql "select count(*) from requisition_decisions")"

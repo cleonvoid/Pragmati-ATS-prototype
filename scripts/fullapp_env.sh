@@ -15,3 +15,15 @@ if [ -n "$fullapp_clash" ]; then
   exit 3
 fi
 unset fullapp_clash
+
+# migrated_to <NNN> <service>...: "yes" if each service's last startup line shows no ceiling or one >= NNN, and migrations
+# applied up to >= NNN; else "no". Numbers, not strings: a later row may carry its own ceiling or add migrations.
+migrated_to() {
+  local min=$1 s line; shift
+  for s in "$@"; do
+    line=$(docker compose logs --no-color "$s" | grep -o 'migrations: ceiling [a-z0-9]*, applied up to [0-9]*' | tail -1)
+    echo "$line" | awk -v min="$min" '{ c = $3; sub(/,$/, "", c); if (!((c == "none" || c + 0 >= min + 0) && $7 + 0 >= min + 0)) exit 1 }' &&
+      [ -n "$line" ] || { echo no; return; }
+  done
+  echo yes
+}
