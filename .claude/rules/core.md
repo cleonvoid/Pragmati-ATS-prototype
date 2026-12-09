@@ -16,6 +16,7 @@ paths:
 - `tests/test_lock_order.py` fails on any other row lock on `candidates`, `hires` or `import_rows`, on an outbox `FOR UPDATE` in a function that doesn't call `note_locks`, and on a link-then-shortlist path. A guest request locks only its own link row. Retry locks its outbox row whatever its status. Inserting an outbox row locks none. Paths and reasoning: the `locks.py` docstring.
 - **Plain UPDATEs are not tracked** (KL-03-02): an UPDATE on `candidates`, `hires` or `import_rows` happens only after `lock_for_update` in the same transaction.
 - Known limit KL-03-01: the worker holds the candidate and hire locks during the placement send (up to the 2 s timeout). Later: hold only the outbox row during HTTP.
+- Erasure (`app/core/erasure.py`) locks shortlists (1) → their guest links (2) → import rows (4) → candidate (5) → hires (6) → screening results (8, `note_locks`); a guest decision and an erasure queue up on the link row. It finds its rows again under the candidate lock and reruns if they changed (3 tries, then `Busy` → `409 busy`, never 500). A path that waited on a candidate lock treats `None` as gone (erased) and never writes on it.
 - A new race test must show the wait (`pg_blocking_pids`), like `tests/test_placement_lock.py` `test_race_*`.
 - Timestamps that order events under a row lock (`decided_at`, `revoked_at`) use `clock_timestamp()` after the lock, never `now()`.
 

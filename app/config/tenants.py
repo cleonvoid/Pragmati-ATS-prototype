@@ -57,6 +57,7 @@ TENANTS = {
         # step_labels: the words for each approval step (the core knows only the step codes).
         "requisition_ui": {"create_in_app": True, "branch_field": True,
                            "step_labels": {"branch": "Branch manager", "hq_risk": "HQ / Risk"}},
+        "erasure_roles": ["hr_exec"],  # row 14 (FR-14-06): tenant-wide roles that may erase a candidate
         "handoff_system_name": "PeopleCore",  # what messages call the client's system; the core never names it
         "held_message": "Waiting for the payroll lock to lift",  # what a held hire says; the core holds no client word
         "adapters": {
@@ -93,6 +94,7 @@ TENANTS = {
         "erp_events_secret_env": "BENCH_ERP_EVENTS_SECRET",
         "masking": {"salary": False, "employers": True},
         "requisition_ui": {"create_in_app": False, "branch_field": False, "step_labels": {}},  # seats come from the ERP
+        "erasure_roles": ["delivery_lead"],  # the pod-less persona (FR-14-16, C-14-006)
         "handoff_system_name": "Bench ERP",
         "held_message": "Waiting for the Bench ERP to accept hand-offs again",
         "adapters": {
@@ -164,6 +166,11 @@ def requisition_ui(tenant_id: str) -> dict:
 def masking_profile(tenant_id: str) -> dict:
     """What a blind CV hides beyond personal data (row 08, D1): {"salary": bool, "employers": bool}."""
     return dict(TENANTS[tenant_id]["masking"])
+
+
+def erasure_roles(tenant_id: str) -> list[str]:
+    """Who may erase a candidate (row 14, FR-14-06). The web layer decides; the core never sees a role it must trust."""
+    return list(TENANTS[tenant_id]["erasure_roles"])
 
 
 def locks_candidate(tenant_id: str) -> bool:

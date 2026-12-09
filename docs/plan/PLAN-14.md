@@ -1,10 +1,10 @@
 # PLAN-14: Live dashboards, personal-data retention and erasure (Decree 13)
 
-**Status:** Building (C-14-004) — next: app/core/erasure.py (locks, refusals, table-by-table erase)  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
+**Status:** Building (C-14-005) — next: web erase: DELETE /v1/candidates/{id}, confirm page, 401/403/404/409 incl. busy  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
 **Spec:** [SPEC-14](../spec/SPEC-14.md) (approved Dec 9) · **Branch:** `feat/14-dashboards-retention` (off `full-app`) · **Mode:** full workflow, Opus
 **Estimate:** about 13 h (C-001 90 m, C-002 30 m, C-003 90 m, C-004 120 m, C-005 75 m, C-006 75 m, C-007 75 m, C-008 90 m,
 C-009 45 m, C-010 45 m). Cut: Dec 14 EOD (ICT). If late, C-14-008 (dashboards) is cut first (INTENT "Out", D12).
-**Migrations:** `017_events_append_only.sql` (B-11), `018_erasure.sql`, `019_dashboards_and_activity.sql`.
+**Migrations:** `017_events_append_only.sql` (B-11), `018_erasure.sql`, `019_eraser_locks.sql` (C-14-004), `020_dashboards_and_activity.sql`.
 `docker-compose.yml` sets `MIGRATIONS_MAX: "016"` from C-14-002 until PROOF-14, whose step deletes the line. The test DB has all.
 
 ## Context
@@ -18,7 +18,9 @@ who may do it, the retention rule and the dashboards. This plan builds it in ten
   eraser); `scoring_cache.candidate_id` (delete rows, add `not null`, index); role grants for `pragmati_eraser` (the SPEC
   list, **plus** `update (updated_at)` on `shortlists`, which `FOR UPDATE` needs, as 012 already does for the app); tenant
   RLS policies for the eraser on every table it touches.
-- `db/migrations/019_dashboards_and_activity.sql` (new): `candidate_last_activity(candidate_id)` / a set version for the
+- `db/migrations/019_eraser_locks.sql` (new, C-14-004): the eraser locks guest links (`update (last_used_at)`), reads
+  `import_jobs (id, board)`, sets `import_rows (status, discarded_at)`, deletes `import_row_status`; two `eraser_tenant` policies.
+- `db/migrations/020_dashboards_and_activity.sql` (new): `candidate_last_activity(candidate_id)` / a set version for the
   sweep (FR-14-11); `dashboard_counts()` (security definer, fixed `search_path`, `execute` to `pragmati_app` only).
 - `app/db/migrate.py` `ensure_roles` (+ `pragmati_eraser`, NOSUPERUSER NOCREATEROLE NOBYPASSRLS, member of nothing) and
   `prepare_schema`; `app/settings.py` `eraser_dsn()`, `eraser_db_password()`; `app/db/session.py` `eraser_tx(tenant_id)`
@@ -52,7 +54,7 @@ who may do it, the retention rule and the dashboards. This plan builds it in ten
    locks them through `delete` rights only, so the refusal check uses `select … for update` only if the grant test
    proves it works, else `for share` isn't enough and we grant `update (status)` — decided by the test, shown at STOP);
    `scoring_cache` rows deleted (cache only, costs 0 with the stand-in).
-4. **C-14-004 core erase** — **lock order:** shortlists (1) → **import rows (4)** → candidate (5) → hires (6) →
+4. **C-14-004 core erase** — **lock order:** shortlists (1) → **guest links (2, migration 019)** → **import rows (4)** → candidate (5) → hires (6) →
    screening results (8, `note_locks`). The SPEC flow lists no import rows, but `import_rows` is updated, and the core
    rule says an update on it comes after `lock_for_update`; so the plan adds rank 4 and asks for the SPEC flow wording
    to be fixed at the C-14-004 STOP. Risks: contact matching of unlinked review rows must happen in SQL (never read into
@@ -75,11 +77,11 @@ who may do it, the retention rule and the dashboards. This plan builds it in ten
 | C-14-001 | Acceptance tests from SPEC-14 (fail first), PII scan widened (T-1), `silico_topdev_demo.csv` | all | the new tests run and fail for the right reason; existing suite still green | done | opus |
 | C-14-002 | B-11: migration 017 revokes `update, delete` on `events`; grants test; `MIGRATIONS_MAX: "016"` | AC-14-01 | refusal tests pass (grants test at C-14-003); full suite + proofs pass | done | opus |
 | C-14-003 | Migration 018 (erased_at, restrictive policy, eraser role + grants, scoring_cache.candidate_id); `ensure_roles`, `eraser_tx`, settings, compose, `.env.example` | AC-14-06, 12, 08 (policy) | `test_eraser_role.py` passes (grants exact, no `SET ROLE`, flags false, only `erasure.py` imports `eraser_tx`; a compose test fails if any service but `app`, `worker`, `init` has `ERASER_DB_PASSWORD`) | done | opus |
-| C-14-004 | `app/core/erasure.py`: locks, refusals, table-by-table erase, import allowlist, events; `erasure_roles` in tenants | AC-14-02, 04, 07 | `test_erasure.py` core tests pass incl. both races with `pg_blocking_pids`; lock-order + no-core-branching pass | todo | opus |
+| C-14-004 | `app/core/erasure.py`: locks (incl. guest links), refusals, table-by-table erase, per-board import allowlist, fix_queued → discarded, `Busy`, events; `erasure_roles` in tenants; migration 019; `pool._merge` treats an erased candidate as gone | AC-14-02, 04, 07 | `test_erasure.py` core tests pass incl. both races with `pg_blocking_pids`; lock-order + no-core-branching pass | done | opus |
 | C-14-005 | Web: `DELETE /v1/candidates/{id}`, confirm page + `POST /candidates/{id}/erase`, button; 401/403/404/409; OpenAPI | AC-14-03, 05, 14 | API and page tests pass; curl shows 200/403/404/409 bodies | todo | opus |
 | C-14-006 | "Silico · Delivery lead" persona (no pod); `needs_pod` guard on every pod action; pool wording | AC-14-13, 05 | `test_delivery_lead.py` passes (T-7 route list, 0 pod rows, 403 with nothing written) | todo | opus |
-| C-14-007 | Migration 019 part 1: last-activity function; `retention.sweep`, worker every 24 h, `python -m app.retention` | AC-14-08 | `test_retention.py` passes; `--dry-run` changes nothing | todo | opus |
-| C-14-008 | Migration 019 part 2: `dashboard_counts()`; `/impact` "Pipeline and pool" section, 10 s refresh | AC-14-09, 13 | `test_dashboards.py` passes; proof_07 unchanged | todo | opus |
+| C-14-007 | Migration 020 part 1: last-activity function; `retention.sweep`, worker every 24 h, `python -m app.retention` | AC-14-08 | `test_retention.py` passes; `--dry-run` changes nothing | todo | opus |
+| C-14-008 | Migration 020 part 2: `dashboard_counts()`; `/impact` "Pipeline and pool" section, 10 s refresh | AC-14-09, 13 | `test_dashboards.py` passes; proof_07 unchanged | todo | opus |
 | C-14-009 | Every `ALLOWED` event produced or listed unreachable; 0 PII hits | AC-14-10 | `test_zz_no_pii_in_events.py` passes; unreachable list shown | todo | sonnet |
 | C-14-010 | `scripts/proof_14.sh` (tiles vs own SQL, erasure over HTTP, PII scan before/after) + `run_proofs.sh` | AC-14-09, 11, 14 | `scripts/run_proofs.sh` all pass | todo | sonnet |
 

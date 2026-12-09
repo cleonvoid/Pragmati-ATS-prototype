@@ -7,7 +7,7 @@ The contract these tests pin for C-14-003…006 (SPEC-14 API contract, FR-14-02�
   `data-erased` and `data-erasure-id`, or 409 with `data-erase-refused="<code>"`; the candidate page shows
   `data-erase-button` only to an erasing role. Not allowed → 403, not visible → 404, as the API.
 - Core: `app.core.erasure.erase(tenant_id, candidate_id, *, trigger, actor_pod, actor_role) -> dict`
-  ({"erasure_id", "rows"}), raises `erasure.Refused` (`.code`) or `erasure.NotFound`; it calls `events.emit`
+  ({"erasure_id", "rows"}), raises `erasure.Refused` (`.code`), `erasure.NotFound` or `erasure.Busy` (→ 409 "busy", C-14-004); it calls `events.emit`
   through the module (`from app.core import events`), which the pause in the race tests relies on.
 - `erasure.IMPORT_KEEP_KEYS` / `erasure.IMPORT_PERSONAL_KEYS`: {board: set of raw keys} (FR-14-04, T-3).
 - Persona `silico_delivery_lead` (tenant silico, pod "", role delivery_lead).
@@ -104,10 +104,12 @@ def plant_screening(admin, candidate_id: str, status: str, quote: str, tenant: s
         "model_code, prompt_version, candidates, started_by_role) "
         "values (%s, %s, %s, %s::uuid[], %s, 'x', 'standin-v1', 'v1', 2, 'recruiter') returning id",
         (tenant, pod, rid, [candidate_id, other], ["Go experience"])).fetchone()[0])
-    per = json.dumps([{"score": 80, "quotes": [quote]}]) if status == "scored" else None
+    scored = status == "scored"  # a scored result has a band and score (015's check)
+    per = json.dumps([{"score": 80, "quotes": [quote]}]) if scored else None
     result = str(admin.execute(
-        "insert into screening_results (run_id, tenant_id, pod_id, candidate_id, status, per_criterion) "
-        "values (%s, %s, %s, %s, %s, %s) returning id", (run, tenant, pod, candidate_id, status, per)).fetchone()[0])
+        "insert into screening_results (run_id, tenant_id, pod_id, candidate_id, status, per_criterion, band, score) "
+        "values (%s, %s, %s, %s, %s, %s, %s, %s) returning id",
+        (run, tenant, pod, candidate_id, status, per, "A" if scored else None, 80 if scored else None)).fetchone()[0])
     admin.execute("insert into screening_results (run_id, tenant_id, pod_id, candidate_id, status) "
                   "values (%s, %s, %s, %s, 'pending')", (run, tenant, pod, other))
     return run, result
@@ -536,3 +538,142 @@ def test_race_guest_decision_first_then_erase_waits(fresh_db, client, admin_conn
     assert admin_conn.execute("select count(*) from shortlist_decisions where item_id = %s",
                               (link["item_ids"][0],)).fetchone()[0] == 0
     assert erased_events(admin_conn, cid) == 1
+
+
+def test_phone_normalisation_in_sql_matches_python(seeded_db, admin_conn):
+    """FR-14-04 matches review rows by phone in SQL: erasure.PHONE_NORM_SQL must read a phone as identity does."""
+    from app.core import erasure
+    from app.core.identity import normalize_phone
+
+    for raw in ("0901 234 567", "+84 901 234 567", "84901234567", "024 3826 1234", "+84 24 3826 1234",
+                "+1 415 555 0100", "09012333210", "", "abc", "+0123456789", "(090) 123-4567"):
+        got = admin_conn.execute(f"select {erasure.PHONE_NORM_SQL} from (select %(t)s as t, "
+                                 "regexp_replace(%(t)s, '\\D', '', 'g') as d) x", {"t": raw}).fetchone()[0]
+        assert got == normalize_phone(raw), raw
+
+
+# C-14-004 (Hoang's STOP): the guest race the other way round, giving up as busy, fix_queued rows ---------------------
+
+
+def erase_core(persona: str, candidate_id: str) -> dict:
+    """erasure.erase() as the web layer calls it, for the tests that don't need the HTTP route."""
+    from app.core import erasure
+
+    tenant, pod, role = PERSONAS[persona]
+    return erasure.erase(tenant, candidate_id, trigger="erase_api", actor_pod=pod, actor_role=role)
+
+
+def test_race_erase_first_then_guest_decision_waits_and_finds_no_item(fresh_db, client, admin_conn, monkeypatch):
+    """The erasure holds the shortlist's guest link (rank 2); a guest request locks that link first (check_link), waits,
+    then finds no item: record_decision returns None (the route's 404), never a foreign-key error (a 500)."""
+    from app.core import events, locks, shortlists
+
+    cid = import_csv(client, "silico_pod_a", DEMO_CSV.read_bytes(), DEMO_CSV.name)[1][0]
+    link = make_link(admin_conn, make_shortlist(admin_conn, "silico", "pod-a", [cid]), mint=False)
+    paused, release = threading.Event(), threading.Event()
+    real_emit = events.emit
+
+    def slow_emit(conn, name, *args, **kwargs):
+        if name == "candidate_erased":
+            paused.set()
+            release.wait(10)
+        return real_emit(conn, name, *args, **kwargs)
+
+    monkeypatch.setattr(events, "emit", slow_emit)
+    out: dict = {}
+    eraser = threading.Thread(target=lambda: out.update(result=erase_core("silico_delivery_lead", cid)))
+    eraser.start()
+    assert paused.wait(10), "the erasure never reached its event"
+    eraser_pid = admin_conn.execute("select pid from pg_stat_activity where usename = 'pragmati_eraser' "
+                                    "and state like 'idle in transaction%%'").fetchone()[0]
+    guest_out: dict = {}
+
+    def guest_request():
+        with psycopg.connect(guest_dsn()) as guest, guest.transaction():
+            guest_settings(guest, "silico", link["link_id"], "pod-a")
+            locks.lock_for_update(guest, link_id=link["link_id"])  # what check_link does first
+            guest_out["decision"] = shortlists.record_decision(
+                guest, link["shortlist_id"], link["item_ids"][0], decision="approve", reason="strong_match")
+
+    g = threading.Thread(target=guest_request)
+    g.start()
+    try:
+        assert waiting_on(admin_conn, eraser_pid), "the guest did not wait for the erasure"
+    finally:
+        release.set()
+    eraser.join(timeout=10)
+    g.join(timeout=10)
+    assert out["result"]["rows"]["shortlist_items"] == 1
+    assert guest_out == {"decision": None}, guest_out
+    assert admin_conn.execute("select count(*) from shortlist_decisions where item_id = %s",
+                              (link["item_ids"][0],)).fetchone()[0] == 0
+
+
+def test_rows_that_keep_changing_give_up_as_busy_and_change_nothing(fresh_db, client, admin_conn, monkeypatch):
+    """The one retry (rows changed while waiting for the candidate lock) is bounded: after MAX_TRIES, Busy, nothing written."""
+    from app.core import erasure
+
+    cid = board_candidate(client)
+    before, events_before = rows_of(admin_conn, cid), events_snapshot(admin_conn)
+    real_related = erasure._related
+    monkeypatch.setattr(erasure, "_related",
+                        lambda conn, c: (*real_related(conn, c)[:2], [str(uuid.uuid4())]))  # different every time
+    with pytest.raises(erasure.Busy):
+        erase_core("cb_hr_exec", cid)
+    assert rows_of(admin_conn, cid) == before and events_snapshot(admin_conn) == events_before
+
+
+def test_a_fix_queued_row_cleared_by_erasure_is_never_imported(fresh_db, client, admin_conn):
+    """A review row fixed with the candidate's email, queued but not yet run: erasure clears it and sets it discarded, so
+    the worker's fix job never turns it into a candidate; its poll status row goes."""
+    cid = board_candidate(client)
+    email = admin_conn.execute("select email from candidates where id = %s", (cid,)).fetchone()[0]
+    job, _ = import_csv(client, "cb_recruiter", topdev_csv([{"name": "", "email": "", "phone": ""}]), "review.csv")
+    row_id = str(admin_conn.execute("select id from import_rows where job_id = %s", (job,)).fetchone()[0])
+    login(client, "cb_recruiter")
+    fixed = client.post(f"/imports/{job}/rows/{row_id}/fix",
+                        data={"full_name": "Fix Erased Person", "email": email, "phone": "", "skills": "Go"})
+    assert fixed.status_code == 200, fixed.text
+    assert admin_conn.execute("select status from import_rows where id = %s", (row_id,)).fetchone()[0] == "fix_queued"
+
+    assert erase_core("cb_hr_exec", cid)["rows"]["import_rows"] == 2  # its own row and the queued fix
+    run_worker()
+    status, linked, edited = admin_conn.execute(
+        "select status, candidate_id, edited from import_rows where id = %s", (row_id,)).fetchone()
+    assert (status, linked) == ("discarded", None)
+    assert all(v is None for k, v in edited.items() if k not in {"skills", "years_experience"}), edited
+    assert admin_conn.execute("select count(*) from candidates where full_name = 'Fix Erased Person'").fetchone()[0] == 0
+    assert admin_conn.execute("select count(*) from import_row_status where row_id = %s", (row_id,)).fetchone()[0] == 0
+    assert client.get(f"/imports/{job}/rows/{row_id}/status").status_code == 404
+
+
+def linkedin_csv(p: dict) -> bytes:
+    first, last = p["name"].rsplit(" ", 1)
+    return ("Profile URL,First Name,Last Name,Email Address,Phone Number,Headline,Skills,Summary\n"
+            f"https://linkedin.example.vn/in/erase-{last},{first},{last},{p['email']},{p['phone']},"
+            f"Backend engineer at Test Co,Go;SQL,Summary of {p['name']} (test data)\n").encode("utf-8")
+
+
+def itviec_json(p: dict) -> bytes:
+    return json.dumps({"export_id": "ITV-ERASE-1", "candidates": [{
+        "itviec_id": "ITV-ERASE-0001", "ho_ten": p["name"], "email": p["email"], "so_dien_thoai": p["phone"],
+        "ky_nang": ["Go", "SQL"], "kinh_nghiem_nam": 4, "cv_text": f"CV of {p['name']} (test data)"}]}).encode("utf-8")
+
+
+@pytest.mark.parametrize("board, build, name, nulled, kept", [
+    ("linkedin", linkedin_csv, "linkedin.csv",
+     {"Profile URL", "First Name", "Last Name", "Email Address", "Phone Number", "Headline", "Summary"}, {"Skills"}),
+    ("itviec", itviec_json, "itviec.json",
+     {"itviec_id", "ho_ten", "email", "so_dien_thoai", "cv_text"}, {"ky_nang", "kinh_nghiem_nam"}),
+])
+def test_each_board_keeps_only_its_own_non_personal_keys(fresh_db, client, admin_conn, board, build, name, nulled, kept):
+    """FR-14-04 per board (Hoang, C-14-004 STOP): the row's own board decides what stays (import_jobs.board)."""
+    login(client, "cb_recruiter")
+    job = upload_ok(client, board, build(make_people(1)[0]), name)
+    run_worker()
+    cid, before = admin_conn.execute("select candidate_id::text, raw from import_rows where job_id = %s", (job,)).fetchone()
+    assert cid and set(before) == nulled | kept, before
+    erase_core("cb_hr_exec", cid)
+    after = admin_conn.execute("select raw from import_rows where job_id = %s", (job,)).fetchone()[0]
+    assert {k: after[k] for k in nulled} == dict.fromkeys(nulled), after
+    assert {k: after[k] for k in kept} == {k: before[k] for k in kept} and all(before[k] for k in kept), after

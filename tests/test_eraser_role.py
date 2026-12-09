@@ -1,4 +1,4 @@
-"""SPEC-14 AC-14-06, AC-14-12 and FR-14-08: pragmati_eraser, the one DB login that erases (migration 018).
+"""SPEC-14 AC-14-06, AC-14-12 and FR-14-08: pragmati_eraser, the one DB login that erases (migrations 018, 019).
 
 - Its grants are exactly the set erasure needs; the app and worker roles gain no delete on personal tables.
 - Nobody can switch into it: no role is a member of it, `SET ROLE` is refused, it has no superuser, createrole or
@@ -41,18 +41,24 @@ TABLE_GRANTS = {
     "submittals": {"SELECT"},
     "shortlists": {"SELECT"},
     "events": {"INSERT"},
+    "import_row_status": {"DELETE"},  # 019: a fix_queued row's poll status goes with it (C-14-004)
 }
 # (table, privilege) -> the only columns granted (018). shortlists/screening_results.updated_at: FOR UPDATE needs an UPDATE grant on some
 # column (as 012 gives the app); events.id: emit() inserts with RETURNING id.
 COLUMN_GRANTS = {
     ("candidates", "UPDATE"): {"full_name", "email", "phone", "email_norm", "phone_norm", "seniority", "available_from",
                                "availability", "cv_text", "skills", "erased_at"},
-    ("import_rows", "UPDATE"): {"raw", "edited"},
+    ("import_rows", "UPDATE"): {"raw", "edited", "status", "discarded_at"},  # 019: fix_queued → discarded
     ("screening_runs", "UPDATE"): {"candidate_ids", "candidates"},
     ("hires", "UPDATE"): {"national_id"},
     ("shortlists", "UPDATE"): {"updated_at"},
     ("screening_results", "UPDATE"): {"updated_at"},  # the same, for the running-screening refusal (C-14-003)
     ("events", "SELECT"): {"id"},
+    # 019 (C-14-004): lock the guest links (rank 2); read each import row's board; find a row's poll status
+    ("guest_links", "SELECT"): {"id", "shortlist_id"},
+    ("guest_links", "UPDATE"): {"last_used_at"},
+    ("import_jobs", "SELECT"): {"id", "board"},
+    ("import_row_status", "SELECT"): {"row_id"},
 }
 
 

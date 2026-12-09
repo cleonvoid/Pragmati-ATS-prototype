@@ -308,6 +308,7 @@ def test_guest_crawl_finds_no_raw_cv_text(planted, client):
 ALLOWED_CV_FILES = {
     "core/masking.py", "core/pool.py", "adapters/inbound/boards.py", "web/imports.py", "seed.py", "web/templates/candidate.html",
     "core/screening.py",  # row 15: octet_length(cv_text) only, for the confirm step's estimate (SPEC-15 FR-15-03)
+    "core/erasure.py",  # row 14: writes cv_text = '' and names the raw key to null; never reads the text (FR-14-03/04)
 }
 CV_READ = re.compile(r"cv_text|[\"']Summary[\"']|\[[\"']cv[\"']\]|get\([\"']cv[\"']")
 
