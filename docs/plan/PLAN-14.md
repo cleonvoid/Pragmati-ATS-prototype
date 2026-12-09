@@ -1,9 +1,9 @@
 # PLAN-14: Live dashboards, personal-data retention and erasure (Decree 13)
 
-**Status:** Building (C-14-007) — next: migration 020 last-activity function, then retention.sweep  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
+**Status:** Building (C-14-009) — next: every ALLOWED event produced or listed unreachable (C-14-008 cut to B-43)  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
 **Spec:** [SPEC-14](../spec/SPEC-14.md) (approved Dec 9) · **Branch:** `feat/14-dashboards-retention` (off `full-app`) · **Mode:** full workflow, Opus
 **Estimate:** about 13 h (C-001 90 m, C-002 30 m, C-003 90 m, C-004 120 m, C-005 75 m, C-006 75 m, C-007 75 m, C-008 90 m,
-C-009 45 m, C-010 45 m). Cut: Dec 14 EOD (ICT). If late, C-14-008 (dashboards) is cut first (INTENT "Out", D12).
+C-009 45 m, C-010 45 m). Cut: Dec 14 EOD (ICT). If late, C-14-008 (dashboards) is cut first (INTENT "Out", D12). **Cut Dec 9 (Hoang): C-14-008 → row 14b, [B-43](../backlog/B-43.md); `test_dashboards.py` skipped ("Row 14b, backlog B-43").**
 **Migrations:** `017_events_append_only.sql` (B-11), `018_erasure.sql`, `019_eraser_locks.sql` (C-14-004), `020_dashboards_and_activity.sql`.
 `docker-compose.yml` sets `MIGRATIONS_MAX: "016"` from C-14-002 until PROOF-14, whose step deletes the line. The test DB has all.
 
@@ -20,8 +20,8 @@ who may do it, the retention rule and the dashboards. This plan builds it in ten
   RLS policies for the eraser on every table it touches.
 - `db/migrations/019_eraser_locks.sql` (new, C-14-004): the eraser locks guest links (`update (last_used_at)`), reads
   `import_jobs (id, board)`, sets `import_rows (status, discarded_at)`, deletes `import_row_status`; two `eraser_tenant` policies.
-- `db/migrations/020_dashboards_and_activity.sql` (new): `candidate_last_activity(candidate_id)` / a set version for the
-  sweep (FR-14-11); `dashboard_counts()` (security definer, fixed `search_path`, `execute` to `pragmati_app` only).
+- `db/migrations/020_dashboards_and_activity.sql` (new): `candidates_last_activity()` for the sweep (FR-14-11; built at
+  C-14-007). ~~`dashboard_counts()` (security definer, fixed `search_path`, `execute` to `pragmati_app` only)~~ cut: B-43.
 - `app/db/migrate.py` `ensure_roles` (+ `pragmati_eraser`, NOSUPERUSER NOCREATEROLE NOBYPASSRLS, member of nothing) and
   `prepare_schema`; `app/settings.py` `eraser_dsn()`, `eraser_db_password()`; `app/db/session.py` `eraser_tx(tenant_id)`
   (same shape as `masker_tx`); `docker-compose.yml` (`MIGRATIONS_MAX: "016"` in the shared env; `ERASER_DB_PASSWORD`
@@ -65,11 +65,11 @@ who may do it, the retention rule and the dashboards. This plan builds it in ten
    so a new one fails the test. Header picker, events (`pod_id` not emitted) and "active in N pods" wording.
 7. **C-14-007 retention** — risks: `--now` must be refused in the worker loop; one erase failure must not stop the batch;
    last-activity covers all FR-14-11 columns (test backdates each one in turn).
-8. **C-14-008 dashboards** — risks: `dashboard_counts()` must check `app.role` against the tenant's erasure roles and
+8. ~~**C-14-008 dashboards**~~ (cut Dec 9 → [B-43](../backlog/B-43.md)) — risks: `dashboard_counts()` must check `app.role` against the tenant's erasure roles and
    never return per-pod rows; recruiter tiles must come from plain RLS queries; erased rows never counted.
 9. **C-14-009 event coverage** — risk: some `ALLOWED` names may have no test path yet; each gets a path or a one-line
    unreachable reason (T-6), shown at STOP.
-10. **C-14-010 proof script** — risk: tile SQL copied from the app instead of written independently.
+10. **C-14-010 proof script** — risk: the PII scan's before-values read after erasure (capture them first). (The tile half went with B-43.)
 
 ## Cards
 | Card | Job | ACs | Done-check | Status | Model |
@@ -81,16 +81,17 @@ who may do it, the retention rule and the dashboards. This plan builds it in ten
 | C-14-005 | Web: `DELETE /v1/candidates/{id}`, confirm page + `POST /candidates/{id}/erase`, button; 401/403/404/409; OpenAPI | AC-14-03, 05, 14 | API and page tests pass; curl shows 200/403/404/409 bodies | done | opus |
 | C-14-006 | "Silico · Delivery lead" persona (no pod); `needs_pod` guard on every pod action; pool wording | AC-14-13, 05 | `test_delivery_lead.py` passes (T-7 route list, 0 pod rows, 403 with nothing written) | done | opus |
 | C-14-007 | Migration 020 part 1: last-activity function; `retention.sweep`, worker every 24 h, `python -m app.retention` | AC-14-08 | `test_retention.py` passes; `--dry-run` changes nothing | done | opus |
-| C-14-008 | Migration 020 part 2: `dashboard_counts()`; `/impact` "Pipeline and pool" section, 10 s refresh | AC-14-09, 13 | `test_dashboards.py` passes; proof_07 unchanged | todo | opus |
+| C-14-008 | Migration 020 part 2: `dashboard_counts()`; `/impact` "Pipeline and pool" section, 10 s refresh | AC-14-09, 13 | `test_dashboards.py` passes; proof_07 unchanged | cut (B-43, Dec 9) | opus |
 | C-14-009 | Every `ALLOWED` event produced or listed unreachable; 0 PII hits | AC-14-10 | `test_zz_no_pii_in_events.py` passes; unreachable list shown | todo | sonnet |
-| C-14-010 | `scripts/proof_14.sh` (tiles vs own SQL, erasure over HTTP, PII scan before/after) + `run_proofs.sh` | AC-14-09, 11, 14 | `scripts/run_proofs.sh` all pass | todo | sonnet |
+| C-14-010 | `scripts/proof_14.sh` (erasure over HTTP, PII scan before/after; tiles cut: B-43) + `run_proofs.sh` | AC-14-11, 14 | `scripts/run_proofs.sh` all pass | todo | sonnet |
 
 ## Trace check
-- [x] Every AC has at least one card (AC-14-11 is PROOF itself, with C-14-010).
+- [x] Every AC has at least one card (AC-14-11 is PROOF itself, with C-14-010). AC-14-09 and AC-14-13's `dashboard_counts()`
+      clause were cut on Dec 9 with C-14-008 (B-43).
 - [x] Every card names its ACs.
 - [x] C-14-001 is the acceptance tests.
-- [x] Follows CLAUDE.md, rules and ADRs; one SPEC wording gap raised (import-row lock, rank 4) and one grant added
-      (`shortlists (updated_at)` for the eraser), both shown at their card's STOP.
+- [x] Follows CLAUDE.md, rules and ADRs; one SPEC wording gap raised (import-row lock, rank 4) and grants added
+      (`shortlists (updated_at)` at C-14-003, `tenants (id)` at C-14-007, for the eraser), each shown at its card's STOP.
 - [x] No tenant names in `app/core/` (erasure roles come from `tenants.py` through the web layer).
 
 ## Human checks
@@ -106,7 +107,7 @@ who may do it, the retention rule and the dashboards. This plan builds it in ten
   Pod A imports `silico_topdev_demo.csv`, the lead erases one row's candidate; a Bench ERP engineer shows the refusal.
   ACs: AC-14-13, 14.
   Result:
-### C-14-008 Dashboards (steps: `docs/plan/cards/C-14-008.md`)
+### C-14-008 Dashboards (steps: `docs/plan/cards/C-14-008.md`): cut Dec 9 → [B-43](../backlog/B-43.md); not run in row 14
 - **H-14-008-1** `/impact` as HR exec, Delivery lead and Pod A: tiles show; they change within 10 s of an import or an
   erasure; Pod A sees only "your pod" figures. ACs: AC-14-09.
   Result:

@@ -22,6 +22,8 @@ import pytest
 from conftest import (FIXTURES, PERSONAS, admin_dsn, app_dsn, login, make_shortlist, open_requisition, run_worker,
                       set_persona, upload_ok)
 
+pytestmark = pytest.mark.skip(reason="Row 14b, backlog B-43")  # cut from row 14 (SPEC-14 D12, Dec 9)
+
 TILE = re.compile(r'data-tile="([^"]+)"[^>]*data-value="(\d+)"')
 TENANT_WIDE = {"cb_hr_exec", "silico_delivery_lead"}
 L9_ROLES = {"hr_exec"}
