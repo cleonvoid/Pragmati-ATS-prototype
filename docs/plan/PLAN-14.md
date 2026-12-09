@@ -1,11 +1,11 @@
 # PLAN-14: Live dashboards, personal-data retention and erasure (Decree 13)
 
-**Status:** Building (C-14-010) — next: PROOF steps (ceiling off, demo DB, proof_14.sh, HOW-TO)  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
+**Status:** Done (PROOF approved Dec 10, Hoang; dashboards cut to B-43)  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
 **Spec:** [SPEC-14](../spec/SPEC-14.md) (approved Dec 9) · **Branch:** `feat/14-dashboards-retention` (off `full-app`) · **Mode:** full workflow, Opus
 **Estimate:** about 13 h (C-001 90 m, C-002 30 m, C-003 90 m, C-004 120 m, C-005 75 m, C-006 75 m, C-007 75 m, C-008 90 m,
 C-009 45 m, C-010 45 m). Cut: Dec 14 EOD (ICT). If late, C-14-008 (dashboards) is cut first (INTENT "Out", D12). **Cut Dec 9 (Hoang): C-14-008 → row 14b, [B-43](../backlog/B-43.md); `test_dashboards.py` skipped ("Row 14b, backlog B-43").**
 **Migrations:** `017_events_append_only.sql` (B-11), `018_erasure.sql`, `019_eraser_locks.sql` (C-14-004), `020_dashboards_and_activity.sql`.
-`docker-compose.yml` sets `MIGRATIONS_MAX: "016"` from C-14-002 until PROOF-14, whose step deletes the line. The test DB has all.
+`docker-compose.yml` set `MIGRATIONS_MAX: "016"` from C-14-002 until PROOF-14 deleted the line (Dec 9). The test DB had all.
 
 ## Context
 Unhired candidates' personal data is kept forever, nobody can honour a Decree 13 erasure, the audit trail can be edited by
@@ -83,7 +83,7 @@ who may do it, the retention rule and the dashboards. This plan builds it in ten
 | C-14-007 | Migration 020 part 1: last-activity function; `retention.sweep`, worker every 24 h, `python -m app.retention` | AC-14-08 | `test_retention.py` passes; `--dry-run` changes nothing | done | opus |
 | C-14-008 | Migration 020 part 2: `dashboard_counts()`; `/impact` "Pipeline and pool" section, 10 s refresh | AC-14-09, 13 | `test_dashboards.py` passes; proof_07 unchanged | cut (B-43, Dec 9) | opus |
 | C-14-009 | Every `ALLOWED` event produced or listed unreachable; 0 PII hits | AC-14-10 | `test_zz_no_pii_in_events.py` passes; unreachable list shown | done | sonnet |
-| C-14-010 | `scripts/proof_14.sh` (erasure over HTTP, PII scan before/after; tiles cut: B-43) + `run_proofs.sh` | AC-14-11, 14 | `scripts/run_proofs.sh` all pass | todo | sonnet |
+| C-14-010 | `scripts/proof_14.sh` (erasure over HTTP, PII scan before/after; tiles cut: B-43) + `run_proofs.sh` | AC-14-11, 14 | `scripts/run_proofs.sh` all pass | done | sonnet |
 
 ## Trace check
 - [x] Every AC has at least one card (AC-14-11 is PROOF itself, with C-14-010). AC-14-09 and AC-14-13's `dashboard_counts()`
@@ -98,28 +98,46 @@ who may do it, the retention rule and the dashboards. This plan builds it in ten
 ### C-14-005 Erase from the candidate page (steps: `docs/plan/cards/C-14-005.md`)
 - **H-14-005-1** As Carbon Bank HR exec, open an unhired imported candidate → Erase → confirm page lists what goes and
   stays → Erase → "Personal data erased." with an id; the candidate URL then shows not found. ACs: AC-14-03, 05.
-  Result:
+  Result: PASS (Hoang, Dec 10: browser)
 - **H-14-005-2** As Carbon Bank recruiter, the erase button is absent; as HR exec on a candidate with a hire, Erase
   shows the hire refusal in place. ACs: AC-14-04, 05.
-  Result:
+  Result: PASS (Hoang, Dec 10: browser)
 ### C-14-006 Delivery lead (steps: `docs/plan/cards/C-14-006.md`)
 - **H-14-006-1** Pick "Silico · Delivery lead": pool lists Silico; no pod actions shown; no pod name anywhere; after
   Pod A imports `silico_topdev_demo.csv`, the lead erases one row's candidate; a Bench ERP engineer shows the refusal.
   ACs: AC-14-13, 14.
-  Result:
+  Result: PASS (Hoang, Dec 10: browser)
 ### C-14-008 Dashboards (steps: `docs/plan/cards/C-14-008.md`): cut Dec 9 → [B-43](../backlog/B-43.md); not run in row 14
 - **H-14-008-1** `/impact` as HR exec, Delivery lead and Pod A: tiles show; they change within 10 s of an import or an
   erasure; Pod A sees only "your pod" figures. ACs: AC-14-09.
-  Result:
+  Result: not run: dashboards cut (B-43)
 
 ## PROOF log
+Run Dec 9 on the demo stack (`ats-fullapp`, migrations 017–020, no ceiling) and the test DB. Dashboards were cut (B-43): AC-14-09 and the
+`dashboard_counts()` clause of AC-14-13 are not proven here.
+
 | AC | Pass / fail | Evidence |
 | --- | --- | --- |
-| AC-14-01 … AC-14-14 | | |
+| AC-14-01 | pass | `test_events_append_only.py` (2) in the full suite; proof_14 step 1 "the app role may not update or delete events" |
+| AC-14-02 | pass | `test_erasure.py` (planted Carbon Bank and Silico candidates, every data path); proof_14 steps 1, 3, 5: values captured just before (identifiers never dropped; only CV/import lines shared with other candidates are, and each capture lists them), 0 hits in every table we own and 0 in the app, worker and sims logs, for the HR-exec, Delivery-lead and two retention erasures; events written before are unchanged (hash). Step 3b: two candidates with the same name: the name is still scanned for, only the other twin's rows are skipped (by candidate id); a note left on the erased twin (a skipped table) is found, and 0 after a real erasure |
+| AC-14-03 | pass | `test_erasure.py` (unknown everywhere); proof_14 step 1: second DELETE → 404, candidate page → 404; walked over HTTP for the page and the pool (Dec 9) |
+| AC-14-04 | pass | `test_erasure.py` (refusals change nothing); proof_14 steps 2 and 4: hire → 409 `hire_exists`, Bench ERP → 409 `bench_managed`, nothing changed, `candidate_erase_refused` written. `screening_in_progress` by test only |
+| AC-14-05 | pass | `test_erasure.py` (who may erase); proof_14: recruiter 403, Silico Pod B 403, signed out 401, Carbon Bank HR on a Silico id 404, Delivery lead 200 |
+| AC-14-06 | pass | `test_eraser_role.py` (exact grants, incl. 020's `select (id)` on `tenants`) |
+| AC-14-07 | pass | `test_erasure.py` (erase vs import merge, erase vs guest decision; waits shown with `pg_blocking_pids`) |
+| AC-14-08 | pass | `test_retention.py` (8); proof_14 step 5: dry run changes nothing, `--now` dry run, worker refuses `--now` (exit 2), real run erased 2 / skipped hire 1, one `retention_sweep` per tenant, 2nd run erases nothing |
+| AC-14-09 | cut | B-43 (Dec 9, Hoang) |
+| AC-14-10 | pass | `test_zz_no_pii_in_events.py`: every `ALLOWED` name produced, `UNREACHABLE` empty (C-14-009 added the dead-seat test); proof_14 step 6 |
+| AC-14-11 | pass | Full suite `1653 passed, 12 skipped` (0 failed); `run_proofs.sh`: 01 61, 02 63, 03 129, 05 27, 06 37, 07 78, 08 78, 09 141, 10 113, **14 62**, 15 90, each 0 FAIL; `MIGRATIONS_MAX` line and the `CEILING-SHORTCUT-14` fallback deleted, `test_ceiling_shortcuts.py` passes |
+| AC-14-12 | pass | `test_eraser_role.py` (no `set role`, no membership, role flags, only `erasure.py` imports `eraser_tx`, compose env) |
+| AC-14-13 | pass (part) | `test_delivery_lead.py` (6); proof_14 step 3; human checked: H-14-006-1 PASS (Dec 10). The `dashboard_counts()` clause is cut (B-43) |
+| AC-14-14 | pass | proof_14 steps 3 and 4: Delivery lead erases a `silico_topdev_demo.csv` candidate → 200, a Bench ERP engineer → 409 `bench_managed`; `test_erasure.py` |
+
+Human checks (browser), run by Hoang Dec 10: H-14-005-1 PASS (AC-14-03, 05), H-14-005-2 PASS (AC-14-04, 05), H-14-006-1 PASS (AC-14-13, 14); H-14-008-1 not run (cut, B-43).
 
 ## Done check
-- [ ] PROOF approved by the human.
-- [ ] `docs/guide/HOW-TO.md` updated for this row.
+- [x] PROOF approved by the human (Dec 10).
+- [x] `docs/guide/HOW-TO.md` updated for this row.
 
 ## Verification
 Each card: its new test file, then the full suite (`docker compose -p ats-fullapp exec app pytest`, quoting

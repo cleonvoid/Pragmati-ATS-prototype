@@ -36,8 +36,6 @@ x-app-env: &app-env
   SCORING_CAP_USD: ${SCORING_CAP_USD:-5.00}
   OPENROUTER_URL: ${OPENROUTER_URL:-https://openrouter.ai/api/v1}
   OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
-  # Row 14's migrations (017+) run only on the test DB until PROOF-14, which deletes this line.
-  MIGRATIONS_MAX: "016"
 
 x-app: &app-service
   build: .
