@@ -160,10 +160,14 @@ def _remember_test(request):
     RAN_SINCE_SCAN.append(request.node.nodeid)
 
 
+SEEN_EVENTS: set[str] = set()  # Row 14 (AC-14-10): every event name written in this run, kept across resets
+
+
 def assert_no_pii(where: str, skip: str | None = None) -> None:
     """Scan the database now. On a hit, fail and name the tests that ran since the last scan."""
     with psycopg.connect(admin_dsn(), autocommit=True) as conn:
         hits = pii_scan.find_pii(conn)
+        SEEN_EVENTS.update(name for (name,) in conn.execute("select distinct event_name from events"))
     ran = [t for t in RAN_SINCE_SCAN if t != skip]
     RAN_SINCE_SCAN.clear()
     if hits:

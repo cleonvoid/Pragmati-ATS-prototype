@@ -165,3 +165,59 @@ def find_pii(conn) -> list[tuple[str, str]]:
     """(where, value) for every personal value found in a scanned column. Empty = clean."""
     pii = current_pii(conn)
     return [(where, value) for where, text in scanned_texts(conn) for value in pii if value in text]
+
+
+# Row 14 (SPEC-14 T-1): one person's values, captured before erasure, searched for in every table we own afterwards.
+CV_LINE_MIN = 21  # "CV text lines over 20 characters": shorter lines are too generic to be this person's
+
+
+def person_values(conn, candidate_id: str) -> set[str]:
+    """Everything personal we hold about one candidate (use an admin connection, before erasure): name, emails and
+    phones (every form) from the candidate and its sources, national IDs of its hires, CV lines over 20 characters,
+    and the names, contacts and long texts of its linked import rows."""
+    values: set[str] = set()
+    name, email, phone, email_norm, phone_norm, cv = conn.execute(
+        "select full_name, email, phone, email_norm, phone_norm, cv_text from candidates where id = %s", (candidate_id,)
+    ).fetchone()
+    values |= {name, email, email_norm}
+    _add_phone(values, phone, phone_norm)
+    values |= {line.strip() for line in (cv or "").splitlines() if len(line.strip()) >= CV_LINE_MIN}
+    for email, phone, email_norm, phone_norm in conn.execute(
+        "select email, phone, email_norm, phone_norm from candidate_sources where candidate_id = %s", (candidate_id,)
+    ):
+        values |= {email, email_norm}
+        _add_phone(values, phone, phone_norm)
+    for (nid,) in conn.execute("select national_id from hires where candidate_id = %s", (candidate_id,)):
+        values.add(nid)
+    for raw, edited in conn.execute("select raw, edited from import_rows where candidate_id = %s", (candidate_id,)):
+        for fields in (raw, edited):
+            values |= _raw_row_pii(fields)
+            if isinstance(fields, dict):
+                values |= {v.strip() for v in fields.values() if isinstance(v, str) and len(v.strip()) >= CV_LINE_MIN}
+    return {v for v in values if v}
+
+
+def owned_text_columns(conn) -> list[tuple[str, str]]:
+    """(table, column) of every text, text[] and jsonb column of every table in public except the simulators' sim_*
+    tables (outside systems, SPEC-14 Security)."""
+    return conn.execute(
+        """select c.table_name, c.column_name
+             from information_schema.columns c
+             join information_schema.tables t on t.table_schema = c.table_schema and t.table_name = c.table_name
+            where c.table_schema = 'public' and t.table_type = 'BASE TABLE' and c.table_name not like 'sim\\_%%'
+              and (c.data_type in ('text', 'jsonb', 'character varying')
+                   or (c.data_type = 'ARRAY' and c.udt_name in ('_text', '_varchar')))
+            order by 1, 2"""
+    ).fetchall()
+
+
+def find_everywhere(conn, values: set[str]) -> list[tuple[str, str]]:
+    """(table.column, value) for each value found, case-insensitively, in any column owned_text_columns lists. Read as
+    the DB admin, so RLS hides nothing (the tombstone included)."""
+    hits = []
+    for table, column in owned_text_columns(conn):
+        query = sql.SQL("select {}::text from {} where {} is not null").format(
+            sql.Identifier(column), sql.Identifier(table), sql.Identifier(column))
+        texts = [text.lower() for (text,) in conn.execute(query)]
+        hits += [(f"{table}.{column}", v) for v in values if any(v.lower() in text for text in texts)]
+    return hits
