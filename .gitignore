@@ -6,4 +6,5 @@ __pycache__/
 .claude/settings.local.json
 .claude/worktrees/
 .env.live
+.env.prod
 .live_spend.json

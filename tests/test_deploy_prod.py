@@ -1,0 +1,68 @@
+"""chore/deploy: the hosted demo (DEPLOY_ENV=prod) refuses a live AI flag or key, and shares the persona cookie with the
+sims' subdomain over HTTPS only. Name keyword for `pytest -k`: deploy."""
+
+import pytest
+
+from conftest import FAKE_KEY
+from test_standin_scorer import worker_output
+
+
+@pytest.mark.parametrize("live, key", [("1", FAKE_KEY), ("0", FAKE_KEY), ("1", "")])
+def test_deploy_prod_refuses_live_flag_or_key(monkeypatch, live, key):
+    from app.adapters import scoring
+    monkeypatch.setenv("DEPLOY_ENV", "prod")
+    monkeypatch.setenv("AI_SCORING_LIVE", live)
+    monkeypatch.setenv("OPENROUTER_API_KEY", key)
+    with pytest.raises(RuntimeError, match="DEPLOY_ENV=prod"):
+        scoring.select()
+
+
+def test_deploy_prod_standin_allowed(monkeypatch):
+    from app.adapters import scoring
+    monkeypatch.setenv("DEPLOY_ENV", "prod")
+    monkeypatch.setenv("AI_SCORING_LIVE", "0")
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    assert scoring.select().model_code == "standin-v1"
+
+
+def test_deploy_dev_keeps_the_key(monkeypatch):
+    from app.adapters import scoring
+    monkeypatch.delenv("DEPLOY_ENV", raising=False)
+    monkeypatch.setenv("AI_SCORING_LIVE", "0")
+    monkeypatch.setenv("OPENROUTER_API_KEY", FAKE_KEY)
+    scoring.refuse_live_in_prod()  # no raise outside prod
+
+
+def test_deploy_prod_worker_refuses_to_start(fresh_db):
+    code, out = worker_output({"DEPLOY_ENV": "prod", "AI_SCORING_LIVE": "0", "OPENROUTER_API_KEY": FAKE_KEY})
+    assert code == 2, f"exit {code}: {out[-300:]}"
+    assert "refusing to start: DEPLOY_ENV=prod" in out
+    assert FAKE_KEY not in out
+
+
+def test_deploy_prod_app_refuses_to_start(seeded_db, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+    monkeypatch.setenv("DEPLOY_ENV", "prod")
+    monkeypatch.setenv("OPENROUTER_API_KEY", FAKE_KEY)
+    with pytest.raises(RuntimeError, match="DEPLOY_ENV=prod"):
+        with TestClient(app):
+            pass
+
+
+def test_deploy_cookie_domain_and_secure(client, monkeypatch):
+    monkeypatch.setenv("DEPLOY_ENV", "prod")
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    monkeypatch.setenv("COOKIE_DOMAIN", "prats.uspark.space")
+    r = client.post("/login", data={"persona": "cb_recruiter"}, follow_redirects=False)
+    cookie = r.headers["set-cookie"].lower()
+    assert "domain=prats.uspark.space" in cookie and "secure" in cookie
+    assert "domain=" in client.post("/logout", follow_redirects=False).headers["set-cookie"].lower()
+
+
+def test_deploy_dev_cookie_host_only(client, monkeypatch):
+    monkeypatch.delenv("DEPLOY_ENV", raising=False)
+    monkeypatch.delenv("COOKIE_DOMAIN", raising=False)
+    cookie = client.post("/login", data={"persona": "cb_recruiter"}, follow_redirects=False).headers["set-cookie"].lower()
+    assert "domain=" not in cookie and "secure" not in cookie

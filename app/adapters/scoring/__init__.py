@@ -8,15 +8,23 @@ import sys
 from app import settings
 
 MISSING_KEY = "AI_SCORING_LIVE=1 but OPENROUTER_API_KEY is not set"
+LIVE_IN_PROD = "DEPLOY_ENV=prod allows only the stand-in: unset AI_SCORING_LIVE and OPENROUTER_API_KEY"
 
 
 def under_pytest() -> bool:
     return "pytest" in sys.modules or "PYTEST_CURRENT_TEST" in os.environ  # the env var also covers a worker a test spawns
 
 
+def refuse_live_in_prod() -> None:
+    """The hosted demo never makes real model calls: a live flag or any key there refuses to start (app and worker)."""
+    if settings.is_prod() and (settings.ai_scoring_live() or settings.openrouter_api_key()):
+        raise RuntimeError(LIVE_IN_PROD)
+
+
 def select():
     """The stand-in unless AI_SCORING_LIVE == "1". Live with no key raises (never falls back to the stand-in); live
     under pytest raises (tests build OpenRouterScorer directly against the fake endpoint)."""
+    refuse_live_in_prod()
     if not settings.ai_scoring_live():
         from app.adapters.scoring.standin import StandInScorer
         return StandInScorer()

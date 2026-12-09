@@ -177,3 +177,13 @@ def openrouter_url() -> str:
 def secret(env_name: str) -> str | None:
     """A secret by its env var name (tenants.py names it); None if it isn't set, so the caller fails closed."""
     return os.environ.get(env_name) or None
+
+
+def is_prod() -> bool:
+    """Only docker-compose.prod.yml sets DEPLOY_ENV=prod (the hosted demo): stand-in scoring only."""
+    return os.environ.get("DEPLOY_ENV") == "prod"
+
+
+def cookie_domain() -> str | None:
+    """Hosted demo only: prats.uspark.space, so the persona cookie reaches sims.prats.uspark.space. Unset = host-only."""
+    return os.environ.get("COOKIE_DOMAIN") or None
