@@ -48,6 +48,11 @@ def masker_dsn() -> str:
     return _dsn("pragmati_masker", masker_db_password())
 
 
+def eraser_dsn() -> str:
+    """erasure.erase() only (app/core/erasure.py, row 14): tenant-wide, sees erased rows, deletes personal rows (migration 018)."""
+    return _dsn("pragmati_eraser", eraser_db_password())
+
+
 def app_db_password() -> str:
     return os.environ["APP_DB_PASSWORD"]
 
@@ -70,6 +75,10 @@ def guest_db_password() -> str:
 
 def masker_db_password() -> str:
     return os.environ["MASKER_DB_PASSWORD"]
+
+
+def eraser_db_password() -> str:
+    return os.environ["ERASER_DB_PASSWORD"]  # only app, worker and init have it (docker-compose.yml, SPEC-14 FR-14-07)
 
 
 def branch_approver_db_password() -> str:

@@ -51,6 +51,7 @@ PERSONAS = {
     "silico_pod_c": ("silico", "pod-c", "recruiter"),
     "cb_branch_manager": ("carbon_bank", "cb-ta", "branch_manager"),  # row 10: an approver persona
     "cb_risk_approver": ("carbon_bank", "cb-ta", "risk_approver"),  # row 10: an approver persona
+    "silico_delivery_lead": ("silico", "", "delivery_lead"),  # row 14: tenant-wide, no pod
 }
 
 
@@ -160,10 +161,14 @@ def _remember_test(request):
     RAN_SINCE_SCAN.append(request.node.nodeid)
 
 
+SEEN_EVENTS: set[str] = set()  # Row 14 (AC-14-10): every event name written in this run, kept across resets
+
+
 def assert_no_pii(where: str, skip: str | None = None) -> None:
     """Scan the database now. On a hit, fail and name the tests that ran since the last scan."""
     with psycopg.connect(admin_dsn(), autocommit=True) as conn:
         hits = pii_scan.find_pii(conn)
+        SEEN_EVENTS.update(name for (name,) in conn.execute("select distinct event_name from events"))
     ran = [t for t in RAN_SINCE_SCAN if t != skip]
     RAN_SINCE_SCAN.clear()
     if hits:
@@ -206,8 +211,17 @@ def client(seeded_db):
 
 
 def login(client, persona):
-    """Pick a persona in the header picker; the client keeps the cookie."""
-    return client.post("/login", data={"persona": persona}, follow_redirects=False)
+    """Pick a persona in the header picker; the client keeps the cookie. The jar is cleared first, and the test fails
+    unless the app accepted this persona and the session cookie holds exactly it: a persona the app doesn't have (yet)
+    fails loudly instead of the test running on as the previous one (C-14-005)."""
+    from app.web.auth import read_token
+
+    client.cookies.clear()
+    r = client.post("/login", data={"persona": persona}, follow_redirects=False)
+    assert r.status_code == 303, f"login as {persona!r} refused: {r.status_code}"
+    session = read_token(client.cookies.get(COOKIE))
+    assert session is not None and session.key == persona, f"login as {persona!r}: the session holds {session}"
+    return r
 
 
 # The worker --------------------------------------------------------------------------

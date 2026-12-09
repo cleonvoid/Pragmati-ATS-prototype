@@ -537,9 +537,9 @@ def score(tx, payload: dict, scorer, profile: dict, outbox_id: str | None = None
     with tx() as conn:  # 3. store the result → cache insert → settle (ranks 8 → 9 → 10)
         stored = _store_fields(conn, run_id, cid, scorer, fields, False, cost)
         conn.execute(
-            "insert into scoring_cache (tenant_id, cache_key, result, model_code, prompt_version, cost_usd) "
-            "values (nullif(current_setting('app.tenant_id', true), ''), %s, %s, %s, %s, %s) on conflict do nothing",
-            (key, Jsonb(fields), scorer.model_code, full_prompt_version(scorer), cost))
+            "insert into scoring_cache (tenant_id, cache_key, candidate_id, result, model_code, prompt_version, cost_usd) "
+            "values (nullif(current_setting('app.tenant_id', true), ''), %s, %s, %s, %s, %s, %s) on conflict do nothing",
+            (key, cid, Jsonb(fields), scorer.model_code, full_prompt_version(scorer), cost))
         if last:
             _settle(conn, *last, ids)
         if stored:

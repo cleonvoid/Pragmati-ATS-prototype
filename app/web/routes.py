@@ -26,6 +26,27 @@ templates.env.globals["hire_nav"] = lambda persona: (
 templates.env.globals["is_approver"] = lambda persona: bool(persona and approver_db_role(persona.role))
 
 
+# Row 14 (FR-14-16): a persona with no pod (the Delivery lead) may not take any pod action. Every write route is a pod
+# action except these, so a new write route is guarded unless it is added here on purpose (tests/test_delivery_lead.py).
+POD_FREE_WRITES = {
+    ("POST", "/login"), ("POST", "/logout"),
+    ("POST", "/v1/erp/events"),  # signed client-system events: no persona
+    ("POST", "/v1/shortlists/{shortlist_id}/approve"),  # the guest cookie only
+    ("DELETE", "/v1/candidates/{candidate_id}"), ("POST", "/candidates/{candidate_id}/erase"),  # erasure is tenant-wide
+}
+NEEDS_POD = "Pick a pod persona for this."
+
+
+def needs_pod(request: Request) -> None:
+    """App-wide dependency, run before the route's own (and before its body is validated): a pod-less persona on a pod
+    action gets 403 before any query. No persona cookie: nothing to say here; the route's own auth answers."""
+    if request.method in ("GET", "HEAD") or (request.method, request.scope["route"].path) in POD_FREE_WRITES:
+        return
+    persona = read_token(request.cookies.get(COOKIE_NAME))
+    if persona is not None and not persona.pod_id:
+        raise HTTPException(403, NEEDS_POD)
+
+
 class NotLoggedIn(Exception):
     """No valid persona cookie. Turned into a 401 picker page by app.main."""
 

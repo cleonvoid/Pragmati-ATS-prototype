@@ -1,0 +1,3 @@
+topdev_id,full_name,email,phone,skills,years_experience,cv_text
+TD-DEMO-0001,Demo Erasable Alpha,demo.erasable.alpha@example.vn,0912000141,Go;PostgreSQL,4,Demo Erasable Alpha built payment APIs in Go for a fictional fintech (test data).
+TD-DEMO-0002,Demo Erasable Beta,demo.erasable.beta@example.vn,0912000142,React;TypeScript,3,Demo Erasable Beta shipped React dashboards for a fictional retailer (test data).

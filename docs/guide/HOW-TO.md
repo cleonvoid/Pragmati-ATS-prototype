@@ -28,7 +28,7 @@ docker ps --format '{{.Label "com.docker.compose.project"}}  {{.Names}}  {{.Port
 | `artifact10` | main stack | `main` (frozen; rows 00–07 only) |
 | `main-proof` | throwaway copy of main | the `week3-submission` tag, in a second folder |
 
-Nothing printed = nothing is running. A second check from the page: open http://localhost:8000/login. **7 personas in the dropdown = full-app. 5 = main.** On main, `/shortlists` and `/requisitions` give a "Not found" page.
+Nothing printed = nothing is running. A second check from the page: open http://localhost:8000/login. **8 personas in the dropdown = full-app. 5 = main.** On main, `/shortlists` and `/requisitions` give a "Not found" page.
 
 Before you pick a persona, http://localhost:8000 answers **401 with the persona picker. That is correct** (no persona, no tenant, never a default). http://localhost:8001 on its own answers 404; the sim pages are under `/sim/…`.
 
@@ -127,17 +127,18 @@ Dropdown at the top left of every page. Anyone may pick anyone (it is a dev stub
 | Persona (dropdown text) | Tenant · pod · role | On | Can see / do | Cannot |
 | --- | --- | --- | --- | --- |
 | Carbon Bank · Recruiter | carbon_bank · cb-ta · recruiter | both | Pool (15 candidates on a fresh seed), imports, hires, the pod's notes. Full-app also: shortlists, requisitions (create one), blind CV, screening | The hidden candidate (HR only); decide an approval |
-| Carbon Bank · HR exec | carbon_bank · cb-ta · hr_exec | both | Everything the recruiter sees **plus** the hidden candidate (16 on a fresh seed) | Decide an approval |
+| Carbon Bank · HR exec | carbon_bank · cb-ta · hr_exec | both | Everything the recruiter sees **plus** the hidden candidate (16 on a fresh seed). Full-app also: the **Erase personal data** button on a candidate (row 14, section 3.14) | Decide an approval |
 | Carbon Bank · Branch manager | carbon_bank · cb-ta · branch_manager | full-app | After login you land on **Requisitions**. Approve or reject the "Branch manager" step | Everything else: `/`, Pool and Impact answer **403**; creating a requisition is 403 |
 | Carbon Bank · HQ/Risk approver | carbon_bank · cb-ta · risk_approver | full-app | Same, for the "HQ / Risk" step | Same |
 | Silico · Pod A / B / C | silico · pod-a / pod-b / pod-c · recruiter | both | The pool of 40 engineers (one pool for all pods), **only their own pod's** notes, hires, withdrawn list and requisitions | Another pod's name (pages say "your pod", "another pod", "N other pods"); another pod's notes, hires, requisitions |
+| Silico · Delivery lead | silico · (no pod) · delivery_lead | full-app | The whole Silico pool, candidate pages read only ("active in N pods"), the blind CV, Overview, Impact, the event console. Erasing a board-imported candidate (row 14, section 3.14) | Every pod action (log contact, note, shortlist, import, requisition, screening, placement): **403 "Pick a pod persona for this."**; any pod's notes, hires, shortlists or requisitions (it sees none) |
 
 Notes:
 - Recruiter and HR exec share one pod (`cb-ta`), so they share notes and import review rows. The hidden candidate is the one thing HR sees and the recruiter does not.
 - The persona is a cookie (8 hours). It is shared by ports 8000 and 8001, so the sims know who you are too.
 - Approvers use their own database login. That is why they get 403 on pages the others use.
 - The page "Overview" (`/`) shows the persona's tenant, pod, role, the pod's notes and how many candidates are visible.
-- Sidebar: Pool, Import, Hires (Carbon Bank) or Placements (Silico), Shortlists (full-app), Overview, Impact, Requisitions (full-app).
+- Sidebar: Pool, Import, Hires (Carbon Bank) or Placements (Silico), Shortlists (full-app), Overview, Impact, Requisitions (full-app). The Delivery lead sees only Pool, Overview and Impact.
 
 ---
 
@@ -440,6 +441,38 @@ Reasons: approve = strong match, good match, no reason; reject = skills gap, exp
 
 ---
 
+### 3.14 Erase personal data, and the retention sweep (row 14)
+
+**Available on:** **full-app only**. Needs migrations 017–020 (the demo DB has them since PROOF-14; there is no ceiling any more).
+**Who:** Carbon Bank **HR exec** and Silico **Delivery lead** may erase; every other persona gets 403. Erasing is for someone who left no hire behind: it cannot be undone.
+**Setup:** fresh seed. Import `fixtures/topdev_export.csv` as **Carbon Bank · HR exec** (3.1) so there are board-imported people. For Silico, as **Silico · Pod A** import `fixtures/silico_topdev_demo.csv` (two fake people, "Demo Erasable Alpha" and "Demo Erasable Beta"): the Silico seed itself can't be erased (Bench ERP owns those engineers), which is why this file exists.
+
+1. As **Carbon Bank · HR exec** open an imported, unhired candidate (Pool → a TopDev person). Under the profile there is an **Erase personal data** button. As **Carbon Bank · Recruiter** the same page has no button, and `…/candidates/<id>/erase` says "**Only HR can erase a candidate.**" (403).
+2. Press the button. The page says "**This removes this candidate's personal data. It can't be undone.**", then lists what goes (name, email, phone, CV text, skills, every source, every pod's notes, shortlist entries and guest decisions on them, screening results, the personal fields of import rows, a cancelled hire's national ID) and what stays (events and outbox rows with ids and counts only, submittals as ids, status and times, import job counts).
+3. Press **Erase**. You see "**Personal data erased. Erasure id: …**". Open the candidate again: "**Candidate not found There is no such candidate here.**" (404), the same page as a made-up id. The pool no longer lists them, and nothing in any table or log holds their name, email, phone or CV lines (PROOF-14 checks this with the values captured just before).
+4. The Events console shows `candidate_erased` (`ui_trigger` `erase_button`) with the candidate id, an erasure id and per-table row counts, and nothing else. `DELETE /v1/candidates/<id>` (persona cookie, no body) does the same: 200 `{"erased": true, "erasure_id": …, "rows": {…}}`; again → 404; a recruiter → 403; signed out → 401.
+5. **Delivery lead:** pick **Silico · Delivery lead** (no pod: no pod actions anywhere; they answer 403 "Pick a pod persona for this."). Open "Demo Erasable Alpha" → **Erase personal data** → **Erase** → "Personal data erased." A Silico recruiter (Pod B) sees no button on the same page.
+
+**Failure paths to try**
+- A candidate **with a hire** (Carbon Bank → Hires → a seeded hire's person), as HR: Erase → "**Has a hire: personal data stays while the hire is open or done. Nothing was changed.**" (409 `hire_exists`; a `candidate_erase_refused` event). A cancelled hire doesn't block.
+- A **Bench ERP engineer** (any Silico seed person), as Delivery lead: "**Managed by Bench ERP; erase there. Nothing was changed.**" (409 `bench_managed`).
+- A candidate whose screening is running: "Screening in progress: try again in a minute." (409 `screening_in_progress`). While another change to the same person is in flight you may get 409 `busy`: try again. **UNVERIFIED by hand:** both are covered by the automated tests only (`test_erasure.py`), not walked on the stack.
+- Carbon Bank HR trying a Silico id (or the reverse): the same "not found" as an unknown id.
+
+**Retention (no person involved).** The worker erases candidates with no activity (a note, a source seen, a submittal, a shortlist entry, a screening, a hire update, or the record itself) for **365 days without consent, 730 days with it**, once at start and every 24 hours. People with a hire, a Bench ERP source or a running screening are skipped and counted. To see it now (counts only, never a name):
+~~~
+docker compose -p ats-fullapp exec app python -m app.retention --dry-run             # what is due today; changes nothing
+docker compose -p ats-fullapp exec app python -m app.retention --now 2028-01-01 --dry-run   # what would be due then
+docker compose -p ats-fullapp exec app python -m app.retention                       # a real sweep at today's date
+~~~
+On a fresh seed everything is recent, so today's lines read `carbon_bank: due (dry run, nothing erased) 0, skipped hire 0, bench 0, screening 0` and the same for `silico`; with `--now 2028-01-01` Carbon Bank shows 16 due. `--now` only moves the comparison date. The worker refuses it ("**refusing to start: --now is not allowed in the worker**", exit 2). Each real sweep writes one `retention_sweep` event per tenant with `erased`, `skipped_hire`, `skipped_bench`, `skipped_screening` and `latency_ms` (ids and counts only); each person erased this way also has a `candidate_erased` event with `ui_trigger` `retention`. **Careful:** a real sweep with `--now` far in the future erases most of the demo data; reset (1.5) afterwards.
+
+**Known limits:** re-importing the same board file recreates the person (their contacts are in the file again); an unlinked review row holding a name but no contact isn't found by erasure; erasure does not reach PeopleCore, the Bench ERP or a model provider (nothing real is connected). The pipeline dashboards planned for this row were cut (backlog B-43); `/impact` is unchanged.
+
+**Console and `/impact`:** the console shows `candidate_erased`, `candidate_erase_refused` and `retention_sweep` as above. `/impact` has no erasure tile.
+
+*Source: row 14 (SPEC-14, PLAN-14). Proof 14. Browser checks H-14-005-1, H-14-005-2, H-14-006-1: PASS (Hoang, Dec 10).*
+
 ## 4. Simulators (port 8001; any persona cookie)
 
 ### 4.1 PeopleCore (Carbon Bank payroll): http://localhost:8001/sim/peoplecore
@@ -480,11 +513,11 @@ Commands run from `/Users/cleon/Development/artifact10` with the stack up. A pro
 
 | Command | Takes | A pass looks like |
 | --- | --- | --- |
-| `scripts/run_proofs.sh` (all ten, one after another; `scripts/run_proofs.sh 07 09` for some) | **340 s (5 min 40 s)** | Ten lines `PROOF-NN live checks: ALL PASS`, each followed by "(counted in its log: N PASS lines, 0 FAIL lines)" |
-| `docker compose -p ats-fullapp exec app pytest` | **255 s (4 min 15 s)** | `1517 passed, 1 warning in 255.33s` (the warning is a harmless OpenTelemetry deprecation) |
+| `scripts/run_proofs.sh` (all eleven, one after another; `scripts/run_proofs.sh 07 09` for some) | **about 6 min** (Dec 9, rough) | Eleven lines `PROOF-NN live checks: ALL PASS`, each followed by "(counted in its log: N PASS lines, 0 FAIL lines)" |
+| `docker compose -p ats-fullapp exec app pytest` | **305 s (5 min 5 s)** | `1653 passed, 12 skipped, 1 warning in 305.41s` (12 skipped = the dashboard tests held for B-43, Dec 9; the warning is a harmless OpenTelemetry deprecation) |
 | `scripts/smoke_00.sh` | about 7 s | `PASS: AC-00-01` |
 
-PASS lines per proof: 01 → 61, 02 → 63, 03 → 129 (includes 02: don't add both), 05 → 27, 06 → 37, 07 → 78, 08 → 78, 09 → 141, 10 → 113, 15 → 90. The README still says "768 passed": that is main's number. Full-app's is 1517.
+PASS lines per proof: 01 → 61, 02 → 63, 03 → 129 (includes 02: don't add both), 05 → 27, 06 → 37, 07 → 78, 08 → 78, 09 → 141, 10 → 113, 14 → 62, 15 → 90. The README still says "768 passed": that is main's number. Full-app's is 1653 (+ 12 skipped).
 
 ### 5.2 Main (measured Dec 9, on the throwaway copy)
 
@@ -547,6 +580,7 @@ Story cases it leaves untouched for you: `ERP-ENG-111` (roll off, Đặng Thanh 
 3. `--reset-hires` on main.
 4. Carbon Bank **Retry** / **Cancel hire** buttons (a failed Carbon Bank hire was never made). Silico's Retry was pressed.
 5. The real **23rd–24th lock window** with `auto`.
+6. **Erasing in a browser** (row 14): Hoang clicked it through on Dec 10 (H-14-005-1, 2, H-14-006-1: PASS). Not walked by hand: the `screening_in_progress` and `busy` refusals (3.14).
 6. A **clock-skew** 401 by hand.
 7. The "**couldn't be masked safely**" blind-CV message; importing the `cv_pii_board.py` file by hand.
 8. An **expired** guest link; a second link on one list.

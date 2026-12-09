@@ -59,9 +59,9 @@ FORBIDDEN='event-console|/events/recent|hx-get|hx-post|hx-trigger|htmx-4\.0\.2|n
 NAMES='carbon_bank|carbon bank|silico|pod-a|pod-b|pod-c|pod a|pod b|pod c|cb-ta|peoplecore|bench erp|vn-paysync'
 
 echo "== 0. Migration 012 on the demo DB; reset; sign in"
-# 012 applied, and no ceiling (later rows' migrations may follow it: PROOF-10 added 013)
+# 012 applied; no ceiling, or a later row's ceiling (>= 012) while it is unproven
 check "schema_migrations: 012 is applied" 1 "$(sql "select count(*) from schema_migrations where name = '012_guest_links.sql'")"
-check "app log: no ceiling" yes "$([ "$(docker compose logs --no-color app | grep -c 'migrations: ceiling none, applied up to')" -ge 1 ] && echo yes || echo no)"  # not grep -q: with pipefail, its early exit fails the pipe
+check "app log: no ceiling or one >= 012, applied up to >= 012" yes "$(migrated_to 012 app)"
 reset
 login cb cb_recruiter; login hr cb_hr_exec; login pa silico_pod_a; login pb silico_pod_b; login pc silico_pod_c
 

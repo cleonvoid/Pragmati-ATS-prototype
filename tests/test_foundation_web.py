@@ -72,7 +72,7 @@ def test_login_each_persona_sets_httponly_cookie(client, persona):
 
 def test_login_unknown_persona_is_400(client):
     client.cookies.clear()
-    r = login(client, "silico_pod_z")
+    r = client.post("/login", data={"persona": "silico_pod_z"}, follow_redirects=False)  # login() would fail the test
     assert r.status_code == 400
     assert COOKIE not in r.cookies
 

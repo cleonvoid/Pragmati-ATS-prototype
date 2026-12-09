@@ -3,14 +3,14 @@
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
 from app import settings
 from app.adapters.inbound import erp_events, rest_api
 from app.db.migrate import status_line
-from app.web import guest, hires, impact, imports, pool, requisitions, routes, screening, shortlists
+from app.web import erasure, guest, hires, impact, imports, pool, requisitions, routes, screening, shortlists
 from app.web.access_log import add_access_log
 
 @asynccontextmanager
@@ -19,7 +19,8 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="Pragmati ATS prototype", version="0.1.0", lifespan=lifespan)
+app = FastAPI(title="Pragmati ATS prototype", version="0.1.0", lifespan=lifespan,
+              dependencies=[Depends(routes.needs_pod)])  # row 14: no pod action for a pod-less persona
 add_access_log(app)
 guest.add_guest_headers(app)  # added after the access log, so it wraps it: a guest 500 is logged, then gets the fixed page
 app.include_router(routes.router)
@@ -33,6 +34,7 @@ app.include_router(guest.router)
 app.include_router(shortlists.router)
 app.include_router(requisitions.router)
 app.include_router(screening.router)
+app.include_router(erasure.router)
 app.mount("/static", StaticFiles(directory=Path(__file__).parent / "web" / "static"), name="static")
 
 

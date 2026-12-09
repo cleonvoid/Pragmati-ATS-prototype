@@ -63,7 +63,7 @@ panel() { preview "$@" | grep -o 'data-candidates="[0-9]*"' | cut -d'"' -f2; }
 
 echo "== 0. 015 and 016 on the demo DB, no ceiling, the stand-in; reset; sign in"
 check "schema_migrations: 015 and 016 are applied" 2 "$(sql "select count(*) from schema_migrations where name in ('015_screening.sql', '016_screening_halt_and_citations.sql')")"
-check "app and worker logs: no ceiling, up to 016" yes "$([ "$(docker compose logs --no-color app worker | grep -c 'migrations: ceiling none, applied up to 016')" -ge 2 ] && echo yes || echo no)"
+check "app and worker logs: no ceiling or one >= 016, applied up to >= 016" yes "$(migrated_to 016 app worker)"
 check "app and worker: AI_SCORING_LIVE=0 (the stand-in)" "0 0" "$(docker compose exec -T app printenv AI_SCORING_LIVE | tr -d '\r\n') $(docker compose exec -T worker printenv AI_SCORING_LIVE | tr -d '\r\n')"
 reset
 for p in "pa silico_pod_a" "pb silico_pod_b" "cb cb_recruiter" "hr cb_hr_exec"; do login $p; done

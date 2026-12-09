@@ -112,3 +112,34 @@ def test_seat_events_simulator_open_seat_reaches_the_pod(bench, admin_conn):
     run_worker()
     assert admin_conn.execute("select count(*) from requisitions where source = 'erp' and pod_id = 'pod-a'"
                               " and status = 'open'").fetchone()[0] >= 1
+
+
+def fail_seat_three_times():
+    """Run the worker with a seat handler that fails every try, until the seat's row is dead."""
+    from app import worker
+    from app.core import outbox
+
+    class FailingSeat(worker.SeatOpened):
+        def run_job(self, conn, payload, outbox_id=None):
+            raise outbox.Retry("timeout")
+
+    run_worker({"requisition.seat_opened": FailingSeat()}, skip_backoff=True)
+
+
+def test_seat_events_dead_seat_emits_failed_and_a_resend_requeues_it(bench, admin_conn):
+    """C-14-009 (AC-14-10): the two seat events no other test produced. 3 failed tries → dead, `requisition_seat_failed`
+    and no requisition; the same event id again → `requeued`, `requisition_seat_requeued`, and the real worker then opens it."""
+    key = str(uuid.uuid4())
+    assert seat_event(key=key, seat_id="ERP-SEAT-0140")[0].json() == {"status": "accepted"}
+    fail_seat_three_times()
+    (row,) = admin_conn.execute("select id::text, status, attempts from outbox where kind = 'requisition.seat_opened'"
+                                " and idempotency_key = %s", (f"erp-event:{key}",)).fetchall()
+    assert (row[1], row[2]) == ("dead", 3)
+    assert events_named(admin_conn, "requisition_seat_failed") == [
+        {"seat_id": "ERP-SEAT-0140", "outbox_id": row[0], "reason": "retries_exhausted"}]
+    assert seat_requisitions(admin_conn, "ERP-SEAT-0140") == []
+
+    assert seat_event(key=key, seat_id="ERP-SEAT-0140")[0].json() == {"status": "requeued"}
+    assert events_named(admin_conn, "requisition_seat_requeued") == [{"seat_id": "ERP-SEAT-0140", "outbox_id": row[0]}]
+    run_worker()
+    assert seat_requisitions(admin_conn, "ERP-SEAT-0140") == [("silico", "pod-a", "open", "erp", None)]

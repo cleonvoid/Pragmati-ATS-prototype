@@ -133,3 +133,29 @@ def test_reset_runs_when_the_scan_is_clean(seeded_db, request, monkeypatch):
     monkeypatch.setattr(seed, "run", lambda reset=False: wiped.append(reset))
     conftest.reset_database(current_test=request.node.nodeid)
     assert wiped == [True]
+
+
+# Row 14 (SPEC-14 AC-14-10, T-6): every event type is produced by some test, and every payload was scanned -----------
+
+# Event names no test path produces, each with its reason (shown at PROOF). C-14-009 fills it; empty until then.
+UNREACHABLE: dict[str, str] = {}
+
+
+def test_every_allowed_event_was_produced(seeded_db, request):
+    """Runs last (test_zz_*). conftest.SEEN_EVENTS collects the event names of every scan, before each reset wipes them,
+    and every scan also checked their payloads for PII. Only meaningful on a full run: a partial run is skipped."""
+    from pathlib import Path
+
+    from app.core.events import ALLOWED
+
+    files = {Path(str(item.fspath)).name for item in request.session.items}
+    every = {p.name for p in Path(__file__).parent.glob("test_*.py")}
+    if files != every:
+        pytest.skip(f"partial run ({len(files)} of {len(every)} test files): event coverage needs the full suite")
+    with psycopg.connect(admin_dsn(), autocommit=True) as conn:
+        conftest.SEEN_EVENTS.update(n for (n,) in conn.execute("select distinct event_name from events"))
+    assert set(UNREACHABLE) <= set(ALLOWED), set(UNREACHABLE) - set(ALLOWED)
+    missing = sorted(set(ALLOWED) - conftest.SEEN_EVENTS - set(UNREACHABLE))
+    assert missing == [], f"event types no test produced (add a path, or list them in UNREACHABLE with a reason): {missing}"
+    for name in ("candidate_erased", "candidate_erase_refused", "retention_sweep"):
+        assert name in ALLOWED, f"{name} is not in the emit() allowlist"

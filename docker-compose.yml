@@ -61,6 +61,9 @@ services:
   init:
     <<: *app-service
     command: python -m app.seed
+    environment:
+      <<: *app-env
+      ERASER_DB_PASSWORD: ${ERASER_DB_PASSWORD:-eraser_dev_only}  # erasure only: app, worker, init (SPEC-14 FR-14-07)
     restart: "no"
     depends_on:
       db:
@@ -69,6 +72,9 @@ services:
   app:
     <<: *app-service
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload --no-access-log
+    environment:
+      <<: *app-env
+      ERASER_DB_PASSWORD: ${ERASER_DB_PASSWORD:-eraser_dev_only}  # erasure only: app, worker, init (SPEC-14 FR-14-07)
     ports:
       - "8000:8000"
     depends_on:
@@ -88,6 +94,9 @@ services:
   worker:
     <<: *app-service
     command: python -m app.worker
+    environment:
+      <<: *app-env
+      ERASER_DB_PASSWORD: ${ERASER_DB_PASSWORD:-eraser_dev_only}  # erasure only: app, worker, init (SPEC-14 FR-14-07)
     depends_on:
       init:
         condition: service_completed_successfully

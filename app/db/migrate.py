@@ -44,7 +44,7 @@ def ensure_database() -> None:
 
 
 def ensure_roles(conn: psycopg.Connection) -> None:
-    """Create the ten roles if missing, and (re)state their attributes every time. The two approver logins are
+    """Create the eleven roles if missing, and (re)state their attributes every time. The two approver logins are
     members of pragmati_approver (they inherit its grants, row 10)."""
     roles = [
         ("pragmati_owner", None),  # NOLOGIN: owns the tables, never connects
@@ -57,6 +57,7 @@ def ensure_roles(conn: psycopg.Connection) -> None:
         ("pragmati_approver", None),  # row 10: a group role holding the approvers' grants (013); never connects
         ("pragmati_branch_approver", settings.branch_approver_db_password()),  # the Branch manager persona's login
         ("pragmati_risk_approver", settings.risk_approver_db_password()),  # the HQ/Risk approver persona's login
+        ("pragmati_eraser", settings.eraser_db_password()),  # erasure.erase() only (row 14; grants in 018), member of nothing
     ]
     for name, password in roles:
         exists = conn.execute("select 1 from pg_roles where rolname = %s", (name,)).fetchone()
@@ -92,7 +93,7 @@ def prepare_schema(conn: psycopg.Connection) -> None:
     conn.execute("revoke all on schema public from public")
     conn.execute(
         "grant usage on schema public to pragmati_app, sim_role, pragmati_worker, pragmati_integration, "
-        "pragmati_guest, pragmati_masker, pragmati_approver"
+        "pragmati_guest, pragmati_masker, pragmati_approver, pragmati_eraser"
     )
 
 

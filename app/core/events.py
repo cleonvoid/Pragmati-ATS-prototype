@@ -70,6 +70,9 @@ REQUISITION_REFUSALS = {
 }
 SEAT_REF_PATTERN = re.compile(r"ERP-SEAT-\d{4,6}")
 # Row 15 (SPEC-15 FR-15-02, 05, 17, 21).
+ERASE_REFUSALS = {"hire_exists", "bench_managed", "screening_in_progress"}  # app/core/erasure.py REFUSAL_MESSAGES
+ERASED_TABLES = {"candidates", "candidate_sources", "pod_notes", "import_rows", "shortlist_decisions", "shortlist_items",
+                 "screening_results", "scoring_cache", "screening_runs", "hires"}
 SCREENING_REFUSALS = {"no_criteria", "requisition_not_open", "no_candidates", "too_many_candidates"}
 SCREENING_OUTCOMES = {"scored", "insufficient_evidence"}
 HALT_REASONS = {"provider_auth", "provider_credit"}
@@ -134,6 +137,12 @@ SEAT_REF = lambda v: isinstance(v, str) and SEAT_REF_PATTERN.fullmatch(v) is not
 
 # event_name -> {key: type check}. Keys may be omitted; nothing else may be added.
 ALLOWED = {
+    # Row 14 (SPEC-14 FR-14-09): ids, a code and row counts per table; never a value that was erased.
+    "candidate_erased": {"candidate_id": ID, "erasure_id": ID,
+                         "rows": lambda v: isinstance(v, dict) and set(v) <= ERASED_TABLES and all(map(COUNT, v.values()))},
+    "candidate_erase_refused": {"candidate_id": ID, "reason": _code(ERASE_REFUSALS)},
+    "retention_sweep": {"erased": COUNT, "skipped_hire": COUNT, "skipped_bench": COUNT, "skipped_screening": COUNT,
+                        "latency_ms": LATENCY_MS},
     "import_started": {"job_id": ID, "board": BOARD, "rows": COUNT},
     "import_completed": {
         "job_id": ID, "rows": COUNT, "created": COUNT, "merged": COUNT, "needs_review": COUNT, "held_for_hr": COUNT,

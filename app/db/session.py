@@ -84,3 +84,15 @@ def masker_tx(tenant_id: str, pod_id: str, link_id: str) -> Iterator[psycopg.Con
             conn.execute("select set_config('app.guest_link_id', %s, true)", (str(link_id),))
             conn.execute("select set_config('app.role', 'masker', true)")
             yield conn
+
+
+@contextmanager
+def eraser_tx(tenant_id: str) -> Iterator[psycopg.Connection]:
+    """For erasure.erase() only (app/core/erasure.py; a static test checks): one transaction as pragmati_eraser, which
+    sees every pod's and tier's rows of this tenant, erased ones included (migration 018). No pod: erasure is tenant-wide."""
+    with psycopg.connect(settings.eraser_dsn()) as conn:
+        with conn.transaction():
+            conn.execute("select set_config('app.tenant_id', %s, true)", (tenant_id,))
+            conn.execute("select set_config('app.pod_id', '', true)")
+            conn.execute("select set_config('app.role', 'eraser', true)")
+            yield conn

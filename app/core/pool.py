@@ -95,7 +95,8 @@ def import_row(conn: psycopg.Connection, job: ImportJob, row: dict, fix_of: str 
         status = IMPORTED
     else:
         candidate_id = matches[0][0]
-        _merge(conn, candidate_id, row, name, email_norm, phone_norm)
+        if not _merge(conn, candidate_id, row, name, email_norm, phone_norm):
+            return import_row(conn, job, row, fix_of)  # erased while we waited (row 14): match again, now without it
         status = MERGED
 
     _add_source(conn, job, candidate_id, row, email_norm, phone_norm)
@@ -141,11 +142,13 @@ def _create(conn, row, name, email_norm, phone_norm) -> str:
     return str(created[0])
 
 
-def _merge(conn, candidate_id, row, name, email_norm, phone_norm) -> None:
+def _merge(conn, candidate_id, row, name, email_norm, phone_norm) -> bool:
     """Overwrite with what the row has. Contacts only when they are new to this person. Consent is not in the update.
     The candidate's row is locked first through locks.lock_for_update (CLAUDE.md: an UPDATE on candidates or hires only
-    after it), so a merge and a placement or Log contact on the same person queue up instead of interleaving."""
-    lock_for_update(conn, candidate_id)
+    after it), so a merge and a placement or Log contact on the same person queue up instead of interleaving.
+    False, with nothing written, if the candidate is gone once the lock is ours (erased meanwhile: RLS hides it)."""
+    if lock_for_update(conn, candidate_id) is None:
+        return False
     known_emails, known_phones = _known_contacts(conn, candidate_id)
     new_email = email_norm is not None and email_norm not in known_emails
     new_phone = phone_norm is not None and phone_norm not in known_phones
@@ -172,6 +175,7 @@ def _merge(conn, candidate_id, row, name, email_norm, phone_norm) -> None:
             "new_phone": new_phone, "phone": row["phone"], "phone_norm": phone_norm,
         },
     )
+    return True
 
 
 def _known_contacts(conn, candidate_id) -> tuple[set[str], set[str]]:

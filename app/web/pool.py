@@ -8,8 +8,8 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from app.config.tenants import PERSONAS, TENANTS, masking_profile, withdrawn_banner_days, withdrawn_row_text
-from app.core import masking, placements, pool
+from app.config.tenants import PERSONAS, TENANTS, erasure_roles, masking_profile, withdrawn_banner_days, withdrawn_row_text
+from app.core import erasure, masking, placements, pool
 from app.core.events import emit
 from app.db.session import tenant_tx
 from app.web.auth import Persona
@@ -78,7 +78,7 @@ def pool_results(
         emit(conn, "pool_search", "search_form",
              {"latency_ms": latency_ms, "pods_covered": len(TENANTS[persona.tenant_id]["pods"]), "results": len(hits)})
     return templates.TemplateResponse(
-        request, "_pool_results.html", {"hits": hits, "capped": len(hits) == pool.SEARCH_LIMIT}
+        request, "_pool_results.html", {"hits": hits, "capped": len(hits) == pool.SEARCH_LIMIT, "podless": not persona.pod_id}
     )
 
 
@@ -117,8 +117,9 @@ def profile_page(request: Request, candidate_id: str, persona: Annotated[Persona
         return missing_page(request, persona)
     with tenant_tx(persona) as conn:
         found = pool.get_profile(conn, cid, persona.pod_id)
-        offer = hires_web.offer_context(conn, persona, cid) if found is not None else None  # None for a tenant without hires
-        journey = hires_web.journey(conn, persona, cid) if found is not None else None
+        # None for a tenant without hires, and for a pod-less persona (row 14): hires are pod-private, it records none
+        offer = hires_web.offer_context(conn, persona, cid) if found is not None and persona.pod_id else None
+        journey = hires_web.journey(conn, persona, cid) if found is not None and persona.pod_id else None
     if found is None:
         return missing_page(request, persona)
     # Tabs are plain links (?tab=cv). Every panel is in the page; the others are hidden. An unknown tab shows the notes.
@@ -128,7 +129,10 @@ def profile_page(request: Request, candidate_id: str, persona: Annotated[Persona
     return templates.TemplateResponse(
         request, "candidate.html",
         {"persona": persona, "personas": PERSONAS, "p": found, "offer": offer, "journey": journey, "tab": tab,
-         "multi_pod": len(TENANTS[persona.tenant_id]["pods"]) > 1},
+         "multi_pod": len(TENANTS[persona.tenant_id]["pods"]) > 1,
+         # row 14: the button only for an erasing role, and never on a client system's own record (always refused)
+         "can_erase": persona.role in erasure_roles(persona.tenant_id)
+                      and all(s["board"] in erasure.ERASABLE_SOURCES for s in found.sources)},
     )
 
 

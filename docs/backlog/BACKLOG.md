@@ -50,6 +50,8 @@ larger is a ROADMAP row and goes to ROADMAP-02 *Parked* instead. Each item has i
 | 25 | [B-25](B-25.md) `POST /login` with a body that isn't UTF-8 returns 500 | S | sonnet | small change | Audit Dec 7, finding 18; affects main: yes; reproduced: no | P3 | queued |
 | 26 | [B-26](B-26.md) Dead function `pool.can_see` | S | sonnet | small change | Audit Dec 7, finding 19; affects main: yes; reproduced: no | P3 | queued |
 | 27 | [B-27](B-27.md) The ERP id pattern lets a phone-shaped id through, against its comment | S | sonnet | small change | Audit Dec 7, finding 20; affects main: yes; reproduced: no | P3 | queued |
+| 23 | [B-42](B-42.md) Event coverage depends on run order and one process | S | sonnet | small change | `test_zz` + `conftest.SEEN_EVENTS` need one ordered process (Dec 9, C-14-001) | Before any pytest-xdist card; harmless until then | queued |
+| 28 | [B-43](B-43.md) Row 14b: dashboards on /impact | M | opus | feature | Cut from row 14 (SPEC-14 D12, Dec 9); 12 tests skipped, waiting | Retention-due tile needs a design decision first (stub) | queued |
 
 <!-- Status: queued → pulled (named roadmap row or card) → done. Pulled only per WORKFLOW.md "The backlog". -->
 

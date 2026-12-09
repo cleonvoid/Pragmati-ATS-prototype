@@ -60,7 +60,12 @@ ROUTE_CLASS = {
     ("POST", "/requisitions/{requisition_id}/criteria"): NONE,
     ("POST", "/requisitions/{requisition_id}/screenings/preview"): NONE,
     ("POST", "/requisitions/{requisition_id}/screenings"): NONE,
+    # row 14: ids, counts and fixed messages only
+    ("GET", "/candidates/{candidate_id}/erase"): NONE, ("POST", "/candidates/{candidate_id}/erase"): NONE,
+    ("DELETE", "/v1/candidates/{candidate_id}"): NONE,
 }
+# Crawled with a random candidate id (404), so the crawl never erases the planted candidate the later routes still read.
+ERASING = {("POST", "/candidates/{candidate_id}/erase"), ("DELETE", "/v1/candidates/{candidate_id}")}
 GUEST_ROUTES = {(m, p) for m, p in ROUTE_CLASS if p.startswith(("/g/", "/guest", "/v1/shortlists/"))}  # the guest cookie's
 SIMS_CLASS = {
     ("GET", "/healthz"): NONE,
@@ -77,6 +82,7 @@ SAMPLE_FORMS = {
     "/login": lambda p: {"persona": p},
     "/logout": lambda p: {},
     "/candidates/{candidate_id}/notes": lambda p: {"body": "crawl note"},
+    "/candidates/{candidate_id}/erase": lambda p: {},
     "/candidates/{candidate_id}/contact": lambda p: {},
     "/candidates/{candidate_id}/hires": lambda p: {"national_id": "001299000199", "branch_code": "CB-HN-01", "start_date": "2027-01-04"},
     "/hires/{hire_id}/confirm": lambda p: {"national_id": "001299000198", "branch_code": "CB-HN-01", "start_date": "2027-01-04"},
@@ -205,8 +211,10 @@ def test_responses_carry_cv_text_only_as_classified(planted, client):
                 continue  # called last, below
             login(client, persona)
             is_sim = (method, path) in SIMS_CLASS and (method, path) not in ROUTE_CLASS or path.startswith("/sim/")
-            url = _fill(path, values)
-            if method == "GET":
+            url = _fill(path, {**values, "candidate_id": str(uuid.uuid4())} if (method, path) in ERASING else values)
+            if method == "DELETE":
+                r = client.delete(url)
+            elif method == "GET":
                 r = (httpx.get(SIMS_BASE + url, cookies={COOKIE: client.cookies.get(COOKIE)}) if is_sim
                      else client.get(url, follow_redirects=False))
             else:
@@ -308,6 +316,7 @@ def test_guest_crawl_finds_no_raw_cv_text(planted, client):
 ALLOWED_CV_FILES = {
     "core/masking.py", "core/pool.py", "adapters/inbound/boards.py", "web/imports.py", "seed.py", "web/templates/candidate.html",
     "core/screening.py",  # row 15: octet_length(cv_text) only, for the confirm step's estimate (SPEC-15 FR-15-03)
+    "core/erasure.py",  # row 14: writes cv_text = '' and names the raw key to null; never reads the text (FR-14-03/04)
 }
 CV_READ = re.compile(r"cv_text|[\"']Summary[\"']|\[[\"']cv[\"']\]|get\([\"']cv[\"']")
 
