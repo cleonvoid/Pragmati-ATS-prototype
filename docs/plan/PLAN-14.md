@@ -1,6 +1,6 @@
 # PLAN-14: Live dashboards, personal-data retention and erasure (Decree 13)
 
-**Status:** Building (C-14-009) — next: every ALLOWED event produced or listed unreachable (C-14-008 cut to B-43)  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
+**Status:** Building (C-14-010) — next: PROOF steps (ceiling off, demo DB, proof_14.sh, HOW-TO)  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
 **Spec:** [SPEC-14](../spec/SPEC-14.md) (approved Dec 9) · **Branch:** `feat/14-dashboards-retention` (off `full-app`) · **Mode:** full workflow, Opus
 **Estimate:** about 13 h (C-001 90 m, C-002 30 m, C-003 90 m, C-004 120 m, C-005 75 m, C-006 75 m, C-007 75 m, C-008 90 m,
 C-009 45 m, C-010 45 m). Cut: Dec 14 EOD (ICT). If late, C-14-008 (dashboards) is cut first (INTENT "Out", D12). **Cut Dec 9 (Hoang): C-14-008 → row 14b, [B-43](../backlog/B-43.md); `test_dashboards.py` skipped ("Row 14b, backlog B-43").**
@@ -82,7 +82,7 @@ who may do it, the retention rule and the dashboards. This plan builds it in ten
 | C-14-006 | "Silico · Delivery lead" persona (no pod); `needs_pod` guard on every pod action; pool wording | AC-14-13, 05 | `test_delivery_lead.py` passes (T-7 route list, 0 pod rows, 403 with nothing written) | done | opus |
 | C-14-007 | Migration 020 part 1: last-activity function; `retention.sweep`, worker every 24 h, `python -m app.retention` | AC-14-08 | `test_retention.py` passes; `--dry-run` changes nothing | done | opus |
 | C-14-008 | Migration 020 part 2: `dashboard_counts()`; `/impact` "Pipeline and pool" section, 10 s refresh | AC-14-09, 13 | `test_dashboards.py` passes; proof_07 unchanged | cut (B-43, Dec 9) | opus |
-| C-14-009 | Every `ALLOWED` event produced or listed unreachable; 0 PII hits | AC-14-10 | `test_zz_no_pii_in_events.py` passes; unreachable list shown | todo | sonnet |
+| C-14-009 | Every `ALLOWED` event produced or listed unreachable; 0 PII hits | AC-14-10 | `test_zz_no_pii_in_events.py` passes; unreachable list shown | done | sonnet |
 | C-14-010 | `scripts/proof_14.sh` (erasure over HTTP, PII scan before/after; tiles cut: B-43) + `run_proofs.sh` | AC-14-11, 14 | `scripts/run_proofs.sh` all pass | todo | sonnet |
 
 ## Trace check
