@@ -67,8 +67,9 @@ def test_due_by_each_rule_erased_inside_the_window_kept(fresh_db, admin_conn):
 
 def test_refused_candidates_are_skipped_and_counted(fresh_db, admin_conn):
     hired = planted(admin_conn, days=400, consent=False)
-    admin_conn.execute("insert into hires (tenant_id, candidate_id, pod_id, start_date, status) "
-                       "values ('silico', %s, 'pod-a', '2027-01-04', 'sent')", (hired,))
+    admin_conn.execute("insert into hires (tenant_id, candidate_id, pod_id, start_date, status, created_at, updated_at) "
+                       "values ('silico', %(c)s, 'pod-a', '2027-01-04', 'sent', %(t)s, %(t)s)",
+                       {"c": hired, "t": NOW - timedelta(days=400)})  # an old hire: hires.updated_at is activity too
     bench = str(admin_conn.execute("select candidate_id from candidate_sources where board = 'bench_erp' "
                                    "and external_ref not in ('ERP-ENG-111', 'ERP-ENG-136', 'ERP-ENG-137') "
                                    "and not exists (select 1 from hires h where h.candidate_id = candidate_sources.candidate_id) "
@@ -134,7 +135,7 @@ def test_recent_activity_of_each_kind_keeps_an_old_candidate(fresh_db, admin_con
             "model_code, prompt_version, candidates, started_by_role) values ('silico', 'pod-a', %s, %s::uuid[], "
             "'{Go experience}', 'x', 'standin-v1', 'v1', 1, 'recruiter') returning id", (rid, [cid])).fetchone()[0]
         admin_conn.execute("insert into screening_results (run_id, tenant_id, pod_id, candidate_id, status, "
-                           "updated_at) values (%s, 'silico', 'pod-a', %s, 'scored', %s)", (run, cid, recent))
+                           "band, score, updated_at) values (%s, 'silico', 'pod-a', %s, 'scored', 'B', 70, %s)", (run, cid, recent))
     assert sweep()["silico"]["erased"] == 0
     assert not erased(admin_conn, cid), f"{kind} 10 days ago must keep the candidate"
 

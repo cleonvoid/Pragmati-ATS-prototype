@@ -59,6 +59,7 @@ COLUMN_GRANTS = {
     ("guest_links", "UPDATE"): {"last_used_at"},
     ("import_jobs", "SELECT"): {"id", "board"},
     ("import_row_status", "SELECT"): {"row_id"},
+    ("tenants", "SELECT"): {"id"},  # 020 (C-14-007): the retention sweep lists every tenant
 }
 
 

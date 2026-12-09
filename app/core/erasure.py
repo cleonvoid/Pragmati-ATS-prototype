@@ -123,6 +123,30 @@ def erase(tenant_id: str, candidate_id: str, *, trigger: str, actor_pod: str, ac
     raise Busy
 
 
+def tenant_ids() -> list[str]:
+    """Every tenant, for the retention sweep (read as the eraser with no tenant set: `tenants` has no RLS)."""
+    with eraser_tx("") as conn:
+        return [r[0] for r in conn.execute("select id from tenants order by id")]
+
+
+def due_for_retention(tenant_id: str, as_of, no_consent_days: int, consent_days: int) -> list[str]:
+    """FR-14-10/11: ids of this tenant's candidates whose last activity is older than the rule allows at `as_of`. Read as
+    the eraser, the one role that sees every pod's notes, shortlists and hires (migration 020). Ids only."""
+    with eraser_tx(tenant_id) as conn:
+        return [r[0] for r in conn.execute(
+            "select candidate_id::text from candidates_last_activity() "
+            "where last_activity < %(t)s - make_interval(days => case when consent_at is null "
+            "then %(n)s else %(c)s end) order by 1",
+            {"t": as_of, "n": no_consent_days, "c": consent_days})]
+
+
+def record_sweep(tenant_id: str, counts: dict) -> None:
+    """The one `retention_sweep` event of a tenant's sweep (counts only), with the worker's context: no pod, `system`."""
+    with eraser_tx(tenant_id) as conn:
+        _act_as(conn, "", "system")
+        events.emit(conn, "retention_sweep", "retention", counts)
+
+
 def _related(conn, cid: str) -> tuple[list[str], list[str], list[str]]:
     """(shortlist ids holding the candidate, their guest link ids, its import row ids: linked or matched by contact),
     each sorted."""

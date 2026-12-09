@@ -23,6 +23,7 @@ import signal
 import sys
 import time
 from contextlib import contextmanager
+from datetime import datetime, timezone
 
 import psycopg
 
@@ -31,11 +32,12 @@ from app.adapters import scoring
 from app.adapters.inbound import review_fix, unified_import
 from app.config import tenants as tenant_config
 from app.config.tenants import TENANTS
-from app.core import availability, hires, outbox, requisitions, screening, spend
+from app.core import availability, hires, outbox, requisitions, retention, screening, spend
 from app.db.migrate import status_line
 
 HEARTBEAT_SECONDS = 5
 IDLE_SECONDS = 0.3
+RETENTION_SECONDS = 24 * 3600  # FR-14-10: once at start, then every 24 h
 running = True
 
 class HireHandoff:
@@ -293,6 +295,16 @@ def sweep_once() -> int:
         return sum(sweep_tenant(conn, tenant_id) for tenant_id in TENANTS)
 
 
+def retention_sweep() -> None:
+    """FR-14-10: one sweep at the real clock (no `--now` here). Counts only in the log; a failure is logged by class and
+    retried at the next sweep, never stopping the outbox loop."""
+    try:
+        counts = retention.sweep(datetime.now(timezone.utc))
+        log("retention sweep " + ", ".join(f"{t}: erased {c['erased']}" for t, c in counts.items()))
+    except Exception as exc:
+        log(f"retention sweep failed ({type(exc).__name__})")
+
+
 def main(once: bool = False) -> None:
     """The loop. once=True (`python -m app.worker --once`): drain the queue, then exit; 1 if the loop hit an error."""
     signal.signal(signal.SIGTERM, stop)  # docker compose stop
@@ -307,8 +319,12 @@ def main(once: bool = False) -> None:
         sys.exit(2)
     log(status_line(settings.worker_dsn()))  # the migration ceiling, visible in docker compose logs
     last_heartbeat = 0.0
+    last_retention = None
     while running:
         now = time.monotonic()
+        if last_retention is None or now - last_retention >= RETENTION_SECONDS:
+            retention_sweep()
+            last_retention = now
         if now - last_heartbeat >= HEARTBEAT_SECONDS:
             log(f"heartbeat (outbox loop running, handlers: {', '.join(HANDLERS) or 'none yet'})")
             last_heartbeat = now
@@ -328,4 +344,7 @@ def main(once: bool = False) -> None:
 
 
 if __name__ == "__main__":
+    if "--now" in sys.argv[1:]:  # FR-14-12: moving the clock is for `python -m app.retention` only
+        log("refusing to start: --now is not allowed in the worker (use python -m app.retention)")
+        sys.exit(2)
     main(once="--once" in sys.argv[1:])
