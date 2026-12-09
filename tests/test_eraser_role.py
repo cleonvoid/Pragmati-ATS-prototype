@@ -42,7 +42,7 @@ TABLE_GRANTS = {
     "shortlists": {"SELECT"},
     "events": {"INSERT"},
 }
-# (table, privilege) -> the only columns granted (018). shortlists.updated_at: FOR UPDATE needs an UPDATE grant on some
+# (table, privilege) -> the only columns granted (018). shortlists/screening_results.updated_at: FOR UPDATE needs an UPDATE grant on some
 # column (as 012 gives the app); events.id: emit() inserts with RETURNING id.
 COLUMN_GRANTS = {
     ("candidates", "UPDATE"): {"full_name", "email", "phone", "email_norm", "phone_norm", "seniority", "available_from",
@@ -51,6 +51,7 @@ COLUMN_GRANTS = {
     ("screening_runs", "UPDATE"): {"candidate_ids", "candidates"},
     ("hires", "UPDATE"): {"national_id"},
     ("shortlists", "UPDATE"): {"updated_at"},
+    ("screening_results", "UPDATE"): {"updated_at"},  # the same, for the running-screening refusal (C-14-003)
     ("events", "SELECT"): {"id"},
 }
 

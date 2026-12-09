@@ -536,10 +536,19 @@ def score(tx, payload: dict, scorer, profile: dict, outbox_id: str | None = None
               "citations_flagged": sum(r.citations_flagged for r in results), "flagged_lines": len(flag_lines(text))}
     with tx() as conn:  # 3. store the result → cache insert → settle (ranks 8 → 9 → 10)
         stored = _store_fields(conn, run_id, cid, scorer, fields, False, cost)
-        conn.execute(
-            "insert into scoring_cache (tenant_id, cache_key, result, model_code, prompt_version, cost_usd) "
-            "values (nullif(current_setting('app.tenant_id', true), ''), %s, %s, %s, %s, %s) on conflict do nothing",
-            (key, Jsonb(fields), scorer.model_code, full_prompt_version(scorer), cost))
+        # CEILING-SHORTCUT-14 shortcut: the demo DB sits at MIGRATIONS_MAX 016 (no scoring_cache.candidate_id, 018) until
+        # PROOF-14; drop this check and the old insert with the ceiling (tests/test_ceiling_shortcuts.py fails until then)
+        if conn.execute("select 1 from pg_attribute where attrelid = 'scoring_cache'::regclass "
+                        "and attname = 'candidate_id'").fetchone():
+            conn.execute(
+                "insert into scoring_cache (tenant_id, cache_key, candidate_id, result, model_code, prompt_version, cost_usd) "
+                "values (nullif(current_setting('app.tenant_id', true), ''), %s, %s, %s, %s, %s, %s) on conflict do nothing",
+                (key, cid, Jsonb(fields), scorer.model_code, full_prompt_version(scorer), cost))
+        else:
+            conn.execute(
+                "insert into scoring_cache (tenant_id, cache_key, result, model_code, prompt_version, cost_usd) "
+                "values (nullif(current_setting('app.tenant_id', true), ''), %s, %s, %s, %s, %s) on conflict do nothing",
+                (key, Jsonb(fields), scorer.model_code, full_prompt_version(scorer), cost))
         if last:
             _settle(conn, *last, ids)
         if stored:

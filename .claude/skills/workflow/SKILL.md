@@ -11,7 +11,14 @@ the ids chain from one to the next — PRB → OUT → FR → AC → card. Every
 show a short summary (≤12 lines, the file holds the detail), wait for the human's OK, then commit.
 
 **Two words used everywhere:**
-- **Checks** = the full suite (`docker compose -p ats-fullapp exec app pytest`, quoting its `N failed, M passed` line) and, when templates or CSS changed, `scripts/run_proofs.sh`. Never the seed resets. "Run the checks" means run them and show the real output.
+- **Checks** = the full suite (`docker compose -p ats-fullapp exec app pytest`, quoting its `N failed, M passed` line) and `scripts/run_proofs.sh`, at a row's PROOF (before a merge: as CLAUDE.md says). Never the seed resets. "Run the checks" means run them and show the real output. While building a card, run only what the test-run rule below asks.
+- **Test-run rule (a card):**
+  - While building: the card's tests and the test files of modules you touched; `--lf` while fixing.
+  - Full suite once, just before the card's commit, only if the card touches migrations, grants/RLS/roles,
+    `tests/conftest.py`, `scripts/fullapp_env.sh` or another shared script, masking, erasure or locks. Otherwise skip it.
+    Not again after small fixes: rerun only the affected files.
+  - Proofs: only those for flows whose code changed. The full `scripts/run_proofs.sh` only at the row's PROOF.
+  - Every STOP says which tests ran and which were skipped by this rule.
 - **Status** (top of every INTENT / SPEC / PLAN): `Draft` → `Approved` → `Building (C-NN-00X)` → `Proof` → `Done`. Only these values.
 
 ## Start of a session
@@ -109,7 +116,7 @@ The fast lane ends when the human says so, or when the feature's PROOF is approv
 
 ## 4. BUILD — one card at a time   (implement)
 - C-NN-001 first: write the acceptance tests, run them, **show them failing** for the right reason. **STOP** for the human's OK, then commit.
-- Then each card: build it, run the checks, show the real output, say what's next, **STOP** for the human's OK, then commit. Only the tests the card's risk needs.
+- Then each card: build it, run the tests the test-run rule asks for, show the real output, say what's next, **STOP** for the human's OK, then commit. Only the tests the card's risk needs.
 - Set the PLAN Status to `Building (C-NN-00X)` as you go.
 - A card with a browser step (anything a person must click through that the tests and curl can't prove) writes its steps in
   the card ("Human checks (browser)") and adds each check to the PLAN's **Human checks** section with a blank `Result:` line.

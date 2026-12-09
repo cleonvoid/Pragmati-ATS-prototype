@@ -1059,7 +1059,8 @@ def test_migration_new_tables_have_forced_rls_and_the_right_grants(admin_conn, t
                for p in ("select", "insert", "update", "delete")]
         for role in ("pragmati_app", "pragmati_worker", "sim_role")
     }
-    assert privileges == {"pragmati_app": [True] * 4, "pragmati_worker": [True] * 4, "sim_role": [False] * 4}
+    crud = [True, True, True, table != "import_rows"]  # 018: only the eraser deletes import rows (SPEC-14 AC-14-06)
+    assert privileges == {"pragmati_app": crud, "pragmati_worker": crud, "sim_role": [False] * 4}
 
 
 def test_migration_adds_consent_and_contact_columns_with_indexes(admin_conn):
