@@ -23,7 +23,7 @@ import psycopg
 from app.core.events import PLACEHOLDER_KINDS, emit
 from app.core.leftover_check import find_leftovers
 
-MASK_RULES_VERSION = "m1"
+MASK_RULES_VERSION = "m2"  # m2: disguised emails (FIX-04)
 
 
 class CandidateNotVisible(Exception):
@@ -106,6 +106,29 @@ _BIRTH_DATE = re.compile(  # a birth label followed directly by a date, anywhere
 _AGE_IN_TEXT = re.compile(r"(?<!\w)\d{1,2}\s*(?:tuổi|years old)(?!\w)", re.IGNORECASE)
 
 # Pattern rules (FR-08-04). Digit rules need a word boundary on both sides, so "SĐT0977000116" is left (CV-PII-16).
+# Disguised emails (FIX-04): "x[at]host.vn", "x (at) host (dot) com", "x a còng host chấm vn", "x@host dot com",
+# "x at host dot com", and a plain " at " with a written dot when the left part has a dot, underscore, plus or digit
+# ("nguyen.van.a at host.vn") or the host is a webmail ("x at gmail.com"). An explicit at sign takes any 2-6 letter ending
+# ("chấm ai"); a plain " at " only a known one. "engineer at Tiki.vn" is left; the check holds that CV back.
+_SAID_DOT = r"(?:\s*[\[(]\s*dot\s*[\])]\s*|\s+(?:dot|chấm)\s+)"
+_ANY_DOT = r"(?:" + _SAID_DOT + r"|\.)"
+_HOST = r"[^\W_][\w-]*"
+_ENDING = r"[a-z]{2,6}(?![^\W\d_])"
+_KNOWN_ENDING = r"(?:com|vn|net|org|edu|io)(?![^\W\d_])"
+_DISGUISED_EMAIL = re.compile(  # one pass per word start: the left part is read once, then the forms are tried
+    r"(?<![\w.+-])(?:"
+    r"(?=[^\W\d_][\w+-]*[._+\d])[\w.+-]+\s+at\s+" + _HOST + r"(?:\." + _HOST + r")*\." + _KNOWN_ENDING
+    + r"|[\w.+-]+(?:"
+    r"(?:\s*[\[(]\s*at\s*[\])]\s*|\s+a\s+còng\s+)" + _HOST + r"(?:" + _ANY_DOT + _HOST + r")*" + _ANY_DOT + _ENDING
+    + r"|\s*@\s*" + _HOST + r"(?:" + _ANY_DOT + _HOST + r")*" + _SAID_DOT + _ENDING
+    + r"|(?:\s*\n\s*@\s*|\s*@\s*\n\s*)" + _HOST + r"(?:" + _ANY_DOT + _HOST + r")*" + _ANY_DOT + _ENDING  # "x\n@host.vn"
+    + r"|\s+at\s+(?:" + _HOST + r"(?:" + _ANY_DOT + _HOST + r")*" + _SAID_DOT + _KNOWN_ENDING
+    + r"|(?:gmail|yahoo|outlook|hotmail|icloud)(?:\." + _KNOWN_ENDING + r")+)))",
+    re.IGNORECASE,
+)
+# Every disguised form has one of these: "@", "[", "(", the whole word "at", "dot" or "còng", or "chấm" before a 2-6
+# letter ending ("chấm com"; not "chấm công"). "data", "that" and "management" are not triggers.
+_EMAIL_TRIGGER = re.compile(r"@|\[|\(|(?<!\w)(?:at|dot|còng)(?!\w)|(?<!\w)chấm\s+[a-z]{2,6}(?![^\W\d_])", re.IGNORECASE)
 _CONTACTS = (  # first, so a phone inside an email or a URL goes with it
     ("EMAIL", re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")),
     ("URL", re.compile(r"https?://\S+|www\.\S+|(?<![\w.])(?:github|gitlab|linkedin|facebook|fb)\.com/\S+", re.I)),
@@ -377,6 +400,31 @@ def _employers(text: str, counts: Counter) -> str:
     return "\n".join(lines)
 
 
+def _disguised_emails(text: str, counts: Counter) -> str:
+    """FIX-04, before the other contact rules. The full pattern runs only on pairs of lines, so a long CV keeps its
+    latency budget (AC-08-10): a line with a trigger read with the next line, and a line that starts with a trigger read
+    with the line before ("nguyen.van.a" then "@gmail.com"). A match holds at most one line break."""
+    lines = text.split("\n")
+    starts = [0]
+    for line in lines[:-1]:
+        starts.append(starts[-1] + len(line) + 1)
+    pairs = set()
+    for i, line in enumerate(lines):
+        if _EMAIL_TRIGGER.search(line):
+            pairs.add((i, min(i + 1, len(lines) - 1)))
+            if i > 0 and _EMAIL_TRIGGER.match(line.lstrip()):
+                pairs.add((i - 1, i))
+    spans = {(m.start(), m.end()) for a, b in pairs
+             for m in _DISGUISED_EMAIL.finditer(text, starts[a], starts[b] + len(lines[b]))}
+    out, end = [], 0
+    for start, stop in sorted(spans, key=lambda s: (s[0], -s[1])):  # two pairs can find the same address: keep one
+        if start >= end:
+            out += [text[end:start], "[EMAIL]"]
+            counts["EMAIL"] += 1
+            end = stop
+    return "".join(out) + text[end:]
+
+
 def _mask_text(text: str, known: KnownValues, profile: dict) -> tuple[str, dict]:
     """The masked text and the count per placeholder kind. Same input, same output, byte for byte (FR-08-07)."""
     text = unicodedata.normalize("NFC", text)
@@ -385,6 +433,7 @@ def _mask_text(text: str, known: KnownValues, profile: dict) -> tuple[str, dict]
     text = _replace(text, _BIRTH_DATE, "BIRTH_DATE", counts, group=1)
     text = _replace(text, _AGE_IN_TEXT, "AGE", counts)
     text = _known(text, known, counts)
+    text = _disguised_emails(text, counts)
     for kind, pattern in _CONTACTS:
         text = _replace(text, pattern, kind, counts)
     text = _vn_phones(text, counts)

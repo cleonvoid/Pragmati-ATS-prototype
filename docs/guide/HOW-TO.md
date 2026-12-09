@@ -380,11 +380,12 @@ Read-only: no button changes anything. Signed out → 401.
 
 **Failure paths to try**
 - Hidden candidate: recruiter → 404, HR exec → 200.
-- A CV that can't be masked safely shows "**This CV couldn't be masked safely, so it isn't shown. Nothing was shared.**" **UNVERIFIED:** I found no input that triggers it by hand.
+- A CV that can't be masked safely shows "**This CV couldn't be masked safely, so it isn't shown. Nothing was shared.**" **UNVERIFIED:** not triggered by hand. Since FIX-04 a CV line like `Senior engineer at Tiki.vn` (a lowercase word, " at ", a host) holds the CV back on purpose (B-40); no seeded or fixture CV has one.
+- Disguised emails (`x[at]host.vn`, `x (at) host (dot) com`, `x a còng host chấm vn`, `x@host dot com`) show as `[EMAIL]` (FIX-04, tests only).
 
 **Console:** `cv_masked` (counts per placeholder kind, never the values).
 
-*Source: row 08. Proof 08.*
+*Source: row 08, FIX-04. Proof 08.*
 
 ### 3.12 Guest review links
 
@@ -426,7 +427,7 @@ Reasons: approve = strong match, good match, no reason; reject = skills gap, exp
 
 **Failure paths to try**
 - A criterion shorter than 3 characters: "Each criterion must be 3 to 120 characters."
-- A criterion with an email or phone: "Criteria can't contain contact details or ids".
+- A criterion with an email or phone, also disguised (`huy [at] startup chấm ai`): "Criteria can't contain contact details or ids".
 - Hidden candidate: skill `Treasury` → recruiter "No candidates match these filters."; HR "1 candidates will be screened".
 - Another pod's run URL → 404.
 - **UNVERIFIED:** the prompt-injection CVs (`fixtures/screening/`; only the tests load them) and the "possible instructions in CV" flag.
@@ -505,6 +506,7 @@ I did not count the PASS lines of each main proof (README's counts: 01 → 61, 0
 
 - **B-28 (main only):** PROOF-05's second fix POST can race the worker: the answer is "Already imported." instead of "Already being imported.", and the check fails. **Rerun PROOF-05 once.** (Fixed on full-app. Passed first time on main on Dec 9.)
 - **B-29 (main only):** PROOF-06 prints **34** PASS for 37 checks (the page scans are counted in a subshell). A failing page scan would not turn the total red, so on main read the PASS/FAIL lines, not just the total. Full-app prints 37 / 0.
+- **Blind-CV latency (B-41, full-app only, not on main):** `scripts/proof_08.sh` "p95 <= 50 ms" on the long CV (28,078 characters) fails about 1 run in 10 on this machine, also on the code before FIX-04 (Dec 9: 10 runs, p95 39.5–59.7 ms). **Rerun PROOF-08 once.** Name matching takes ~85% of the time.
 - **Clock skew (B-37, main and full-app, not fixed):** `tests/test_bench_erp_sim.py::test_bench_sim_clock_skew_over_300_s_is_401[301]` fails once in a while (it plants "now + 301 s" and rounding can make that exactly 300). **Run the suite once more**; it passes. It passed on Dec 9 in all runs.
 
 ---
