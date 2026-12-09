@@ -1,0 +1,90 @@
+# Hosted demo (docs/deploy/RUNBOOK.md): an override on top of docker-compose.yml. Always used as
+#   docker compose -p ats-fullapp -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod <command>
+# What it changes: no --reload and no code mount (the image holds the code), nothing published but Caddy on 80/443,
+# every secret required (no dev default can slip through), restart after a crash or reboot, capped log files.
+# Stand-in scoring only: DEPLOY_ENV=prod makes the app and the worker refuse to start with a live AI flag or key.
+
+x-secrets: &secrets
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env.prod}
+  APP_DB_PASSWORD: ${APP_DB_PASSWORD:?set it in .env.prod}
+  SIM_DB_PASSWORD: ${SIM_DB_PASSWORD:?set it in .env.prod}
+  WORKER_DB_PASSWORD: ${WORKER_DB_PASSWORD:?set it in .env.prod}
+  INTEGRATION_DB_PASSWORD: ${INTEGRATION_DB_PASSWORD:?set it in .env.prod}
+  DEV_JWT_SECRET: ${DEV_JWT_SECRET:?set it in .env.prod}
+  GUEST_DB_PASSWORD: ${GUEST_DB_PASSWORD:?set it in .env.prod}
+  MASKER_DB_PASSWORD: ${MASKER_DB_PASSWORD:?set it in .env.prod}
+  BRANCH_APPROVER_DB_PASSWORD: ${BRANCH_APPROVER_DB_PASSWORD:?set it in .env.prod}
+  RISK_APPROVER_DB_PASSWORD: ${RISK_APPROVER_DB_PASSWORD:?set it in .env.prod}
+  GUEST_JWT_SECRET: ${GUEST_JWT_SECRET:?set it in .env.prod}
+  PEOPLECORE_API_KEY: ${PEOPLECORE_API_KEY:?set it in .env.prod}
+  BENCH_ERP_WEBHOOK_SECRET: ${BENCH_ERP_WEBHOOK_SECRET:?set it in .env.prod}
+  BENCH_ERP_EVENTS_SECRET: ${BENCH_ERP_EVENTS_SECRET:?set it in .env.prod}
+  DEPLOY_ENV: prod
+  COOKIE_DOMAIN: ${COOKIE_DOMAIN:?set it in .env.prod}
+
+x-eraser: &eraser
+  ERASER_DB_PASSWORD: ${ERASER_DB_PASSWORD:?set it in .env.prod}
+
+x-prod: &prod
+  volumes: !reset []          # the image's own copy of the code, not the checkout
+  restart: unless-stopped
+  logging:
+    options: { max-size: "10m", max-file: "3" }
+
+services:
+  db:
+    restart: unless-stopped
+    logging:
+      options: { max-size: "10m", max-file: "3" }
+
+  init:
+    volumes: !reset []
+    environment:
+      <<: [*secrets, *eraser]
+
+  app:
+    <<: *prod
+    # --forwarded-allow-ips: only Caddy can reach :8000 (no published port), so trust its X-Forwarded-Proto (https links)
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --no-access-log --proxy-headers --forwarded-allow-ips=*
+    ports: !reset []
+    environment:
+      <<: [*secrets, *eraser]
+
+  sims:
+    <<: *prod
+    command: uvicorn app.sims.main:app --host 0.0.0.0 --port 8001 --no-access-log --proxy-headers --forwarded-allow-ips=*
+    ports: !reset []
+    environment:
+      <<: *secrets
+
+  worker:
+    <<: *prod
+    environment:
+      <<: [*secrets, *eraser]
+
+  caddy:
+    image: caddy:2.11.1-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"         # HTTP/3
+    environment:
+      BASIC_AUTH_USER: ${BASIC_AUTH_USER:?set it in .env.prod}
+      BASIC_AUTH_HASH: ${BASIC_AUTH_HASH:?set it in .env.prod (caddy hash-password)}
+      APP_HOST: ${APP_HOST:-prats.uspark.space}
+      SIMS_HOST: ${SIMS_HOST:-sims.prats.uspark.space}
+      CADDY_TEST_OPTIONS: ${CADDY_TEST_OPTIONS:-}   # local test only (internal TLS); empty on the server
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data      # certificates: keep them, or Let's Encrypt rate limits bite after a few rebuilds
+      - caddy_config:/config
+    depends_on:
+      - app
+      - sims
+    logging:
+      options: { max-size: "10m", max-file: "3" }
+
+volumes:
+  caddy_data:
+  caddy_config:

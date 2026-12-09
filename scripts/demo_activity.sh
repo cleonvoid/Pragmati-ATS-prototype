@@ -3,6 +3,9 @@
 #   scripts/fullapp_up.sh
 #   scripts/demo_activity.sh
 # then open http://localhost:8000/impact as any persona.
+# Hosted demo (docs/deploy/RUNBOOK.md): inside the compose network, from a one-off app container (no docker there, so
+# the SQL reads go through psycopg as the DB superuser, like psql here):
+#   dc run --rm --no-deps -e BASE_URL=http://app:8000 -e SIMS_URL=http://sims:8001 app bash scripts/demo_activity.sh
 #
 # It drives REAL routes only (the import API, Record accepted offer, the simulators' buttons, Record placement), so every
 # figure on /impact comes from events the product wrote itself. The SQL here only reads. It never resets, so the figures stay.
@@ -22,15 +25,26 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 source scripts/fullapp_env.sh  # the ats-fullapp project, explicitly; refuses if main's stack runs
 
-BASE=http://localhost:8000
-SIM=http://localhost:8001/sim/peoplecore
-ERP=http://localhost:8001/sim/bench-erp
+BASE=${BASE_URL:-http://localhost:8000}
+SIMS=${SIMS_URL:-http://localhost:8001}
+SIM=$SIMS/sim/peoplecore
+ERP=$SIMS/sim/bench-erp
 ROLLOFF=ERP-ENG-138
 PLACE=ERP-ENG-100
 KEY=demo-activity   # the import's Idempotency-Key prefix: how a second run recognises the first
 J=$(mktemp -d); trap 'rm -rf "$J"' EXIT
-sql()   { docker compose exec -T db psql -U postgres -d pragmati -tAc "$1"; }
-login() { curl -s -o /dev/null -c "$J/$1" -d persona="$2" "$BASE/login"; }
+sql() {
+  if command -v docker >/dev/null; then docker compose exec -T db psql -U postgres -d pragmati -tAc "$1"; return; fi
+  python3 -c 'import sys, psycopg
+from app import settings
+with psycopg.connect(settings.admin_dsn()) as c:  # prints like psql -tA: "|" between columns, t/f, NULL as ""
+    for row in c.execute(sys.argv[1]).fetchall():
+        print("|".join("" if v is None else {True: "t", False: "f"}.get(v, v) if isinstance(v, bool) else str(v) for v in row))' "$1"
+}
+# The persona cookie as a plain "name=value" string, not a jar: a jar would hold back the hosted demo's cookie
+# (Domain=prats.uspark.space; Secure) from http://app:8000.
+login() { curl -s -o /dev/null -D - -d persona="$2" "$BASE/login" | sed -n 's/^[Ss]et-[Cc]ookie: *\(pragmati_session=[^;]*\).*/\1/p' > "$J/$1"; }
+jar()   { cat "$J/$1"; }
 code()  { curl -s -o /dev/null -w '%{http_code}' "$@"; }
 step()  { echo "  $1"; }
 fail()  { echo "demo_activity: $1" >&2; exit 1; }
@@ -59,11 +73,12 @@ C100=$(sql "select candidate_id from candidate_sources where external_ref = '$PL
 step "ok: nothing of this script's is in the database yet"
 
 login cb cb_recruiter; login pa silico_pod_a
+[ -s "$J/cb" ] && [ -s "$J/pa" ] || fail "login on $BASE gave no session cookie"
 
 echo "== Carbon Bank: the three board exports"
 for f in "itviec itviec_export.json" "topdev topdev_export.csv" "linkedin linkedin_export.csv"; do
   set -- $f
-  step "import $1: $(code -b "$J/cb" -H "Idempotency-Key: $KEY-$1" -F "board=$1" -F "file=@fixtures/$2" "$BASE/v1/candidates/import")"
+  step "import $1: $(code -b "$(jar cb)" -H "Idempotency-Key: $KEY-$1" -F "board=$1" -F "file=@fixtures/$2" "$BASE/v1/candidates/import")"
 done
 DONE=$(wait_sql 3 60 "select count(*) from import_jobs where idempotency_key like '$KEY-%' and status = 'done'")
 [ "$DONE" == 3 ] || fail "the worker finished $DONE of 3 imports in 60 s"
@@ -94,31 +109,31 @@ for n in $(seq 1 50); do
 done
 [ -n "$NID" ] || fail "no free fake national ID in 888000000001..050"
 BRANCH=$(sql "select code from branches where tenant_id = 'carbon_bank' order by code limit 1")
-step "payroll lock on: $(code -b "$J/cb" -d mode=on "$SIM/lock")"
-step "Record accepted offer: $(code -b "$J/cb" -d "national_id=$NID&branch_code=$BRANCH&start_date=2027-01-04" "$BASE/candidates/$CID/hires")"
+step "payroll lock on: $(code -b "$(jar cb)" -d mode=on "$SIM/lock")"
+step "Record accepted offer: $(code -b "$(jar cb)" -d "national_id=$NID&branch_code=$BRANCH&start_date=2027-01-04" "$BASE/candidates/$CID/hires")"
 HID=$(sql "select id from hires where candidate_id = '$CID'")
 [ -n "$HID" ] || fail "the offer made no hire"
 [ "$(wait_sql held 20 "select status from hires where id = '$HID'")" == held ] || fail "the hire was not held (status: $(sql "select status from hires where id = '$HID'"))"
 step "held; the lock stays on for about 5 s"
 sleep 5
-step "payroll lock off: $(code -b "$J/cb" -d mode=off "$SIM/lock")"
+step "payroll lock off: $(code -b "$(jar cb)" -d mode=off "$SIM/lock")"
 [ "$(wait_sql sent 15 "select status from hires where id = '$HID'")" == sent ] || fail "the hire was not sent after the lock lifted"
 step "sent"
-step "payroll lock back to auto: $(code -b "$J/cb" -d mode=auto "$SIM/lock")"
+step "payroll lock back to auto: $(code -b "$(jar cb)" -d mode=auto "$SIM/lock")"
 
 echo "== Silico: a roll-off in the Bench ERP, then a placement"
 C138=$(sql "select candidate_id from candidate_sources where external_ref = '$ROLLOFF'")
-step "Roll off $ROLLOFF: $(code -b "$J/pa" -X POST "$ERP/engineers/$ROLLOFF/roll-off")"
+step "Roll off $ROLLOFF: $(code -b "$(jar pa)" -X POST "$ERP/engineers/$ROLLOFF/roll-off")"
 [ "$(wait_sql available 15 "select availability from candidates where id = '$C138'")" == available ] || fail "$ROLLOFF did not become available"
 step "$ROLLOFF is available in every search"
-step "Pod A, Record placement for $PLACE: $(code -b "$J/pa" -d start_date=2027-01-04 "$BASE/candidates/$C100/hires")"
+step "Pod A, Record placement for $PLACE: $(code -b "$(jar pa)" -d start_date=2027-01-04 "$BASE/candidates/$C100/hires")"
 H100=$(sql "select id from hires where candidate_id = '$C100'")
 [ "$(wait_sql sent 15 "select status from hires where id = '$H100'")" == sent ] || fail "the placement was not sent to the Bench ERP"
 step "placement sent to the Bench ERP"
 
 echo "== What /impact shows now"
 for who in cb pa; do
-  curl -s -b "$J/$who" "$BASE/impact" | python3 -c "
+  curl -s -b "$(jar "$who")" "$BASE/impact" | python3 -c "
 import re, sys
 main = re.search(r'<main>(.*?)</main>', sys.stdin.read(), re.DOTALL).group(1)
 print('  $who:', ' '.join(f'{k}={v}' for k, v in re.findall(r'data-value=\"([^\"]+)\" data-raw=\"([^\"]*)\"', main)))

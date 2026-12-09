@@ -118,6 +118,46 @@ You see (after `--reset-hires`): `reset-hires: removed N hires, … lock set to 
 
 Starting the stack again (`up`) never wipes anything: the seed only loads into an empty database. Wipe only on purpose. Careful: every proof script except proof_02 wipes the demo DB (section 5).
 
+### 1.6 Hosted demo (https://prats.uspark.space)
+
+The full-app stack on the VPS, for people watching from their own browser. Setup, updates, logs and memory are in
+[docs/deploy/RUNBOOK.md](../deploy/RUNBOOK.md); this is how it differs to use.
+
+| | Laptop (1.2) | Hosted demo |
+| --- | --- | --- |
+| ATS | http://localhost:8000 | https://prats.uspark.space |
+| Sims (section 4) | http://localhost:8001/sim/… | https://sims.prats.uspark.space/sim/… |
+| First thing you see | the persona picker | a browser login box (user `demo`, the password Hoang hands out), then the persona picker |
+| Guest link (3.12) | http://localhost:8000/g/… | https://prats.uspark.space/g/…, **no login box**: the link is the guest's login |
+| Reset before a demo | 1.5 | `scripts/demo_reset.sh` on the server (wipe + seed + health check); add `--with-activity` to fill `/impact` |
+| AI screening (3.13) | stand-in, or live with `.env.live` | **stand-in only**: a live flag or key stops the app and the worker from starting |
+| `scripts/demo_activity.sh` | from the Mac | inside the compose network, through `demo_reset.sh --with-activity` (RUNBOOK 4) |
+| Proofs, tests | yes | no (run them on the Mac; `proof_deploy.sh` checks this setup there) |
+
+Steps:
+1. On the server: `scripts/demo_reset.sh --with-activity`. You see `seed loaded: {'candidates': 56, …}`,
+   `healthz 200 {"ok":true}`, then demo_activity's steps ending `demo_activity: done`.
+2. Open https://prats.uspark.space. The browser asks for a user and password. Wrong or none: `401`, nothing else shows.
+3. Sign in, pick a persona, and use every feature in section 3 as on the laptop. `/impact` shows the same tiles as after
+   `demo_activity.sh` on the laptop (Carbon Bank: every tile; Pod A: all but import).
+4. Open https://sims.prats.uspark.space/sim/peoplecore: the same login box, then the PeopleCore page. The persona from
+   step 3 carries over (the cookie is set for `prats.uspark.space`, which covers `sims.prats`). Without a persona picked
+   first, it answers `401`.
+5. Make a guest link (3.12). It reads `https://prats.uspark.space/g/…`. Open it in a private window: **no login box**,
+   the guest list straight away. A made-up `/g/…` link: the guest error page (404).
+
+Failure path: the page doesn't load at all → on the server, `dc ps -a` and `dc logs --tail=50 caddy app` (RUNBOOK 5).
+The worker log says `refusing to start: DEPLOY_ENV=prod allows only the stand-in` → an AI key or flag is set; remove it
+from `.env.prod`.
+
+The console and `/impact` behave as on the laptop.
+
+**UNVERIFIED on the real server:** checked on the Mac only (Dec 10, 2026, `scripts/proof_deploy.sh`: this override, the
+real names through `curl --resolve`, Caddy's internal certificates, every step above over HTTPS with curl). DNS,
+Let's Encrypt, the browser's login box and the private-window guest step are not seen yet.
+
+Source: chore/deploy.
+
 ---
 
 ## 2. Personas
@@ -135,7 +175,7 @@ Dropdown at the top left of every page. Anyone may pick anyone (it is a dev stub
 
 Notes:
 - Recruiter and HR exec share one pod (`cb-ta`), so they share notes and import review rows. The hidden candidate is the one thing HR sees and the recruiter does not.
-- The persona is a cookie (8 hours). It is shared by ports 8000 and 8001, so the sims know who you are too.
+- The persona is a cookie (8 hours). It is shared by ports 8000 and 8001, so the sims know who you are too (on the hosted demo, by both names: 1.6).
 - Approvers use their own database login. That is why they get 403 on pages the others use.
 - The page "Overview" (`/`) shows the persona's tenant, pod, role, the pod's notes and how many candidates are visible.
 - Sidebar: Pool, Import, Hires (Carbon Bank) or Placements (Silico), Shortlists (full-app), Overview, Impact, Requisitions (full-app). The Delivery lead sees only Pool, Overview and Impact.
@@ -513,11 +553,11 @@ Commands run from `/Users/cleon/Development/artifact10` with the stack up. A pro
 
 | Command | Takes | A pass looks like |
 | --- | --- | --- |
-| `scripts/run_proofs.sh` (all eleven, one after another; `scripts/run_proofs.sh 07 09` for some) | **about 6 min** (Dec 9, rough) | Eleven lines `PROOF-NN live checks: ALL PASS`, each followed by "(counted in its log: N PASS lines, 0 FAIL lines)" |
-| `docker compose -p ats-fullapp exec app pytest` | **305 s (5 min 5 s)** | `1653 passed, 12 skipped, 1 warning in 305.41s` (12 skipped = the dashboard tests held for B-43, Dec 9; the warning is a harmless OpenTelemetry deprecation) |
+| `scripts/run_proofs.sh` (all twelve, one after another; `scripts/run_proofs.sh 07 09` for some) | **about 7 min** (Dec 10, rough) | Eleven lines `PROOF-NN live checks: ALL PASS` and `PROOF-deploy: 40 PASS / 0 FAIL`, each followed by "(counted in its log: N PASS lines, 0 FAIL lines)". `deploy` swaps the dev stack for the hosted-demo override and back (1.6), so the dev stack restarts once |
+| `docker compose -p ats-fullapp exec app pytest` | **319 s (5 min 19 s)** | `1662 passed, 12 skipped, 1 warning in 318.57s` (Dec 10; 12 skipped = the dashboard tests held for B-43; the warning is a harmless OpenTelemetry deprecation) |
 | `scripts/smoke_00.sh` | about 7 s | `PASS: AC-00-01` |
 
-PASS lines per proof: 01 → 61, 02 → 63, 03 → 129 (includes 02: don't add both), 05 → 27, 06 → 37, 07 → 78, 08 → 78, 09 → 141, 10 → 113, 14 → 62, 15 → 90. The README still says "768 passed": that is main's number. Full-app's is 1653 (+ 12 skipped).
+PASS lines per proof: 01 → 61, 02 → 63, 03 → 129 (includes 02: don't add both), 05 → 27, 06 → 37, 07 → 78, 08 → 78, 09 → 141, 10 → 113, 14 → 62, 15 → 90, deploy → 40. The README still says "768 passed": that is main's number. Full-app's is 1662 (+ 12 skipped).
 
 ### 5.2 Main (measured Dec 9, on the throwaway copy)
 
@@ -588,3 +628,4 @@ Story cases it leaves untouched for you: `ERP-ENG-111` (roll off, Đặng Thanh 
 10. **B-24, B-30 and B-35** are taken from the backlog notes, not reproduced on main.
 11. Per-proof PASS counts on main were not counted (`ALL PASS` was seen).
 12. The fake OpenRouter endpoint by hand.
+13. The **hosted demo** on the real server (1.6): DNS, Let's Encrypt certificates, the browser login box and a guest link in a private window. Checked on the Mac with curl only (`scripts/proof_deploy.sh`).

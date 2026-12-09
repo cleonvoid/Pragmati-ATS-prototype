@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
+from app import settings
 from app.config.tenants import PERSONAS, TENANTS, approver_db_role
 from app.core import pool
 from app.core.events import redact_for_viewer
@@ -103,6 +104,8 @@ async def login(request: Request):
         httponly=True,
         samesite="lax",
         path="/",
+        domain=settings.cookie_domain(),  # hosted demo: shared with the sims' subdomain
+        secure=settings.is_prod(),        # the hosted demo is HTTPS only
     )
     return response
 
@@ -115,7 +118,7 @@ async def login(request: Request):
 )
 def logout():
     response = RedirectResponse("/login", status_code=303)
-    response.delete_cookie(COOKIE_NAME, path="/")
+    response.delete_cookie(COOKIE_NAME, path="/", domain=settings.cookie_domain())
     return response
 
 

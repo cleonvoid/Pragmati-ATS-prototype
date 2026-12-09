@@ -1,0 +1,308 @@
+# RUNBOOK: the hosted demo on a VPS
+
+For: Hoang, at a terminal on the server. Every block is copy-paste. What you should see follows each one.
+
+**What runs:** the full-app stack (`app`, `sims`, `worker`, `db`, one-shot `init`) plus **Caddy** on ports 80/443.
+- https://prats.uspark.space → the ATS. https://sims.prats.uspark.space → the simulators (PeopleCore, Bench ERP).
+- Both ask for one login (basic auth) before anything else, **except a guest review link**: `/g/<token>` and the pages it
+  leads to (`/guest…`, the decision form, `/static/…`) skip the login, because the link's own token is the guest's login.
+  A wrong or expired token gets the app's own 404/410, never another page.
+- Nothing else is open to the internet: the app, sims and database publish no port.
+- AI screening is the **stand-in only**. With `AI_SCORING_LIVE=1` or any `OPENROUTER_API_KEY`, the app and the worker
+  refuse to start.
+- Files: `docker-compose.prod.yml` (the override), `Caddyfile`, `.env.prod.example`, `scripts/demo_reset.sh`.
+
+**Checked on the Mac on Dec 10, 2026** by `scripts/proof_deploy.sh` (part of `scripts/run_proofs.sh`): this override, the
+real hostnames through `curl --resolve`, Caddy's internal certificates. **Not yet run on the server:** sections 1 to 3
+(Docker install, DNS, Let's Encrypt, the browser's login box).
+
+Sized for Ubuntu with 2 vCPU and 2 GB of RAM. The whole stack used about 200 MB idle when tested.
+
+> **Never push a local image anywhere** (no `docker push`, no registry). Images built on the Mac before `.dockerignore`
+> existed (Dec 10, 2026) copied `.env` and `.env.live` into the image (`COPY . .`). Rebuild once on the Mac
+> (`scripts/fullapp_up.sh` rebuilds) and delete old copies with `docker image prune`. The server always builds its own
+> image from the checkout.
+
+---
+
+## 0. The one command to remember
+
+Every Compose command on the server goes through this alias. It goes to the checkout folder and names the project
+(`ats-fullapp`), both files and the env file, so nothing falls back to dev defaults.
+
+~~~bash
+cat >> ~/.bashrc <<'EOF'
+alias dc='cd ~/Pragmati-ATS-prototype && docker compose -p ats-fullapp -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod'
+EOF
+source ~/.bashrc
+~~~
+
+---
+
+## 1. A fresh Ubuntu box
+
+### 1.1 DNS (at your DNS provider, before anything else)
+
+Two `A` records under `uspark.space`, both pointing at the server's public IP: **`prats`** and **`sims.prats`**. Check
+from your Mac:
+
+~~~bash
+dig +short prats.uspark.space sims.prats.uspark.space
+~~~
+
+You see the server's IP twice. Caddy can't get certificates until this is right.
+
+The persona cookie is set for `prats.uspark.space`, so it reaches `sims.prats.uspark.space` and nothing else under
+`uspark.space` (your other Uspark app never sees it).
+
+### 1.2 Firewall
+
+~~~bash
+sudo ufw allow OpenSSH
+sudo ufw allow 80/tcp
+sudo ufw allow 443/tcp
+sudo ufw allow 443/udp
+sudo ufw enable
+sudo ufw status
+~~~
+
+You see 22, 80, 443 (tcp) and 443/udp allowed. Docker's own published ports skip ufw; only Caddy publishes any.
+
+### 1.3 Add 2 GB of swap (do this before the first build)
+
+~~~bash
+sudo fallocate -l 2G /swapfile
+sudo chmod 600 /swapfile
+sudo mkswap /swapfile
+sudo swapon /swapfile
+echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+free -h
+~~~
+
+You see `Swap: 2.0Gi`. The `fstab` line keeps it after a reboot.
+
+### 1.4 Install Docker (official apt repository)
+
+~~~bash
+sudo apt-get update
+sudo apt-get install -y ca-certificates curl git
+sudo install -m 0755 -d /etc/apt/keyrings
+sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+sudo chmod a+r /etc/apt/keyrings/docker.asc
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "${UBUNTU_CODENAME:-$VERSION_CODENAME}") stable" | sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
+sudo apt-get update
+sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+sudo usermod -aG docker $USER
+~~~
+
+Log out and back in (for the `docker` group), then:
+
+~~~bash
+docker compose version
+~~~
+
+You see `Docker Compose version v2.24` or newer (the override uses `!reset`, which needs 2.24+).
+
+### 1.5 Clone
+
+~~~bash
+cd ~
+git clone --branch full-app https://github.com/cleonvoid/Pragmati-ATS-prototype.git
+cd Pragmati-ATS-prototype
+git log -1 --oneline
+~~~
+
+If the repository is private, GitHub asks for a username and a **personal access token** (read-only, this repo only)
+as the password. Deploy `full-app`; `main` stays frozen at `week3-submission`.
+
+---
+
+## 2. Create `.env.prod`
+
+~~~bash
+cp .env.prod.example .env.prod
+chmod 600 .env.prod
+~~~
+
+Then open it (`nano .env.prod`) and replace every `change-me` with its own random value. Make one with:
+
+~~~bash
+openssl rand -hex 24
+~~~
+
+Keep the single quotes around each value. Leave `APP_HOST`, `SIMS_HOST` and `COOKIE_DOMAIN` as they are (they match
+the DNS names). **Do not add** `AI_SCORING_LIVE` or `OPENROUTER_API_KEY`.
+
+`POSTGRES_PASSWORD` is fixed the first time the database starts. Changing it later in `.env.prod` alone locks
+`init` out. The other DB passwords are applied again on every start, so they can change.
+
+### 2.1 Set the basic-auth password
+
+~~~bash
+docker run --rm -it caddy:2.11.1-alpine caddy hash-password
+~~~
+
+It asks for the password twice (nothing shows while you type, and it stays out of your shell history), then prints a
+hash starting with `$2a$14$`. Put it in `.env.prod` **in single quotes** (the `$` signs must stay as they are):
+
+~~~
+BASIC_AUTH_USER='demo'
+BASIC_AUTH_HASH='$2a$14$…the whole line it printed…'
+~~~
+
+Give the plain password to the people watching the demo. Never commit it, and never put it in `.env.prod`. Guests
+with a review link don't need it.
+
+To change it later: make a new hash, replace the line, then `dc up -d caddy`.
+
+---
+
+## 3. Start it
+
+~~~bash
+dc up --build -d
+dc ps -a
+~~~
+
+The first build takes a few minutes. You see `init` = `Exited (0)`, and `app`, `sims`, `worker`, `db` (healthy) and
+`caddy` = `Up`. A missing value in `.env.prod` stops `up` before anything starts, with
+`required variable X is missing a value: set it in .env.prod`.
+
+Watch Caddy get the certificates (about 10 to 30 s):
+
+~~~bash
+dc logs caddy | grep -i "certificate obtained"
+~~~
+
+You see one line for each name. Then, from your Mac:
+
+~~~bash
+curl -s -o /dev/null -w '%{http_code}\n' https://prats.uspark.space/login
+curl -s -o /dev/null -w '%{http_code}\n' -u demo:THE_PASSWORD https://prats.uspark.space/login
+curl -s -o /dev/null -w '%{http_code}\n' https://prats.uspark.space/g/not-a-real-token
+~~~
+
+You see `401`, `200`, then `404` (the guest path skips the login; the app refuses the token). In a browser: the login
+box, then the persona picker.
+
+---
+
+## 4. Reset the demo data (before each demo or rehearsal)
+
+~~~bash
+cd ~/Pragmati-ATS-prototype
+scripts/demo_reset.sh
+~~~
+
+You see `seed loaded: {'candidates': 56, 'hires': 3, 'submittals': 6, 'pod_notes': 4, 'sim_bench_engineers': 40}`,
+then `healthz 200 {"ok":true}` and every service `Up`. Everything typed during the last demo is gone, and `/impact`
+starts empty.
+
+**With `/impact` filled** (imports, a payroll-lock hire, a roll-off, a placement; about 30 s):
+
+~~~bash
+scripts/demo_reset.sh --with-activity
+~~~
+
+Same as above, then `demo_activity.sh` runs in a one-off app container **inside the compose network** (it calls
+`http://app:8000` and `http://sims:8001` directly, not through Caddy). You see its steps, ending with `demo_activity:
+done` and `cb: tiles with no events yet: none`. Silico's import tile stays empty on purpose (it imports nothing for
+Silico). To run it alone on a freshly reset database:
+
+~~~bash
+dc run --rm --no-deps -T -e BASE_URL=http://app:8000 -e SIMS_URL=http://sims:8001 app bash scripts/demo_activity.sh
+~~~
+
+A second run on the same data stops with `Already run on this database`: reset first.
+
+Lighter, between two takes (only Carbon Bank's hires and the payroll lock go back; imports, notes and Silico stay):
+
+~~~bash
+dc exec app python -m app.seed --reset-hires
+~~~
+
+---
+
+## 5. Logs
+
+~~~bash
+dc logs -f --tail=100 app worker      # Ctrl+C to stop following
+dc logs --tail=50 caddy               # certificates, TLS errors
+dc logs --tail=50 sims
+~~~
+
+The app logs method, route, status and latency only (no query strings, no names, no guest token). Caddy keeps no
+access log. Each container's log stops at 3 files of 10 MB (`docker-compose.prod.yml`), so the disk can't fill up.
+
+---
+
+## 6. Memory and disk
+
+~~~bash
+docker stats --no-stream
+free -h
+df -h /
+~~~
+
+`docker stats` lists each container's memory. Idle when tested: app about 60 MB, sims 55 MB, worker 40 MB, db 35 MB,
+caddy 15 MB. If `free -h` shows swap in steady use, the box is too small. Old images pile up after updates; clear them
+with:
+
+~~~bash
+docker image prune -f
+~~~
+
+---
+
+## 7. Update to a new commit
+
+~~~bash
+cd ~/Pragmati-ATS-prototype
+git fetch origin
+git checkout full-app
+git pull --ff-only
+git log -1 --oneline        # or: git checkout <commit> to deploy one exact commit
+dc up --build -d
+dc ps -a
+~~~
+
+`init` runs again and applies any new migration. Data stays. Then run `scripts/demo_reset.sh` if the demo needs a fresh
+seed. If `.env.prod.example` changed (`git diff HEAD@{1} -- .env.prod.example`), copy the new variables into
+`.env.prod` first.
+
+---
+
+## 8. Stop, restart, reboot
+
+~~~bash
+dc down          # stop (never -v: it deletes the database and the certificates)
+dc up -d         # start again
+~~~
+
+After a server reboot everything comes back by itself (`restart: unless-stopped`); `init` runs again and changes
+nothing.
+
+---
+
+## Good to know
+
+- **Who can do what:** anyone with the basic-auth password can pick any persona (it is the dev picker). The data is fake.
+- **Guests:** a review link works for anyone who has it, with no password, until it expires (24 or 72 h) or is revoked.
+  It shows that one shortlist, masked (row 09).
+- **The persona cookie** is `Domain=prats.uspark.space; Secure; HttpOnly`: it reaches `sims.prats.uspark.space` and
+  is only sent over HTTPS.
+- **Live AI mode is impossible here on purpose.** `refusing to start: DEPLOY_ENV=prod allows only the stand-in` in the
+  worker's or app's log means an AI flag or key got into the environment: remove it from `.env.prod` and the shell.
+
+## How this is tested: `scripts/proof_deploy.sh`
+
+Run on the Mac with the dev stack up (it is the last proof in `scripts/run_proofs.sh`). It swaps the dev stack for this
+override with a throwaway env file in a temp folder (Caddy's `local_certs`, both real names sent to 127.0.0.1 by
+`curl --resolve`), checks, and on exit puts the dev stack back with a fresh seed. It checks:
+- `demo_activity.sh` from the host on the dev stack and inside the prod network give the same `/impact` tiles.
+- No password or a wrong one: `401` on both names (Caddy's challenge), `http://` → `308`. Ports 8000 and 8001 refused.
+- The cookie: `Domain=prats.uspark.space`, `Secure`, `HttpOnly`. The sims need the password and a persona.
+- A guest link: `https://prats.uspark.space/g/…`; with no password, the link, the list, an item, the stylesheet and the
+  decision form all reach the app. `/g/<random>` → `404`. `/`, `/guestbook`, `/v1/shortlists/x`, `/static/../pool` → `401`.
+- `OPENROUTER_API_KEY` set: the worker exits 2 with the refusal and never prints the key; `AI_SCORING_LIVE=1`: the app's
+  startup fails.
