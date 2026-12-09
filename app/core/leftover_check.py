@@ -23,6 +23,22 @@ WORD_WINDOW = 6  # "about 6 words" of a salary cue (SPEC-08)
 DIGITS = re.compile(r"\d(?:(?:[ \t]*[-–./()][ \t]*|[ \t]+)?\d){8,}")
 DATE_RANGE = re.compile(r"\d{1,2}[./]\d{4}[ \t]*[-–][ \t]*\d{1,2}[./]\d{4}")  # "01.2019 - 12.2021": two dates, not an id
 EMAIL = re.compile(r"\S+@\S+\.\S+")
+# FIX-04, disguised emails. SPOKEN_EMAIL: "[at]", "(at)" or "a còng", then a host whose dot is written or said, any 2-6
+# letter ending; or "@" or " at " with a said dot ("dot", "chấm", "[dot]", "(dot)"). Screening reuses it for criteria.
+SAID = r"(?:\s*[\[(]\s*dot\s*[\])]\s*|\s+(?:dot|chấm)\s+)"
+SPOKEN_EMAIL = re.compile(
+    r"(?<![\w.+-])[\w.+-]+(?:"
+    r"(?:\s*\[\s*at\s*\]\s*|\s*\(\s*at\s*\)\s*|\s+a\s+còng\s+)\w[\w-]*(?:(?:" + SAID + r"|\.)\w[\w-]*)*"
+    r"(?:" + SAID + r"|\.)[a-z]{2,6}(?![^\W\d_])"
+    r"|(?:\s*@\s*|\s+at\s+)\w[\w-]*(?:(?:" + SAID + r"|\.)\w[\w-]*)*" + SAID + r"[a-z]{2,6}(?![^\W\d_])"
+    r"|(?:\s*\n\s*@|@\s*\n)\s*\w[\w-]*(?:(?:" + SAID + r"|\.)\w[\w-]*)*(?:" + SAID + r"|\.)[a-z]{2,6}(?![^\W\d_]))",  # split by a line break
+    re.IGNORECASE,
+)
+# Broader on purpose (Hoang, Dec 9): a lowercase word, " at ", a dotted host ("nguyenvana at company.vn"). It also holds
+# back "engineer at Tiki.vn": an unclear case is held back, not shown.
+# Each email form has one: "@", "[", "(", the whole word at / dot / còng, or "chấm" and an ending ("chấm vn", not "chấm công").
+EMAIL_CUE = re.compile(r"[@\[(]|\b(?:at|dot|còng)\b|\bchấm\s+[a-z]{2,6}\b", re.IGNORECASE)
+LOWERCASE_AT_HOST = re.compile(r"(?<![\w.+-])[a-z0-9._+-]*[a-z][a-z0-9._+-]*\s+(?i:at)\s+\w[\w-]*(?:\.\w[\w-]*)*\.[A-Za-z]{2,6}(?![^\W\d_])")
 URL = re.compile(r"https?://|www\.|(?<![^\W\d_])(?:linkedin|github|facebook)\.com(?![^\W\d_])", re.IGNORECASE)
 # A label line: at the start (after a bullet or a table pipe), the label, an optional "/ English gloss", then a separator
 # (":", "-", "–", "|", a tab, or 2+ spaces of a PDF table). "IP address" in a sentence or "Địa chỉ IP:" is not one.
@@ -136,6 +152,26 @@ def _is_amount(text: str, start: int, end: int) -> bool:
     return text[max(0, start - 2) : start].rstrip().endswith("$") or bool(re.match(r"\s*" + CURRENCY, text[end:], re.I))
 
 
+def _email_count(text: str) -> int:
+    """Plain and disguised emails. For speed (FIX-04) the patterns run only on two-line windows: a line with an
+    EMAIL_CUE and the line after it, and a line that starts with a cue and the line before it. Never more than two lines."""
+    lines = text.split("\n")
+    starts = [0]
+    for line in lines[:-1]:
+        starts.append(starts[-1] + len(line) + 1)
+    windows = set()
+    for i, line in enumerate(lines):
+        if EMAIL_CUE.search(line):
+            windows.add((i, min(i + 1, len(lines) - 1)))
+            if i and EMAIL_CUE.match(line.lstrip()):
+                windows.add((i - 1, i))
+    found = set()  # (which pattern, start, end): a hit seen from two windows counts once
+    for first, last in windows:
+        for n, pattern in enumerate((EMAIL, SPOKEN_EMAIL, LOWERCASE_AT_HOST)):
+            found |= {(n, m.start(), m.end()) for m in pattern.finditer(text, starts[first], starts[last] + len(lines[last]))}
+    return len(found)
+
+
 def find_leftovers(text: str, name_parts: list[str], *, check_money: bool, source_text: str | None = None) -> list[str]:
     """One code per hit, in ORDER. Empty means nothing personal was found.
     source_text: the CV before masking. For a name stored without diacritics, the check looks there (its own search) for
@@ -162,7 +198,7 @@ def find_leftovers(text: str, name_parts: list[str], *, check_money: bool, sourc
     for i, (_, _, word) in enumerate(words):
         if i not in in_sequence and _title_or_caps(word) and any(_same_name(keys[word], keys[p], plain_name) for p in given):
             hits.append("leftover_name_part")  # A2: a lowercase lone given name is left
-    hits += ["leftover_email"] * len(EMAIL.findall(text))
+    hits += ["leftover_email"] * _email_count(text)
     hits += ["leftover_digits" for m in DIGITS.finditer(text)
              if not (_is_amount(text, m.start(), m.end()) or _is_ipv4(m.group()) or DATE_RANGE.fullmatch(m.group()))]
     hits += ["leftover_url"] * len(URL.findall(text))

@@ -17,6 +17,7 @@ from psycopg.types.json import Jsonb
 
 from app.core import outbox, spend
 from app.core.events import emit
+from app.core.leftover_check import SPOKEN_EMAIL
 from app.core.locks import lock_for_update, note_locks
 from app.core.masking import CandidateNotVisible, Withheld, mask
 from app.ports.scoring import ScoringError
@@ -42,7 +43,7 @@ def criteria_refusal(lines: list[str]) -> str | None:
             return "line_break"
         if not CRITERION_CHARS[0] <= len(line) <= CRITERION_CHARS[1]:
             return "bad_length"
-        if LOOKS_PERSONAL.search(line):
+        if LOOKS_PERSONAL.search(line) or SPOKEN_EMAIL.search(line):  # SPOKEN_EMAIL: "x [at] host chấm vn" (FIX-04)
             return "looks_personal"
     return None
 

@@ -44,7 +44,7 @@ FIX_OUTCOMES = {"created", "merged", "still_needs_review", "matches_two_candidat
 POD_IDS = {pod for cfg in TENANTS.values() for pod in cfg["pods"]}
 # Row 08 (SPEC-08 FR-08-11): why a CV is masked, which rule set did it, and why one was withheld.
 MASK_PURPOSES = {"preview", "guest", "model"}  # preview: the guest view stub (row 08); guest and model: rows 09 and 15
-MASK_RULES_VERSIONS = {"m1"}
+MASK_RULES_VERSIONS = {"m1", "m2"}  # m1 stays valid for events written before FIX-04
 LEFTOVER_CODES = {  # app/core/leftover_check.py ORDER; a test keeps the two equal
     "leftover_name_part", "leftover_email", "leftover_digits", "leftover_url", "leftover_money", "leftover_label",
 }
