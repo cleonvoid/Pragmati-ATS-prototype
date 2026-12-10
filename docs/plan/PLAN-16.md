@@ -1,6 +1,6 @@
 # PLAN-16: Demo controls (AI kill-switch, failure recovery, FDE Inspector, tricky CVs)
 
-**Status:** Approved (Dec 10, Hoang) — next: C-16-001 acceptance tests  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
+**Status:** Building (C-16-002) — next: migration 021, `ai_switch_role`, events allowlist  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
 **Spec:** [SPEC-16](../spec/SPEC-16.md) (approved Dec 10) · **Branch:** `feat/16-demo-controls` (off `full-app`) · **Mode:** full workflow, Opus
 **Estimate:** about 10.5 h (C-001 90 m, C-002 60 m, C-003 90 m, C-004 90 m, C-005 75 m, C-006 75 m, C-007 45 m,
 C-008 20 m, C-009 75 m + reruns). Target end of Dec 11 (ICT): **tight**. Cut order if late (INTENT D9): C-005 (Retry) →
@@ -75,7 +75,7 @@ has no `tenant_ai_settings`: this row's pages are checked in tests and in the br
      pages, templates, fixtures, README, and cards whose tests are already written. Opus wins when both apply. -->
 | Card | Job | ACs | Done-check | Status | Model |
 | --- | --- | --- | --- | --- | --- |
-| C-16-001 | Acceptance tests from SPEC-16 (fail first) | all | the new test files run and fail for the right reason (missing table, route, module, text), nothing else | todo | opus |
+| C-16-001 | Acceptance tests from SPEC-16 (fail first) | all | the new test files run and fail for the right reason (missing table, route, module, text), nothing else | done | opus |
 | C-16-002 | Migration 021, `ai_switch_role` config, events allowlist | 05 (DB), 15 | `test_ai_switch.py -k db`, `test_tenant_guard.py`, events tests pass; full suite (migration) | todo | opus |
 | C-16-003 | Scorer modes, `SimScorer`, `cacheable`, sims fault plan, ADR + CLAUDE.md line | 01, 02, 03, 04 | `test_sim_scorer.py`, `test_sim_faults.py` pass; `test_standin_scorer.py`, `test_openrouter_adapter.py` still pass | todo | opus |
 | C-16-004 | Switch: route + requisitions line, refusal on preview/start, pause at claim | 05, 06, 07, 08 | `test_ai_switch.py` pass incl. the race (wait shown) and the other-tenant test | todo | opus |
