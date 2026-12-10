@@ -1,7 +1,7 @@
 """The one place that locks shortlist, guest link, import, candidate and hire rows (CLAUDE.md Rules: one lock order for rows).
 
 Order, everywhere: requisition row (row 10) → shortlist row → guest link row → outbox row → import row → candidate row → hire row → submittals
-→ screening result → scoring reservation → scoring ledger (row 15). A transaction takes only the rows it
+→ screening result → scoring reservation → scoring ledger (row 15) → screening run (FIX-05). A transaction takes only the rows it
 needs, in that order, and never goes back to an earlier one. `lock_for_update` makes the middle of that order
 structural: it always locks the import row first, then the candidate, then the hire (each only if asked). Every
 `select … for update` on `import_rows`, `candidates` or `hires` in the app is in this function; tests/test_lock_order.py
@@ -37,8 +37,10 @@ before_locking = None
 # Row 15 (Hoang, C-15-004 STOP): screening result (C-15-006's claim), scoring reservation, scoring ledger, after the rest;
 # reported through note_locks by app/core/screening.py and app/core/spend.py. A screening path locks no import row,
 # candidate or hire (mask() only reads), so outbox row → screening result holds.
+# FIX-05: the screening run row (11) is last: finish_run_if_done locks it after the result (and any settle) of its
+# transaction, as every other path that writes the run already did (store → finish, _halt, retry_run).
 RANKS = {"requisition": 0, "shortlist": 1, "guest link": 2, "outbox row": 3, "import row": 4, "candidate": 5, "hire": 6, "submittals": 7,
-         "screening result": 8, "scoring reservation": 9, "scoring ledger": 10}
+         "screening result": 8, "scoring reservation": 9, "scoring ledger": 10, "screening run": 11}
 _taken = weakref.WeakKeyDictionary()  # connection -> (transaction id, (highest rank, its kind), {(kind, row id) held})
 
 

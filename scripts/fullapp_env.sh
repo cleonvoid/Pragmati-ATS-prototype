@@ -3,6 +3,12 @@
 # name), and it refuses to go on while another project is running beside it: main's stack and this one both use :8000 and
 # :8001 (CLAUDE.md Rules, Dec 7). Stop the other one first with `docker compose -p <project> down` (never -v).
 export COMPOSE_PROJECT_NAME=ats-fullapp
+
+# The hosted demo's checkout holds .env.prod (RUNBOOK §2): a proof here would --reset the live demo (FIX-05).
+if [ -f "$(dirname "${BASH_SOURCE[0]}")/../.env.prod" ]; then
+  echo "REFUSED: hosted-demo checkout (.env.prod is here). Use scripts/demo_reset.sh on the server; run proofs on a dev machine." >&2
+  exit 3
+fi
 MAIN_PROJECT=artifact10  # main's docker-compose.yml has no name:, so its project is this folder's name
 
 fullapp_clash=$(docker ps --format '{{.Label "com.docker.compose.project"}}|{{.Names}}|{{.Ports}}' 2>/dev/null |

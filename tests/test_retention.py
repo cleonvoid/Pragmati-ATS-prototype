@@ -98,7 +98,7 @@ def test_refused_candidates_are_skipped_and_counted(fresh_db, admin_conn):
                                "and tenant_id = 'silico' order by id desc limit 1").fetchone()
     assert event, "one retention_sweep event per tenant"
     props, trigger = event
-    assert set(props) == {"erased", "skipped_hire", "skipped_bench", "skipped_screening", "latency_ms"}
+    assert set(props) == {"erased", "skipped_hire", "skipped_bench", "skipped_screening", "failed", "latency_ms"}  # failed: FIX-05
     assert (props["skipped_hire"], props["skipped_bench"], props["skipped_screening"]) == (1, 1, 1)
     assert trigger == "retention"
 

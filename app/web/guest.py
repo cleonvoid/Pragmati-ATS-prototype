@@ -16,6 +16,7 @@ from fastapi import APIRouter, FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from starlette.concurrency import run_in_threadpool
 
+from app import settings
 from app.config.tenants import masking_profile
 from app.core import masking, shortlists
 from app.core.events import DECISION_REASONS
@@ -98,7 +99,8 @@ def _find(conn, link_id: str, ref) -> dict | None:
 def open_link(request: Request, token: str):
     def work(conn, tenant_id, link_id):
         response = RedirectResponse("/guest", status_code=303)
-        response.set_cookie(GUEST_COOKIE, token, max_age=shortlists.open_link(conn), httponly=True, samesite="lax", path="/")
+        response.set_cookie(GUEST_COOKIE, token, max_age=shortlists.open_link(conn), httponly=True, samesite="lax", path="/",
+                            secure=settings.is_prod())  # the token itself: HTTPS only on the hosted demo (FIX-05)
         return response
 
     return _as_guest(request, token, work)

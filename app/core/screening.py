@@ -205,7 +205,10 @@ def band(per_criterion: list[dict]) -> tuple[str, str | None, int | None]:
 KIND = "screening.score"
 MAX_CANDIDATES = 150
 HALT_CODES = ("provider_auth", "provider_credit")  # the provider refused the key or the account: stop the whole run
-STALE_CLAIM_MINUTES = 10  # a running row claimed this long ago belongs to a worker that died
+# A running row claimed this long ago belongs to a worker that died. The claim is refreshed just before every chunk's model
+# call (_refresh_claim), so the window only has to cover one call: 4× the live call's 30 s timeout, whatever the number
+# of chunks. Short enough that a restart mid-run recovers within ~2 minutes (Hoang, FIX-05).
+STALE_CLAIM_MINUTES = 2
 
 
 class Refused(Exception):
@@ -437,6 +440,15 @@ def _claim(conn, run_id: str, candidate_id: str) -> bool:
         """, (run_id, candidate_id, STALE_CLAIM_MINUTES)).fetchone() is not None
 
 
+def _refresh_claim(conn, run_id: str, candidate_id: str) -> bool:
+    """Before each chunk's call after the first: the claim is ours again for a full window (FIX-05). False if the row is no
+    longer running (another worker took it over, or it is final): then no call is made."""
+    _note_result(conn, run_id, candidate_id)
+    return conn.execute(
+        "update screening_results set claimed_at = clock_timestamp(), updated_at = now() "
+        "where run_id = %s and candidate_id = %s and status = 'running' returning id", (run_id, candidate_id)).fetchone() is not None
+
+
 def _not_screened(conn, run_id: str, candidate_id: str, reason: str) -> None:
     if store_result(conn, run_id, candidate_id, "not_screened", reason_code=reason):
         emit(conn, "screening_not_screened", "worker", {"run_id": run_id, "candidate_id": candidate_id, "reason": reason})
@@ -463,7 +475,11 @@ def _attempts(conn, outbox_id: str | None) -> int:
 
 
 def finish_run_if_done(conn, run_id: str) -> None:
-    """Close the run once no result is pending or running, with one screening_run_finished (counts and cost only)."""
+    """Close the run once no result is pending or running, with one screening_run_finished (counts and cost only).
+    The run row is locked first: two workers storing the last two results queue here, and the second then sees the
+    first one's commit, so one of them always closes the run (FIX-05). The run row comes last in the lock order."""
+    note_locks(conn, ("screening run", run_id))
+    conn.execute("select 1 from screening_runs where id = %s for update", (run_id,))
     if conn.execute(
             "update screening_runs r set finished_at = clock_timestamp() where r.id = %s and r.finished_at is null "
             "and not exists (select 1 from screening_results s where s.run_id = r.id and s.status in ('pending', 'running')) "
@@ -526,8 +542,11 @@ def score(tx, payload: dict, scorer, profile: dict, outbox_id: str | None = None
     run_id, cid = payload["run_id"], payload["candidate_id"]
     ids = {"run_id": run_id, "candidate_id": cid}
     with tx() as conn:  # 1. claim, then L9, mask, cache: all reads and this row
-        if not _claim(conn, run_id, cid):
-            return outbox.Done()  # final already, or another worker is calling for it (AC-15-23)
+        if not _claim(conn, run_id, cid):  # final already, or another worker is calling for it (AC-15-23)
+            status = conn.execute("select status from screening_results where run_id = %s and candidate_id = %s",
+                                  (run_id, cid)).fetchone()
+            # still running: come back when the claim is stale, so a worker that died mid-call isn't lost (FIX-05)
+            return outbox.HELD if status and status[0] == "running" else outbox.Done()
         criteria, criteria_sha, halted = conn.execute(
             "select criteria, criteria_sha256, halted_reason from screening_runs where id = %s", (run_id,)).fetchone()
         if not halted and not ai_switch.is_enabled(conn):  # paused: this CV and every pending one, before mask or cache
@@ -559,58 +578,86 @@ def score(tx, payload: dict, scorer, profile: dict, outbox_id: str | None = None
 
     text, parts, live = masked.text, chunks(masked.text), is_live(scorer)
     results, cost, latency_ms, last, cacheable = [], Decimal(0), 0, None, True
-    for n, part in enumerate(parts):  # 2. one call per chunk, each with its own reservation
-        body = scorer.build(part, criteria)
-        worst = spend.usd_up(spend.worst(len(body), scorer.price_prompt, scorer.price_completion))
-        reservation = None
-        if live:
-            with tx() as conn:
-                reservation = spend.reserve(conn, worst)
-            if reservation is None:
-                return _cap_reached(tx, ids, scorer)
-        started = time.monotonic()
-        try:
-            raw = scorer.send(body)  # no transaction open, no row lock held
-        except ScoringError as exc:
-            return _call_failed(tx, ids, scorer, reservation, exc, outbox_id)
-        latency_ms += round((time.monotonic() - started) * 1000)
-        cacheable = cacheable and raw.cacheable  # a fault answer is never replayed (SPEC-16 FR-16-04)
-        actual = _actual(raw.usage, scorer) if live else Decimal(0)
-        try:
-            checked = validate(raw.content, part, len(criteria), flag_lines(part))
-        except Malformed:
-            with tx() as conn:  # the row first, then the (billed) reservation is settled, not released
-                store_result(conn, run_id, cid, "pending", claimed_at_null=True)
+    # The reservation not yet closed, as [id, worst, sent, actual]. The finally closes it on any path that didn't (an
+    # error that isn't a ScoringError): settled if the call was sent (actual, else the whole reservation: fail closed),
+    # released if not (FR-15-17, FIX-05). settle and release are conditional on status, so a closed one is left alone.
+    unclosed = None
+    try:
+        for n, part in enumerate(parts):  # 2. one call per chunk, each with its own reservation
+            body = scorer.build(part, criteria)
+            worst = spend.usd_up(spend.worst(len(body), scorer.price_prompt, scorer.price_completion))
+            reservation = None
+            if n or live:
+                with tx() as conn:  # the result row (8), then the reservation and the ledger (9, 10)
+                    if n and not _refresh_claim(conn, run_id, cid):
+                        return outbox.Done()  # no longer ours: stop before paying for another call
+                    reservation = spend.reserve(conn, worst) if live else None
+                if live and reservation is None:
+                    return _cap_reached(tx, ids, scorer)
                 if reservation:
+                    unclosed = [reservation, worst, False, None]
+            started = time.monotonic()
+            try:
+                raw = scorer.send(body)  # no transaction open, no row lock held
+            except ScoringError as exc:
+                if unclosed:
+                    unclosed[2] = exc.cost_unknown  # if _call_failed can't close it, the finally does the same
+                return _call_failed(tx, ids, scorer, reservation, exc, outbox_id)
+            if unclosed:
+                unclosed[2] = True
+            latency_ms += round((time.monotonic() - started) * 1000)
+            cacheable = cacheable and raw.cacheable  # a fault answer is never replayed (SPEC-16 FR-16-04)
+            actual = _actual(raw.usage, scorer) if live else Decimal(0)
+            if unclosed:
+                unclosed[3] = actual
+            try:
+                checked = validate(raw.content, part, len(criteria), flag_lines(part))
+            except Malformed:
+                with tx() as conn:  # the row first, then the (billed) reservation is settled, not released
+                    store_result(conn, run_id, cid, "pending", claimed_at_null=True)
+                    if reservation:
+                        _settle(conn, reservation, actual, worst, ids)
+                unclosed = None
+                raise outbox.Retry("malformed_output", latency_ms) from None
+            cost += spend.usd_up(actual if actual is not None else worst) if live else Decimal(0)
+            results.append(checked)
+            if reservation and n < len(parts) - 1:
+                with tx() as conn:
                     _settle(conn, reservation, actual, worst, ids)
-            raise outbox.Retry("malformed_output", latency_ms) from None
-        cost += spend.usd_up(actual if actual is not None else worst) if live else Decimal(0)
-        results.append(checked)
-        if reservation and n < len(parts) - 1:
-            with tx() as conn:
-                _settle(conn, reservation, actual, worst, ids)
-        elif reservation:
-            last = (reservation, actual, worst)  # settled in the final transaction, after the result is stored
+                unclosed = None
+            elif reservation:
+                last = (reservation, actual, worst)  # settled in the final transaction, after the result is stored
 
-    per = [max((r.per_criterion[i] for r in results), key=lambda c: c["score"]) for i in range(len(criteria))]
-    status, band_, score_ = band(per)
-    fields = {"status": status, "band": band_, "score": score_, "per_criterion": per, "chunks": len(parts),
-              "citations_dropped": sum(r.citations_dropped for r in results),
-              "citations_bad_length": sum(r.citations_bad_length for r in results),
-              "citations_flagged": sum(r.citations_flagged for r in results), "flagged_lines": len(flag_lines(text))}
-    with tx() as conn:  # 3. store the result → cache insert → settle (ranks 8 → 9 → 10)
-        stored = _store_fields(conn, run_id, cid, scorer, fields, False, cost)
-        if cacheable:
-            conn.execute(
-                "insert into scoring_cache (tenant_id, cache_key, candidate_id, result, model_code, prompt_version, cost_usd) "
-                "values (nullif(current_setting('app.tenant_id', true), ''), %s, %s, %s, %s, %s, %s) on conflict do nothing",
-                (key, cid, Jsonb(fields), scorer.model_code, full_prompt_version(scorer), cost))
-        if last:
-            _settle(conn, *last, ids)
-        if stored:
-            _evaluated(conn, ids, scorer, status, False, cost, latency_ms, fields)
-        finish_run_if_done(conn, run_id)
-    return outbox.Done(latency_ms)
+        # per criterion, the best answer with evidence; one without a valid quote counts 0 anyway (FR-15-10, FIX-05)
+        per = [max((r.per_criterion[i] for r in results), key=lambda c: (bool(c["quotes"]), c["score"]))
+               for i in range(len(criteria))]
+        status, band_, score_ = band(per)
+        fields = {"status": status, "band": band_, "score": score_, "per_criterion": per, "chunks": len(parts),
+                  "citations_dropped": sum(r.citations_dropped for r in results),
+                  "citations_bad_length": sum(r.citations_bad_length for r in results),
+                  "citations_flagged": sum(r.citations_flagged for r in results), "flagged_lines": len(flag_lines(text))}
+        with tx() as conn:  # 3. store the result → cache insert → settle (ranks 8 → 9 → 10)
+            stored = _store_fields(conn, run_id, cid, scorer, fields, False, cost)
+            if cacheable:
+                conn.execute(
+                    "insert into scoring_cache (tenant_id, cache_key, candidate_id, result, model_code, prompt_version, cost_usd) "
+                    "values (nullif(current_setting('app.tenant_id', true), ''), %s, %s, %s, %s, %s, %s) on conflict do nothing",
+                    (key, cid, Jsonb(fields), scorer.model_code, full_prompt_version(scorer), cost))
+            if last:
+                _settle(conn, *last, ids)
+            if stored:
+                _evaluated(conn, ids, scorer, status, False, cost, latency_ms, fields)
+            finish_run_if_done(conn, run_id)
+        unclosed = None
+        return outbox.Done(latency_ms)
+    finally:
+        if unclosed:
+            reservation, worst, sent, actual = unclosed
+            with tx() as conn:
+                if sent:
+                    _settle(conn, reservation, actual, worst, ids)
+                else:
+                    spend.release(conn, reservation)
 
 
 def _cap_reached(tx, ids: dict, scorer):

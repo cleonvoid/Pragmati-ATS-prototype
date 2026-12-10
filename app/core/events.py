@@ -146,7 +146,7 @@ ALLOWED = {
                          "rows": lambda v: isinstance(v, dict) and set(v) <= ERASED_TABLES and all(map(COUNT, v.values()))},
     "candidate_erase_refused": {"candidate_id": ID, "reason": _code(ERASE_REFUSALS)},
     "retention_sweep": {"erased": COUNT, "skipped_hire": COUNT, "skipped_bench": COUNT, "skipped_screening": COUNT,
-                        "latency_ms": LATENCY_MS},
+                        "failed": COUNT, "latency_ms": LATENCY_MS},
     "import_started": {"job_id": ID, "board": BOARD, "rows": COUNT},
     "import_completed": {
         "job_id": ID, "rows": COUNT, "created": COUNT, "merged": COUNT, "needs_review": COUNT, "held_for_hr": COUNT,
