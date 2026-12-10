@@ -32,7 +32,7 @@ ADR-2026-002 "Rules for row 15" (amended here, FR-16-01). All CLAUDE.md rules ap
 | FR-16-12 | **Fault calls are server-side.** `POST /inspector/faults` (persona cookie, not approvers) → the app calls `{SIMS_URL}/sim/openrouter/faults` over the compose network (httpx, 2 s timeout); the browser never calls sims. `SIMS_URL` (env, default `http://sims:8001`) is used only for this. Sims unreachable → `503` fragment "Simulator unreachable: fault not set", no 500. Event `sim_fault_set` {kind, count} in the actor's tenant. Caddy answers `404` to `/sim/openrouter/faults*` from outside. | OUT-16-03 |
 | FR-16-13 | **Tricky CVs.** `fixtures/demo/tricky_cvs.csv` (TopDev format): the 6 injection CVs from `fixtures/screening/` (text byte-identical, a test checks) and one CV with a disguised email (FIX-04 forms, e.g. "name [at] example [dot] vn"), obviously fake names, `@example.vn` and `09120002xx` contacts unique against the seed, all sharing the skill `TrickySample` held by no seeded candidate (so one pool filter picks exactly these 7). With `DEMO_INSPECTOR=1`, the Import page shows **Load sample: tricky CVs**: `POST /imports/sample/tricky` runs the same `create_job` as `POST /v1/candidates/import` (board `topdev`, file name `tricky_cvs.csv`, a fresh idempotency key) for the persona's tenant and pod, then shows the job panel. A second click imports again and merges (dedupe), no new candidates. Seed counts of proofs 01–07 don't move (nothing is seeded). | OUT-16-04 |
 | FR-16-14 | **Expected outcomes on screening the 7:** each injection CV shows the badge "possible instructions in CV" (`data-flag="instructions"`); the disguised-email CV reads "Not screened: personal data left in the CV after masking (leftover_email)" and is never sent to the model (0 requests for it). | OUT-16-04 |
-| FR-16-15 | **B-44:** `GET /` on sims → `200` HTML "Pragmati simulators" with links to PeopleCore, Bench ERP and the fake model's state (`GET /sim/openrouter/faults`, read-only JSON). **Persona page:** "Demo sign-in: pick who you are. What each person sees is enforced by the database." | OUT-16-05 |
+| FR-16-15 | **B-44:** `GET /` on sims → `200` HTML "Pragmati simulators" with links to PeopleCore and Bench ERP; **no link to `/sim/openrouter/faults`** (Caddy blocks it from outside; fault controls live in the Inspector drawer). **Persona page:** "Demo sign-in: pick who you are. What each person sees is enforced by the database." | OUT-16-05 |
 | FR-16-16 | **Events** (allowlist, ids/codes/counts/bools only): new `ai_screening_switched` {enabled}; `screening_retry_requested` {run_id}; `screening_retried` {run_id, candidates}; `sim_fault_set` {kind, count}; new code `ai_paused` (for `screening_refused`, `screening_not_screened`, `scoring_run_halted`), `nothing_to_retry`; fault kinds as a fixed list. The events PII scan covers the tricky CVs' names, emails and phones. | OUT-16-06 |
 | FR-16-17 | **Config and docs:** `.env.example` and `docker-compose.yml` gain `AI_SCORING=standin`, `DEMO_INSPECTOR=1` (local), `SIMS_URL`; `.env.prod.example` gains `AI_SCORING=sim`, `DEMO_INSPECTOR=1` (its comment updated: still no live flag or key). `proof_16.sh` in `run_proofs.sh`; HOW-TO sections for the switch, faults and Retry, the Inspector, tricky CVs; the runbook's known-issues box if any. B-44 → `pulled` (row 16). | OUT-16-06 |
 
@@ -112,7 +112,7 @@ ADR-2026-002 "Rules for row 15" (amended here, FR-16-01). All CLAUDE.md rules ap
 | AC-16-11 | `POST /inspector/faults` sets the sims row (read back from sims), event `sim_fault_set`; sims stopped → `503` fragment, no 500; the page's HTML holds no sims URL | FR-16-12 |
 | AC-16-12 | Load sample: 7 created on a fresh reset, a second click 0 created / 7 merged; fixture texts byte-identical to `fixtures/screening/`; skill `TrickySample` picks exactly 7 | FR-16-13 |
 | AC-16-13 | Screening the 7 (sim): 6 badges, the disguised-email CV `leftover_email` with 0 requests for it; PII scan of every body the fake received and every new event: 0 hits | FR-16-14, 16 |
-| AC-16-14 | `curl sims:8001/` → `200` with the three links; persona page holds the new sentence | FR-16-15 |
+| AC-16-14 | `curl sims:8001/` → `200` with the PeopleCore and Bench ERP links and no link to `/sim/openrouter/faults`; persona page holds the new sentence | FR-16-15 |
 | AC-16-15 | Every new event passes the allowlist; events PII scan stays 0 with the tricky CVs' values added | FR-16-16 |
 | AC-16-16 | `proof_16.sh` passes on the stack; `run_proofs.sh` 0 FAIL; HOW-TO walked over HTTP (human checks for the drawer, the pause on camera, the badges) | FR-16-17 |
 
@@ -131,6 +131,10 @@ ADR-2026-002 "Rules for row 15" (amended here, FR-16-01). All CLAUDE.md rules ap
 ## Decided at C-16-002 (Hoang, Dec 10)
 - FR-16-07: "any other persona sees the state" excludes approvers: they don't see the switch line at all, and their DB
   roles hold no grant on `tenant_ai_settings`.
+
+## Decided at C-16-003 (Hoang, Dec 10)
+- FR-16-15, AC-16-14: the sims landing page links PeopleCore and Bench ERP only, never `/sim/openrouter/faults`: Caddy
+  blocks that path (all methods) from outside, so the link would 404 on the hosted demo. Fault state is in the Inspector.
 
 ## Open at the SPEC STOP (as drafted; the leans)
 - **Q1. Local compose default scorer.** `proof_15` asserts `standin-v1` on the stack. **Lean:** local stays `standin`;
