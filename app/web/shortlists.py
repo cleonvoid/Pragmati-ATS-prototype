@@ -12,7 +12,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import RedirectResponse
 
-from app.config.tenants import PERSONAS, masking_profile
+from app.config.tenants import PERSONAS, masking_profile, share_ui
 from app.core import shortlists
 from app.db.session import tenant_tx
 from app.web import guest_auth
@@ -46,7 +46,7 @@ def _not_found(request: Request, persona: Persona):
 
 
 def _page(request: Request, persona: Persona, shortlist_id: str, status_code: int = 200, refused: str | None = None,
-          error: str | None = None):
+          error: str | None = None, added: str | None = None, new_link: dict | None = None):
     """The shortlist page in a fresh transaction (after a refusal, the change's own transaction has ended)."""
     try:
         with tenant_tx(persona) as conn:
@@ -54,7 +54,8 @@ def _page(request: Request, persona: Persona, shortlist_id: str, status_code: in
     except shortlists.NotFound:
         return _not_found(request, persona)
     return _render(request, persona, "shortlist.html", status_code, view=view, refused=refused,
-                   refused_text=REFUSED.get(refused), error=error)
+                   refused_text=REFUSED.get(refused), error=error, added=added, new_link=new_link,
+                   share=share_ui(persona.tenant_id))
 
 
 def _list(request: Request, persona: Persona, status_code: int = 200, add: str | None = None, error: str | None = None):
@@ -84,25 +85,30 @@ def create_shortlist(request: Request, persona: Sharer, title: Annotated[str, Fo
     return RedirectResponse(f"/shortlists/{sid}", status_code=303)
 
 
-@router.get("/shortlists/{shortlist_id}", summary="A shortlist: items, links with state, decisions with history")
-def shortlist_page(request: Request, persona: Sharer, shortlist_id: str):
-    return _page(request, persona, shortlist_id)
+@router.get("/shortlists/{shortlist_id}", summary="A shortlist: items with internal contacts, links with state, decisions with history")
+def shortlist_page(request: Request, persona: Sharer, shortlist_id: str, added: str | None = None):
+    try:
+        added = str(uuid.UUID(added)) if added else None
+    except ValueError:
+        added = None
+    return _page(request, persona, shortlist_id, added=added)
 
 
-@router.post("/shortlists/{shortlist_id}/items", summary="Add a candidate: 303; 404; 409 with the refusal code")
+@router.post("/shortlists/{shortlist_id}/items", summary="Add a candidate: 303 with ?added=<item_id>; 404; 409 with the refusal code")
 def add_item(request: Request, persona: Sharer, shortlist_id: str, candidate_id: Annotated[str, Form()] = ""):
     refused = None
+    item_id = None
     try:
         with tenant_tx(persona) as conn:
             try:
-                shortlists.add_item(conn, shortlist_id, candidate_id, profile=masking_profile(persona.tenant_id))
+                item_id = shortlists.add_item(conn, shortlist_id, candidate_id, profile=masking_profile(persona.tenant_id))
             except shortlists.Refused as exc:  # caught inside the transaction, so the refusal's event is committed
                 refused = exc.code
     except shortlists.NotFound:
         return _not_found(request, persona)
     if refused:
         return _page(request, persona, shortlist_id, 409, refused=refused)
-    return RedirectResponse(f"/shortlists/{shortlist_id}", status_code=303)
+    return RedirectResponse(f"/shortlists/{shortlist_id}?added={item_id}", status_code=303)
 
 
 @router.post("/shortlists/{shortlist_id}/items/{item_id}/remove", summary="Remove an item: 303; 404")
@@ -115,17 +121,18 @@ def remove_item(request: Request, persona: Sharer, shortlist_id: str, item_id: s
     return RedirectResponse(f"/shortlists/{shortlist_id}", status_code=303)
 
 
-@router.post("/shortlists/{shortlist_id}/links", summary="Create a guest link: 200 page with the URL once; 404; 409; 422")
+@router.post("/shortlists/{shortlist_id}/links", summary="Create a guest link: 200 shortlist page with one-time URL callout; 404; 409; 422")
 def create_link(request: Request, persona: Sharer, shortlist_id: str, reviewer_label: Annotated[str, Form()] = "",
                 lifetime: Annotated[str, Form()] = "72h"):
     hours = LIFETIMES.get(lifetime)
     if hours is None:
         return _page(request, persona, shortlist_id, 422, error="A link lasts 24 or 72 hours.")
+    label = (reviewer_label or "").strip() or share_ui(persona.tenant_id)["default_label"]
     link_id = str(uuid.uuid4())
     token, sha = guest_auth.mint(persona.tenant_id, link_id, hours)
     try:
         with tenant_tx(persona) as conn:
-            shortlists.create_link(conn, shortlist_id, link_id=link_id, token_sha256=sha, reviewer_label=reviewer_label,
+            shortlists.create_link(conn, shortlist_id, link_id=link_id, token_sha256=sha, reviewer_label=label,
                                    hours=hours)
     except shortlists.NotFound:
         return _not_found(request, persona)
@@ -134,8 +141,8 @@ def create_link(request: Request, persona: Sharer, shortlist_id: str, reviewer_l
     except ValueError:
         return _page(request, persona, shortlist_id, 422,
                      error=f"A reviewer label is 1 to {shortlists.LABEL_MAX} characters.")
-    response = _render(request, persona, "link_created.html", shortlist_id=shortlist_id, hours=hours,
-                       url=f"{request.base_url}g/{token}")
+    response = _page(request, persona, shortlist_id, 200,
+                     new_link={"url": f"{request.base_url}g/{token}", "hours": hours})
     response.headers.update(LINK_HEADERS)
     return response
 

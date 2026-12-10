@@ -155,14 +155,14 @@ def test_one_click_share_uses_tenant_default_and_renders_inline_once(fresh_db, c
     si_cid = standard_candidates(admin_conn, "silico", 1)[0]
     login(client, "silico_pod_a")
     si_sl = make_shortlist(admin_conn, "silico", "pod-a", [si_cid], title="Silico share")
-    si_page = client.get(f"/shortlists/{si_sl['id']}").text
+    si_page = client.get(f"/shortlists/{si_sl['shortlist_id']}").text
     assert "Share with client" in si_page
 
-    r_si = client.post(f"/shortlists/{si_sl['id']}/links", data={}, follow_redirects=False)
+    r_si = client.post(f"/shortlists/{si_sl['shortlist_id']}/links", data={}, follow_redirects=False)
     assert r_si.status_code == 200 and "data-link-callout" in r_si.text
-    si_label = admin_conn.execute("select reviewer_label from guest_links where shortlist_id = %s", (si_sl["id"],)).fetchone()[0]
+    si_label = admin_conn.execute("select reviewer_label from guest_links where shortlist_id = %s", (si_sl["shortlist_id"],)).fetchone()[0]
     assert si_label == "Client reviewer"
 
     # Bad lifetime / overlong label -> 422.
-    assert client.post(f"/shortlists/{si_sl['id']}/links", data={"lifetime": "99h"}, follow_redirects=False).status_code == 422
-    assert client.post(f"/shortlists/{si_sl['id']}/links", data={"reviewer_label": "x" * 61}, follow_redirects=False).status_code == 422
+    assert client.post(f"/shortlists/{si_sl['shortlist_id']}/links", data={"lifetime": "99h"}, follow_redirects=False).status_code == 422
+    assert client.post(f"/shortlists/{si_sl['shortlist_id']}/links", data={"reviewer_label": "x" * 61}, follow_redirects=False).status_code == 422

@@ -61,6 +61,8 @@ TENANTS = {
         # Row 16 (FR-16-06): who may pause AI screening, and how messages name them. Migration 021 seeds the same role.
         "ai_switch_role": "hr_exec",
         "ai_switch_label": "the HR exec",
+        # Row 17 (FR-17-11): one-click shortlist sharing wording.
+        "share_ui": {"button": "Share with hiring manager", "default_label": "Hiring manager"},
         "handoff_system_name": "PeopleCore",  # what messages call the client's system; the core never names it
         "held_message": "Waiting for the payroll lock to lift",  # what a held hire says; the core holds no client word
         "adapters": {
@@ -100,6 +102,7 @@ TENANTS = {
         "erasure_roles": ["delivery_lead"],  # the pod-less persona (FR-14-16, C-14-006)
         "ai_switch_role": "delivery_lead",
         "ai_switch_label": "the Delivery lead",
+        "share_ui": {"button": "Share with client", "default_label": "Client reviewer"},
         "handoff_system_name": "Bench ERP",
         "held_message": "Waiting for the Bench ERP to accept hand-offs again",
         "adapters": {
@@ -188,6 +191,11 @@ def ai_switch_role(tenant_id: str) -> str:
 def ai_switch_label(tenant_id: str) -> str:
     """How a message names that role: "Ask the HR exec to resume it." """
     return TENANTS[tenant_id]["ai_switch_label"]
+
+
+def share_ui(tenant_id: str) -> dict:
+    """Shortlist share button and default reviewer label (row 17, FR-17-11)."""
+    return dict(TENANTS[tenant_id]["share_ui"])
 
 
 def locks_candidate(tenant_id: str) -> bool:
