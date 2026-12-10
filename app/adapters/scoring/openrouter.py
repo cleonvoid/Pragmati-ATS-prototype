@@ -88,6 +88,7 @@ class OpenRouterScorer:
         self._key = api_key
         self._timeout = httpx.Timeout(timeout, connect=min(5.0, timeout))
         self.model_code = model
+        self._max_price = MODELS[model]  # the body's ceiling, from the model id (SimScorer reports its own model_code)
         self.prompt_version = PROMPT_VERSION
         self.price_prompt = MODELS[model]["prompt"] / 1_000_000
         self.price_completion = MODELS[model]["completion"] / 1_000_000
@@ -102,7 +103,7 @@ class OpenRouterScorer:
         listed = "\n".join(f"{n}. {c}" for n, c in enumerate(criteria, 1))
         user = (f"<criteria>\n{listed}\n</criteria>\n\n"
                 f'<cv_data id="{nonce}">\n{cv}\n</cv_data id="{nonce}">')
-        prices = MODELS[self.model_code]
+        prices = self._max_price
         body = {
             "model": self.model_code,
             "messages": [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": user}],
@@ -139,11 +140,15 @@ class OpenRouterScorer:
             self.on_error(status, data)
             code, retryable = STATUS_CODES.get(status, (f"http_{status}", status >= 500))  # the exact status, no text
             raise ScoringError(code, retryable)
-        return RawScore(_content(data), _usage(data))
+        return RawScore(_content(data), _usage(data), self.cacheable(response))
 
     def on_error(self, status: int, data) -> None:
         """An error answer, just before it becomes a code. The app keeps nothing of it (no DB, event or log); the live
         scripts override this to print a checked summary on the terminal."""
+
+    def cacheable(self, response: httpx.Response) -> bool:
+        """Whether the core may cache this answer. Always for the real provider; SimScorer overrides it."""
+        return True
 
     def score(self, masked_text: str, criteria: list[str]) -> RawScore:
         return self.send(self.build(masked_text, criteria))

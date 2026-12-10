@@ -8,6 +8,7 @@ import sys
 from app import settings
 
 MISSING_KEY = "AI_SCORING_LIVE=1 but OPENROUTER_API_KEY is not set"
+SIM_AND_LIVE = "AI_SCORING=sim and AI_SCORING_LIVE=1 together: pick one"
 LIVE_IN_PROD = "DEPLOY_ENV=prod allows only the stand-in: unset AI_SCORING_LIVE and OPENROUTER_API_KEY"
 
 
@@ -21,10 +22,23 @@ def refuse_live_in_prod() -> None:
         raise RuntimeError(LIVE_IN_PROD)
 
 
-def select():
-    """The stand-in unless AI_SCORING_LIVE == "1". Live with no key raises (never falls back to the stand-in); live
-    under pytest raises (tests build OpenRouterScorer directly against the fake endpoint)."""
+def check_mode() -> str:
+    """The scorer mode, or raise: live in prod, an unknown AI_SCORING, or sim with live (SPEC-16 FR-16-01). The app and
+    the worker call it at start-up, so a bad setting refuses to start."""
     refuse_live_in_prod()
+    mode = settings.ai_scoring()
+    if mode == "sim" and settings.ai_scoring_live():
+        raise RuntimeError(SIM_AND_LIVE)
+    return mode
+
+
+def select():
+    """SimScorer when AI_SCORING=sim (prod and pytest too: it never leaves the compose network); else the stand-in
+    unless AI_SCORING_LIVE == "1". Live with no key raises (never falls back to the stand-in); live under pytest raises
+    (tests build OpenRouterScorer directly against the fake endpoint)."""
+    if check_mode() == "sim":
+        from app.adapters.scoring.sim import SimScorer
+        return SimScorer()
     if not settings.ai_scoring_live():
         from app.adapters.scoring.standin import StandInScorer
         return StandInScorer()

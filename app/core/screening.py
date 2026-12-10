@@ -495,7 +495,7 @@ def score(tx, payload: dict, scorer, profile: dict, outbox_id: str | None = None
             return outbox.Done()
 
     text, parts, live = masked.text, chunks(masked.text), is_live(scorer)
-    results, cost, latency_ms, last = [], Decimal(0), 0, None
+    results, cost, latency_ms, last, cacheable = [], Decimal(0), 0, None, True
     for n, part in enumerate(parts):  # 2. one call per chunk, each with its own reservation
         body = scorer.build(part, criteria)
         worst = spend.usd_up(spend.worst(len(body), scorer.price_prompt, scorer.price_completion))
@@ -511,6 +511,7 @@ def score(tx, payload: dict, scorer, profile: dict, outbox_id: str | None = None
         except ScoringError as exc:
             return _call_failed(tx, ids, scorer, reservation, exc, outbox_id)
         latency_ms += round((time.monotonic() - started) * 1000)
+        cacheable = cacheable and raw.cacheable  # a fault answer is never replayed (SPEC-16 FR-16-04)
         actual = _actual(raw.usage, scorer) if live else Decimal(0)
         try:
             checked = validate(raw.content, part, len(criteria), flag_lines(part))
@@ -536,10 +537,11 @@ def score(tx, payload: dict, scorer, profile: dict, outbox_id: str | None = None
               "citations_flagged": sum(r.citations_flagged for r in results), "flagged_lines": len(flag_lines(text))}
     with tx() as conn:  # 3. store the result → cache insert → settle (ranks 8 → 9 → 10)
         stored = _store_fields(conn, run_id, cid, scorer, fields, False, cost)
-        conn.execute(
-            "insert into scoring_cache (tenant_id, cache_key, candidate_id, result, model_code, prompt_version, cost_usd) "
-            "values (nullif(current_setting('app.tenant_id', true), ''), %s, %s, %s, %s, %s, %s) on conflict do nothing",
-            (key, cid, Jsonb(fields), scorer.model_code, full_prompt_version(scorer), cost))
+        if cacheable:
+            conn.execute(
+                "insert into scoring_cache (tenant_id, cache_key, candidate_id, result, model_code, prompt_version, cost_usd) "
+                "values (nullif(current_setting('app.tenant_id', true), ''), %s, %s, %s, %s, %s, %s) on conflict do nothing",
+                (key, cid, Jsonb(fields), scorer.model_code, full_prompt_version(scorer), cost))
         if last:
             _settle(conn, *last, ids)
         if stored:

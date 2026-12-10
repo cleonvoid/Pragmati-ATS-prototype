@@ -16,7 +16,7 @@ from app.web.access_log import add_access_log
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    scoring.refuse_live_in_prod()  # hosted demo: a live AI key or flag stops the app from starting
+    scoring.check_mode()  # a live AI key or flag in prod, or a bad AI_SCORING, stops the app from starting
     print(status_line(settings.app_dsn()), flush=True)  # the migration ceiling, visible in docker compose logs
     yield
 

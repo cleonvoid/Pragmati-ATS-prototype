@@ -17,6 +17,7 @@ add_access_log(app)
 app.include_router(peoplecore.router)
 app.include_router(bench_erp.router)
 app.include_router(openrouter.router)
+app.include_router(openrouter.faults_router)
 
 
 @app.exception_handler(RequestValidationError)

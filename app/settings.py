@@ -161,6 +161,15 @@ def ai_scoring_live() -> bool:
     return os.environ.get("AI_SCORING_LIVE", "0") == "1"
 
 
+def ai_scoring() -> str:
+    """The non-live scorer: "standin" (default) or "sim" (SimScorer, the sims fake model; SPEC-16 FR-16-01). Anything else
+    raises, so the app and the worker refuse to start."""
+    mode = os.environ.get("AI_SCORING") or "standin"
+    if mode not in ("standin", "sim"):
+        raise ValueError("AI_SCORING must be standin or sim")
+    return mode
+
+
 def openrouter_api_key() -> str | None:
     return os.environ.get("OPENROUTER_API_KEY") or None
 
