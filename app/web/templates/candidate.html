@@ -9,8 +9,8 @@
   <h1>{{ p.full_name }}</h1>
 
   <dl class="props">
-    {# Empty facts are left out, like empty properties in a document. #}
-    {% if p.availability %}
+    <dt>Status</dt>
+    <dd><span class="tag" data-pipeline-status="{{ p.pipeline_status }}">{{ status_labels[p.pipeline_status] }}</span></dd>
     <dt>Availability</dt>
     <dd>
       {% if p.availability == "placed" %}
@@ -19,12 +19,14 @@
         <span class="tag green">Available from {{ p.available_from }}</span>
       {% elif p.availability == "available" %}
         <span class="tag green">Available</span>
-      {% else %}
+      {% elif p.availability %}
         <span class="tag cap">{{ p.availability }}</span>
+      {% else %}
+        <span class="muted">Not given by the board</span>
       {% endif %}
     </dd>
-    {% endif %}
-    {% if p.seniority %}<dt>Seniority</dt><dd class="cap">{{ p.seniority }}</dd>{% endif %}
+    <dt>Seniority</dt>
+    <dd>{% if p.seniority %}<span class="cap">{{ p.seniority }}</span>{% else %}<span class="muted">Not given by the board</span>{% endif %}</dd>
     <dt>Skills</dt>
     <dd>{% for s in p.skills %}<span class="tag">{{ s }}</span>{% else %}<span class="muted">–</span>{% endfor %}</dd>
     {% if multi_pod %}{# One-pod tenants (Carbon Bank's talent team) have nothing to say here. #}
@@ -56,6 +58,9 @@
       <form method="post" action="/candidates/{{ p.id }}/contact">
         <button type="submit" class="primary" data-action="log-contact">Log contact</button>
       </form>
+      {% if not p.restricted %}
+        <a class="btn" href="/shortlists?add={{ p.id }}" data-action="add-to-shortlist">Add to shortlist</a>
+      {% endif %}
       {% if offer and not offer.placed and not offer.blocked %}
         <a class="btn" href="?tab=hire" data-action="record-placement">{{ offer.ui.submit }}</a>
       {% endif %}

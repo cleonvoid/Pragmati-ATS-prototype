@@ -140,23 +140,18 @@ def test_empty_states_include_direct_next_action_links(fresh_db, client):
 
 
 def test_pipeline_status_stages_and_next_actions_carbon_bank(unlocked, client, admin_conn):
-    c_pool, c_sub, c_short, c_offer, c_hired = free_cb_candidates(admin_conn, 5)
+    c_pool, c_sub, c_short, c_prog, c_hired = free_cb_candidates(admin_conn, 5)
     login(client, "cb_recruiter")
 
     # Submitted
     assert log_contact(client, c_sub).status_code == 303
     # Shortlisted
     sl = make_shortlist(admin_conn, "carbon_bank", "cb-ta", [c_short], title="CB shortlist")
-    # Offer in progress (queued/accepted)
-    r = offer(client, c_offer, new_cccd())
-    assert r.status_code == 303
     # Hired (sent)
     r = offer(client, c_hired, new_cccd())
     assert r.status_code == 303
     run_worker()
-
-    # Check statuses on Pool (for c_offer still queued if we create after run_worker, plant a fresh accepted hire).
-    c_prog = free_cb_candidates(admin_conn, 1)[0]
+    # Offer in progress (accepted)
     admin_conn.execute(
         "insert into hires (tenant_id, pod_id, candidate_id, national_id, branch_code, start_date, status) "
         "values ('carbon_bank', 'cb-ta', %s, %s, 'CB-HN-01', '2027-01-04', 'accepted')",
@@ -172,7 +167,7 @@ def test_pipeline_status_stages_and_next_actions_carbon_bank(unlocked, client, a
 
     assert 'data-pipeline-status="shortlisted"' in _row_for(page, c_short)
     assert 'data-next-action="view-shortlist"' in _row_for(page, c_short)
-    assert f'/shortlists/{sl["id"]}' in _row_for(page, c_short)
+    assert f'/shortlists/{sl["shortlist_id"]}' in _row_for(page, c_short)
 
     assert 'data-pipeline-status="offer_in_progress"' in _row_for(page, c_prog)
     assert 'data-next-action="view-offer"' in _row_for(page, c_prog)

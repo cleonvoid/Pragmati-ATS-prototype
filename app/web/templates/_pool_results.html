@@ -7,15 +7,17 @@
 <p class="muted">{{ hits | length }} result{{ "" if hits | length == 1 else "s" }}{% if capped %} (showing the first {{ hits | length }}){% endif %}</p>
 {% if hits %}
 <table class="results">
-  <tr><th>Name</th><th>Availability</th><th>Skills</th><th>Pods</th></tr>
+  <tr><th>Name</th><th>Status</th><th>Availability</th><th>Skills</th><th>Pods</th><th>Next action</th></tr>
   {% for h in hits %}
     <tr data-candidate-id="{{ h.id }}" data-availability="{{ h.availability or '' }}" data-available-from="{{ h.available_from.isoformat() if h.available_from else '' }}">
-      <td><a href="/candidates/{{ h.id }}">{{ h.full_name }}</a><br><span class="muted cap">{{ h.seniority or "seniority not set" }}</span></td>
+      <td><a href="/candidates/{{ h.id }}">{{ h.full_name }}</a><br><span class="muted{% if h.seniority %} cap{% endif %}">{{ h.seniority or "Not given by the board" }}</span></td>
+      <td><span class="tag" data-pipeline-status="{{ h.pipeline_status }}">{{ status_labels[h.pipeline_status] }}</span></td>
       <td>
         {% if h.availability == "available" and h.available_from %}<span class="tag green">Available from {{ h.available_from.isoformat() }}</span>
         {% elif h.availability == "available" %}<span class="tag green">Available</span>
         {% elif h.availability == "placed" %}<span class="tag violet cap">placed</span>
-        {% elif h.availability %}<span class="tag cap">{{ h.availability }}</span>{% endif %}
+        {% elif h.availability %}<span class="tag cap">{{ h.availability }}</span>
+        {% else %}<span class="muted">Not given by the board</span>{% endif %}
       </td>
       <td class="muted">{{ h.skills | join(", ") or "no skills listed" }}</td>
       <td>
@@ -24,9 +26,22 @@
         {% if h.contacted_by_my_pod %}<div class="cap flag" data-flag="contacted-by-my-pod">contacted this week by your pod</div>{% endif %}
         {% if h.contacted_by_other_pod %}<div class="cap flag" data-flag="contacted-by-other-pod">contacted this week by {{ "a pod" if podless else "another pod" }}</div>{% endif %}
       </td>
+      <td>
+        {% if podless or h.restricted %}
+          <a href="/candidates/{{ h.id }}" data-next-action="view-profile">View profile</a>
+        {% elif h.pipeline_status in ("in_pool", "submitted") %}
+          <a href="/shortlists?add={{ h.id }}" data-next-action="shortlist">Add to shortlist</a>
+        {% elif h.pipeline_status == "shortlisted" and h.primary_shortlist_id %}
+          <a href="/shortlists/{{ h.primary_shortlist_id }}" data-next-action="view-shortlist">View shortlist</a>
+        {% elif h.pipeline_status in ("offer_in_progress", "hired") %}
+          <a href="/candidates/{{ h.id }}?tab=hire" data-next-action="view-offer">{{ view_offer_label }}</a>
+        {% else %}
+          <a href="/candidates/{{ h.id }}" data-next-action="view-profile">View profile</a>
+        {% endif %}
+      </td>
     </tr>
   {% endfor %}
 </table>
 {% else %}
-  <p>No one matches. Try fewer boxes, or a different skill.</p>
+  <p>No one matches. <a href="/pool">Reset filters</a> or <a href="/imports">import a board export</a>.</p>
 {% endif %}
