@@ -1,13 +1,14 @@
 # PLAN-16: Demo controls (AI kill-switch, failure recovery, FDE Inspector, tricky CVs)
 
-**Status:** Building (C-16-004) — next: the switch route, requisitions line, refusal on preview/start, pause at claim  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
+**Status:** Building (C-16-005) — next: Retry failed CVs (route, outbox `screening.retry`, worker), wording Q2/Q3  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
 **Spec:** [SPEC-16](../spec/SPEC-16.md) (approved Dec 10) · **Branch:** `feat/16-demo-controls` (off `full-app`) · **Mode:** full workflow, Opus
 **Estimate:** about 10.5 h (C-001 90 m, C-002 60 m, C-003 90 m, C-004 90 m, C-005 75 m, C-006 75 m, C-007 45 m,
 C-008 20 m, C-009 75 m + reruns). Target end of Dec 11 (ICT): **tight**. Cut order if late (INTENT D9): C-005 (Retry) →
 C-006 drawer reduced to a plain controls panel under the console → `low_confidence` in C-003. Never cut: C-002, C-004, the
 isolation test, PII-free events.
-**Migration:** `db/migrations/021_demo_controls.sql`. `docker-compose.yml` sets `MIGRATIONS_MAX: "020"` from C-16-002
-until PROOF-16, whose step deletes the line. The test DB always has 021. **While the ceiling is set, the local demo stack
+**Migration:** `db/migrations/021_demo_controls.sql`, `022_ai_paused_halt.sql` (C-16-004: `halted_reason` allows `ai_paused`; 021 missed it). `docker-compose.yml` sets `MIGRATIONS_MAX: "020"` from C-16-002
+until PROOF-16, whose step deletes the line together with every `CEILING-SHORTCUT-16` fallback (`app/core/ai_switch.py`
+`installed()`: no `tenant_ai_settings` → AI on, no switch line, so row 15 works as before on the demo stack). The test DB always has 021. **While the ceiling is set, the local demo stack
 has no `tenant_ai_settings`: this row's pages are checked in tests and in the browser only at PROOF** (after the line goes).
 
 **STOPs (Hoang, Dec 10):** one STOP per card, except **C-16-007 and C-16-008 run back to back with one STOP after both**
@@ -26,7 +27,9 @@ has no `tenant_ai_settings`: this row's pages are checked in tests and in the br
   `app/adapters/scoring/__init__.py`: `select()` (standin / sim / live; sim+live refuses; prod allows sim).
 - `app/core/screening.py`: skip the cache insert when `cacheable` is false; the claim reads `tenant_ai_settings` and
   halts with `ai_paused`; refusal `ai_paused` in `plan_run`; `retry_run()` for the worker.
-- `app/core/ai_switch.py` (new, client-neutral): `is_enabled(conn)`, `set_enabled(conn, enabled)` (conditional update + event).
+- `db/migrations/022_ai_paused_halt.sql` (new, C-16-004): the `halted_reason` check gains `ai_paused`.
+- `app/core/ai_switch.py` (new, client-neutral): `is_enabled(conn)`, `set_enabled(conn, enabled)` (conditional update + event),
+  `installed(conn)` (CEILING-SHORTCUT-16). `tests/test_ceiling_shortcuts.py`: any `CEILING-SHORTCUT-<row>` marker.
 - `app/worker.py`: handler `screening.retry`; start-up check of `AI_SCORING`.
 - `app/sims/openrouter.py`: the fault plan (take-one statement, kinds, header) and `GET/POST /sim/openrouter/faults`.
   `app/sims/main.py`: `GET /` landing page (B-44) + template.
@@ -78,7 +81,7 @@ has no `tenant_ai_settings`: this row's pages are checked in tests and in the br
 | C-16-001 | Acceptance tests from SPEC-16 (fail first) | all | the new test files run and fail for the right reason (missing table, route, module, text), nothing else | done | opus |
 | C-16-002 | Migration 021, `ai_switch_role` config, events allowlist | 05 (DB), 15 | `test_ai_switch.py -k db`, `test_tenant_guard.py`, events tests pass; full suite (migration) | done | opus |
 | C-16-003 | Scorer modes, `SimScorer`, `cacheable`, sims fault plan, ADR + CLAUDE.md line | 01, 02, 03, 04 | `test_sim_scorer.py`, `test_sim_faults.py` pass (wording cases wait for C-16-005); `test_standin_scorer.py`, `test_openrouter_adapter.py` still pass | done | opus |
-| C-16-004 | Switch: route + requisitions line, refusal on preview/start, pause at claim | 05, 06, 07, 08 | `test_ai_switch.py` pass incl. the race (wait shown) and the other-tenant test | todo | opus |
+| C-16-004 | Switch: route + requisitions line, refusal on preview/start, pause at claim | 05, 06, 07, 08 | `test_ai_switch.py` pass incl. the race (wait shown) and the other-tenant test | done | opus |
 | C-16-005 | Retry failed CVs (route, outbox `screening.retry`, worker), wording Q2/Q3 | 09, 04 (text) | `test_screening_retry.py`, `test_screening_pages.py`, `test_screening_worker.py` pass | todo | opus |
 | C-16-006 | FDE Inspector drawer, `/inspector/*` with server-side fault calls, flag gating, Caddy block, env | 10, 11 | `test_inspector.py` pass; base HTML unchanged with the flag off | todo | opus |
 | C-16-007 | Tricky CVs file + Load sample button, PII scan values | 12, 13 | `test_tricky_sample.py` pass; events PII scan 0 | todo | sonnet |

@@ -17,6 +17,7 @@ from urllib.parse import urlencode
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from app.adapters import scoring
+from app.config import tenants as tenant_config
 from app.core import screening
 from app.db.session import tenant_tx
 from app.web.auth import Persona
@@ -43,7 +44,9 @@ START_REFUSED = {
 HALT_TEXT = {
     "provider_auth": "Screening stopped: the AI provider refused the API key (provider_auth).",
     "provider_credit": "Screening stopped: the AI provider account is out of credit (provider_credit).",
+    "ai_paused": "Screening stopped: AI screening was paused.",
 }
+PAUSED_REFUSAL = "AI screening is paused for your company. Ask {who} to resume it."
 DETERMINISTIC = {"malformed_output"}  # the same input gives the same failure: no "try again" (SPEC-15 FR-15-19)
 
 
@@ -61,6 +64,8 @@ def status_text(r: dict) -> str:
     if status == "not_screened":
         if code == "confidential":
             return "Not screened: confidential candidate"
+        if code == "ai_paused":
+            return "Not screened: AI paused"
         if code in HALT_TEXT:
             return f"Not screened: {code}"
         return f"Not screened: personal data left in the CV after masking ({code})"
@@ -79,6 +84,12 @@ def _go(request: Request, url: str):
     if "HX-Request" in request.headers:
         return Response(status_code=200, headers={"HX-Redirect": url})
     return RedirectResponse(url, status_code=303)
+
+
+def _start_refused(persona: Persona, code: str) -> HTMLResponse:
+    if code == "ai_paused":
+        return _fragment("data-refused", code, PAUSED_REFUSAL.format(who=tenant_config.ai_switch_label(persona.tenant_id)))
+    return _fragment("data-refused", code, START_REFUSED[code])
 
 
 def _fragment(attr: str, code: str, text: str) -> HTMLResponse:
@@ -131,7 +142,7 @@ def preview(request: Request, requisition_id: str, persona: Viewer, skill: Filte
     form = {"skill": skill, "seniority": seniority, "availability": availability}
     plan, refused, _, remaining, scorer = _plan(persona, ids[0], form, start=False)
     if refused:
-        return _fragment("data-refused", refused, START_REFUSED[refused])
+        return _start_refused(persona, refused)
     if plan is None:
         return _not_found(request, persona)
     return templates.TemplateResponse(request, "_screening_confirm.html", {
@@ -152,7 +163,7 @@ def start(request: Request, requisition_id: str, persona: Viewer, skill: FilterF
     form = {"skill": skill, "seniority": seniority, "availability": availability}
     plan, refused, run_id, _, _ = _plan(persona, ids[0], form, start=True)
     if refused:
-        return _fragment("data-refused", refused, START_REFUSED[refused])
+        return _start_refused(persona, refused)
     if plan is None:
         return _not_found(request, persona)
     return _go(request, f"/requisitions/{ids[0]}/screenings/{run_id}")

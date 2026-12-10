@@ -36,12 +36,13 @@ ADR-2026-002 "Rules for row 15" (amended here, FR-16-01). All CLAUDE.md rules ap
 | FR-16-16 | **Events** (allowlist, ids/codes/counts/bools only): new `ai_screening_switched` {enabled}; `screening_retry_requested` {run_id}; `screening_retried` {run_id, candidates}; `sim_fault_set` {kind, count}; new code `ai_paused` (for `screening_refused`, `screening_not_screened`, `scoring_run_halted`), `nothing_to_retry`; fault kinds as a fixed list. The events PII scan covers the tricky CVs' names, emails and phones. | OUT-16-06 |
 | FR-16-17 | **Config and docs:** `.env.example` and `docker-compose.yml` gain `AI_SCORING=standin`, `DEMO_INSPECTOR=1` (local), `SIMS_URL`; `.env.prod.example` gains `AI_SCORING=sim`, `DEMO_INSPECTOR=1` (its comment updated: still no live flag or key). `proof_16.sh` in `run_proofs.sh`; HOW-TO sections for the switch, faults and Retry, the Inspector, tricky CVs; the runbook's known-issues box if any. B-44 → `pulled` (row 16). | OUT-16-06 |
 
-## Data (migration 021)
+## Data (migrations 021, 022)
 - `tenant_ai_settings` (tenant_id PK → tenants, screening_enabled bool not null default true, switch_role text not null,
   changed_at timestamptz). FORCE RLS. App: select (own tenant), `update (screening_enabled, changed_at)` with a policy
   `using/with check (tenant_id = <setting> and current_setting('app.role', true) = switch_role)`. Worker: select (own
   tenant). Seeded with both tenants on.
 - `sim_openrouter_faults` (id = 1, kind text check in the list, remaining int check 0–30). `sim_role`: select, update.
+- `screening_runs.halted_reason` check gains `ai_paused` (migration 022, C-16-004: 016 allowed only the provider's two codes).
 - `pragmati_worker`: `update (finished_at)` on `screening_runs` exists; `update (halted_reason)` exists (016). No new
   app grant on `screening_results` or `screening_runs`.
 - Outbox kind `screening.retry`. Ceiling: `MIGRATIONS_MAX=020` in `docker-compose.yml` until PROOF.
@@ -135,6 +136,11 @@ ADR-2026-002 "Rules for row 15" (amended here, FR-16-01). All CLAUDE.md rules ap
 ## Decided at C-16-003 (Hoang, Dec 10)
 - FR-16-15, AC-16-14: the sims landing page links PeopleCore and Bench ERP only, never `/sim/openrouter/faults`: Caddy
   blocks that path (all methods) from outside, so the link would 404 on the hosted demo. Fault state is in the Inspector.
+
+## Decided at C-16-004 (Hoang, Dec 10)
+- Migration 022 widens the `halted_reason` check (021 missed it). While the demo DB is held at 020, a missing
+  `tenant_ai_settings` reads as AI on with no switch line (`CEILING-SHORTCUT-16`), so row 15 works unchanged on the local
+  stack; PROOF-16 deletes the ceiling and the fallback together.
 
 ## Open at the SPEC STOP (as drafted; the leans)
 - **Q1. Local compose default scorer.** `proof_15` asserts `standin-v1` on the stack. **Lean:** local stays `standin`;

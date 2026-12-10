@@ -1,6 +1,17 @@
 {% extends "base.html" %}
 {% block content %}
   <h1>Requisitions</h1>
+  {% if ai %}
+    <div data-ai-screening="{{ 'on' if ai.enabled else 'paused' }}">
+      AI screening: {{ 'On' if ai.enabled else 'Paused' }}
+      {% if ai.can_switch %}
+        <form method="post" action="/settings/ai-screening" data-form="ai-switch">
+          <input type="hidden" name="enabled" value="{{ '0' if ai.enabled else '1' }}">
+          <button type="submit">{{ 'Pause AI screening' if ai.enabled else 'Resume AI screening' }}</button>
+        </form>
+      {% endif %}
+    </div>
+  {% endif %}
   {% if error %}<p class="error" data-error>{{ error }}</p>{% endif %}
   {% if items %}
     <table>

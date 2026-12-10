@@ -15,7 +15,7 @@ from decimal import Decimal
 
 from psycopg.types.json import Jsonb
 
-from app.core import outbox, spend
+from app.core import ai_switch, outbox, spend
 from app.core.events import emit
 from app.core.leftover_check import SPOKEN_EMAIL
 from app.core.locks import lock_for_update, note_locks
@@ -245,6 +245,8 @@ def plan_run(conn, requisition_id: str, scorer, *, skill: str = "", seniority: s
         emit(conn, "screening_refused", "screening_start", {"requisition_id": requisition_id, "code": code})
         raise Refused(code)
 
+    if not ai_switch.is_enabled(conn):
+        refuse("ai_paused")
     if not criteria:
         refuse("no_criteria")
     if status != "open":
@@ -385,7 +387,8 @@ def _not_screened(conn, run_id: str, candidate_id: str, reason: str) -> None:
 
 
 def _halt(conn, run_id: str, candidate_id: str, reason: str) -> None:
-    """The provider refused the key or the account: this CV and every pending one are not screened; the run is halted."""
+    """The provider refused the key or the account, or AI screening was paused: this CV and every pending one are not
+    screened; the run is halted."""
     note_locks(conn, ("screening result", f"{run_id}:*"))
     marked = conn.execute(
         "update screening_results set status = 'not_screened', reason_code = %s, updated_at = now() "
@@ -471,6 +474,10 @@ def score(tx, payload: dict, scorer, profile: dict, outbox_id: str | None = None
             return outbox.Done()  # final already, or another worker is calling for it (AC-15-23)
         criteria, criteria_sha, halted = conn.execute(
             "select criteria, criteria_sha256, halted_reason from screening_runs where id = %s", (run_id,)).fetchone()
+        if not halted and not ai_switch.is_enabled(conn):  # paused: this CV and every pending one, before mask or cache
+            _halt(conn, run_id, cid, "ai_paused")
+            finish_run_if_done(conn, run_id)
+            return outbox.Done()
         tier = conn.execute("select confidentiality_tier from candidates where id = %s", (cid,)).fetchone()
         reason = halted or ("confidential" if tier and tier[0] == "exec_band_L9" else None)
         masked = None

@@ -63,6 +63,7 @@ ROUTE_CLASS = {
     # row 14: ids, counts and fixed messages only
     ("GET", "/candidates/{candidate_id}/erase"): NONE, ("POST", "/candidates/{candidate_id}/erase"): NONE,
     ("DELETE", "/v1/candidates/{candidate_id}"): NONE,
+    ("POST", "/settings/ai-screening"): NONE,  # row 16: the AI switch, a bool and a fixed message
 }
 # Crawled with a random candidate id (404), so the crawl never erases the planted candidate the later routes still read.
 ERASING = {("POST", "/candidates/{candidate_id}/erase"), ("DELETE", "/v1/candidates/{candidate_id}")}
@@ -73,6 +74,7 @@ SIMS_CLASS = {
     ("POST", "/sim/bench-erp/engineers/{erp_id}/roll-off"): NONE, ("POST", "/sim/bench-erp/api/placements"): NONE,
     ("POST", "/sim/bench-erp/seats"): NONE, ("POST", "/sim/bench-erp/seats/{seat_id}/send"): NONE,  # row 10
     ("POST", "/sim/openrouter/api/v1/chat/completions"): NONE,  # row 15: echoes only the request it got; reads no CV column
+    ("GET", "/sim/openrouter/faults"): NONE, ("POST", "/sim/openrouter/faults"): NONE,  # row 16: a kind and a count
     ("GET", "/sim/peoplecore"): NONE, ("POST", "/sim/peoplecore/lock"): NONE, ("GET", "/sim/peoplecore/api/lock"): NONE,
     ("POST", "/sim/peoplecore/api/directory/check"): NONE, ("POST", "/sim/peoplecore/api/hires"): NONE,
     ("GET", "/openapi.json"): NONE, ("GET", "/docs"): NONE, ("GET", "/docs/oauth2-redirect"): NONE, ("GET", "/redoc"): NONE,
@@ -97,6 +99,8 @@ SAMPLE_FORMS = {
     "/sim/bench-erp/seats": lambda p: {},
     "/sim/bench-erp/seats/{seat_id}/send": lambda p: {},
     "/sim/openrouter/api/v1/chat/completions": lambda p: {},  # row 15: an empty body; the fake answers with no criteria
+    "/sim/openrouter/faults": lambda p: {},  # row 16: a form, not JSON: 422, the plan is not changed
+    "/settings/ai-screening": lambda p: {"enabled": "1"},  # row 16: on while on: no change, no event
     "/sim/peoplecore/lock": lambda p: {"mode": "auto"},
     "/sim/peoplecore/api/directory/check": lambda p: {},
     "/sim/peoplecore/api/hires": lambda p: {},

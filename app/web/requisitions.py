@@ -16,7 +16,7 @@ from fastapi.responses import RedirectResponse
 
 from app.config import tenants as tenant_config
 from app.config.tenants import PERSONAS, approver_db_role
-from app.core import requisitions, screening
+from app.core import ai_switch, requisitions, screening
 from app.db.session import approver_tx, tenant_tx
 from app.ports import DirectoryUnavailable
 from app.web.auth import Persona
@@ -86,10 +86,14 @@ def _shown(persona: Persona, r: dict) -> dict:
 
 def _list(request: Request, persona: Persona, status_code: int = 200, error: str | None = None, typed: dict | None = None):
     approval = tenant_config.adapter(persona.tenant_id, "approval")
+    approver = approver_db_role(persona.role) is not None
     with tx_for(persona) as conn:
         items = requisitions.load(conn, approval)
         branches = [r[0] for r in conn.execute("select code from branches order by code")] if can_create(persona) else []
-    return _render(request, persona, "requisitions.html", status_code, items=[_shown(persona, r) for r in items],
+        # approvers see no switch line and hold no grant on it (decided at C-16-002)
+        ai = None if approver or not ai_switch.installed(conn) else {"enabled": ai_switch.is_enabled(conn),  # CEILING-SHORTCUT-16: no line without 021
+                                    "can_switch": persona.role == tenant_config.ai_switch_role(persona.tenant_id)}
+    return _render(request, persona, "requisitions.html", status_code, items=[_shown(persona, r) for r in items], ai=ai,
                    ui=tenant_config.requisition_ui(persona.tenant_id), can_create=can_create(persona), branches=branches,
                    error=error, typed=typed or {})
 
