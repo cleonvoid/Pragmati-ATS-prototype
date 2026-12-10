@@ -276,7 +276,8 @@ seed. If `.env.prod.example` changed (`git diff HEAD@{1} -- .env.prod.example`),
 
 ### 7.1 Freeze: the final release (`release/final`)
 
-Once, when the last row is done. From then on the server **tracks `release/final`**, not `full-app`: in section 7 read
+Done at the final freeze (Dec 14), after the last row. **Interim checkpoint:** `release/final` was fast-forwarded to
+`947f4ba` (row 16 merged) on Dec 10; it moves again at the final freeze, with the same steps. From the freeze on the server **tracks `release/final`**, not `full-app`: in section 7 read
 `git checkout release/final` for `git checkout full-app`.
 
 On the Mac (after the last row's PROOF is OK'd):
