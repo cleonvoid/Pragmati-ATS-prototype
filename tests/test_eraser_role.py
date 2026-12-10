@@ -33,6 +33,7 @@ TABLE_GRANTS = {
     "pod_notes": {"SELECT", "DELETE"},
     "shortlist_decisions": {"SELECT", "DELETE"},
     "shortlist_items": {"SELECT", "DELETE"},
+    "screening_disagreements": {"SELECT", "DELETE"},
     "screening_results": {"SELECT", "DELETE"},
     "scoring_cache": {"SELECT", "DELETE"},
     "import_rows": {"SELECT"},

@@ -75,6 +75,19 @@ def test_screening_disagreements_table_rls_and_grants(seeded_db):
         assert eraser_privs == {"SELECT", "DELETE"}
 
 
+def test_screening_disagreed_event_allowlist(fresh_db, admin_conn):
+    from app.core.events import emit
+
+    run_id, cid = str(uuid.uuid4()), str(uuid.uuid4())
+    with psycopg.connect(app_dsn()) as conn:
+        set_persona(conn, "silico", "pod-a", "recruiter")
+        emit(conn, "screening_disagreed", "disagree_score", {"run_id": run_id, "candidate_id": cid, "reason": "other"})
+        with pytest.raises(ValueError):
+            emit(conn, "screening_disagreed", "disagree_score", {"run_id": run_id, "candidate_id": cid, "reason": "free text"})
+        with pytest.raises(ValueError):
+            emit(conn, "screening_disagreed", "disagree_score", {"run_id": run_id, "candidate_id": cid, "reason": "other", "note": "secret"})
+
+
 # AC-17-09: Disagree route, persistence, idempotency, refusals, permissions --------------------------------------------
 
 

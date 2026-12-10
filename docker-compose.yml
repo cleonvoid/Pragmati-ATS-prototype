@@ -40,6 +40,8 @@ x-app-env: &app-env
   AI_SCORING: ${AI_SCORING:-standin}
   DEMO_INSPECTOR: ${DEMO_INSPECTOR:-0}  # off unless .env / .env.prod sets 1
   SIMS_URL: ${SIMS_URL:-http://sims:8001}
+  # Row 17 (C-17-002): hold the demo DB at 023 until PROOF-17 deletes this line together with CEILING-SHORTCUT-17.
+  MIGRATIONS_MAX: "023"
 
 x-app: &app-service
   build: .

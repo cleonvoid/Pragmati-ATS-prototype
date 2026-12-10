@@ -81,6 +81,17 @@ INSERTS = {
     "scoring_reservations": "insert into scoring_reservations (tenant_id, worst_usd) values (%s, 0.001)",
     # row 16 (021): one row per tenant; an invalid tenant is refused by the FK whatever else is right.
     "tenant_ai_settings": "insert into tenant_ai_settings (tenant_id, switch_role) values (%s, 'hr_exec')",
+    # row 17 (024): parent run and result (valid tenant) are made in the same statement, so only the disagreement's tenant is tested.
+    "screening_disagreements": (
+        "with r as (insert into screening_runs (tenant_id, pod_id, requisition_id, candidate_ids, criteria, criteria_sha256, model_code, prompt_version, candidates, started_by_role) "
+        "           select 'carbon_bank', 'cb-ta', id, array[gen_random_uuid()], array['crit'], 's', 'm', 'p', 1, 'recruiter' "
+        "           from requisitions where title = 'guard parent' and tenant_id = 'carbon_bank' returning id), "
+        "     sr as (insert into screening_results (run_id, tenant_id, pod_id, candidate_id) "
+        "            select r.id, 'carbon_bank', 'cb-ta', c.id from r, (select id from candidates where tenant_id = 'carbon_bank' limit 1) c "
+        "            returning id, run_id, candidate_id) "
+        "insert into screening_disagreements (result_id, run_id, tenant_id, pod_id, candidate_id, reason, disagreed_by_role) "
+        "select sr.id, sr.run_id, %s, 'cb-ta', sr.candidate_id, 'other', 'recruiter' from sr"
+    ),
 }
 
 

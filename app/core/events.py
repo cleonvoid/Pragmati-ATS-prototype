@@ -72,7 +72,9 @@ SEAT_REF_PATTERN = re.compile(r"ERP-SEAT-\d{4,6}")
 # Row 15 (SPEC-15 FR-15-02, 05, 17, 21).
 ERASE_REFUSALS = {"hire_exists", "bench_managed", "screening_in_progress"}  # app/core/erasure.py REFUSAL_MESSAGES
 ERASED_TABLES = {"candidates", "candidate_sources", "pod_notes", "import_rows", "shortlist_decisions", "shortlist_items",
-                 "screening_results", "scoring_cache", "screening_runs", "hires"}
+                 "screening_disagreements", "screening_results", "scoring_cache", "screening_runs", "hires"}
+# Row 17 (SPEC-17 FR-17-08): fixed reason codes for disagreeing with a screening score; never free text.
+DISAGREE_REASONS = {"missed_experience", "wrong_quote", "overrated", "underrated", "other"}
 # Row 16: ai_paused (the tenant's AI switch is off) refuses a Start, a Retry or a claim; nothing_to_retry and
 # provider_stopped (the run was halted by provider_auth or provider_credit) refuse a Retry.
 SCREENING_REFUSALS = {"no_criteria", "requisition_not_open", "no_candidates", "too_many_candidates", "ai_paused",
@@ -233,6 +235,8 @@ ALLOWED = {
     "screening_retry_requested": {"run_id": ID},
     "screening_retried": {"run_id": ID, "candidates": COUNT},
     "sim_fault_set": {"kind": _code(FAULT_KINDS), "count": _int_between(0, 30)},
+    # Row 17 (SPEC-17 FR-17-12): recruiter disagrees with a screening score using a fixed reason code only.
+    "screening_disagreed": {"run_id": ID, "candidate_id": ID, "reason": _code(DISAGREE_REASONS)},
     "screening_run_finished": {
         "run_id": ID, "scored": COUNT, "insufficient": COUNT, "not_screened": COUNT, "failed": COUNT,
         "cap_reached": COUNT, "cache_hits": COUNT, "total_cost_usd": USD,
