@@ -13,8 +13,9 @@ For: Hoang, at a terminal on the server. Every block is copy-paste. What you sho
 - Files: `docker-compose.prod.yml` (the override), `Caddyfile`, `.env.prod.example`, `scripts/demo_reset.sh`.
 
 **Checked on the Mac on Dec 10, 2026** by `scripts/proof_deploy.sh` (part of `scripts/run_proofs.sh`): this override, the
-real hostnames through `curl --resolve`, Caddy's internal certificates. **Not yet run on the server:** sections 1 to 3
-(Docker install, DNS, Let's Encrypt, the browser's login box).
+real hostnames through `curl --resolve`, Caddy's internal certificates. **On the real server** (Hoang, Dec 10, 2026):
+HTTPS and the login box on both names, the persona picker, a guest link opening without the password. The sims' bare
+`/` answers raw JSON `{"detail":"Not Found"}`: use `/sim/peoplecore` or `/sim/bench-erp` (backlog B-44).
 
 Sized for Ubuntu with 2 vCPU and 2 GB of RAM. The whole stack used about 200 MB idle when tested.
 

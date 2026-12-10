@@ -152,9 +152,10 @@ from `.env.prod`.
 
 The console and `/impact` behave as on the laptop.
 
-**UNVERIFIED on the real server:** checked on the Mac only (Dec 10, 2026, `scripts/proof_deploy.sh`: this override, the
-real names through `curl --resolve`, Caddy's internal certificates, every step above over HTTPS with curl). DNS,
-Let's Encrypt, the browser's login box and the private-window guest step are not seen yet.
+Checked on the real server by Hoang (Dec 10, 2026): HTTPS and the login box on both names, the persona picker, a guest
+link opening without the password. `scripts/proof_deploy.sh` checks the rest on the Mac. The sims' bare
+`https://sims.prats.uspark.space/` answers raw JSON `{"detail":"Not Found"}`: open `/sim/peoplecore` or
+`/sim/bench-erp` (B-44).
 
 Source: chore/deploy.
 
@@ -628,4 +629,3 @@ Story cases it leaves untouched for you: `ERP-ENG-111` (roll off, Đặng Thanh 
 10. **B-24, B-30 and B-35** are taken from the backlog notes, not reproduced on main.
 11. Per-proof PASS counts on main were not counted (`ALL PASS` was seen).
 12. The fake OpenRouter endpoint by hand.
-13. The **hosted demo** on the real server (1.6): DNS, Let's Encrypt certificates, the browser login box and a guest link in a private window. Checked on the Mac with curl only (`scripts/proof_deploy.sh`).
