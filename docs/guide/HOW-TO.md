@@ -544,6 +544,8 @@ Directory reads (is this ID already a worker?) work even while locked. The sim's
 ### 4.3 Fake OpenRouter
 Lives on the same port (`/chat/completions`) and is used only by the automated tests. No page, nothing to click. **UNVERIFIED** by hand.
 
+Fault injection (full-app, `DEMO_INSPECTOR=1` and `AI_SCORING=sim`; set from the FDE Inspector drawer) is **global**: one fault plan in the simulator for both demo tenants, so a fault set as Silico also fails Carbon Bank's next calls. `--reset` (and `scripts/demo_reset.sh`) clears it; `--reset-hires` does not: press **Clear** in the drawer.
+
 ---
 
 ## 5. Proofs and tests

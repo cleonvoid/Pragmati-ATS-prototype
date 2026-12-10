@@ -22,6 +22,15 @@ from app.ports import DirectoryUnavailable
 from app.web.auth import Persona
 from app.web.routes import current_persona, templates
 
+def switch_view(conn, persona: Persona) -> dict | None:
+    """The switch line (requisitions page, Inspector drawer): its state, and whether this persona holds the control.
+    None before migration 021 is applied."""
+    if not ai_switch.installed(conn):  # CEILING-SHORTCUT-16: no line without 021
+        return None
+    return {"enabled": ai_switch.is_enabled(conn),
+            "can_switch": persona.role == tenant_config.ai_switch_role(persona.tenant_id)}
+
+
 router = APIRouter(tags=["requisitions"])
 Viewer = Annotated[Persona, Depends(current_persona)]
 ICT = timezone(timedelta(hours=7))  # the clinic's time zone; stored as timestamptz
@@ -91,8 +100,7 @@ def _list(request: Request, persona: Persona, status_code: int = 200, error: str
         items = requisitions.load(conn, approval)
         branches = [r[0] for r in conn.execute("select code from branches order by code")] if can_create(persona) else []
         # approvers see no switch line and hold no grant on it (decided at C-16-002)
-        ai = None if approver or not ai_switch.installed(conn) else {"enabled": ai_switch.is_enabled(conn),  # CEILING-SHORTCUT-16: no line without 021
-                                    "can_switch": persona.role == tenant_config.ai_switch_role(persona.tenant_id)}
+        ai = None if approver else switch_view(conn, persona)
     return _render(request, persona, "requisitions.html", status_code, items=[_shown(persona, r) for r in items], ai=ai,
                    ui=tenant_config.requisition_ui(persona.tenant_id), can_create=can_create(persona), branches=branches,
                    error=error, typed=typed or {})

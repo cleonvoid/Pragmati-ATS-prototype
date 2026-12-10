@@ -35,6 +35,7 @@ POD_FREE_WRITES = {
     ("POST", "/v1/shortlists/{shortlist_id}/approve"),  # the guest cookie only
     ("DELETE", "/v1/candidates/{candidate_id}"), ("POST", "/candidates/{candidate_id}/erase"),  # erasure is tenant-wide
     ("POST", "/settings/ai-screening"),  # the AI switch is tenant-wide (row 16)
+    ("POST", "/inspector/faults"),  # the sims fault plan is global, not a pod action (row 16)
 }
 NEEDS_POD = "Pick a pod persona for this."
 

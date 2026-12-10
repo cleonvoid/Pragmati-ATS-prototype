@@ -1,0 +1,26 @@
+{# FDE Inspector (SPEC-16 FR-16-11), inside the drawer above the event console. No sims URL here: faults go through
+   /inspector/faults, which calls the sims server-side. #}
+<div class="inspector-body">
+  {% if insp.ai %}{% with ai = insp.ai %}{% include "_inspector_ai.html" %}{% endwith %}{% endif %}
+  <p data-scorer="{{ insp.scorer }}">Scorer: {{ insp.scorer }}</p>
+  {% if insp.scorer == "sim" %}
+    <p class="muted">Faults are global: a fault plan affects both demo tenants. N counts model calls: one CV tries up to 3 times, so 3 calls fail one CV.</p>
+    <form data-form="faults" hx-post="/inspector/faults" hx-target="#fault-status">
+      <select name="kind" aria-label="Fault">
+        {% for kind in insp.fault_kinds %}<option value="{{ kind }}">{{ kind }}</option>{% endfor %}
+      </select>
+      <input type="number" name="count" min="1" max="30" value="3" aria-label="Calls">
+      <button type="submit">Apply</button>
+    </form>
+    <form hx-post="/inspector/faults" hx-target="#fault-status">
+      <input type="hidden" name="kind" value="none">
+      <button type="submit">Clear</button>
+    </form>
+    {# Polled only while the drawer is open (htmx 4 filter, this = the element). #}
+    <div id="fault-status" hx-get="/inspector/faults" hx-trigger="every 2s [this.closest('details').open]">
+      <span class="muted">Loading fault status…</span>
+    </div>
+  {% else %}
+    <p class="muted">Faults need AI_SCORING=sim; now: {{ insp.scorer }}</p>
+  {% endif %}
+</div>

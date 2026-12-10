@@ -14,7 +14,8 @@ from app.config import tenants as tenant_config
 from app.core import ai_switch
 from app.db.session import tenant_tx
 from app.web.auth import Persona
-from app.web.routes import current_persona
+from app.web.routes import current_persona, templates
+from app.web.requisitions import switch_view
 from app.web.screening import _go
 
 router = APIRouter(tags=["settings"])
@@ -35,4 +36,7 @@ def switch(request: Request, persona: Viewer, enabled: Annotated[str, Form()] = 
         return _refused("enabled_invalid", "Choose Pause or Resume.", 422)
     with tenant_tx(persona) as conn:
         ai_switch.set_enabled(conn, enabled == "1")
+        ai = switch_view(conn, persona)
+    if "HX-Request" in request.headers:  # the Inspector drawer swaps its switch line in place
+        return templates.TemplateResponse(request, "_inspector_ai.html", {"ai": ai})
     return _go(request, "/requisitions")

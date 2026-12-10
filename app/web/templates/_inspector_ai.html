@@ -1,0 +1,11 @@
+{# The AI switch line in the Inspector drawer (SPEC-16 FR-16-07, 11); POST /settings/ai-screening swaps it in place. #}
+<div id="inspector-ai" data-ai-screening="{{ 'on' if ai.enabled else 'paused' }}">
+  AI screening: {{ 'On' if ai.enabled else 'Paused' }}
+  {% if ai.can_switch %}
+    <form method="post" action="/settings/ai-screening" data-form="ai-switch"
+          hx-post="/settings/ai-screening" hx-target="#inspector-ai" hx-swap="outerHTML">
+      <input type="hidden" name="enabled" value="{{ '0' if ai.enabled else '1' }}">
+      <button type="submit">{{ 'Pause AI screening' if ai.enabled else 'Resume AI screening' }}</button>
+    </form>
+  {% endif %}
+</div>

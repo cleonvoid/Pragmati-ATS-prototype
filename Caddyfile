@@ -26,5 +26,7 @@
 
 {$SIMS_HOST} {
 	import login
+	# The fault plan is set only by the app over the compose network (SPEC-16 FR-16-12), never from outside.
+	respond /sim/openrouter/faults* 404
 	reverse_proxy sims:8001
 }

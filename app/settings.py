@@ -170,6 +170,16 @@ def ai_scoring() -> str:
     return mode
 
 
+def demo_inspector() -> bool:
+    """The FDE Inspector drawer and its /inspector/* routes, only when exactly "1" (SPEC-16 FR-16-11); unset = today's pages."""
+    return os.environ.get("DEMO_INSPECTOR") == "1"
+
+
+def sims_url() -> str:
+    """Where the app sets the sims fault plan, server-side only (SPEC-16 FR-16-12). Never sent to the browser."""
+    return os.environ.get("SIMS_URL") or "http://sims:8001"
+
+
 def openrouter_api_key() -> str | None:
     return os.environ.get("OPENROUTER_API_KEY") or None
 
