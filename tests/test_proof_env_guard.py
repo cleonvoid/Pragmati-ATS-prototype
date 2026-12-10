@@ -55,6 +55,7 @@ def test_proof_env_refuses_a_stack_off_the_defaults_and_says_what_it_has(tmp_pat
     assert done.returncode == 3 and "PASSED" not in done.stdout
     assert "Proofs need AI_SCORING=standin and DEMO_INSPECTOR=0 locally; you have" in done.stderr
     assert shown in done.stderr
+    assert "scripts/fullapp_mode.sh proof" in done.stderr, "the refusal says how to switch"
 
 
 def test_proof_env_refuses_when_the_stack_is_not_running(tmp_path):
