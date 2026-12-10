@@ -6,6 +6,10 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 source scripts/fullapp_env.sh
 LOGS=$(mktemp -d); STATUS=0
+# One check up front, so a stack on the wrong env fails here and not 10 minutes in. 16 and deploy switch the env themselves.
+for n in ${@:-01 02 03 05 06 07 08 09 10 14 15 16 deploy}; do
+  case $n in 16|deploy) ;; *) source scripts/require_proof_env.sh; break ;; esac
+done
 for n in ${@:-01 02 03 05 06 07 08 09 10 14 15 16 deploy}; do  # deploy: swaps in the prod override, then back (proof_deploy.sh)
   scripts/proof_$n.sh > "$LOGS/proof_$n.log" 2>&1 || STATUS=1
   # proofs 01-05 end with "PROOF-0N live checks: ..." only; 06 on also print "PROOF-0N: N PASS / M FAIL"

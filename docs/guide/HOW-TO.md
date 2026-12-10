@@ -625,10 +625,10 @@ Commands run from `/Users/cleon/Development/artifact10` with the stack up. A pro
 | Command | Takes | A pass looks like |
 | --- | --- | --- |
 | `scripts/run_proofs.sh` (all thirteen, one after another; `scripts/run_proofs.sh 07 09` for some) | **about 10 min** (Dec 10) | Twelve lines `PROOF-NN live checks: ALL PASS` and `PROOF-deploy: 40 PASS / 0 FAIL`, each followed by "(counted in its log: N PASS lines, 0 FAIL lines)". `deploy` swaps the dev stack for the hosted-demo override and back (1.6), so the dev stack restarts once; `16` recreates app and worker in sim mode and back |
-| `docker compose -p ats-fullapp exec app pytest` | **423 s (about 7 min)** | `1789 passed, 12 skipped, 1 warning in 423.04s` (Dec 10, row 16; 12 skipped = the dashboard tests held for B-43; the warning is a harmless OpenTelemetry deprecation) |
+| `docker compose -p ats-fullapp exec app pytest` | **451 s (about 7.5 min)** | `1826 passed, 12 skipped, 1 warning in 451.15s` (Dec 11; 12 skipped = the dashboard tests held for B-43; the warning is a harmless OpenTelemetry deprecation) |
 | `scripts/smoke_00.sh` | about 7 s | `PASS: AC-00-01` |
 
-PASS lines per proof: 01 → 61, 02 → 63, 03 → 129 (includes 02: don't add both), 05 → 27, 06 → 37, 07 → 78, 08 → 78, 09 → 141, 10 → 113, 14 → 62, 15 → 90, 16 → 63, deploy → 40. `proof_16.sh` switches app and worker to `AI_SCORING=sim` and `DEMO_INSPECTOR=1` and puts them back on your env on any exit (even Ctrl-C). The README still says "768 passed": that is main's number. Full-app's is 1789 (+ 12 skipped).
+PASS lines per proof: 01 → 61, 02 → 63, 03 → 129 (includes 02: don't add both), 05 → 27, 06 → 37, 07 → 78, 08 → 78, 09 → 141, 10 → 113, 14 → 62, 15 → 90, 16 → 63, deploy → 40. `proof_16.sh` switches app and worker to `AI_SCORING=sim` and `DEMO_INSPECTOR=1` and puts them back on your env on any exit (even Ctrl-C). **Proofs 01–15 and `run_proofs.sh` check the running app and worker first** and refuse with `REFUSED: Proofs need AI_SCORING=standin and DEMO_INSPECTOR=0 locally; you have AI_SCORING=… DEMO_INSPECTOR=… (app), worker AI_SCORING=…` (exit 3) if the stack runs the sim scorer or the inspector (a `.env` value or a shell variable), or says the stack isn't up. Set the two back, run `scripts/fullapp_up.sh`, and run the proofs; `16` and `deploy` don't check (they switch the environment themselves). The README still says "768 passed": that is main's number. Full-app's is 1826 (+ 12 skipped).
 
 ### 5.2 Main (measured Dec 9, on the throwaway copy)
 

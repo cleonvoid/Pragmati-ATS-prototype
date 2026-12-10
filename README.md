@@ -49,7 +49,7 @@ The seed loads when the DB is empty, so **a fresh `up` needs no `--reset`**. Use
 ### Proof scripts
 
 Run them from the repo root, on the host, after `docker compose -p ats-fullapp up --build -d`. Each prints PASS/FAIL lines, counts and codes only, never personal data,
-and ends with `ALL PASS` (exit 0). **Every one except `proof_02.sh` runs `--reset` before and after, so it wipes the demo DB** and leaves it freshly seeded:
+and ends with `ALL PASS` (exit 0). On full-app, proofs 01–15 refuse at once unless the running stack has `AI_SCORING=standin` and `DEMO_INSPECTOR=0` (`scripts/require_proof_env.sh`). **Every one except `proof_02.sh` runs `--reset` before and after, so it wipes the demo DB** and leaves it freshly seeded:
 don't run them while someone is using the demo. `proof_02.sh` runs `--reset-hires` instead.
 
 | Script | Row | Expected PASS lines | Time | What it checks |
