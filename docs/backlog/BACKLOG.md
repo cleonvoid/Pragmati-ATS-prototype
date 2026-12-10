@@ -53,6 +53,7 @@ larger is a ROADMAP row and goes to ROADMAP-02 *Parked* instead. Each item has i
 | 23 | [B-42](B-42.md) Event coverage depends on run order and one process | S | sonnet | small change | `test_zz` + `conftest.SEEN_EVENTS` need one ordered process (Dec 9, C-14-001) | Before any pytest-xdist card; harmless until then | queued |
 | 28 | [B-43](B-43.md) Row 14b: dashboards on /impact | M | opus | feature | Cut from row 14 (SPEC-14 D12, Dec 9); 12 tests skipped, waiting | Retention-due tile needs a design decision first (stub) | queued |
 | 29 | [B-44](B-44.md) The sims' `/` answers raw JSON 404 | S | sonnet | small change | H-deploy-2, Dec 10: `https://sims.prats.uspark.space/` shows `{"detail":"Not Found"}` | Cosmetic: the two sim pages work | queued |
+| 30 | [B-45](B-45.md) `live_15.py` picks CVs by a random id, so dry runs aren't comparable | S | sonnet | small change | C-16-003, Dec 10: two dry runs on the same code differ (random UUID order) | Proof convenience; a fixed-input comparison works today | queued |
 
 <!-- Status: queued → pulled (named roadmap row or card) → done. Pulled only per WORKFLOW.md "The backlog". -->
 
