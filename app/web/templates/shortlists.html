@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block content %}
   <h1>Shortlists</h1>
+  <p class="muted" data-page-hint>Group candidates for a hiring manager or client and share masked CVs through expiring review links.</p>
   {% if add %}<p class="muted" data-adding="{{ add }}">Pick the shortlist to add this candidate to.</p>{% endif %}
   {% if error %}<p class="error" data-error>{{ error }}</p>{% endif %}
   {% if shortlists %}
@@ -23,7 +24,7 @@
       </tbody>
     </table>
   {% else %}
-    <p class="muted">Your pod has no shortlists yet.</p>
+    <p class="muted">Your pod has no shortlists yet. Create one below, or <a href="/pool">pick a candidate from the pool</a>.</p>
   {% endif %}
   <h2>New shortlist</h2>
   <form method="post" action="/shortlists">

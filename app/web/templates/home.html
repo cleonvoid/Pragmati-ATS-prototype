@@ -1,19 +1,33 @@
 {% extends "base.html" %}
+{% block title %}Start here · Pragmati ATS{% endblock %}
 {% block content %}
-  <h1>{{ persona.label }}</h1>
-  <p class="muted">tenant <code>{{ persona.tenant_id }}</code> · pod <code>{{ persona.pod_id }}</code> · role <code>{{ persona.role }}</code>.
-     Everything below comes from queries with no tenant filter in the SQL: row-level security decides what you see.</p>
+  <h1>Start here</h1>
+  <p class="muted" data-page-hint>Signed in as {{ persona.label }}. Pick your next task below.</p>
 
-  <h2>Your pod's notes</h2>
+  <section data-start-here>
+    <h2>Next tasks</h2>
+    <ol>
+      {% for t in tasks %}
+        <li data-task="{{ t.key }}"><strong><a href="{{ t.href }}">{{ t.title }}</a></strong> — {{ t.detail }}</li>
+      {% endfor %}
+    </ol>
+  </section>
+
+  <hr>
+  <h2>Your access scope</h2>
+  <p class="muted">tenant <code>{{ persona.tenant_id }}</code> · pod <code>{{ persona.pod_id or "none" }}</code> · role <code>{{ persona.role }}</code>.
+     Row-level security in PostgreSQL decides every row below.</p>
+
+  <h3>Your pod's notes</h3>
   {% for pod_id, body in notes %}
     <div class="note"><code>{{ pod_id }}</code> · {{ body }}</div>
   {% else %}
     <p class="muted">No notes visible.</p>
   {% endfor %}
 
-  <h2>Candidates visible: {{ visible_count }}</h2>
+  <h3>Candidates visible: {{ visible_count }}</h3>
   {% if restricted %}
-    <h3>Restricted (visible to HR exec only)</h3>
+    <h4>Restricted (visible to HR exec only)</h4>
     <table>
       <tr><th>Name</th><th>Tier</th></tr>
       {% for name, tier in restricted %}<tr><td>{{ name }}</td><td>{{ tier }}</td></tr>{% endfor %}
@@ -22,7 +36,7 @@
   <table>
     <tr><th>Name</th><th>Skills</th><th>Seniority</th><th>Availability</th></tr>
     {% for name, skills, seniority, availability in candidates %}
-      <tr><td>{{ name }}</td><td>{{ skills | join(", ") }}</td><td>{{ seniority or "–" }}</td><td>{{ availability or "–" }}</td></tr>
+      <tr><td>{{ name }}</td><td>{{ skills | join(", ") }}</td><td>{{ seniority or "Not given by the board" }}</td><td>{{ availability or "Not given by the board" }}</td></tr>
     {% endfor %}
   </table>
 {% endblock %}

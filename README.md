@@ -126,3 +126,7 @@ scripts/run_proofs.sh                           # all 13 live proof scripts (abo
 - **Stand-in or sim AI only on the demo.** Local runs default to the deterministic stand-in (`AI_SCORING=standin`). The hosted demo runs the free fake-model simulator (`AI_SCORING=sim`). In `DEPLOY_ENV=prod`, setting `AI_SCORING_LIVE=1` or `OPENROUTER_API_KEY` stops the app and worker from starting.
 - **Live AI is opt-in through scripts only.** `scripts/live_smoke_15.sh` and `scripts/live_calibrate_15.sh` read `OPENROUTER_API_KEY` only from a gitignored `.env.live` file, run against the test database, send masked CV text only, and enforce spend caps ($5 database cap in code, $4.00 cumulative script limit; see `docs/adr/ADR-2026-002.md`). Use `--dry-run` to inspect payloads with no network calls.
 - **No real personal data.** Every seeded and fixture name, email (`@example.vn`), phone (`+84 900 000 xxx`), national ID (`999…`), and CV is fake. Do not upload real CVs or real personal data. Events, logs, webhooks, and error messages never store or print personal data.
+
+## Vendored front-end
+
+- `app/web/static/htmx-4.0.2.min.js` — SHA-256 `fd25ba3fe5e44768756f23862a6daa4f928192199a121e825e882e719bc8aabd`

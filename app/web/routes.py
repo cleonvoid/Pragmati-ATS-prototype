@@ -10,7 +10,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
 from app import settings
-from app.config.tenants import PERSONAS, TENANTS, approver_db_role
+from app.config.tenants import PERSONAS, TENANTS, approver_db_role, locks_candidate
 from app.core import pool
 from app.core.events import redact_for_viewer
 from app.db.session import approver_tx, tenant_tx
@@ -128,7 +128,7 @@ def logout():
 @router.get(
     "/",
     response_class=HTMLResponse,
-    summary="Home: who you are, the pod notes and candidates RLS lets you see",
+    summary="Start here: persona next tasks and RLS-filtered access scope",
     responses={401: {"description": "No valid persona cookie; body is the picker"}},
 )
 def home(request: Request, persona: Persona = Depends(current_persona)):
@@ -143,16 +143,57 @@ def home(request: Request, persona: Persona = Depends(current_persona)):
             "select full_name, confidentiality_tier from candidates"
             " where confidentiality_tier <> 'standard' order by full_name"
         ).fetchall()
+        imports_n = conn.execute("select count(*) from import_jobs").fetchone()[0]
+        shortlists_n = conn.execute("select count(*) from shortlists").fetchone()[0]
+        open_reqs = conn.execute("select count(*) from requisitions where status = 'open'").fetchone()[0]
+        pending_hires = conn.execute(
+            "select count(*) from hires where status in ('accepted', 'rejected', 'queued', 'held', 'failed')"
+        ).fetchone()[0]
+    visible_count = len(candidates) + len(restricted)
+    if not persona.pod_id:
+        tasks = [
+            {"key": "pool", "href": "/pool", "title": "Browse the shared pool",
+             "detail": f"{visible_count} candidates visible across pods (read-only)."},
+            {"key": "impact", "href": "/impact", "title": "Review recruiting impact",
+             "detail": "Check live pipeline metrics and zero-PII event verification."},
+        ]
+    elif locks_candidate(persona.tenant_id):
+        tasks = [
+            {"key": "pool", "href": "/pool", "title": "Search the shared pool",
+             "detail": f"{visible_count} engineers visible; check availability and pod activity."},
+            {"key": "shortlists", "href": "/shortlists", "title": "Share a blind shortlist",
+             "detail": f"{shortlists_n} shortlist(s) in your pod; create a 1-click guest review link."},
+            {"key": "requisitions", "href": "/requisitions", "title": "Screen candidates for open seats",
+             "detail": f"{open_reqs} open seat(s) ready for AI screening."},
+        ]
+    else:
+        tasks = [
+            {"key": "imports", "href": "/imports", "title": "Import a board export",
+             "detail": f"{imports_n} import job(s) so far; upload ITviec, TopDev, or LinkedIn files."},
+            {"key": "pool", "href": "/pool", "title": "Review the pool and shortlist candidates",
+             "detail": f"{visible_count} candidates visible; check status and take the next step."},
+        ]
+        if persona.role == "hr_exec":
+            tasks.append({
+                "key": "requisitions", "href": "/requisitions", "title": "Manage requisitions and AI screening",
+                "detail": f"{open_reqs} open requisition(s); flip the AI switch or erase unhired candidates.",
+            })
+        else:
+            tasks.append({
+                "key": "hires", "href": "/hires", "title": "Confirm accepted offers",
+                "detail": f"{pending_hires} accepted offer(s) waiting for HR hand-off.",
+            })
     return templates.TemplateResponse(
         request,
         "home.html",
         {
             "personas": PERSONAS,
             "persona": persona,
+            "tasks": tasks,
             "notes": notes,
             "candidates": candidates,
             "restricted": restricted,
-            "visible_count": len(candidates) + len(restricted),
+            "visible_count": visible_count,
         },
     )
 

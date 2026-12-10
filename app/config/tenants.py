@@ -41,11 +41,12 @@ TENANTS = {
         "withdrawn_banner_days": 14,
         "withdrawn_row_text": "Withdrawn when another pod placed this candidate",
         "hire_ui": {
-            "nav": "Hires",
+            "nav": "Accepted offers",
             "tab": "Hire",  # the candidate page's tab for this person's hire
             "form_title": "Record accepted offer",
             "submit": "Record offer",
             "fields": ["national_id", "branch_code", "start_date"],
+            "hint": "Only for accepted offers ready for PeopleCore hand-off. National IDs are masked.",
         },
         "handoff_events": {"sent": "handoff_sent", "failed": "handoff_failed"},
         "impact_tiles": ["import", "handoff", "pii"],
@@ -56,7 +57,9 @@ TENANTS = {
         # Row 10: the requisition pages. create_in_app: recruiters and HR execs start requisitions here (with a branch);
         # step_labels: the words for each approval step (the core knows only the step codes).
         "requisition_ui": {"create_in_app": True, "branch_field": True,
-                           "step_labels": {"branch": "Branch manager", "hq_risk": "HQ / Risk"}},
+                           "step_labels": {"branch": "Branch manager", "hq_risk": "HQ / Risk"},
+                           "hint": "Open roles waiting for parallel Branch manager and HQ / Risk approval, or ready for AI screening.",
+                           "empty_hint": "Create a new requisition below to start approvals."},
         "erasure_roles": ["hr_exec"],  # row 14 (FR-14-06): tenant-wide roles that may erase a candidate
         # Row 16 (FR-16-06): who may pause AI screening, and how messages name them. Migration 021 seeds the same role.
         "ai_switch_role": "hr_exec",
@@ -85,6 +88,7 @@ TENANTS = {
             "form_title": "Record placement (client confirmed)",
             "submit": "Record placement",
             "fields": ["start_date"],
+            "hint": "Confirmed client placements synced to Bench ERP.",
         },
         "handoff_events": {"sent": "webhook_delivered", "failed": "webhook_alert"},
         "impact_tiles": ["import", "rolloff", "pii"],
@@ -98,7 +102,9 @@ TENANTS = {
         "availability_source": "bench_erp",
         "erp_events_secret_env": "BENCH_ERP_EVENTS_SECRET",
         "masking": {"salary": False, "employers": True},
-        "requisition_ui": {"create_in_app": False, "branch_field": False, "step_labels": {}},  # seats come from the ERP
+        "requisition_ui": {"create_in_app": False, "branch_field": False, "step_labels": {},
+                           "hint": "Client seats opened by Bench ERP for your pod, ready for AI screening.",
+                           "empty_hint": "Seats arrive automatically when a client opens one in Bench ERP."},  # seats come from the ERP
         "erasure_roles": ["delivery_lead"],  # the pod-less persona (FR-14-16, C-14-006)
         "ai_switch_role": "delivery_lead",
         "ai_switch_label": "the Delivery lead",
