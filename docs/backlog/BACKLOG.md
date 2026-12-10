@@ -54,12 +54,25 @@ larger is a ROADMAP row and goes to ROADMAP-02 *Parked* instead. Each item has i
 | 28 | [B-43](B-43.md) Row 14b: dashboards on /impact | M | opus | feature | Cut from row 14 (SPEC-14 D12, Dec 9); 12 tests skipped, waiting | Retention-due tile needs a design decision first (stub) | queued |
 | 29 | [B-44](B-44.md) The sims' `/` answers raw JSON 404 | S | sonnet | small change | H-deploy-2, Dec 10: `https://sims.prats.uspark.space/` shows `{"detail":"Not Found"}` | Cosmetic: the two sim pages work | pulled (row 16, C-16-008) |
 | 30 | [B-45](B-45.md) `live_15.py` picks CVs by a random id, so dry runs aren't comparable | S | sonnet | small change | C-16-003, Dec 10: two dry runs on the same code differ (random UUID order) | Proof convenience; a fixed-input comparison works today | queued |
+| 31 | [B-46](B-46.md) Saving screening criteria writes no event and skips `lock_for_update` | S | opus | small feature (SPEC-15 change first) | Review Dec 11 (FIX-05) | P2 | queued |
+| 32 | [B-47](B-47.md) The same small web helpers exist two or three times | S | sonnet | small change | Review Dec 11 (FIX-05) | P3 | queued |
+| 33 | [B-48](B-48.md) The simulators each have their own DB connect helper | S | sonnet | small change | Review Dec 11 (FIX-05) | P3 | queued |
+| 34 | [B-49](B-49.md) The FDE inspector answers 500 on odd input | S | sonnet | small change | Review Dec 11 (FIX-05) | P3 | queued |
+| 35 | [B-50](B-50.md) Outbox idempotency keys are unique across all tenants | S | opus | small change (a migration) | Review Dec 11 (FIX-05) | P3 | queued |
+| 36 | [B-51](B-51.md) `outbox.receive_once` reports its lock by key, not by row id | S | opus | small change | Review Dec 11 (FIX-05) | P3 | queued |
+| 37 | [B-52](B-52.md) The PeopleCore simulator misses a seeded duplicate national ID when the hire ref is missing | S | sonnet | small change | Review Dec 11 (FIX-05) | P3 | queued |
+| 38 | [B-53](B-53.md) Bench ERP simulator: a same-key placement race answers 200 for a different body | S | sonnet | small change | Review Dec 11 (FIX-05) | P3 | queued |
+| 39 | [B-54](B-54.md) `POST /v1/erp/events` reads an unlimited body before checking the signature | S | opus | small change | Review Dec 11 (FIX-05) | P3 | queued |
+| 40 | [B-55](B-55.md) `tests/conftest.py` re-implements the DSN helpers of `app/settings.py` | S | sonnet | small change | Review Dec 11 (FIX-05) | P3 | queued |
 
 <!-- Status: queued → pulled (named roadmap row or card) → done. Pulled only per WORKFLOW.md "The backlog". -->
 
 **Added Dec 7 (C-08-003b):** B-14…B-27 from the repo audit (findings 5–10 and 13–20), appended at 14–27 in priority
 order, B-19 and B-16 first (P1). All affect main; none was reproduced. Not yet ordered against items 1–13 (Hoang's call).
 Reachable from the recording or `scripts/demo_activity.sh`: **B-24 only** (a double-click on the simulator's Roll off button).
+
+**Added Dec 11 (FIX-05):** B-46…B-55 from the repo review of Dec 11: finding 9 (needs a SPEC-15 change), 11, 13, 14 and the 6 smaller
+findings; finding 12 was added to B-26. Findings fixed in FIX-05 close B-14 and B-24 when it merges. None reachable from the recording.
 
 ## Checked and not queued (Dec 5)
 - **CL-7 "Possibly the same person"**: larger than M (board data has no employer history; needs a flag store, a decision

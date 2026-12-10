@@ -66,3 +66,26 @@ def test_deploy_dev_cookie_host_only(client, monkeypatch):
     monkeypatch.delenv("COOKIE_DOMAIN", raising=False)
     cookie = client.post("/login", data={"persona": "cb_recruiter"}, follow_redirects=False).headers["set-cookie"].lower()
     assert "domain=" not in cookie and "secure" not in cookie
+
+
+def _guest_cookie(client, admin_conn) -> str:
+    from conftest import make_link, make_shortlist, standard_candidates
+
+    link = make_link(admin_conn, make_shortlist(admin_conn, "silico", "pod-a", standard_candidates(admin_conn, "silico", 1)))
+    r = client.get(f"/g/{link['token']}", follow_redirects=False)
+    assert r.status_code == 303
+    return r.headers["set-cookie"].lower()
+
+
+def test_deploy_guest_cookie_secure_in_prod(fresh_db, client, admin_conn, monkeypatch):
+    """FIX-05 (4): the guest cookie is the guest's token; over HTTPS only on the hosted demo."""
+    monkeypatch.setenv("DEPLOY_ENV", "prod")
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    cookie = _guest_cookie(client, admin_conn)
+    assert "pragmati_guest=" in cookie and "secure" in cookie
+
+
+def test_deploy_guest_cookie_not_secure_in_dev(fresh_db, client, admin_conn, monkeypatch):
+    monkeypatch.delenv("DEPLOY_ENV", raising=False)
+    cookie = _guest_cookie(client, admin_conn)
+    assert "pragmati_guest=" in cookie and "secure" not in cookie
