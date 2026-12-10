@@ -3,6 +3,12 @@
   <h1>Import candidates</h1>
   <p class="muted">Pick the board and its export, exactly as it came (ITviec: the ZIP). The file is queued at once; a worker reads it.</p>
   {% include "_import_panel.html" %}
+  {% if tricky %}
+    {# DEMO_INSPECTOR=1 (SPEC-16 FR-16-13): 7 fake CVs (6 prompt injections, 1 disguised email), skill TrickySample. #}
+    <form data-form="load-tricky" hx-post="/imports/sample/tricky" hx-target="#upload-panel" hx-swap="outerHTML">
+      <button type="submit">Load sample: tricky CVs</button>
+    </form>
+  {% endif %}
   <h2>Recent jobs</h2>
   <div id="jobs">
     {% for job in jobs %}{% include "_job_row.html" %}{% else %}<p class="muted">No imports yet.</p>{% endfor %}

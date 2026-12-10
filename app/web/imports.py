@@ -12,12 +12,14 @@ shown only to the pod that uploaded it. Pod ids never reach a template.
 """
 
 import uuid
+from pathlib import Path
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse
 
+from app import settings
 from app.adapters.inbound import boards
 from app.core import imports
 from app.core.identity import phone_unrecognised
@@ -25,11 +27,13 @@ from app.core.events import emit
 from app.core.locks import lock_for_update
 from app.db.session import tenant_tx
 from app.web.auth import Persona
+from app.web.inspector import inspector_on
 from app.web.routes import current_persona, templates
 
 router = APIRouter(tags=["import pages"])
 
 BOARDS = ("itviec", "topdev", "linkedin")
+TRICKY_CSV = Path(__file__).resolve().parents[2] / "fixtures" / "demo" / "tricky_cvs.csv"  # SPEC-16 FR-16-13
 FIELD_CHARS = 200  # a raw field longer than this is cut when shown (a CV is pages long)
 
 JOB_SELECT = """
@@ -79,8 +83,24 @@ def imports_page(request: Request, persona: Annotated[Persona, Depends(current_p
     return templates.TemplateResponse(
         request, "imports.html",
         {"persona": persona, "personas": _personas(), "key": str(uuid.uuid4()), "boards": BOARDS, "job": None,
-         "error": None, "jobs": jobs},
+         "error": None, "jobs": jobs, "tricky": settings.demo_inspector()},
     )
+
+
+@router.post(
+    "/imports/sample/tricky",
+    response_class=HTMLResponse,
+    status_code=202,
+    dependencies=[Depends(inspector_on)],
+    summary="Load sample: tricky CVs (DEMO_INSPECTOR=1 only): the same import as an upload of fixtures/demo/tricky_cvs.csv",
+    responses={202: {"description": "The upload panel with the queued job"}, 404: {"description": "DEMO_INSPECTOR is off"}},
+)
+def load_tricky_sample(request: Request, persona: Annotated[Persona, Depends(current_persona)]):
+    with tenant_tx(persona) as conn:  # a fresh key every click: a new job, which merges into the first one's candidates
+        job = imports.create_job(conn, "topdev", TRICKY_CSV.name, TRICKY_CSV.read_bytes(), str(uuid.uuid4()),
+                                 ui_trigger="load_sample")
+        shown = load_jobs(conn, job_id=job.id)[0]
+    return panel_response(request, job=shown, status_code=202)
 
 
 def _personas():

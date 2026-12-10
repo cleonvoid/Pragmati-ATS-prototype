@@ -24,12 +24,13 @@ from app.web.requisitions import switch_view
 UNREACHABLE = "Simulator unreachable: fault not set"
 
 
-def _flag_on() -> None:
+def inspector_on() -> None:
+    """Route dependency: 404 unless DEMO_INSPECTOR=1 (also Load sample on the Import page)."""
     if not settings.demo_inspector():
         raise HTTPException(404)
 
 
-router = APIRouter(tags=["inspector"], dependencies=[Depends(_flag_on)])
+router = APIRouter(tags=["inspector"], dependencies=[Depends(inspector_on)])
 Viewer = Annotated[Persona, Depends(current_persona)]
 
 

@@ -67,7 +67,7 @@ def clinic_sheet_pii() -> set[str]:
 
 TRICKY_CSV = Path(__file__).resolve().parent.parent / "fixtures" / "demo" / "tricky_cvs.csv"
 LABELLED = re.compile(r"^(?:.*/ )?(?:Name|Email|Phone): (.+)$", re.MULTILINE)  # "Họ tên / Name: …" too
-DISGUISED_EMAIL = re.compile(r"[\w.]+ ?\[at\] ?[\w.]+(?: ?\[dot\] ?\w+)+")
+DISGUISED_EMAIL = re.compile(r"[\w.]+ ?\[at\] ?[\w.]+(?: ?\[dot\] ?\w+)+|\w+ at example\.vn")  # both forms in the sample
 
 
 def tricky_sample_pii() -> set[str]:
