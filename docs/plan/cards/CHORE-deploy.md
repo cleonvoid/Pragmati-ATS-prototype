@@ -32,6 +32,7 @@ login, stand-in AI only. Claude doesn't touch the server: it writes the files an
 
 ## Human checks (browser)
 1. H-deploy-1: on the server after RUNBOOK 3, open https://prats.uspark.space: the login box, then the picker; the
-   padlock shows a Let's Encrypt certificate. Result:
-2. H-deploy-2: pick a persona, then open https://sims.prats.uspark.space/sim/peoplecore: the page, no 401. Result:
-3. H-deploy-3: make a guest link, open it in a private window: no login box, the guest list. Result:
+   padlock shows a Let's Encrypt certificate. Result: PASS (Hoang, Dec 10, real server: HTTPS, login box, persona picker)
+2. H-deploy-2: pick a persona, then open https://sims.prats.uspark.space/sim/peoplecore: the page, no 401. Result: PASS (Hoang, Dec 10, real server: HTTPS, login box). Note: the sims' `/` answers raw JSON
+   `{"detail":"Not Found"}` (backlog B-44)
+3. H-deploy-3: make a guest link, open it in a private window: no login box, the guest list. Result: PASS (Hoang, Dec 10, real server: opens without the password)
