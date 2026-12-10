@@ -128,6 +128,10 @@ ADR-2026-002 "Rules for row 15" (amended here, FR-16-01). All CLAUDE.md rules ap
 - FR-16-03 gains the fault `slow` (1.5 s), so the pause race can show a successful in-flight call keeping its result;
   AC-16-06 gains that second case; AC-16-04: `low_confidence` and `slow` use one call, so 2 of 3 remain.
 
+## Decided at C-16-002 (Hoang, Dec 10)
+- FR-16-07: "any other persona sees the state" excludes approvers: they don't see the switch line at all, and their DB
+  roles hold no grant on `tenant_ai_settings`.
+
 ## Open at the SPEC STOP (as drafted; the leans)
 - **Q1. Local compose default scorer.** `proof_15` asserts `standin-v1` on the stack. **Lean:** local stays `standin`;
   `proof_16` runs its sim checks by starting the worker with `AI_SCORING=sim` for the script and restoring it after

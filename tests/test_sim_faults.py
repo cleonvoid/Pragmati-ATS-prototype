@@ -7,6 +7,7 @@ Name keywords for `pytest -k`: faults.
 """
 
 import json
+import re
 import time
 
 import httpx
@@ -25,6 +26,15 @@ def body() -> bytes:
 
 def call_fake() -> httpx.Response:
     return httpx.post(f"{SIM_FAKE}/chat/completions", content=body(), headers={"Content-Type": "application/json"}, timeout=10)
+
+
+def test_faults_kinds_match_the_database(admin_conn):
+    from app.core.events import FAULT_KINDS
+
+    check = admin_conn.execute("select pg_get_constraintdef(oid) from pg_constraint "
+                               "where conrelid = 'sim_openrouter_faults'::regclass and contype = 'c' "
+                               "and pg_get_constraintdef(oid) like '%kind%'").fetchone()[0]
+    assert set(re.findall(r"'([a-z_0-9]+)'", check)) == FAULT_KINDS
 
 
 # The sims endpoint (FR-16-03) -----------------------------------------------------------------------------------------

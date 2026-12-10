@@ -79,6 +79,8 @@ INSERTS = {
     ),
     "scoring_cache": "insert into scoring_cache (tenant_id, cache_key, result, model_code, prompt_version) values (%s, 'k', '{}', 'm', 'p')",
     "scoring_reservations": "insert into scoring_reservations (tenant_id, worst_usd) values (%s, 0.001)",
+    # row 16 (021): one row per tenant; an invalid tenant is refused by the FK whatever else is right.
+    "tenant_ai_settings": "insert into tenant_ai_settings (tenant_id, switch_role) values (%s, 'hr_exec')",
 }
 
 

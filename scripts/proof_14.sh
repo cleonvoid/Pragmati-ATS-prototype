@@ -134,10 +134,9 @@ PY
 }
 events_hash() { sql "select md5(coalesce(string_agg(id::text || event_name || properties::text, ',' order by id), '')) from events where id <= $1"; }
 
-echo "== 0. 017-020 on the demo DB, no ceiling, nothing failing at start; reset; sign in"
+echo "== 0. 017-020 on the demo DB, no ceiling below 020, nothing failing at start; reset; sign in"
 check "schema_migrations: 017, 018, 019 and 020 are applied" 4 "$(sql "select count(*) from schema_migrations where name in ('017_events_append_only.sql', '018_erasure.sql', '019_eraser_locks.sql', '020_dashboards_and_activity.sql')")"
 check "app and worker logs: no ceiling or one >= 020, applied up to >= 020" yes "$(migrated_to 020 app worker)"
-check "docker-compose.yml: no MIGRATIONS_MAX line" 0 "$(grep -c '^ *MIGRATIONS_MAX:' docker-compose.yml)"
 check "worker log: a retention sweep ran at start and none failed" "yes 0" "$([ "$(docker compose logs --no-color worker | grep -c 'worker: retention sweep carbon_bank')" -ge 1 ] && echo yes || echo no) $(docker compose logs --no-color worker | grep -c 'retention sweep failed')"
 reset
 login hr cb_hr_exec; login rec cb_recruiter; login lead silico_delivery_lead; login pa silico_pod_a; login pb silico_pod_b

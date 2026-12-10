@@ -138,6 +138,20 @@ def test_switch_requisitions_line(fresh_db, client):
     assert 'data-ai-screening="paused"' in page and "AI screening: Paused" in page and "Resume" in page
 
 
+def test_switch_approvers_see_no_line_and_hold_no_grant(fresh_db, client):
+    """Decided at C-16-002 (Hoang, Dec 10): approver personas don't see the AI switch at all, and their DB roles have no
+    grant on tenant_ai_settings (least privilege)."""
+    with admin() as a:
+        for role in ("pragmati_approver", "pragmati_branch_approver", "pragmati_risk_approver"):
+            held = a.execute("select has_table_privilege(%s, 'tenant_ai_settings', 'SELECT, INSERT, UPDATE, DELETE'), "
+                             "has_any_column_privilege(%s, 'tenant_ai_settings', 'SELECT, INSERT, UPDATE')", (role, role)).fetchone()
+            assert held == (False, False), role
+    for persona in ("cb_branch_manager", "cb_risk_approver"):
+        login(client, persona)
+        page = client.get("/requisitions")
+        assert page.status_code == 200 and "data-ai-screening" not in page.text and "AI screening:" not in page.text, persona
+
+
 # AC-16-08: off refuses new runs ---------------------------------------------------------------------------------------
 
 
