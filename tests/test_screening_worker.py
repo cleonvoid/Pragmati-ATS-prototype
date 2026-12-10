@@ -11,6 +11,7 @@ with data-status and data-chunks. The live tests patch app.adapters.scoring.sele
 Name keywords for `pytest -k`: worker, cache, cap, claim.
 """
 
+import html
 import json
 import threading
 from decimal import Decimal
@@ -145,8 +146,9 @@ def test_worker_malformed_is_retried_3_times_then_failed(client, live):
     assert (result["status"], result["reason_code"]) == ("failed", "malformed_output")
     assert len(failed) == 1 and failed[0]["code"] == "malformed_output" and failed[0]["attempts"] == 3
     assert spent > 0 and reserved == 0, "a billed malformed answer is settled (counted), not released"
-    page = run_page(client, rid, run_id).text  # one wording for every code, Retry offered (SPEC-16 FR-16-05, Q2)
-    assert "Screening failed: malformed_output. Use Retry failed CVs." in page
+    page = run_page(client, rid, run_id).text  # plain failure copy, Retry offered (SPEC-17 FR-17-10)
+    assert "The AI gave an unreadable answer. Use Retry failed CVs." in page
+    assert 'data-reason-code="malformed_output"' in page
 
 
 def test_worker_bad_span_is_dropped_and_counted(client, live):
@@ -178,7 +180,9 @@ def test_worker_failures_release_the_reservation(client, live, mode, code, reque
         assert ledger(a) == start, "nothing spent and nothing left reserved"
         assert a.execute("select count(*) from scoring_reservations where status = 'open'").fetchone()[0] == 0
     assert (result["status"], result["reason_code"]) == ("failed", code)
-    assert f"Screening failed: {code}. Use Retry failed CVs." in run_page(client, rid, run_id).text  # SPEC-16 Q2
+    from app.web.screening import failed_text
+    page = html.unescape(run_page(client, rid, run_id).text)
+    assert failed_text(code) in page and f'data-reason-code="{code}"' in page  # SPEC-17 FR-17-10
 
 
 # AC-15-38: an unknown outcome counts its full reservation ------------------------------------------------------------
@@ -222,8 +226,8 @@ def test_worker_timeouts_the_cap_still_blocks(client, live):
 
 # AC-15-39: 401 and 402 halt the run -------------------------------------------------------------------------------------
 
-HALT_MESSAGE = {"provider_auth": "Screening stopped: the AI provider refused the API key (provider_auth)",
-                "provider_credit": "Screening stopped: the AI provider account is out of credit (provider_credit)"}
+HALT_MESSAGE = {"provider_auth": "Screening stopped: the AI service rejected the API key.",
+                "provider_credit": "Screening stopped: the AI service account is out of credit."}
 
 
 @pytest.mark.parametrize("mode, code", [("401", "provider_auth"), ("402", "provider_credit")])

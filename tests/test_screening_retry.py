@@ -7,10 +7,11 @@ Name keywords for `pytest -k`: retry.
 
 import re
 
+import html
 import psycopg
 import pytest
 
-from conftest import (FAILED_TEXT, PAUSED_REFUSAL, PROVIDER_STOPPED_REFUSAL, admin_dsn, events_named, fault_state, login, make_due, retry_run,
+from conftest import (PAUSED_REFUSAL, PROVIDER_STOPPED_REFUSAL, admin_dsn, events_named, failed_text, fault_state, login, make_due, retry_run,
                       run_page, run_results, run_row, run_with, run_worker, set_fault, switch_ai)
 
 FINAL_SCORED = {"scored", "insufficient_evidence"}
@@ -53,7 +54,7 @@ def retries(run_id: str) -> tuple[list, list, int]:
 def test_retry_moves_only_failed_rows_and_sends_only_them(client, sim):
     rid, run_id, failed, scored = failed_and_scored(client)
     page = run_page(client, rid, run_id).text
-    assert 'data-form="retry-failed"' in page and FAILED_TEXT.format(code="http_500") in page
+    assert 'data-form="retry-failed"' in page and failed_text("http_500") in html.unescape(page)
     with admin() as a:
         before = {c: r for c, r in run_results(a, run_id).items() if c in scored}
     sent = sim.count()

@@ -1238,7 +1238,13 @@ FAULT_KINDS = ("timeout", "http_500", "malformed", "low_confidence", "slow")
 SLOW_FAULT_SECONDS = 1.5  # fault "slow": the ok answer after 1.5 s, well inside SimScorer's 3 s timeout (SPEC-16 FR-16-03)
 TRICKY_CSV = FIXTURES / "demo" / "tricky_cvs.csv"
 TRICKY_SKILL = "TrickySample"
-FAILED_TEXT = "Screening failed: {code}. Use Retry failed CVs."
+def failed_text(code: str) -> str:
+    """Plain-English failure text for a screening failure code (SPEC-17 FR-17-10)."""
+    from app.web.screening import failed_text as _failed_text
+    return _failed_text(code)
+
+
+FAILED_TEXT = "{code}"  # legacy alias superseded by failed_text(code) (SPEC-17 FR-17-10)
 LOW_TEXT = "Insufficient evidence: check this CV by hand"
 PAUSED_TEXT = "Not screened: AI paused"
 PAUSED_HALT = "Screening stopped: AI screening was paused"

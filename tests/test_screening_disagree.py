@@ -3,6 +3,7 @@
 Covers AC-17-08, AC-17-09, AC-17-10, AC-17-11.
 """
 
+import html
 import threading
 import time
 import uuid
@@ -157,6 +158,13 @@ def test_disagree_blocks_recruiter_on_hr_l9_candidate(fresh_db, client, admin_co
     run_worker()
     assert l9_id in run_results(admin_conn, run_id)
 
+    # Plant a scored status on the L9 row to prove RLS (not status) blocks the recruiter.
+    admin_conn.execute(
+        "update screening_results set status = 'scored', reason_code = null, band = 'A', score = 90 "
+        "where run_id = %s and candidate_id = %s",
+        (run_id, l9_id),
+    )
+
     # Recruiter in the same pod cannot disagree on the L9 candidate -> 404.
     login(client, "cb_recruiter")
     assert _disagree(client, rid, run_id, l9_id, "underrated").status_code == 404
@@ -262,7 +270,7 @@ def test_run_page_exposes_data_reason_code_and_plain_failure_text(fresh_db, clie
         (run_id, cid),
     )
     admin_conn.execute("update screening_runs set finished_at = now() where id = %s", (run_id,))
-    page = run_page(client, rid, run_id).text
+    page = html.unescape(run_page(client, rid, run_id).text)
     assert 'data-reason-code="timeout"' in page
     assert "The AI didn't answer in time. Use Retry failed CVs." in page
     assert "Screening failed: timeout" not in page
