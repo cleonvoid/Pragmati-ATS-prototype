@@ -94,6 +94,16 @@ class ScreeningScore:
         screening.on_dead(conn, payload, outbox_id)
 
 
+class ScreeningRetry:
+    """Serves the outbox kind "screening.retry" (SPEC-16 FR-16-10): Retry failed CVs, in the worker's transaction."""
+
+    def run_job(self, conn: psycopg.Connection, payload: dict, outbox_id: str | None = None):
+        return screening.retry_run(conn, payload, outbox_id)
+
+    def on_dead(self, conn: psycopg.Connection, payload: dict) -> None:
+        """Nothing to undo: retry_run moves rows in one transaction, so a failed try changed nothing."""
+
+
 # outbox kind -> handler. Each roadmap row adds its own:
 #   row 01: "import.parse" → app.adapters.inbound.unified_import (C-01-007b)
 #   row 02: "hire.handoff"  → HireHandoff (C-02-007)
@@ -101,6 +111,7 @@ class ScreeningScore:
 #   row 05: "import.fix_row" → app.adapters.inbound.review_fix (C-05-004)
 #   row 10: "requisition.seat_opened" → SeatOpened (C-10-005)
 #   row 15: "screening.score" → ScreeningScore (C-15-006)
+#   row 16: "screening.retry" → ScreeningRetry (C-16-005)
 HANDLERS: dict = {
     "import.parse": unified_import,
     "hire.handoff": HireHandoff(),
@@ -108,6 +119,7 @@ HANDLERS: dict = {
     "import.fix_row": review_fix,
     "requisition.seat_opened": SeatOpened(),
     "screening.score": ScreeningScore(),
+    "screening.retry": ScreeningRetry(),
 }
 
 

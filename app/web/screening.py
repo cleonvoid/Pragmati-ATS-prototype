@@ -40,6 +40,9 @@ START_REFUSED = {
     "no_candidates": "No candidates match these filters.",
     "too_many_candidates": "Narrow the filters to 150 or fewer.",
     "not_confirmed": "Confirm the run first.",
+    "nothing_to_retry": "Nothing to retry: no CV in this run failed or was paused.",
+    "provider_stopped": ("Screening was stopped because the AI service rejected our key or ran out of credit. "
+                         "Retry won't help; check the AI settings."),
 }
 HALT_TEXT = {
     "provider_auth": "Screening stopped: the AI provider refused the API key (provider_auth).",
@@ -47,7 +50,6 @@ HALT_TEXT = {
     "ai_paused": "Screening stopped: AI screening was paused.",
 }
 PAUSED_REFUSAL = "AI screening is paused for your company. Ask {who} to resume it."
-DETERMINISTIC = {"malformed_output"}  # the same input gives the same failure: no "try again" (SPEC-15 FR-15-19)
 
 
 def status_text(r: dict) -> str:
@@ -56,11 +58,11 @@ def status_text(r: dict) -> str:
     if status == "scored":
         return f"Band {r['band']} · score {r['score']}"
     if status == "insufficient_evidence":
-        return "Insufficient evidence"
+        return "Insufficient evidence: check this CV by hand"  # SPEC-16 FR-16-05 (Q3)
     if status == "cap_reached":
         return "Spend cap reached: not screened"
     if status == "failed":
-        return f"Screening failed: {code}" + ("" if code in DETERMINISTIC else ", try again")
+        return f"Screening failed: {code}. Use Retry failed CVs."  # one wording for every code (SPEC-16 FR-16-05, Q2)
     if status == "not_screened":
         if code == "confidential":
             return "Not screened: confidential candidate"
@@ -86,14 +88,16 @@ def _go(request: Request, url: str):
     return RedirectResponse(url, status_code=303)
 
 
-def _start_refused(persona: Persona, code: str) -> HTMLResponse:
+def _start_refused(persona: Persona, code: str, status_code: int = 422) -> HTMLResponse:
     if code == "ai_paused":
-        return _fragment("data-refused", code, PAUSED_REFUSAL.format(who=tenant_config.ai_switch_label(persona.tenant_id)))
-    return _fragment("data-refused", code, START_REFUSED[code])
+        text = PAUSED_REFUSAL.format(who=tenant_config.ai_switch_label(persona.tenant_id))
+    else:
+        text = START_REFUSED[code]
+    return _fragment("data-refused", code, text, status_code)
 
 
-def _fragment(attr: str, code: str, text: str) -> HTMLResponse:
-    return HTMLResponse(f'<p {attr}="{code}" role="alert">{html.escape(text, quote=False)}</p>', status_code=422)
+def _fragment(attr: str, code: str, text: str, status_code: int = 422) -> HTMLResponse:
+    return HTMLResponse(f'<p {attr}="{code}" role="alert">{html.escape(text, quote=False)}</p>', status_code=status_code)
 
 
 @router.post("/requisitions/{requisition_id}/criteria",
@@ -195,10 +199,15 @@ def run_page(request: Request, requisition_id: str, run_id: str, persona: Viewer
         return _not_found(request, persona)
     with tenant_tx(persona) as conn:
         run = screening.load_run(conn, *ids)
+        retrying = run is not None and screening.retry_pending(conn, ids[1])
     if run is None:
         return _not_found(request, persona)
     for r in run["results"]:
         r["text"] = status_text(r)
+    can_retry = (run["finished_at"] is not None and not retrying and run["halted_reason"] not in screening.HALT_CODES
+                 # before the filter: any failed or paused row of the run
+                 and any(r["status"] == "failed" or (r["status"], r["reason_code"]) == ("not_screened", "ai_paused")
+                         for r in run["results"]))
     total = len(run["results"])
     done = sum(r["status"] not in ("pending", "running") for r in run["results"])
     n, low = _int(criterion, 1, len(run["criteria"])), _int(min, 0, 100)
@@ -210,9 +219,27 @@ def run_page(request: Request, requisition_id: str, run_id: str, persona: Viewer
     shown = {"criterion": n, "min": low if n is not None else None, "sort": "criterion" if by_score else None}
     query = urlencode({k: v for k, v in shown.items() if v is not None})
     context = {"requisition_id": ids[0], "run": run, "halt_text": HALT_TEXT.get(run["halted_reason"]), "total": total,
-               "done": done, "shown": shown,
+               "done": done, "shown": shown, "can_retry": can_retry, "retrying": retrying,
                "needs_criterion": n is None and (low is not None or sort == "criterion"),  # else ignored without a word
                "poll_url": f"/requisitions/{ids[0]}/screenings/{ids[1]}" + (f"?{query}" if query else "")}
     if "HX-Request" in request.headers:  # a poll: only the part that changes
         return templates.TemplateResponse(request, "_screening_results.html", context)
     return _render(request, persona, "screening_run.html", **context)
+
+
+@router.post("/requisitions/{requisition_id}/screenings/{run_id}/retry",
+             summary="Retry failed CVs: 303 to the run page; 409 refusal (ai_paused, nothing_to_retry); 404 another pod's run")
+def retry(request: Request, requisition_id: str, run_id: str, persona: Viewer):
+    ids = _ids(requisition_id, run_id)
+    if ids is None or persona.role not in SCREENERS:
+        return _not_found(request, persona)
+    with tenant_tx(persona) as conn:
+        try:  # caught inside the transaction, so the refusal's event is committed
+            found, refused = screening.request_retry(conn, *ids), None
+        except screening.Refused as exc:
+            found, refused = ids[1], exc.code
+    if refused:
+        return _start_refused(persona, refused, 409)
+    if found is None:
+        return _not_found(request, persona)
+    return _go(request, f"/requisitions/{ids[0]}/screenings/{ids[1]}")

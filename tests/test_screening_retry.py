@@ -8,8 +8,9 @@ Name keywords for `pytest -k`: retry.
 import re
 
 import psycopg
+import pytest
 
-from conftest import (FAILED_TEXT, PAUSED_REFUSAL, admin_dsn, events_named, fault_state, login, make_due, retry_run,
+from conftest import (FAILED_TEXT, PAUSED_REFUSAL, PROVIDER_STOPPED_REFUSAL, admin_dsn, events_named, fault_state, login, make_due, retry_run,
                       run_page, run_results, run_row, run_with, run_worker, set_fault, switch_ai)
 
 FINAL_SCORED = {"scored", "insufficient_evidence"}
@@ -101,11 +102,30 @@ def test_retry_does_not_clear_a_provider_auth_halt(client, sim):
         before = run_results(a, run_id)
     assert run_row(run_id)["halted_reason"] == "provider_auth"
     r = retry_run(client, rid, run_id)
-    assert r.status_code == 409 and "nothing_to_retry" in r.text
+    assert r.status_code == 409 and 'data-refused="provider_stopped"' in r.text and PROVIDER_STOPPED_REFUSAL in r.text
     run_worker()
     with admin() as a:
         assert run_results(a, run_id) == before
     assert run_row(run_id)["halted_reason"] == "provider_auth"
+
+
+@pytest.mark.parametrize("reason", ["provider_auth", "provider_credit"])
+def test_retry_refused_on_a_provider_halt_even_with_failed_rows(client, sim, reason):
+    """Hoang, Dec 10 (C-16-005): a run the provider stopped (provider_auth or provider_credit) is never re-queued, even
+    if it also holds failed rows: Retry would hit the same key or account. 409, a plain message, screening_refused."""
+    rid, run_id, failed, _ = failed_and_scored(client)
+    with admin() as a:
+        a.execute("update screening_runs set halted_reason = %s where id = %s", (reason, run_id))
+    login(client, "silico_pod_a")
+    assert 'data-form="retry-failed"' not in run_page(client, rid, run_id).text, "no button on a provider halt"
+    r = retry_run(client, rid, run_id)
+    assert r.status_code == 409 and 'data-refused="provider_stopped"' in r.text and PROVIDER_STOPPED_REFUSAL in r.text
+    assert retries(run_id) == ([], [], 0), "nothing re-queued"
+    run_worker()
+    with admin() as a:
+        refused = events_named(a, "screening_refused", requisition_id=rid, code="provider_stopped")
+        assert {run_results(a, run_id)[c]["status"] for c in failed} == {"failed"}
+    assert len(refused) == 1
 
 
 def test_retry_double_click_retries_once(client, sim):

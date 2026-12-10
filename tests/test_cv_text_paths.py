@@ -64,6 +64,7 @@ ROUTE_CLASS = {
     ("GET", "/candidates/{candidate_id}/erase"): NONE, ("POST", "/candidates/{candidate_id}/erase"): NONE,
     ("DELETE", "/v1/candidates/{candidate_id}"): NONE,
     ("POST", "/settings/ai-screening"): NONE,  # row 16: the AI switch, a bool and a fixed message
+    ("POST", "/requisitions/{requisition_id}/screenings/{run_id}/retry"): NONE,  # row 16: Retry failed CVs, ids only
 }
 # Crawled with a random candidate id (404), so the crawl never erases the planted candidate the later routes still read.
 ERASING = {("POST", "/candidates/{candidate_id}/erase"), ("DELETE", "/v1/candidates/{candidate_id}")}
@@ -101,6 +102,7 @@ SAMPLE_FORMS = {
     "/sim/openrouter/api/v1/chat/completions": lambda p: {},  # row 15: an empty body; the fake answers with no criteria
     "/sim/openrouter/faults": lambda p: {},  # row 16: a form, not JSON: 422, the plan is not changed
     "/settings/ai-screening": lambda p: {"enabled": "1"},  # row 16: on while on: no change, no event
+    "/requisitions/{requisition_id}/screenings/{run_id}/retry": lambda p: {},  # row 16: no form fields
     "/sim/peoplecore/lock": lambda p: {"mode": "auto"},
     "/sim/peoplecore/api/directory/check": lambda p: {},
     "/sim/peoplecore/api/hires": lambda p: {},

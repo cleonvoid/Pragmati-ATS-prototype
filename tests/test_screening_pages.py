@@ -115,11 +115,13 @@ def test_pages_unfinished_run_polls_and_finished_stops(fresh_db, client):
     assert "hx-trigger" not in client.get(f"/requisitions/{rid}/screenings/{run_id}", headers={"HX-Request": "true"}).text
 
 
-def test_pages_malformed_output_has_no_try_again():
+def test_pages_every_failure_reads_the_same():
+    """SPEC-16 FR-16-05 (Q2) replaces SPEC-15's "try again" and its malformed_output exception: Retry exists for every
+    failed row."""
     from app.web.screening import status_text
     base = {"status": "failed", "band": None, "score": None}
-    assert status_text({**base, "reason_code": "malformed_output"}) == "Screening failed: malformed_output"
-    assert status_text({**base, "reason_code": "timeout"}).endswith("try again")
+    for code in ("malformed_output", "timeout"):
+        assert status_text({**base, "reason_code": code}) == f"Screening failed: {code}. Use Retry failed CVs."
 
 
 def test_pages_past_runs_list_is_pod_scoped_newest_first(fresh_db, client):

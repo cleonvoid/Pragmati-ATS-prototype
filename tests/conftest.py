@@ -1243,6 +1243,8 @@ LOW_TEXT = "Insufficient evidence: check this CV by hand"
 PAUSED_TEXT = "Not screened: AI paused"
 PAUSED_HALT = "Screening stopped: AI screening was paused"
 PAUSED_REFUSAL = "AI screening is paused for your company. Ask "  # + the tenant's switch role label + " to resume it."
+PROVIDER_STOPPED_REFUSAL = ("Screening was stopped because the AI service rejected our key or ran out of credit. "
+                            "Retry won't help; check the AI settings.")  # Hoang, Dec 10 (C-16-005)
 SWITCHERS = {"cb_hr_exec": "carbon_bank", "silico_delivery_lead": "silico"}  # FR-16-06: the role that may flip each tenant
 
 

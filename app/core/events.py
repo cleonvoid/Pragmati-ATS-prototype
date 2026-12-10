@@ -73,9 +73,10 @@ SEAT_REF_PATTERN = re.compile(r"ERP-SEAT-\d{4,6}")
 ERASE_REFUSALS = {"hire_exists", "bench_managed", "screening_in_progress"}  # app/core/erasure.py REFUSAL_MESSAGES
 ERASED_TABLES = {"candidates", "candidate_sources", "pod_notes", "import_rows", "shortlist_decisions", "shortlist_items",
                  "screening_results", "scoring_cache", "screening_runs", "hires"}
-# Row 16: ai_paused (the tenant's AI switch is off) refuses a Start, a Retry or a claim; nothing_to_retry refuses a Retry.
+# Row 16: ai_paused (the tenant's AI switch is off) refuses a Start, a Retry or a claim; nothing_to_retry and
+# provider_stopped (the run was halted by provider_auth or provider_credit) refuse a Retry.
 SCREENING_REFUSALS = {"no_criteria", "requisition_not_open", "no_candidates", "too_many_candidates", "ai_paused",
-                      "nothing_to_retry"}
+                      "nothing_to_retry", "provider_stopped"}
 SCREENING_OUTCOMES = {"scored", "insufficient_evidence"}
 HALT_REASONS = {"provider_auth", "provider_credit", "ai_paused"}
 FAULT_KINDS = {"none", "timeout", "http_500", "malformed", "low_confidence", "slow"}  # migration 021 repeats these
