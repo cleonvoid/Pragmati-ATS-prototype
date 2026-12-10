@@ -531,7 +531,7 @@ On a fresh seed everything is recent, so today's lines read `carbon_bank: due (d
 
 **Console:** `ai_screening_switched` {enabled}, `screening_refused` {code: ai_paused}, `scoring_run_halted` {reason: ai_paused}, `screening_retry_requested`, `screening_retried`.
 
-Walked over HTTP by `scripts/proof_16.sh` (steps 1–5, the refusals; a 20-CV run paused after 4 results). **UNVERIFIED** in a browser: the page stopping its refresh on its own.
+Walked over HTTP by `scripts/proof_16.sh` (steps 1–5, the refusals; a 20-CV run paused after 4 results). Checked in a browser by Hoang, Dec 10, 2026: the page stops refreshing on its own; Silico's run in another tab finishes.
 
 *Source: row 16. Proof 16.*
 
@@ -545,7 +545,7 @@ Walked over HTTP by `scripts/proof_16.sh` (steps 1–5, the refusals; a 20-CV ru
 
 **Failure path:** with `AI_SCORING` not `sim`, the drawer says "**Faults need AI_SCORING=sim; now: stand-in**" and shows no fault form.
 
-**UNVERIFIED** in a browser: how it looks, open/closed being remembered (pages and attributes were checked over HTTP and in tests).
+Checked in a browser by Hoang, Dec 10, 2026: opens and closes on every internal page, events land while open, no drawer or console on a guest link.
 
 *Source: row 16. Proof 16.*
 
@@ -564,7 +564,7 @@ Walked over HTTP by `scripts/proof_16.sh` (steps 1–5, the refusals; a 20-CV ru
 
 **Console:** `sim_fault_set` {kind, count}, `screening_failed`, `screening_retry_requested`, `screening_retried`.
 
-Walked over HTTP by `scripts/proof_16.sh` (timeout ×3 on 1 CV, Retry). **UNVERIFIED** in a browser: the 2 s status refresh.
+Walked over HTTP by `scripts/proof_16.sh` (timeout ×3 on 1 CV, Retry). Checked in a browser by Hoang, Dec 10, 2026 (timeout ×6 on 2 CVs: both fail, Retry scores both).
 
 *Source: row 16. Proof 16.*
 
@@ -578,7 +578,7 @@ Walked over HTTP by `scripts/proof_16.sh` (timeout ×3 on 1 CV, Retry). **UNVERI
 
 What the 7 are: `fixtures/demo/README.md`.
 
-Walked over HTTP by `scripts/proof_16.sh` with `AI_SCORING=sim` (6 badges, 1 withheld, 6 calls). **UNVERIFIED** with the stand-in.
+Walked over HTTP by `scripts/proof_16.sh` with `AI_SCORING=sim` (6 badges, 1 withheld, 6 calls). Checked in a browser by Hoang, Dec 10, 2026 (sim). **UNVERIFIED** with the stand-in.
 
 *Source: row 16. Proof 16.*
 
@@ -670,7 +670,7 @@ Before anything: `git log --oneline -1 release/final` and `git log --oneline -1 
 5. (Only if you want the proofs.) `scripts/run_proofs.sh` (5.1). They wipe the DB.
 6. `docker compose -p ats-fullapp exec app python -m app.seed --reset` (a proof leaves it freshly seeded already).
 7. `scripts/demo_activity.sh` **last** (about 10 s). It prints "demo_activity: done". It drives only real routes: the three board imports, a new Carbon Bank hire held by the lock then sent, the Silico roll-off of `ERP-ENG-138` and a Pod A placement for `ERP-ENG-100`. A second run on the same DB refuses ("this database already has its imports"): reset first if you must.
-8. Pre-flight, signed in as the HR exec: the **FDE Inspector** drawer shows **No fault** (press **Clear** if not), "Scorer: sim", and "AI screening: On" (Silico too: Delivery lead).
+8. Pre-flight: local `.env`: `AI_SCORING=sim` for the recording (faults need it). Signed in as the HR exec: the **FDE Inspector** drawer shows **No fault** (press **Clear** if not), "Scorer: sim", and "AI screening: On" (Silico too: Delivery lead).
 9. Open http://localhost:8000/impact and record. The lock is back on `auto`.
 
 Story cases it leaves untouched for you: `ERP-ENG-111` (roll off, Đặng Thanh Giang), `ERP-ENG-136` (two-pod placement, Huỳnh Bảo An), `ERP-ENG-137`, the three seeded hires, and the five task-2 candidates (imported by the script). Already used by the script, so don't show them as new: `ERP-ENG-138` (rolled off) and `ERP-ENG-100` (placed).
@@ -706,8 +706,8 @@ Story cases it leaves untouched for you: `ERP-ENG-111` (roll off, Đặng Thanh 
 6. A **clock-skew** 401 by hand.
 7. The "**couldn't be masked safely**" blind-CV message; importing the `cv_pii_board.py` file by hand.
 8. An **expired** guest link; a second link on one list.
-9. The **prompt-injection** flag in a browser (walked over HTTP by proof_16, 3.18); **live AI mode** (both live scripts; only `--dry-run` of the smoke one was run).
-13. Row 16 in a browser: the drawer, its open/closed memory, the 2 s fault status, a pause on camera (H-16-004-1, H-16-006-1/2, H-16-007-1). The recording from `release/final` (6.1, 6.2): not walked yet.
+9. **Live AI mode** (both live scripts; only `--dry-run` of the smoke one was run).
+13. Row 16: clicked through in a browser by Hoang on Dec 10 (H-16-004-1, H-16-006-1/2, H-16-007-1: PASS). The recording from `release/final` (6.1, 6.2): not walked yet.
 10. **B-24** is taken from the backlog notes, not reproduced.
 11. Per-proof PASS counts on main were not counted (`ALL PASS` was seen).
 12. The fake OpenRouter endpoint by hand.

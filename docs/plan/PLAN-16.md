@@ -1,6 +1,6 @@
 # PLAN-16: Demo controls (AI kill-switch, failure recovery, FDE Inspector, tricky CVs)
 
-**Status:** Proof — next: PROOF log (every AC), Hoang's browser checks H-16-004-1, H-16-006-1/2, H-16-007-1, then merge and freeze  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
+**Status:** Done — next: freeze (RUNBOOK 7.1), then H-16-009-1 on the hosted demo  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
 **Spec:** [SPEC-16](../spec/SPEC-16.md) (approved Dec 10) · **Branch:** `feat/16-demo-controls` (off `full-app`) · **Mode:** full workflow, Opus
 **Estimate:** about 10.5 h (C-001 90 m, C-002 60 m, C-003 90 m, C-004 90 m, C-005 75 m, C-006 75 m, C-007 45 m,
 C-008 20 m, C-009 75 m + reruns). Target end of Dec 11 (ICT): **tight**. Cut order if late (INTENT D9): C-005 (Retry) →
@@ -104,18 +104,18 @@ has no `tenant_ai_settings`: this row's pages are checked in tests and in the br
 - **H-16-004-1** As Carbon Bank HR exec, pause AI screening during a 20-CV run: the run page stops polling, shows "Screening
   stopped: AI screening was paused", scored rows stay, the rest read "Not screened: AI paused"; Silico Pod A's run in another
   tab finishes. ACs: AC-16-06, 07.
-  Result:
+  Result: PASS, Dec 10, 2026 (Hoang, browser)
 ### C-16-006 FDE Inspector (steps: `docs/plan/cards/C-16-006.md`, "Human checks")
 - **H-16-006-1** The drawer opens and closes on the requisitions, pool, imports and run pages; events land while it's open;
   a guest link page has no drawer and no console. ACs: AC-16-10.
-  Result:
+  Result: PASS, Dec 10, 2026 (Hoang, browser)
 - **H-16-006-2** Fault `timeout` ×3, screen 5 uncached CVs: 1 "Screening failed: timeout. Use Retry failed CVs.", 4 scored,
   no spinner left; Retry → 5 scored. ACs: AC-16-04, 09, 11.
-  Result:
+  Result: PASS, Dec 10, 2026 (Hoang, browser) — run as 2 uncached CVs with timeout ×6 (both fail, Retry → both scored): with 5 CVs and ×3 the retries spread the 3 failures so no CV ends failed
 ### C-16-007 Tricky CVs (steps: `docs/plan/cards/C-16-007.md`, "Human checks")
 - **H-16-007-1** Load sample, filter `TrickySample`, screen: 6 "possible instructions in CV" badges, 1 "Not screened: personal
   data left in the CV after masking (leftover_email)". ACs: AC-16-13.
-  Result:
+  Result: PASS, Dec 10, 2026 (Hoang, browser)
 ### C-16-009 Hosted demo (steps: `docs/plan/cards/C-16-009.md`, "Human checks")
 - **H-16-009-1** After merge and deploy with `.env.prod` updated: the drawer shows "Scorer: sim"; a fault and a pause work on
   `prats.uspark.space`; `sims.prats.uspark.space/` shows the landing page; `/sim/openrouter/faults` from outside is `404`.
@@ -123,10 +123,28 @@ has no `tenant_ai_settings`: this row's pages are checked in tests and in the br
   Result:
 
 ## PROOF log
+Dec 10, on `feat/16-demo-controls` at `26fe959`, demo DB with 021 and 022 (no ceiling). Full suite `1789 passed, 12 skipped`;
+`scripts/run_proofs.sh`: every proof 0 FAIL (PROOF-16 63 PASS; 14 and 15 rerun alone after their fixes: 62 and 90 PASS). Before the merge (env examples and docs only since): `1789 passed, 12 skipped`.
 | AC | Pass / fail | Evidence |
 | --- | --- | --- |
-| AC-16-01 … AC-16-16 | | |
+| AC-16-01 | pass | `test_sim_scorer.py` (prod + sim starts; + live refuses; `AI_SCORING=foo` refuses); proof_16 step 0 (app and worker run `AI_SCORING=sim`) |
+| AC-16-02 | pass | `test_sim_scorer.py` (selector posts to `SIM_URL` with `OPENROUTER_URL` set; openrouter.ai URL raises; socket guard 0 connections) |
+| AC-16-03 | pass | proof_16 step 6: model `sim-v1`, total cost 0, 0 reservations, ledger 0, `.live_spend.json` unchanged; `test_sim_scorer.py` |
+| AC-16-04 | pass | `test_sim_faults.py` (every kind ×3 on a 1-CV run); proof_16 step 4: timeout ×3 → `failed timeout`, the FR-16-05 text, plan used up, 0 cache rows; human checked: H-16-006-2 PASS (Dec 10) |
+| AC-16-05 | pass | proof_16 step 1: recruiter, Pod A, branch manager `403`; HR exec `303`, a repeat makes no event; app role with wrong `app.role` or another tenant: 0 rows; `test_ai_switch.py` |
+| AC-16-06 | pass | `test_ai_switch.py` race (wait shown) with timeout and slow; proof_16 step 3: 20 CVs, paused after 4, requests = scored, 16 `ai_paused`, 1 halt event, 0 open reservations, page `data-halted`, no polling. Human checked: H-16-004-1 PASS (Dec 10) |
+| AC-16-07 | pass | `test_ai_switch.py` other-tenant test; proof_16 step 1 (Silico stays on while Carbon Bank pauses). Human checked: H-16-004-1 PASS (Dec 10) |
+| AC-16-08 | pass | proof_16 step 2: Start while paused → `422 ai_paused`, no run; `test_ai_switch.py` (preview, `screening_refused`) |
+| AC-16-09 | pass | `test_screening_retry.py`; proof_16 step 3 (Retry while paused `409`; after resume 20 scored, halt cleared, 1 `screening_retried`) and step 4. Human checked: H-16-006-2 PASS (Dec 10) |
+| AC-16-10 | pass | `test_inspector.py` (off: 404 and the chrome unchanged; on: drawer on every internal page, never on guest pages; approvers console only). Human checked: H-16-006-1 PASS (Dec 10) |
+| AC-16-11 | pass (deploy open) | `test_inspector.py` (read back from sims, event, sims down `503`, no sims URL); proof_16 steps 4 and 6; Caddyfile test. Caddy `404` on the real host: H-16-009-1 (after the freeze) |
+| AC-16-12 | pass | `test_tricky_sample.py` (7 created, again 0 / 7 merged, byte-identical texts, the filter picks 7); proof_16 step 5 |
+| AC-16-13 | pass | proof_16 steps 5 and 7: 6 badges, 1 `leftover_email`, 6 requests, PII 0 in events and request bodies; `test_tricky_sample.py`. Human checked: H-16-007-1 PASS (Dec 10) |
+| AC-16-14 | pass (deploy open) | proof_16 step 6 (`:8001/` 200, both links, no fault link; persona sentence); `test_sims_landing.py`. Hosted: H-16-009-1 |
+| AC-16-15 | pass | `test_zz_no_pii_in_events.py` in the full suite (event coverage, tricky values in the scan); proof_16 step 7 |
+| AC-16-16 | pass | proof_16 0 FAIL; run_proofs 0 FAIL; HOW-TO 3.15–3.18 walked over HTTP by proof_16, browser parts checked by Hoang (H-16-004-1, H-16-006-1/2, H-16-007-1 PASS, Dec 10) |
+| Break it | pass | strangers on the switch `403` / 0 rows in SQL (step 1); another tenant aimed at in SQL: 0 rows; Retry while off refused; `/inspector/*` 404 without the flag, 403 for approvers (tests); a forced Ctrl-C mid-proof leaves app and worker on the normal env (shown by hand, Dec 10) |
 
 ## Done check
-- [ ] PROOF approved by the human.
-- [ ] `docs/guide/HOW-TO.md` updated for this row: section added or edited, new steps walked over HTTP, steps not walked marked UNVERIFIED, known issue added to the recording runbook box if the row adds one.
+- [x] PROOF approved by the human (Dec 10).
+- [x] `docs/guide/HOW-TO.md` updated for this row: section added or edited, new steps walked over HTTP, steps not walked marked UNVERIFIED, known issue added to the recording runbook box if the row adds one.
