@@ -7,7 +7,7 @@ Row 03 adds the Bench ERP router (app/sims/bench_erp.py).
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 
 from app.sims import bench_erp, openrouter, peoplecore
 from app.web.access_log import add_access_log
@@ -25,6 +25,24 @@ def invalid_request(request: Request, exc: RequestValidationError):
     """FastAPI's default 422 echoes the input it rejected. The simulators' bodies hold a code, never a value sent."""
     fields = [str(part) for e in exc.errors() for part in e["loc"][-1:]]
     return JSONResponse({"error": "invalid_request", "fields": fields}, status_code=422)
+
+
+# B-44: the bare sims host used to answer raw JSON 404. No link to /sim/openrouter/faults: Caddy blocks it from outside,
+# and fault controls live in the ATS's Inspector drawer (SPEC-16 FR-16-15).
+LANDING = """<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Pragmati simulators</title></head>
+<body><h1>Pragmati simulators</h1>
+<p>Stand-ins for the client systems the ATS talks to. Test data only.</p>
+<ul>
+  <li><a href="/sim/peoplecore">PeopleCore</a>: Carbon Bank's HR and payroll system (hand-offs, payroll lock)</li>
+  <li><a href="/sim/bench-erp">Bench ERP</a>: Silico's bench and placements (roll-offs)</li>
+</ul></body></html>
+"""
+
+
+@app.get("/", response_class=HTMLResponse, summary="Landing page: links to the simulators", tags=["sims"])
+def landing():
+    return LANDING
 
 
 @app.get("/healthz", summary="Liveness: 200 once the sims process is up", tags=["sims"])

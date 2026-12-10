@@ -111,10 +111,10 @@ The `week3-submission` tag and `main` are the same code (no commits between them
 | What | Full-app | Main (artifact10 / main-proof) |
 | --- | --- | --- |
 | Wipe everything and re-seed | `docker compose -p ats-fullapp exec app python -m app.seed --reset` | `docker compose exec app python -m app.seed --reset` (main-proof: add `-p main-proof`) |
-| Clear only Carbon Bank's hires, set the lock to `auto`, restore the 3 seeded hires; imports, notes and Silico survive | same, with `--reset-hires` | same, with `--reset-hires` (**UNVERIFIED on main**: only run on full-app) |
+| Clear only Carbon Bank's hires, set the lock to `auto`, restore the 3 seeded hires, clear the simulator's fault plan (full-app); imports, notes and Silico survive | same, with `--reset-hires` | same, with `--reset-hires` (**UNVERIFIED on main**: only run on full-app) |
 
 You see (after `--reset`): `seed loaded: {'candidates': 56, 'hires': 3, 'submittals': 6, 'pod_notes': 4, 'sim_bench_engineers': 40}`.
-You see (after `--reset-hires`): `reset-hires: removed N hires, … lock set to auto; 3 seeded hires restored; demo_reset event written`. The console then starts at that `demo_reset` event; tick **Show all** to see older ones. Nothing is ever deleted from events.
+You see (after `--reset-hires`): `reset-hires: removed N hires, … lock set to auto; fault plan cleared; 3 seeded hires restored; demo_reset event written` (full-app; main has no `fault plan cleared`). The console then starts at that `demo_reset` event; tick **Show all** to see older ones. Nothing is ever deleted from events.
 
 Starting the stack again (`up`) never wipes anything: the seed only loads into an empty database. Wipe only on purpose. Careful: every proof script except proof_02 wipes the demo DB (section 5).
 
@@ -154,8 +154,8 @@ The console and `/impact` behave as on the laptop.
 
 Checked on the real server by Hoang (Dec 10, 2026): HTTPS and the login box on both names, the persona picker, a guest
 link opening without the password. `scripts/proof_deploy.sh` checks the rest on the Mac. The sims' bare
-`https://sims.prats.uspark.space/` answers raw JSON `{"detail":"Not Found"}`: open `/sim/peoplecore` or
-`/sim/bench-erp` (B-44).
+`https://sims.prats.uspark.space/` shows the "Pragmati simulators" page with links to PeopleCore and Bench ERP (B-44,
+full-app from row 16; **UNVERIFIED** on the server until the next deploy).
 
 Source: chore/deploy.
 
@@ -544,7 +544,7 @@ Directory reads (is this ID already a worker?) work even while locked. The sim's
 ### 4.3 Fake OpenRouter
 Lives on the same port (`/chat/completions`) and is used only by the automated tests. No page, nothing to click. **UNVERIFIED** by hand.
 
-Fault injection (full-app, `DEMO_INSPECTOR=1` and `AI_SCORING=sim`; set from the FDE Inspector drawer) is **global**: one fault plan in the simulator for both demo tenants, so a fault set as Silico also fails Carbon Bank's next calls. `--reset` (and `scripts/demo_reset.sh`) clears it; `--reset-hires` does not: press **Clear** in the drawer.
+Fault injection (full-app, `DEMO_INSPECTOR=1` and `AI_SCORING=sim`; set from the FDE Inspector drawer) is **global**: one fault plan in the simulator for both demo tenants, so a fault set as Silico also fails Carbon Bank's next calls. Every reset clears it (`--reset` and `scripts/demo_reset.sh` re-migrate; `--reset-hires` sets it back to none and says `fault plan cleared`): the drawer then reads **No fault**.
 
 ---
 
@@ -598,7 +598,8 @@ The recording is done on **main**, checked out in the artifact10 folder (project
 5. (Only if you want the proofs.) `scripts/proof_01.sh` … `proof_07.sh`. They wipe the DB.
 6. `docker compose exec app python -m app.seed --reset` if the DB has leftovers (a proof leaves it freshly seeded already).
 7. `scripts/demo_activity.sh` **last** (about 10 s). It prints "demo_activity: done". It drives only real routes: the three board imports, a new Carbon Bank hire held by the lock then sent, the Silico roll-off of `ERP-ENG-138` and a Pod A placement for `ERP-ENG-100`. A second run on the same DB refuses ("this database already has its imports"): reset first if you must.
-8. Open http://localhost:8000/impact and record. The lock is back on `auto`.
+8. (full-app with `DEMO_INSPECTOR=1` only) Open the **FDE Inspector** drawer: it shows **No fault**. If not, press **Clear**.
+9. Open http://localhost:8000/impact and record. The lock is back on `auto`.
 
 Story cases it leaves untouched for you: `ERP-ENG-111` (roll off, Đặng Thanh Giang), `ERP-ENG-136` (two-pod placement, Huỳnh Bảo An), `ERP-ENG-137`, the three seeded hires, and the five task-2 candidates (imported by the script). Already used by the script, so don't show them as new: `ERP-ENG-138` (rolled off) and `ERP-ENG-100` (placed).
 
