@@ -22,11 +22,8 @@ from app.ports import DirectoryUnavailable
 from app.web.auth import Persona
 from app.web.routes import current_persona, templates
 
-def switch_view(conn, persona: Persona) -> dict | None:
-    """The switch line (requisitions page, Inspector drawer): its state, and whether this persona holds the control.
-    None before migration 021 is applied."""
-    if not ai_switch.installed(conn):  # CEILING-SHORTCUT-16: no line without 021
-        return None
+def switch_view(conn, persona: Persona) -> dict:
+    """The switch line (requisitions page, Inspector drawer): its state, and whether this persona holds the control."""
     return {"enabled": ai_switch.is_enabled(conn),
             "can_switch": persona.role == tenant_config.ai_switch_role(persona.tenant_id)}
 

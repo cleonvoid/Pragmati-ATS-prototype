@@ -9,7 +9,7 @@ from app import settings
 
 MISSING_KEY = "AI_SCORING_LIVE=1 but OPENROUTER_API_KEY is not set"
 SIM_AND_LIVE = "AI_SCORING=sim and AI_SCORING_LIVE=1 together: pick one"
-LIVE_IN_PROD = "DEPLOY_ENV=prod allows only the stand-in: unset AI_SCORING_LIVE and OPENROUTER_API_KEY"
+LIVE_IN_PROD = "DEPLOY_ENV=prod allows the stand-in or sim, never live: unset AI_SCORING_LIVE and OPENROUTER_API_KEY"
 
 
 def under_pytest() -> bool:

@@ -7,13 +7,7 @@ from app.core.events import emit
 TENANT = "nullif(current_setting('app.tenant_id', true), '')"
 
 
-def installed(conn) -> bool:  # CEILING-SHORTCUT-16: the demo DB is held at 020 until PROOF-16, without migration 021
-    return conn.execute("select to_regclass('tenant_ai_settings') is not null").fetchone()[0]  # CEILING-SHORTCUT-16
-
-
 def is_enabled(conn) -> bool:
-    if not installed(conn):  # CEILING-SHORTCUT-16: no switch yet, so AI screening is on, exactly as in row 15
-        return True  # CEILING-SHORTCUT-16
     row = conn.execute(f"select screening_enabled from tenant_ai_settings where tenant_id = {TENANT}").fetchone()
     return bool(row and row[0])
 

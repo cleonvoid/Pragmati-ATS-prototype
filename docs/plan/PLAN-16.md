@@ -1,6 +1,6 @@
 # PLAN-16: Demo controls (AI kill-switch, failure recovery, FDE Inspector, tricky CVs)
 
-**Status:** Building (C-16-009) — next: `proof_16.sh` (trap-restored sim worker), `run_proofs.sh`, `proof_15` wording, HOW-TO, runbook  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
+**Status:** Proof — next: PROOF log (every AC), Hoang's browser checks H-16-004-1, H-16-006-1/2, H-16-007-1, then merge and freeze  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
 **Spec:** [SPEC-16](../spec/SPEC-16.md) (approved Dec 10) · **Branch:** `feat/16-demo-controls` (off `full-app`) · **Mode:** full workflow, Opus
 **Estimate:** about 10.5 h (C-001 90 m, C-002 60 m, C-003 90 m, C-004 90 m, C-005 75 m, C-006 75 m, C-007 45 m,
 C-008 20 m, C-009 75 m + reruns). Target end of Dec 11 (ICT): **tight**. Cut order if late (INTENT D9): C-005 (Retry) →
@@ -86,7 +86,7 @@ has no `tenant_ai_settings`: this row's pages are checked in tests and in the br
 | C-16-006 | FDE Inspector drawer, `/inspector/*` with server-side fault calls, flag gating, Caddy block, env | 10, 11 | `test_inspector.py` pass; base HTML unchanged with the flag off | done | opus |
 | C-16-007 | Tricky CVs file + Load sample button, PII scan values | 12, 13 | `test_tricky_sample.py` pass; events PII scan 0 | done | sonnet |
 | C-16-008 | B-44 sims landing page, persona page wording | 14 | `test_sims_landing.py` pass; `curl localhost:8001/` 200 | done | sonnet |
-| C-16-009 | `proof_16.sh` (trap-restored sim worker), `run_proofs.sh`, `proof_15` wording, HOW-TO, runbook | 16, 03, 06, 13 | `proof_16.sh` 0 FAIL, worker back in standin after a forced failure; full suite (shared script) | todo | sonnet |
+| C-16-009 | `proof_16.sh` (trap-restored sim worker), `run_proofs.sh`, `proof_15` wording, HOW-TO, runbook | 16, 03, 06, 13 | `proof_16.sh` 0 FAIL, worker back in standin after a forced failure; full suite (shared script) | done | sonnet |
 
 ## Trace check
 - [x] Every AC has at least one card (AC-16-01…16).

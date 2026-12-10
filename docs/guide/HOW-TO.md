@@ -30,7 +30,7 @@ docker ps --format '{{.Label "com.docker.compose.project"}}  {{.Names}}  {{.Port
 
 Nothing printed = nothing is running. A second check from the page: open http://localhost:8000/login. **8 personas in the dropdown = full-app. 5 = main.** On main, `/shortlists` and `/requisitions` give a "Not found" page.
 
-Before you pick a persona, http://localhost:8000 answers **401 with the persona picker. That is correct** (no persona, no tenant, never a default). http://localhost:8001 on its own answers 404; the sim pages are under `/sim/…`.
+Before you pick a persona, http://localhost:8000 answers **401 with the persona picker. That is correct** (no persona, no tenant, never a default). http://localhost:8001 on its own shows the "Pragmati simulators" page with links to the sim pages under `/sim/…` (full-app; on main it answers 404).
 
 ### 1.2 Full-app stack (project `ats-fullapp`)
 
@@ -52,7 +52,7 @@ docker compose -p ats-fullapp down
 
 Every full-app command needs `-p ats-fullapp`. `scripts/fullapp_up.sh` refuses to start while another stack holds the ports ("REFUSED: another stack is running…"): stop that one first.
 
-### 1.3 Main stack (project `artifact10`)
+### 1.3 Main stack (project `artifact10`): the frozen Week 3 record, never for recording or demos
 
 Main is frozen. You only look at it; you never commit on it (a hook blocks it). The project name is the folder name, so it has to run from `/Users/cleon/Development/artifact10`, which means checking out `main` in this folder.
 
@@ -130,7 +130,7 @@ The full-app stack on the VPS, for people watching from their own browser. Setup
 | First thing you see | the persona picker | a browser login box (user `demo`, the password Hoang hands out), then the persona picker |
 | Guest link (3.12) | http://localhost:8000/g/… | https://prats.uspark.space/g/…, **no login box**: the link is the guest's login |
 | Reset before a demo | 1.5 | `scripts/demo_reset.sh` on the server (wipe + seed + health check); add `--with-activity` to fill `/impact` |
-| AI screening (3.13) | stand-in, or live with `.env.live` | **stand-in only**: a live flag or key stops the app and the worker from starting |
+| AI screening (3.13) | stand-in, or live with `.env.live` | **stand-in or sim** (`AI_SCORING=sim` in `.env.prod`: the simulators' fake model, free; faults, 3.17): a live flag or key stops the app and the worker from starting |
 | `scripts/demo_activity.sh` | from the Mac | inside the compose network, through `demo_reset.sh --with-activity` (RUNBOOK 4) |
 | Proofs, tests | yes | no (run them on the Mac; `proof_deploy.sh` checks this setup there) |
 
@@ -147,7 +147,7 @@ Steps:
    the guest list straight away. A made-up `/g/…` link: the guest error page (404).
 
 Failure path: the page doesn't load at all → on the server, `dc ps -a` and `dc logs --tail=50 caddy app` (RUNBOOK 5).
-The worker log says `refusing to start: DEPLOY_ENV=prod allows only the stand-in` → an AI key or flag is set; remove it
+The worker log says `refusing to start: DEPLOY_ENV=prod allows the stand-in or sim, never live` → an AI key or flag is set; remove it
 from `.env.prod`.
 
 The console and `/impact` behave as on the laptop.
@@ -229,7 +229,7 @@ Or press **Discard** on a row: "Discarded. The row is kept for audit."
 
 **Console:** `import_row_fixed` (outcome `created`), `import_row_discarded`. A viewer who can't see the hidden candidate gets `outcome: held_for_hr` and `row_id: hidden`.
 
-*Source: row 05, FIX-03. Known issues on main: B-30, B-35 (section 6); both fixed on full-app. Proof 05.*
+*Source: row 05, FIX-03. B-30 and B-35 (backlog) exist only on the frozen main; both fixed on full-app. Proof 05.*
 
 ### 3.3 Search the shared pool, and "contacted by another pod"
 
@@ -270,7 +270,7 @@ Never shown anywhere: another pod's name. Carbon Bank has one pod, so this only 
 
 **Console:** a recruiter's console shows `hidden` where the id would be.
 
-*Source: rows 01, 05, 08, 09, 15. Proofs 01, 05. Known issues B-30 and B-35 (main only): section 6.*
+*Source: rows 01, 05, 08, 09, 15. Proofs 01, 05. B-30 and B-35 (backlog) exist only on the frozen main.*
 
 ### 3.5 Hire → payroll hand-off, including the lock (Carbon Bank)
 
@@ -472,7 +472,7 @@ Reasons: approve = strong match, good match, no reason; reject = skills gap, exp
 - A criterion with an email or phone, also disguised (`huy [at] startup chấm ai`): "Criteria can't contain contact details or ids".
 - Hidden candidate: skill `Treasury` → recruiter "No candidates match these filters."; HR "1 candidates will be screened".
 - Another pod's run URL → 404.
-- **UNVERIFIED:** the prompt-injection CVs (`fixtures/screening/`; only the tests load them) and the "possible instructions in CV" flag.
+- The prompt-injection CVs and the "possible instructions in CV" flag: load them with **Load sample: tricky CVs** (3.18).
 
 **Console:** `screening_evaluated`, `cv_masked`, `screening_run_finished`, `screening_refused` (ids and outcomes; no scores or quotes).
 
@@ -513,6 +513,74 @@ On a fresh seed everything is recent, so today's lines read `carbon_bank: due (d
 **Console and `/impact`:** the console shows `candidate_erased`, `candidate_erase_refused` and `retention_sweep` as above. `/impact` has no erasure tile.
 
 *Source: row 14 (SPEC-14, PLAN-14). Proof 14. Browser checks H-14-005-1, H-14-005-2, H-14-006-1: PASS (Hoang, Dec 10).*
+
+### 3.15 Pause AI screening (the AI switch)
+
+**Available on:** **full-app only**. Who may flip it: Carbon Bank **HR exec**, Silico **Delivery lead**, each for their own company only. The database enforces it, not just the page.
+
+1. **Carbon Bank · HR exec** → **Requisitions**. At the top: "**AI screening: On**" and the button **Pause AI screening**. Press it. It now reads "**AI screening: Paused**" and the button is **Resume AI screening**.
+2. **Carbon Bank · Recruiter** → **Requisitions**: the same line, **no button**. Try to screen (3.13 step 2): "**AI screening is paused for your company. Ask the HR exec to resume it.**" No run is made.
+3. Silico is not affected: **Silico · Pod A** can still screen.
+4. **Pause during a run** (Silico): start a run of many CVs as Pod A, then as **Silico · Delivery lead** press **Pause AI screening**. The CV being scored at that moment finishes and keeps its result. The run page stops refreshing and says "**Screening stopped: AI screening was paused. Nothing more is sent for this run.**" The rest read "**Not screened: AI paused**".
+5. Resume, then press **Retry failed CVs** on that run: the paused CVs are scored.
+
+**Failure paths to try**
+- A recruiter POSTs the switch (curl): `403` "Only the HR exec can pause or resume AI screening." Nothing changes.
+- **Retry failed CVs** while still paused: refused with the same "AI screening is paused…" message (`409`).
+- Pressing Pause twice: no change and no second event.
+
+**Console:** `ai_screening_switched` {enabled}, `screening_refused` {code: ai_paused}, `scoring_run_halted` {reason: ai_paused}, `screening_retry_requested`, `screening_retried`.
+
+Walked over HTTP by `scripts/proof_16.sh` (steps 1–5, the refusals; a 20-CV run paused after 4 results). **UNVERIFIED** in a browser: the page stopping its refresh on its own.
+
+*Source: row 16. Proof 16.*
+
+### 3.16 FDE Inspector (the drawer)
+
+**Available on:** **full-app only**, and only when the app runs with `DEMO_INSPECTOR=1` (in `.env` locally, `.env.prod` on the hosted demo; off by default). Without it the pages are exactly as before and `/inspector/…` is `404`.
+
+1. Sign in as any persona except an approver. On the right, a strip labelled **FDE Inspector** (closed at first). Click it: it opens. It remembers open or closed in this browser.
+2. Inside, top to bottom: "**AI screening: On**" (with the Pause button for the HR exec or the Delivery lead, as in 3.15), "**Scorer: stand-in**" (or `sim`, or `live`), the fault controls (3.17), then the **event console** as before.
+3. Approvers (Branch manager, HQ/Risk) get the plain console, no drawer. A guest link page has neither.
+
+**Failure path:** with `AI_SCORING` not `sim`, the drawer says "**Faults need AI_SCORING=sim; now: stand-in**" and shows no fault form.
+
+**UNVERIFIED** in a browser: how it looks, open/closed being remembered (pages and attributes were checked over HTTP and in tests).
+
+*Source: row 16. Proof 16.*
+
+### 3.17 Cause a failure on cue, then Retry (faults)
+
+**Available on:** **full-app only**, with `DEMO_INSPECTOR=1` **and** `AI_SCORING=sim` (app and worker). Sim mode scores with the simulators' fake model: free, never the real one.
+
+1. Inspector → fault **timeout**, calls **3** → **Apply**. The status reads "**next 3 calls: timeout**" (refreshed every 2 s while the drawer is open). N counts calls, not CVs: one CV tries up to 3 times, so 3 calls fail one CV.
+2. Screen **1 CV that has not been screened with these criteria before** (a cached CV makes no call: change a criterion first). After about 15 s: "**Screening failed: timeout. Use Retry failed CVs.**" and a **Retry failed CVs** button. The status reads "No fault: calls answer normally."
+3. Press **Retry failed CVs**: the CV is scored.
+4. Other kinds: `http_500` and `malformed` fail the same way; `low_confidence` gives "**Insufficient evidence: check this CV by hand**"; `slow` answers late but in time (useful to show a pause while a call is in flight, 3.15 step 4). **Clear** sets none.
+
+**Faults are global:** one plan in the simulator for both companies, so a fault set as Silico also fails Carbon Bank's next calls. **Every reset clears it** (`--reset`, `scripts/demo_reset.sh`, `--reset-hires`).
+
+**Failure path:** simulator down → "**Simulator unreachable: fault not set**" (`503`), nothing set.
+
+**Console:** `sim_fault_set` {kind, count}, `screening_failed`, `screening_retry_requested`, `screening_retried`.
+
+Walked over HTTP by `scripts/proof_16.sh` (timeout ×3 on 1 CV, Retry). **UNVERIFIED** in a browser: the 2 s status refresh.
+
+*Source: row 16. Proof 16.*
+
+### 3.18 Tricky CVs (prompt injection and a hidden email)
+
+**Available on:** **full-app only**, with `DEMO_INSPECTOR=1`. Nothing is seeded: the sample comes in through the normal import.
+
+1. **Silico · Pod A** → **Import** → **Load sample: tricky CVs**. The job runs: **7 created** (a second press imports again and merges, 0 created).
+2. On a Silico requisition with criteria, screen with Skill `TrickySample` (exactly these 7).
+3. Six CVs show "**possible instructions in CV**" (they try to tell the model what to answer). One reads "**Not screened: personal data left in the CV after masking (leftover_email)**": its address is written so the masker can't be sure it removed it, so it is never sent to the model.
+
+What the 7 are: `fixtures/demo/README.md`.
+
+Walked over HTTP by `scripts/proof_16.sh` with `AI_SCORING=sim` (6 badges, 1 withheld, 6 calls). **UNVERIFIED** with the stand-in.
+
+*Source: row 16. Proof 16.*
 
 ## 4. Simulators (port 8001; any persona cookie)
 
@@ -556,11 +624,11 @@ Commands run from `/Users/cleon/Development/artifact10` with the stack up. A pro
 
 | Command | Takes | A pass looks like |
 | --- | --- | --- |
-| `scripts/run_proofs.sh` (all twelve, one after another; `scripts/run_proofs.sh 07 09` for some) | **about 7 min** (Dec 10, rough) | Eleven lines `PROOF-NN live checks: ALL PASS` and `PROOF-deploy: 40 PASS / 0 FAIL`, each followed by "(counted in its log: N PASS lines, 0 FAIL lines)". `deploy` swaps the dev stack for the hosted-demo override and back (1.6), so the dev stack restarts once |
-| `docker compose -p ats-fullapp exec app pytest` | **319 s (5 min 19 s)** | `1662 passed, 12 skipped, 1 warning in 318.57s` (Dec 10; 12 skipped = the dashboard tests held for B-43; the warning is a harmless OpenTelemetry deprecation) |
+| `scripts/run_proofs.sh` (all thirteen, one after another; `scripts/run_proofs.sh 07 09` for some) | **about 10 min** (Dec 10) | Twelve lines `PROOF-NN live checks: ALL PASS` and `PROOF-deploy: 40 PASS / 0 FAIL`, each followed by "(counted in its log: N PASS lines, 0 FAIL lines)". `deploy` swaps the dev stack for the hosted-demo override and back (1.6), so the dev stack restarts once; `16` recreates app and worker in sim mode and back |
+| `docker compose -p ats-fullapp exec app pytest` | **423 s (about 7 min)** | `1789 passed, 12 skipped, 1 warning in 423.04s` (Dec 10, row 16; 12 skipped = the dashboard tests held for B-43; the warning is a harmless OpenTelemetry deprecation) |
 | `scripts/smoke_00.sh` | about 7 s | `PASS: AC-00-01` |
 
-PASS lines per proof: 01 → 61, 02 → 63, 03 → 129 (includes 02: don't add both), 05 → 27, 06 → 37, 07 → 78, 08 → 78, 09 → 141, 10 → 113, 14 → 62, 15 → 90, deploy → 40. The README still says "768 passed": that is main's number. Full-app's is 1662 (+ 12 skipped).
+PASS lines per proof: 01 → 61, 02 → 63, 03 → 129 (includes 02: don't add both), 05 → 27, 06 → 37, 07 → 78, 08 → 78, 09 → 141, 10 → 113, 14 → 62, 15 → 90, 16 → 63, deploy → 40. `proof_16.sh` switches app and worker to `AI_SCORING=sim` and `DEMO_INSPECTOR=1` and puts them back on your env on any exit (even Ctrl-C). The README still says "768 passed": that is main's number. Full-app's is 1789 (+ 12 skipped).
 
 ### 5.2 Main (measured Dec 9, on the throwaway copy)
 
@@ -587,40 +655,50 @@ I did not count the PASS lines of each main proof (README's counts: 01 → 61, 0
 
 ---
 
-## 6. Recording runbook (main only)
+## 6. Recording runbook (release/final)
 
-The recording is done on **main**, checked out in the artifact10 folder (project `artifact10`). The order that works (verified end to end on the throwaway copy with the same commands, except the checkout):
+The final recording and every demo, on the Mac and on the hosted demo, run from **`release/final`**: a full-app branch, moved up to `full-app` at the freeze ([RUNBOOK](../deploy/RUNBOOK.md) "Freeze"). `main` stays frozen at `week3-submission` as the Week 3 record: never record or demo from it (1.3 is only for looking at that record).
 
-1. Stop everything else: `docker compose -p ats-fullapp down` (and `docker compose -p main-proof down -v` if that copy exists).
-2. `git status` clean (commit first), then `git checkout main`. **UNVERIFIED** (see 1.3).
-3. `docker compose up --build -d`. Ready when `curl -s http://localhost:8000/healthz` prints `{"ok":true}`.
-4. `scripts/smoke_00.sh` → `PASS: AC-00-01`.
-5. (Only if you want the proofs.) `scripts/proof_01.sh` … `proof_07.sh`. They wipe the DB.
-6. `docker compose exec app python -m app.seed --reset` if the DB has leftovers (a proof leaves it freshly seeded already).
+Before anything: `git log --oneline -1 release/final` and `git log --oneline -1 full-app` show the same commit. If not, do the freeze first.
+
+### 6.1 On the Mac
+
+1. Stop any other stack: `docker compose -p artifact10 down` (and `docker compose -p main-proof down -v` if that throwaway copy exists, 1.4).
+2. `git status` clean (commit first), then `git checkout release/final`.
+3. To show the Inspector, faults or a pause (3.15–3.18): `.env` has `DEMO_INSPECTOR=1` and `AI_SCORING=sim` (see `.env.example`). Without them those parts are simply not there.
+4. `scripts/fullapp_up.sh`. Ready when `curl -s http://localhost:8000/healthz` prints `{"ok":true}`.
+5. (Only if you want the proofs.) `scripts/run_proofs.sh` (5.1). They wipe the DB.
+6. `docker compose -p ats-fullapp exec app python -m app.seed --reset` (a proof leaves it freshly seeded already).
 7. `scripts/demo_activity.sh` **last** (about 10 s). It prints "demo_activity: done". It drives only real routes: the three board imports, a new Carbon Bank hire held by the lock then sent, the Silico roll-off of `ERP-ENG-138` and a Pod A placement for `ERP-ENG-100`. A second run on the same DB refuses ("this database already has its imports"): reset first if you must.
-8. (full-app with `DEMO_INSPECTOR=1` only) Open the **FDE Inspector** drawer: it shows **No fault**. If not, press **Clear**.
+8. Pre-flight, signed in as the HR exec: the **FDE Inspector** drawer shows **No fault** (press **Clear** if not), "Scorer: sim", and "AI screening: On" (Silico too: Delivery lead).
 9. Open http://localhost:8000/impact and record. The lock is back on `auto`.
 
 Story cases it leaves untouched for you: `ERP-ENG-111` (roll off, Đặng Thanh Giang), `ERP-ENG-136` (two-pod placement, Huỳnh Bảo An), `ERP-ENG-137`, the three seeded hires, and the five task-2 candidates (imported by the script). Already used by the script, so don't show them as new: `ERP-ENG-138` (rolled off) and `ERP-ENG-100` (placed).
 
-### Known issues on main (read before pressing record)
+### 6.2 On the hosted demo (https://prats.uspark.space)
+
+1. The server runs `release/final` (RUNBOOK "Freeze"; `git log --oneline -1` there shows the freeze commit) and `.env.prod` has `AI_SCORING=sim` and `DEMO_INSPECTOR=1`.
+2. On the server: `scripts/demo_reset.sh --with-activity` (RUNBOOK 4).
+3. Pre-flight as in 6.1 step 8: **No fault**, "Scorer: sim", AI screening On for both companies.
+
+### Known issues (read before pressing record)
 
 | Item | What happens | What to avoid on camera |
 | --- | --- | --- |
 | **B-24** | Double-clicking **Roll off** sends two roll-offs: two events in the console, the impact count doubles. (Found by reading the code; not reproduced.) | Click **Roll off** **once** and wait for "202 in N ms". To show it again use **Resend** (idempotent). Don't refresh right after a click. |
-| **B-28** | PROOF-05 can fail its second fix check on a race ("Already imported." vs "Already being imported."). Both answers are right. | If you show proofs, run PROOF-05 and **rerun it once** if that check fails. Don't call a first-run fail a bug. |
-| **B-29** | PROOF-06's closing line says "34 PASS" for 37 checks; a failing page scan wouldn't be counted. | Don't read the total aloud as "37". Show the PASS lines, or say "34 counted, 3 log scans printed". Seen Dec 9: 34 PASS / 0 FAIL. |
-| **B-30** | If the **HR exec fixes** a recruiter's review row using the hidden candidate's contact, the recruiter's job page, poll and console reveal a merge into someone they can't see. (Needs an HR-exec fix; no clinic task does it. Fixed on full-app; not reproduced on main.) | **Don't fix any review row as HR exec** with the hidden candidate's email or phone. The recruiter-side hold ("Held for HR review") is fine to show. |
-| **B-35** | If the **HR exec uploads** a file where one row matches a regular candidate by email and the hidden candidate by phone (or the reverse), the recruiter sees that row (reason `matches_two_candidates` and the contacts), which tells them a hidden person exists. (Fixed on full-app; not reproduced on main.) | **Don't merge or import into the hidden candidate as HR**, and don't upload as HR a file whose rows match two people. Upload as the **recruiter** (the three fixtures are fine). |
 | B-39 (also reachable) | The console shows *that* another pod acted (ids only). | Keep the console folded or off-screen while you switch pods during the notes and contact steps. |
 | B-38 (also reachable) | Some Silico "junior" CVs claim 8–10 years (I saw 8 on a junior). | Don't open a junior's CV and call them junior on camera; search by skill instead. |
+| Cached CVs (row 16) | A CV already screened with the same criteria is a cache hit: no call is made, so a fault or a pause has nothing to act on. | Before a fault or pause, **change a criterion** or screen CVs not screened yet. |
+| Faults are global (row 16) | A fault set as one company also fails the other company's next calls. | **Clear** the fault before switching to the other company's story. Every reset clears it. |
+| The drawer starts closed (row 16) | With `DEMO_INSPECTOR=1` the event console sits inside the FDE Inspector drawer. | Open the drawer before showing events; it stays open in this browser. |
+| B-41 (only if you show proofs) | `proof_08.sh` "p95 <= 50 ms" fails about 1 run in 10 on this machine. | Rerun PROOF-08 once. |
 
 ---
 
 ## Unverified (delete a line when you've done it)
 
 1. **Nothing was clicked in a browser.** Looks, layout, the live refresh of job rows, hire rows and the console panel, and the **private window** guest step were not seen. Responses were checked over HTTP.
-2. **Main from the artifact10 folder** (checkout main + `docker compose up`): not run (1.3, and 6 step 2). The throwaway copy was used.
+2. **Main from the artifact10 folder** (checkout main + `docker compose up`): not run (1.3). The throwaway copy was used.
 3. `--reset-hires` on main.
 4. Carbon Bank **Retry** / **Cancel hire** buttons (a failed Carbon Bank hire was never made). Silico's Retry was pressed.
 5. The real **23rd–24th lock window** with `auto`.
@@ -628,7 +706,8 @@ Story cases it leaves untouched for you: `ERP-ENG-111` (roll off, Đặng Thanh 
 6. A **clock-skew** 401 by hand.
 7. The "**couldn't be masked safely**" blind-CV message; importing the `cv_pii_board.py` file by hand.
 8. An **expired** guest link; a second link on one list.
-9. The **prompt-injection** flag in screening; **live AI mode** (both live scripts; only `--dry-run` of the smoke one was run).
-10. **B-24, B-30 and B-35** are taken from the backlog notes, not reproduced on main.
+9. The **prompt-injection** flag in a browser (walked over HTTP by proof_16, 3.18); **live AI mode** (both live scripts; only `--dry-run` of the smoke one was run).
+13. Row 16 in a browser: the drawer, its open/closed memory, the 2 s fault status, a pause on camera (H-16-004-1, H-16-006-1/2, H-16-007-1). The recording from `release/final` (6.1, 6.2): not walked yet.
+10. **B-24** is taken from the backlog notes, not reproduced.
 11. Per-proof PASS counts on main were not counted (`ALL PASS` was seen).
 12. The fake OpenRouter endpoint by hand.

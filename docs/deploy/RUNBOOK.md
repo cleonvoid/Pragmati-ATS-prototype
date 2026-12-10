@@ -8,14 +8,15 @@ For: Hoang, at a terminal on the server. Every block is copy-paste. What you sho
   leads to (`/guest…`, the decision form, `/static/…`) skip the login, because the link's own token is the guest's login.
   A wrong or expired token gets the app's own 404/410, never another page.
 - Nothing else is open to the internet: the app, sims and database publish no port.
-- AI screening is the **stand-in only**. With `AI_SCORING_LIVE=1` or any `OPENROUTER_API_KEY`, the app and the worker
-  refuse to start.
+- AI screening is the **stand-in or sim** (`AI_SCORING=sim`: the simulators' fake model, free, faults on cue). Never live:
+  with `AI_SCORING_LIVE=1` or any `OPENROUTER_API_KEY`, the app and the worker refuse to start.
+- **From the freeze on, the server runs `release/final`** (section 7.1), the branch the final recording and demos use.
 - Files: `docker-compose.prod.yml` (the override), `Caddyfile`, `.env.prod.example`, `scripts/demo_reset.sh`.
 
 **Checked on the Mac on Dec 10, 2026** by `scripts/proof_deploy.sh` (part of `scripts/run_proofs.sh`): this override, the
 real hostnames through `curl --resolve`, Caddy's internal certificates. **On the real server** (Hoang, Dec 10, 2026):
 HTTPS and the login box on both names, the persona picker, a guest link opening without the password. The sims' bare
-`/` answers raw JSON `{"detail":"Not Found"}`: use `/sim/peoplecore` or `/sim/bench-erp` (backlog B-44).
+`/` shows the "Pragmati simulators" landing page from row 16 on (B-44; **UNVERIFIED** on the server until the freeze deploy).
 
 Sized for Ubuntu with 2 vCPU and 2 GB of RAM. The whole stack used about 200 MB idle when tested.
 
@@ -273,6 +274,43 @@ seed. If `.env.prod.example` changed (`git diff HEAD@{1} -- .env.prod.example`),
 
 ---
 
+### 7.1 Freeze: the final release (`release/final`)
+
+Once, when the last row is done. From then on the server **tracks `release/final`**, not `full-app`: in section 7 read
+`git checkout release/final` for `git checkout full-app`.
+
+On the Mac (after the last row's PROOF is OK'd):
+
+~~~bash
+git checkout full-app
+git merge --no-ff feat/NN-name          # the last row's branch, as every row is merged
+git push origin full-app
+git checkout release/final
+git merge --ff-only full-app            # a fast-forward: release/final is already inside full-app
+git push origin release/final
+git log --oneline -1 release/final      # the same commit as full-app
+~~~
+
+`--ff-only` refuses if `release/final` ever got a commit of its own: stop and look, don't force it.
+
+On the server (copy any new variable from `.env.prod.example` into `.env.prod` first, e.g. `AI_SCORING=sim`,
+`DEMO_INSPECTOR=1`):
+
+~~~bash
+cd ~/Pragmati-ATS-prototype
+git fetch origin
+git checkout release/final
+git pull --ff-only
+git log -1 --oneline        # the freeze commit
+dc up --build -d
+scripts/demo_reset.sh --with-activity
+~~~
+
+You see what sections 3 and 4 show. Then the pre-flight in the guide (HOW-TO 6.2): the Inspector shows **No fault** and
+"Scorer: sim". **UNVERIFIED**: not run yet.
+
+---
+
 ## 8. Stop, restart, reboot
 
 ~~~bash
@@ -292,7 +330,8 @@ nothing.
   It shows that one shortlist, masked (row 09).
 - **The persona cookie** is `Domain=prats.uspark.space; Secure; HttpOnly`: it reaches `sims.prats.uspark.space` and
   is only sent over HTTPS.
-- **Live AI mode is impossible here on purpose.** `refusing to start: DEPLOY_ENV=prod allows only the stand-in` in the
+- **Faults (row 16) are global** and every reset clears them (`demo_reset.sh` and `--reset-hires` too).
+- **Live AI mode is impossible here on purpose.** `refusing to start: DEPLOY_ENV=prod allows the stand-in or sim, never live` in the
   worker's or app's log means an AI flag or key got into the environment: remove it from `.env.prod` and the shell.
 
 ## How this is tested: `scripts/proof_deploy.sh`

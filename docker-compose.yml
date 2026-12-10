@@ -4,8 +4,6 @@
 name: ats-fullapp
 
 x-app-env: &app-env
-  # Row 16: migration 021 runs on the test DB only until PROOF-16, whose step deletes this line (.claude/rules/database.md).
-  MIGRATIONS_MAX: "020"
   DB_HOST: db
   DB_NAME: pragmati
   POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres_dev_only}

@@ -266,8 +266,7 @@ def reset_hires() -> None:
         )
         insert_seed_hires(conn, data, pool_ids)
         # Row 16: the fake model's fault plan is global (both tenants); every reset leaves "No fault" (--reset re-migrates).
-        if conn.execute("select to_regclass('sim_openrouter_faults')").fetchone()[0]:  # CEILING-SHORTCUT-16: no 021 yet
-            conn.execute("update sim_openrouter_faults set kind = 'none', remaining = 0 where id = 1")
+        conn.execute("update sim_openrouter_faults set kind = 'none', remaining = 0 where id = 1")
         # A marker in the event log: the console shows only what came after the latest one (nothing is deleted).
         # emit() reads the tenant from the session settings, so set them for this transaction.
         conn.execute("select set_config('app.tenant_id', 'carbon_bank', true), set_config('app.pod_id', '', true), "
