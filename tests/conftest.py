@@ -1208,3 +1208,128 @@ def run_page(client, requisition_id: str, run_id: str, **params):
 def page_results(html_text: str) -> list[str]:
     """The candidate ids of the result rows on a run page, in page order (data-result="<candidate_id>")."""
     return re.findall(r'data-result="([0-9a-f-]{36})"', html_text)
+
+
+
+# Demo controls (row 16) -----------------------------------------------------------------------------------------------
+# The contract C-16-001 pins for C-16-002…009 (SPEC-16 API contract and Data; PLAN-16 Files):
+# - app.adapters.scoring.sim: SIM_URL = "http://sims:8001/sim/openrouter/api/v1", a module constant read from no env var;
+#   SimScorer(url=SIM_URL): OpenRouterScorer's request and error handling, model_code "sim-v1", prices 0 (so
+#   screening.is_live() is false), timeout 3 s; any url but scheme http with host sims or 127.0.0.1 raises ValueError.
+#   An answer carrying the header X-Sim-Fault comes back as RawScore(cacheable=False).
+# - app.settings: ai_scoring() -> "standin" | "sim" (anything else raises), demo_inspector() -> bool, sims_url().
+#   app.adapters.scoring.select(): AI_SCORING=sim -> SimScorer() (also under DEPLOY_ENV=prod and under pytest);
+#   sim together with AI_SCORING_LIVE=1, or an unknown AI_SCORING, raises; the app and the worker refuse to start.
+# - tenant_ai_settings (tenant_id, screening_enabled, switch_role, changed_at); app.config.tenants.ai_switch_role(tenant_id).
+# - The sims: GET /sim/openrouter/faults -> {"kind", "remaining"}; POST it with JSON {kind, count}; table
+#   sim_openrouter_faults (id 1). Each chat-completions call takes one from remaining and answers with that fault.
+#   Kinds: timeout (5 s, past SimScorer's 3 s), http_500, malformed, low_confidence, slow (the ok answer after 1.5 s: a call
+#   that stays in flight and still succeeds; SPEC-16 FR-16-03).
+# - Pages (data-* the tests find): data-ai-screening="on"|"paused" (the switch state), data-form="ai-switch" (its control,
+#   form field enabled=0|1, POST /settings/ai-screening), data-form="retry-failed" (Retry failed CVs), data-inspector (the
+#   drawer), data-scorer="stand-in"|"sim"|"live", data-form="faults" (Apply; kind=none is Clear), data-fault-kind and
+#   data-fault-remaining (the polled status), data-form="load-tricky" (Load sample: tricky CVs).
+# Forced, not setdefault: docker-compose.yml sets them for the demo services. Tests opt in to the Inspector and to sim.
+os.environ["AI_SCORING"] = "standin"
+os.environ.pop("DEMO_INSPECTOR", None)
+os.environ["SIMS_URL"] = SIMS_BASE
+SIM_FAKE = OPENROUTER_FAKE  # the test sims' fake model endpoint: the only other URL SimScorer accepts
+FAULT_KINDS = ("timeout", "http_500", "malformed", "low_confidence", "slow")
+SLOW_FAULT_SECONDS = 1.5  # fault "slow": the ok answer after 1.5 s, well inside SimScorer's 3 s timeout (SPEC-16 FR-16-03)
+TRICKY_CSV = FIXTURES / "demo" / "tricky_cvs.csv"
+TRICKY_SKILL = "TrickySample"
+FAILED_TEXT = "Screening failed: {code}. Use Retry failed CVs."
+LOW_TEXT = "Insufficient evidence: check this CV by hand"
+PAUSED_TEXT = "Not screened: AI paused"
+PAUSED_HALT = "Screening stopped: AI screening was paused"
+PAUSED_REFUSAL = "AI screening is paused for your company. Ask "  # + the tenant's switch role label + " to resume it."
+PROVIDER_STOPPED_REFUSAL = ("Screening was stopped because the AI service rejected our key or ran out of credit. "
+                            "Retry won't help; check the AI settings.")  # Hoang, Dec 10 (C-16-005)
+SWITCHERS = {"cb_hr_exec": "carbon_bank", "silico_delivery_lead": "silico"}  # FR-16-06: the role that may flip each tenant
+
+
+def clear_faults() -> None:
+    """Set the fault plan back to none (as the DB admin), so no test inherits another's faults."""
+    with psycopg.connect(admin_dsn(), autocommit=True) as conn:
+        if conn.execute("select to_regclass('sim_openrouter_faults')").fetchone()[0] is None:
+            pytest.fail("sim_openrouter_faults does not exist yet (migration 021, C-16-002)", pytrace=False)
+        conn.execute("update sim_openrouter_faults set kind = 'none', remaining = 0 where id = 1")
+
+
+def set_fault(kind: str, count: int, expect: int | None = 200):
+    """POST the test sims' fault plan as the SPEC contract says (JSON {kind, count})."""
+    import httpx
+
+    r = httpx.post(f"{SIMS_BASE}/sim/openrouter/faults", json={"kind": kind, "count": count}, timeout=5)
+    if expect is not None:
+        assert r.status_code == expect, f"setting fault {kind} x{count} answered {r.status_code}: {r.text[:200]}"
+    return r
+
+
+def fault_state() -> dict:
+    import httpx
+
+    r = httpx.get(f"{SIMS_BASE}/sim/openrouter/faults", timeout=5)
+    assert r.status_code == 200, f"GET /sim/openrouter/faults answered {r.status_code}"
+    return r.json()
+
+
+@pytest.fixture
+def sim(monkeypatch, fresh_db, sims_server):
+    """The worker and the pages score with SimScorer against the test sims (no faults, mode ok). Yields the fake's view
+    (FakeOpenRouter: count() and raw() of the bodies received). Unlike `openrouter`, bodies aren't checked as pinned:
+    SimScorer sends model sim-v1."""
+    sim_module = need("app.adapters.scoring.sim", "C-16-003")
+    scoring = need("app.adapters.scoring", "C-15-003")
+    clear_faults()
+    fake = FakeOpenRouter()
+    fake.mode("ok")
+    scorer = sim_module.SimScorer(url=SIM_FAKE)
+    monkeypatch.setattr(scoring, "select", lambda: scorer)
+    yield fake
+    clear_faults()
+    fake.mode("ok")
+
+
+@pytest.fixture
+def inspector(monkeypatch):
+    """DEMO_INSPECTOR=1, and the app's fault calls go to the test sims."""
+    monkeypatch.setenv("DEMO_INSPECTOR", "1")
+    monkeypatch.setenv("SIMS_URL", SIMS_BASE)
+
+
+def switch_ai(client, persona: str, enabled: bool, hx: bool = False):
+    """Log in as the persona and POST /settings/ai-screening (form enabled=0|1), as the SPEC contract says."""
+    login(client, persona)
+    headers = {"HX-Request": "true"} if hx else {}
+    return client.post("/settings/ai-screening", data={"enabled": "1" if enabled else "0"}, headers=headers,
+                       follow_redirects=False)
+
+
+def ai_enabled(tenant_id: str) -> bool:
+    with psycopg.connect(admin_dsn(), autocommit=True) as conn:
+        if conn.execute("select to_regclass('tenant_ai_settings')").fetchone()[0] is None:
+            pytest.fail("tenant_ai_settings does not exist yet (migration 021, C-16-002)", pytrace=False)
+        return conn.execute("select screening_enabled from tenant_ai_settings where tenant_id = %s", (tenant_id,)).fetchone()[0]
+
+
+def retry_run(client, requisition_id: str, run_id: str):
+    """POST …/screenings/{run_id}/retry (Retry failed CVs)."""
+    return client.post(f"/requisitions/{requisition_id}/screenings/{run_id}/retry", follow_redirects=False)
+
+
+def run_with(client, n: int = 1, persona: str = "silico_pod_a", **kw) -> tuple[str, str, list[str]]:
+    """A requisition with CRITERIA, n new candidates, a started run. Returns (requisition id, run id, candidate ids)."""
+    rid = new_requisition(client, persona)
+    tenant = "carbon_bank" if persona.startswith("cb_") else "silico"
+    with psycopg.connect(admin_dsn(), autocommit=True) as a:
+        ids = add_candidates(a, tenant, n, **kw)
+    return rid, start_run(client, rid), ids
+
+
+def run_row(run_id: str) -> dict:
+    """The screening_runs row (as the DB admin)."""
+    with psycopg.connect(admin_dsn(), autocommit=True) as a:
+        cur = a.execute("select * from screening_runs where id = %s", (run_id,))
+        names = [c.name for c in cur.description]
+        return dict(zip(names, cur.fetchone()))

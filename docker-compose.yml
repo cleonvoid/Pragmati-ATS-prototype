@@ -36,6 +36,10 @@ x-app-env: &app-env
   SCORING_CAP_USD: ${SCORING_CAP_USD:-5.00}
   OPENROUTER_URL: ${OPENROUTER_URL:-https://openrouter.ai/api/v1}
   OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+  # Row 16: the non-live scorer (standin | sim), the FDE Inspector drawer, and where the app sets the sims fault plan.
+  AI_SCORING: ${AI_SCORING:-standin}
+  DEMO_INSPECTOR: ${DEMO_INSPECTOR:-0}  # off unless .env / .env.prod sets 1
+  SIMS_URL: ${SIMS_URL:-http://sims:8001}
 
 x-app: &app-service
   build: .

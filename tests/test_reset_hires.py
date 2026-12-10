@@ -10,6 +10,8 @@ import sys
 
 from conftest import (
     clinic_sheet_rows,
+    fault_state,
+    set_fault,
     confirm,
     hire_fields,
     import_fixtures,
@@ -115,3 +117,14 @@ def test_reset_hires_leaves_silico_placements_exactly_as_they_were(fresh_db, adm
     assert silico_state() == before
     carbon = admin_conn.execute("select status, count(*) from hires where tenant_id = 'carbon_bank' group by 1").fetchall()
     assert carbon == [("accepted", 3)], "Carbon Bank's three seeded hires are restored as before"
+
+
+def test_reset_hires_clears_the_fault_plan(fresh_db, sims_server):
+    """Row 16 (Hoang, Dec 10): the sims fault plan is global, so a fault left from a rehearsal would fail either tenant's
+    next AI calls on camera. Every reset leaves "No fault"; --reset does it by re-migrating, --reset-hires here."""
+    set_fault("timeout", 3)
+    assert fault_state() == {"kind": "timeout", "remaining": 3}
+    done = subprocess.run([sys.executable, "-m", "app.seed", "--reset-hires"], capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0, done.stderr
+    assert fault_state() == {"kind": "none", "remaining": 0}
+    assert "fault plan cleared" in done.stdout

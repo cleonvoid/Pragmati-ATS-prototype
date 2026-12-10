@@ -58,6 +58,9 @@ TENANTS = {
         "requisition_ui": {"create_in_app": True, "branch_field": True,
                            "step_labels": {"branch": "Branch manager", "hq_risk": "HQ / Risk"}},
         "erasure_roles": ["hr_exec"],  # row 14 (FR-14-06): tenant-wide roles that may erase a candidate
+        # Row 16 (FR-16-06): who may pause AI screening, and how messages name them. Migration 021 seeds the same role.
+        "ai_switch_role": "hr_exec",
+        "ai_switch_label": "the HR exec",
         "handoff_system_name": "PeopleCore",  # what messages call the client's system; the core never names it
         "held_message": "Waiting for the payroll lock to lift",  # what a held hire says; the core holds no client word
         "adapters": {
@@ -95,6 +98,8 @@ TENANTS = {
         "masking": {"salary": False, "employers": True},
         "requisition_ui": {"create_in_app": False, "branch_field": False, "step_labels": {}},  # seats come from the ERP
         "erasure_roles": ["delivery_lead"],  # the pod-less persona (FR-14-16, C-14-006)
+        "ai_switch_role": "delivery_lead",
+        "ai_switch_label": "the Delivery lead",
         "handoff_system_name": "Bench ERP",
         "held_message": "Waiting for the Bench ERP to accept hand-offs again",
         "adapters": {
@@ -173,6 +178,16 @@ def masking_profile(tenant_id: str) -> dict:
 def erasure_roles(tenant_id: str) -> list[str]:
     """Who may erase a candidate (row 14, FR-14-06). The web layer decides; the core never sees a role it must trust."""
     return list(TENANTS[tenant_id]["erasure_roles"])
+
+
+def ai_switch_role(tenant_id: str) -> str:
+    """The persona role that may pause or resume this tenant's AI screening (row 16). The DB enforces the seeded copy."""
+    return TENANTS[tenant_id]["ai_switch_role"]
+
+
+def ai_switch_label(tenant_id: str) -> str:
+    """How a message names that role: "Ask the HR exec to resume it." """
+    return TENANTS[tenant_id]["ai_switch_label"]
 
 
 def locks_candidate(tenant_id: str) -> bool:

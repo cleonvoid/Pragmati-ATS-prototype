@@ -145,8 +145,8 @@ def test_worker_malformed_is_retried_3_times_then_failed(client, live):
     assert (result["status"], result["reason_code"]) == ("failed", "malformed_output")
     assert len(failed) == 1 and failed[0]["code"] == "malformed_output" and failed[0]["attempts"] == 3
     assert spent > 0 and reserved == 0, "a billed malformed answer is settled (counted), not released"
-    page = run_page(client, rid, run_id).text  # deterministic: not offered as "try again" (SPEC-15 change log, C-15-003)
-    assert "Screening failed: malformed_output" in page and "malformed_output, try again" not in page
+    page = run_page(client, rid, run_id).text  # one wording for every code, Retry offered (SPEC-16 FR-16-05, Q2)
+    assert "Screening failed: malformed_output. Use Retry failed CVs." in page
 
 
 def test_worker_bad_span_is_dropped_and_counted(client, live):
@@ -178,7 +178,7 @@ def test_worker_failures_release_the_reservation(client, live, mode, code, reque
         assert ledger(a) == start, "nothing spent and nothing left reserved"
         assert a.execute("select count(*) from scoring_reservations where status = 'open'").fetchone()[0] == 0
     assert (result["status"], result["reason_code"]) == ("failed", code)
-    assert f"Screening failed: {code}, try again" in run_page(client, rid, run_id).text
+    assert f"Screening failed: {code}. Use Retry failed CVs." in run_page(client, rid, run_id).text  # SPEC-16 Q2
 
 
 # AC-15-38: an unknown outcome counts its full reservation ------------------------------------------------------------

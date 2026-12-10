@@ -10,12 +10,13 @@ import math
 import re
 import time
 import unicodedata
+import uuid
 from dataclasses import dataclass
 from decimal import Decimal
 
 from psycopg.types.json import Jsonb
 
-from app.core import outbox, spend
+from app.core import ai_switch, outbox, spend
 from app.core.events import emit
 from app.core.leftover_check import SPOKEN_EMAIL
 from app.core.locks import lock_for_update, note_locks
@@ -245,6 +246,8 @@ def plan_run(conn, requisition_id: str, scorer, *, skill: str = "", seniority: s
         emit(conn, "screening_refused", "screening_start", {"requisition_id": requisition_id, "code": code})
         raise Refused(code)
 
+    if not ai_switch.is_enabled(conn):
+        refuse("ai_paused")
     if not criteria:
         refuse("no_criteria")
     if status != "open":
@@ -303,6 +306,61 @@ def start_run(conn, plan: RunPlan, scorer) -> str:
         "requisition_id": plan.requisition_id, "run_id": run_id, "candidates": len(plan.candidate_ids),
         "live": plan.live, "est_max_usd": float(min(plan.est_max_usd, Decimal(10)))})  # the event's USD range
     return run_id
+
+
+RETRY_KIND = "screening.retry"
+RETRYABLE = "(status = 'failed' or (status = 'not_screened' and reason_code = 'ai_paused'))"  # SPEC-16 FR-16-10
+
+
+def request_retry(conn, requisition_id: str, run_id: str) -> str | None:
+    """Retry failed CVs, in the requester's transaction: one screening.retry outbox row (the worker moves the rows; the
+    app role can't update results). None if the caller can't see the run. Raises Refused (after screening_refused):
+    provider_stopped on a run the provider halted (a retry would hit the same key or account), ai_paused while the
+    switch is off, nothing_to_retry on an unfinished run or one with no failed or paused row."""
+    run = conn.execute("select finished_at, halted_reason from screening_runs where id = %s and requisition_id = %s",
+                       (run_id, requisition_id)).fetchone()
+    if run is None:
+        return None
+
+    def refuse(code: str):
+        emit(conn, "screening_refused", "screening_retry", {"requisition_id": requisition_id, "code": code})
+        raise Refused(code)
+
+    if run[1] in HALT_CODES:
+        refuse("provider_stopped")
+    if not ai_switch.is_enabled(conn):
+        refuse("ai_paused")
+    if run[0] is None or not conn.execute(f"select exists (select 1 from screening_results where run_id = %s and {RETRYABLE})",
+                                          (run_id,)).fetchone()[0]:
+        refuse("nothing_to_retry")
+    outbox.enqueue(conn, RETRY_KIND, f"screening-retry:{run_id}:{uuid.uuid4()}", {"run_id": run_id})
+    emit(conn, "screening_retry_requested", "screening_retry", {"run_id": run_id})
+    return run_id
+
+
+def retry_run(conn, payload: dict, outbox_id: str | None = None):
+    """The worker's screening.retry, in one transaction: failed and ai_paused rows → pending, the run reopened (an
+    ai_paused halt cleared; a provider halt kept), one screening.score row each, one screening_retried. Rows already
+    scored are not touched. 0 rows moved (a second click's job) → nothing, no event."""
+    run_id = payload["run_id"]
+    note_locks(conn, ("screening result", f"{run_id}:*"))
+    moved = [cid for (cid,) in conn.execute(
+        f"update screening_results set status = 'pending', reason_code = null, claimed_at = null, updated_at = now() "
+        f"where run_id = %s and {RETRYABLE} returning candidate_id::text", (run_id,))]
+    if not moved:
+        return outbox.Done()
+    conn.execute("update screening_runs set finished_at = null, halted_reason = nullif(halted_reason, 'ai_paused') "
+                 "where id = %s", (run_id,))
+    for cid in moved:  # a new key per retry job: the first run's score rows keep theirs
+        outbox.enqueue(conn, KIND, f"screen:{run_id}:{cid}:retry:{outbox_id or uuid.uuid4()}", {"run_id": run_id, "candidate_id": cid})
+    emit(conn, "screening_retried", "worker", {"run_id": run_id, "candidates": len(moved)})
+    return outbox.Done()
+
+
+def retry_pending(conn, run_id: str) -> bool:
+    """A Retry asked for and not yet done by the worker: the run page keeps polling until it is."""
+    return conn.execute("select exists (select 1 from outbox where kind = %s and payload->>'run_id' = %s "
+                        "and status in ('pending', 'held'))", (RETRY_KIND, run_id)).fetchone()[0]
 
 
 def list_runs(conn, requisition_id: str) -> list[dict]:
@@ -385,7 +443,8 @@ def _not_screened(conn, run_id: str, candidate_id: str, reason: str) -> None:
 
 
 def _halt(conn, run_id: str, candidate_id: str, reason: str) -> None:
-    """The provider refused the key or the account: this CV and every pending one are not screened; the run is halted."""
+    """The provider refused the key or the account, or AI screening was paused: this CV and every pending one are not
+    screened; the run is halted."""
     note_locks(conn, ("screening result", f"{run_id}:*"))
     marked = conn.execute(
         "update screening_results set status = 'not_screened', reason_code = %s, updated_at = now() "
@@ -471,6 +530,10 @@ def score(tx, payload: dict, scorer, profile: dict, outbox_id: str | None = None
             return outbox.Done()  # final already, or another worker is calling for it (AC-15-23)
         criteria, criteria_sha, halted = conn.execute(
             "select criteria, criteria_sha256, halted_reason from screening_runs where id = %s", (run_id,)).fetchone()
+        if not halted and not ai_switch.is_enabled(conn):  # paused: this CV and every pending one, before mask or cache
+            _halt(conn, run_id, cid, "ai_paused")
+            finish_run_if_done(conn, run_id)
+            return outbox.Done()
         tier = conn.execute("select confidentiality_tier from candidates where id = %s", (cid,)).fetchone()
         reason = halted or ("confidential" if tier and tier[0] == "exec_band_L9" else None)
         masked = None
@@ -495,7 +558,7 @@ def score(tx, payload: dict, scorer, profile: dict, outbox_id: str | None = None
             return outbox.Done()
 
     text, parts, live = masked.text, chunks(masked.text), is_live(scorer)
-    results, cost, latency_ms, last = [], Decimal(0), 0, None
+    results, cost, latency_ms, last, cacheable = [], Decimal(0), 0, None, True
     for n, part in enumerate(parts):  # 2. one call per chunk, each with its own reservation
         body = scorer.build(part, criteria)
         worst = spend.usd_up(spend.worst(len(body), scorer.price_prompt, scorer.price_completion))
@@ -511,6 +574,7 @@ def score(tx, payload: dict, scorer, profile: dict, outbox_id: str | None = None
         except ScoringError as exc:
             return _call_failed(tx, ids, scorer, reservation, exc, outbox_id)
         latency_ms += round((time.monotonic() - started) * 1000)
+        cacheable = cacheable and raw.cacheable  # a fault answer is never replayed (SPEC-16 FR-16-04)
         actual = _actual(raw.usage, scorer) if live else Decimal(0)
         try:
             checked = validate(raw.content, part, len(criteria), flag_lines(part))
@@ -536,10 +600,11 @@ def score(tx, payload: dict, scorer, profile: dict, outbox_id: str | None = None
               "citations_flagged": sum(r.citations_flagged for r in results), "flagged_lines": len(flag_lines(text))}
     with tx() as conn:  # 3. store the result → cache insert → settle (ranks 8 → 9 → 10)
         stored = _store_fields(conn, run_id, cid, scorer, fields, False, cost)
-        conn.execute(
-            "insert into scoring_cache (tenant_id, cache_key, candidate_id, result, model_code, prompt_version, cost_usd) "
-            "values (nullif(current_setting('app.tenant_id', true), ''), %s, %s, %s, %s, %s, %s) on conflict do nothing",
-            (key, cid, Jsonb(fields), scorer.model_code, full_prompt_version(scorer), cost))
+        if cacheable:
+            conn.execute(
+                "insert into scoring_cache (tenant_id, cache_key, candidate_id, result, model_code, prompt_version, cost_usd) "
+                "values (nullif(current_setting('app.tenant_id', true), ''), %s, %s, %s, %s, %s, %s) on conflict do nothing",
+                (key, cid, Jsonb(fields), scorer.model_code, full_prompt_version(scorer), cost))
         if last:
             _settle(conn, *last, ids)
         if stored:

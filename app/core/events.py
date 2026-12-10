@@ -73,9 +73,13 @@ SEAT_REF_PATTERN = re.compile(r"ERP-SEAT-\d{4,6}")
 ERASE_REFUSALS = {"hire_exists", "bench_managed", "screening_in_progress"}  # app/core/erasure.py REFUSAL_MESSAGES
 ERASED_TABLES = {"candidates", "candidate_sources", "pod_notes", "import_rows", "shortlist_decisions", "shortlist_items",
                  "screening_results", "scoring_cache", "screening_runs", "hires"}
-SCREENING_REFUSALS = {"no_criteria", "requisition_not_open", "no_candidates", "too_many_candidates"}
+# Row 16: ai_paused (the tenant's AI switch is off) refuses a Start, a Retry or a claim; nothing_to_retry and
+# provider_stopped (the run was halted by provider_auth or provider_credit) refuse a Retry.
+SCREENING_REFUSALS = {"no_criteria", "requisition_not_open", "no_candidates", "too_many_candidates", "ai_paused",
+                      "nothing_to_retry", "provider_stopped"}
 SCREENING_OUTCOMES = {"scored", "insufficient_evidence"}
-HALT_REASONS = {"provider_auth", "provider_credit"}
+HALT_REASONS = {"provider_auth", "provider_credit", "ai_paused"}
+FAULT_KINDS = {"none", "timeout", "http_500", "malformed", "low_confidence", "slow"}  # migration 021 repeats these
 NOT_SCREENED_REASONS = {"confidential"} | WITHHELD_REASONS | HALT_REASONS
 SCREENING_FAILURES = {"timeout", "connect_error", "connection_lost", "http_429", "provider_refused",
                       "malformed_output", "worker_error"}
@@ -224,6 +228,11 @@ ALLOWED = {
     "scoring_cap_reached": {"run_id": ID, "candidate_id": ID, "cap_usd": USD, "spent_usd": USD, "reserved_usd": USD},
     "llm_cost_overrun": {"run_id": ID, "candidate_id": ID, "reserved_usd": USD, "actual_usd": USD},
     "scoring_run_halted": {"run_id": ID, "reason": _code(HALT_REASONS)},
+    # Row 16 (SPEC-16 FR-16-16): the AI switch, Retry failed CVs, the Inspector's fault plan.
+    "ai_screening_switched": {"enabled": BOOL},
+    "screening_retry_requested": {"run_id": ID},
+    "screening_retried": {"run_id": ID, "candidates": COUNT},
+    "sim_fault_set": {"kind": _code(FAULT_KINDS), "count": _int_between(0, 30)},
     "screening_run_finished": {
         "run_id": ID, "scored": COUNT, "insufficient": COUNT, "not_screened": COUNT, "failed": COUNT,
         "cap_reached": COUNT, "cache_hits": COUNT, "total_cost_usd": USD,

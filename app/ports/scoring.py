@@ -15,6 +15,7 @@ class RawScore:
     """The model's answer, not yet trusted: content is a JSON string the core validates (app/core/screening.py)."""
     content: str
     usage: Usage
+    cacheable: bool = True  # False only for a SimScorer fault answer (SPEC-16 FR-16-04): the core never caches it
 
 
 class ScoringError(Exception):

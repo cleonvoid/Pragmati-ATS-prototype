@@ -1,8 +1,14 @@
 {# The part of the run page that changes. An unfinished run polls itself (htmx 4: hx-* on the element that fires, no
-   inheritance); a finished one has no hx-trigger, so the polling stops. The URL keeps the filter and sort. #}
-<div id="screening-results"{% if not run.finished_at and not halt_text %} hx-get="{{ poll_url }}" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
+   inheritance), and so does one whose Retry the worker hasn't picked up yet; a finished one has no hx-trigger, so the
+   polling stops. The URL keeps the filter and sort. #}
+<div id="screening-results"{% if retrying or (not run.finished_at and not halt_text) %} hx-get="{{ poll_url }}" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
   <p data-run="{{ run.id }}" data-finished="{{ 'yes' if run.finished_at else 'no' }}" data-done="{{ done }}">{{ done }} of {{ total }} candidates done · {{ 'finished' if run.finished_at else 'in progress' }}{% if shown.criterion %} · showing {{ run.results|length }} (criterion {{ shown.criterion }}){% endif %}</p>
   {% if halt_text %}<p data-halted="{{ run.halted_reason }}" role="alert">{{ halt_text }} Nothing more is sent for this run.</p>{% endif %}
+  {% if can_retry %}
+  <form method="post" action="/requisitions/{{ requisition_id }}/screenings/{{ run.id }}/retry" data-form="retry-failed">
+    <button type="submit">Retry failed CVs</button>
+  </form>
+  {% endif %}
   <ol>
     {% for r in run.results %}
     <li data-result="{{ r.candidate_id }}" data-status="{{ r.status }}" data-chunks="{{ r.chunks }}"{% if r.band %} data-band="{{ r.band }}" data-score="{{ r.score }}"{% endif %}>

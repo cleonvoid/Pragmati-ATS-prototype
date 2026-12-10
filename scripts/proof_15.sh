@@ -20,6 +20,7 @@ source scripts/fullapp_env.sh  # the ats-fullapp project, explicitly; refuses if
 
 BASE=http://localhost:8000
 J=$(mktemp -d); FAILS=0; PASSES=0
+T0=$(date -u +%Y-%m-%dT%H:%M:%SZ)  # the log checks read only this run's lines (proof_16 leaves sim-mode requests in the sims log)
 trap 'rm -rf "$J"; docker compose start worker >/dev/null 2>&1' EXIT  # the worker is stopped on purpose in step 3
 check() { if [ "$2" == "$3" ]; then echo "  PASS  $1 (= $3)"; PASSES=$((PASSES+1)); else echo "  FAIL  $1: expected $2, got $3"; FAILS=$((FAILS+1)); fi; }
 sql()   { docker compose exec -T db psql -U postgres -d pragmati -qtAc "$1"; }
@@ -152,10 +153,10 @@ echo "  rows: all $(grep -c 'data-result=' "$J/all.page"), criterion 2 >= 50: $(
 check "the filter keeps fewer rows than the 50; the sort keeps all 50" "yes 50" "$([ "$(grep -c 'data-result=' "$J/f.page")" -lt 50 ] && echo yes || echo no) $(grep -c 'data-result=' "$J/s.page")"
 check "filter and sort: 0 requests to the fake endpoint" 0 "$(($(sql "select count(*) from sim_openrouter_requests") - SENT0))"
 check "no reject, advance, approve or shortlist control; no hire or submittal form" 0 "$(grep -cE 'data-action="(reject|advance|approve|shortlist)"|action="[^"]*/(hires|submittals|shortlists|decisions)' "$J/all.page")"
-check "a criterion with no valid quote reads 'Insufficient evidence'" yes "$([ "$(grep -c 'Insufficient evidence' "$J/all.page")" -ge 1 ] && echo yes || echo no)"
+check "a criterion with no valid quote reads 'Insufficient evidence: check this CV by hand'" yes "$([ "$(grep -c 'Insufficient evidence: check this CV by hand' "$J/all.page")" -ge 1 ] && echo yes || echo no)"
 check "a bad filter value is ignored: 200 and not echoed" "200 0" "$(code -b "$J/pa" "$BASE/requisitions/$RA/screenings/$R3?criterion=%3Cscript%3E&min=x") $(page pa "$RA" "$R3" "?criterion=%3Cscript%3Ealert(1)%3C/script%3E" | grep -c 'alert(1)')"
 check "the requisition page lists the 3 past runs" 3 "$(curl -s -b "$J/pa" "$BASE/requisitions/$RA" | grep -c '<li data-run=')"
-check "no OpenRouter request in the sims table, none in any service log" "0 0" "$(sql "select count(*) from sim_openrouter_requests") $(docker compose logs --no-color app worker sims | grep -i 'openrouter' | grep -vc 'StatReload detected changes')"  # a dev reload of openrouter.py is not a request
+check "no OpenRouter request in the sims table, none in any service log" "0 0" "$(sql "select count(*) from sim_openrouter_requests") $(docker compose logs --no-color --since "$T0" app worker sims | grep -i 'openrouter' | grep -vc 'StatReload detected changes')"  # a dev reload of openrouter.py is not a request
 
 echo "== 5. Isolation (AC-15-22)"
 check "Pod B: Pod A's run page is 404" 404 "$(code -b "$J/pb" "$BASE/requisitions/$RA/screenings/$R1")"

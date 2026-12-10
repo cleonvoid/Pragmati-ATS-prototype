@@ -63,16 +63,21 @@ ROUTE_CLASS = {
     # row 14: ids, counts and fixed messages only
     ("GET", "/candidates/{candidate_id}/erase"): NONE, ("POST", "/candidates/{candidate_id}/erase"): NONE,
     ("DELETE", "/v1/candidates/{candidate_id}"): NONE,
+    ("POST", "/settings/ai-screening"): NONE,  # row 16: the AI switch, a bool and a fixed message
+    ("GET", "/inspector/faults"): NONE, ("POST", "/inspector/faults"): NONE,  # row 16: a fault kind and a count
+    ("POST", "/imports/sample/tricky"): NONE,  # row 16: the upload panel with the job's counts
+    ("POST", "/requisitions/{requisition_id}/screenings/{run_id}/retry"): NONE,  # row 16: Retry failed CVs, ids only
 }
 # Crawled with a random candidate id (404), so the crawl never erases the planted candidate the later routes still read.
 ERASING = {("POST", "/candidates/{candidate_id}/erase"), ("DELETE", "/v1/candidates/{candidate_id}")}
 GUEST_ROUTES = {(m, p) for m, p in ROUTE_CLASS if p.startswith(("/g/", "/guest", "/v1/shortlists/"))}  # the guest cookie's
 SIMS_CLASS = {
-    ("GET", "/healthz"): NONE,
+    ("GET", "/healthz"): NONE, ("GET", "/"): NONE,  # row 16 (B-44): the landing page, two links
     ("GET", "/sim/bench-erp"): NONE, ("POST", "/sim/bench-erp/fail-next"): NONE,
     ("POST", "/sim/bench-erp/engineers/{erp_id}/roll-off"): NONE, ("POST", "/sim/bench-erp/api/placements"): NONE,
     ("POST", "/sim/bench-erp/seats"): NONE, ("POST", "/sim/bench-erp/seats/{seat_id}/send"): NONE,  # row 10
     ("POST", "/sim/openrouter/api/v1/chat/completions"): NONE,  # row 15: echoes only the request it got; reads no CV column
+    ("GET", "/sim/openrouter/faults"): NONE, ("POST", "/sim/openrouter/faults"): NONE,  # row 16: a kind and a count
     ("GET", "/sim/peoplecore"): NONE, ("POST", "/sim/peoplecore/lock"): NONE, ("GET", "/sim/peoplecore/api/lock"): NONE,
     ("POST", "/sim/peoplecore/api/directory/check"): NONE, ("POST", "/sim/peoplecore/api/hires"): NONE,
     ("GET", "/openapi.json"): NONE, ("GET", "/docs"): NONE, ("GET", "/docs/oauth2-redirect"): NONE, ("GET", "/redoc"): NONE,
@@ -97,6 +102,11 @@ SAMPLE_FORMS = {
     "/sim/bench-erp/seats": lambda p: {},
     "/sim/bench-erp/seats/{seat_id}/send": lambda p: {},
     "/sim/openrouter/api/v1/chat/completions": lambda p: {},  # row 15: an empty body; the fake answers with no criteria
+    "/sim/openrouter/faults": lambda p: {},  # row 16: a form, not JSON: 422, the plan is not changed
+    "/settings/ai-screening": lambda p: {"enabled": "1"},  # row 16: on while on: no change, no event
+    "/inspector/faults": lambda p: {"kind": "none"},  # row 16: clear (404 here: the crawl runs without DEMO_INSPECTOR)
+    "/imports/sample/tricky": lambda p: {},  # row 16: 404 here too
+    "/requisitions/{requisition_id}/screenings/{run_id}/retry": lambda p: {},  # row 16: no form fields
     "/sim/peoplecore/lock": lambda p: {"mode": "auto"},
     "/sim/peoplecore/api/directory/check": lambda p: {},
     "/sim/peoplecore/api/hires": lambda p: {},

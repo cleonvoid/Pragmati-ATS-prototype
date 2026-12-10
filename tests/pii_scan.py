@@ -65,6 +65,33 @@ def clinic_sheet_pii() -> set[str]:
     return values
 
 
+TRICKY_CSV = Path(__file__).resolve().parent.parent / "fixtures" / "demo" / "tricky_cvs.csv"
+LABELLED = re.compile(r"^(?:.*/ )?(?:Name|Email|Phone): (.+)$", re.MULTILINE)  # "Họ tên / Name: …" too
+DISGUISED_EMAIL = re.compile(r"[\w.]+ ?\[at\] ?[\w.]+(?: ?\[dot\] ?\w+)+|\w+ at example\.vn")  # both forms in the sample
+
+
+def tricky_sample_pii() -> set[str]:
+    """Row 16 (FR-16-16): the tricky CVs sample's names, emails and phones (columns and the CVs' labelled lines) and the
+    disguised email, in every phone form. Personal data from the moment the sample can be loaded, imported or not."""
+    import csv
+
+    values: set[str] = set()
+    if not TRICKY_CSV.exists():
+        return values
+    with TRICKY_CSV.open(newline="", encoding="utf-8") as f:
+        for row in csv.DictReader(f):
+            values |= {row["full_name"], row["email"]}
+            _add_phone(values, row["phone"], None)
+            cv = row["cv_text"]
+            for value in LABELLED.findall(cv):
+                if re.fullmatch(r"[\d +().-]{8,}", value.strip()):
+                    _add_phone(values, value.strip(), None)
+                else:
+                    values.add(value.strip())
+            values |= set(DISGUISED_EMAIL.findall(cv))
+    return {v for v in values if v and len(v) >= 4}
+
+
 def phone_forms(phone_norm: str) -> set[str]:
     """The ways a VN phone shows up: E.164, digits only, and each board's format."""
     rest = phone_norm[3:]  # +84 900000104 -> 900000104
@@ -127,6 +154,7 @@ def current_pii(conn) -> set[str]:
             for fields in (raw, edited):
                 values |= _raw_row_pii(fields)
     values |= clinic_sheet_pii()
+    values |= tricky_sample_pii()
     return {v for v in values if v}
 
 

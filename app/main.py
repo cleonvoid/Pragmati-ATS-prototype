@@ -11,12 +11,13 @@ from app import settings
 from app.adapters import scoring
 from app.adapters.inbound import erp_events, rest_api
 from app.db.migrate import status_line
-from app.web import erasure, guest, hires, impact, imports, pool, requisitions, routes, screening, shortlists
+from app.web import (erasure, guest, hires, impact, imports, inspector, pool, requisitions, routes, screening, settings_ai,
+                     shortlists)
 from app.web.access_log import add_access_log
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    scoring.refuse_live_in_prod()  # hosted demo: a live AI key or flag stops the app from starting
+    scoring.check_mode()  # a live AI key or flag in prod, or a bad AI_SCORING, stops the app from starting
     print(status_line(settings.app_dsn()), flush=True)  # the migration ceiling, visible in docker compose logs
     yield
 
@@ -37,6 +38,8 @@ app.include_router(shortlists.router)
 app.include_router(requisitions.router)
 app.include_router(screening.router)
 app.include_router(erasure.router)
+app.include_router(settings_ai.router)
+app.include_router(inspector.router)
 app.mount("/static", StaticFiles(directory=Path(__file__).parent / "web" / "static"), name="static")
 
 

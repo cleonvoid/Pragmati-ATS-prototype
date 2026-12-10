@@ -47,7 +47,28 @@
     {% block content %}{% endblock %}
   </main>
 
-  {% if persona %}
+  {% set insp = inspector_drawer(persona) %}
+  {% if insp %}
+    {# DEMO_INSPECTOR=1 (SPEC-16 FR-16-11): the console moves into the FDE Inspector drawer; its summary is the toggle.
+       Starts closed; the script below remembers open/closed per browser. #}
+    <details class="console" id="inspector" data-inspector>
+      <summary aria-label="FDE Inspector: show or hide">FDE Inspector</summary>
+      {% include "_inspector.html" %}
+      <div id="event-console" hx-get="/events/recent" hx-trigger="load, every 2s" hx-include="#console-all">
+        <p class="muted">Loading events…</p>
+      </div>
+    </details>
+    <script>
+      // Storage can be blocked (private mode, strict settings): then the drawer just starts closed every time.
+      (function () {
+        var drawer = document.getElementById("inspector");
+        try { drawer.open = localStorage.getItem("inspector-open") === "1"; } catch (e) {}
+        drawer.addEventListener("toggle", function () {
+          try { localStorage.setItem("inspector-open", drawer.open ? "1" : "0"); } catch (e) {}
+        });
+      })();
+    </script>
+  {% elif persona %}
     {# Event console (Artifact 12), open by default; the summary folds it to a strip. htmx 4: attributes sit on the
        element that fires; no inheritance. hx-include carries the "show all" checkbox (inside the panel) into every poll. #}
     <details class="console" open>
