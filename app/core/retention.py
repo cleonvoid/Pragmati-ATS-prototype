@@ -2,8 +2,8 @@
 
 Due: not erased, and last activity (FR-14-11, the SQL function candidates_last_activity()) older than 365 days without
 consent or 730 days with it. Each due candidate goes through erasure.erase(trigger="retention") in its own transaction,
-so one refusal or failure never stops the batch: a refusal is counted by reason, any other failure is left for the next
-day's sweep. One `retention_sweep` event per tenant, counts only.
+so one refusal or failure never stops the batch: a refusal is counted by reason, any other failure as `failed` and left for
+the next day's sweep (FIX-05: never silently). One `retention_sweep` event per tenant, counts only.
 """
 
 import time
@@ -22,11 +22,11 @@ def due(tenant_id: str, now: datetime) -> list[str]:
 
 def sweep(now: datetime, *, dry_run: bool = False) -> dict:
     """One sweep of every tenant at `now`. Returns {tenant_id: {"erased", "skipped_hire", "skipped_bench",
-    "skipped_screening"}}. dry_run: the due count as "erased", nothing written (refusals aren't known without trying)."""
+    "skipped_screening", "failed"}}. dry_run: the due count as "erased", nothing written (refusals aren't known without trying)."""
     result = {}
     for tenant_id in erasure.tenant_ids():
         started = time.monotonic()
-        counts = {"erased": 0, "skipped_hire": 0, "skipped_bench": 0, "skipped_screening": 0}
+        counts = {"erased": 0, "skipped_hire": 0, "skipped_bench": 0, "skipped_screening": 0, "failed": 0}
         ids = due(tenant_id, now)
         if dry_run:
             counts["erased"] = len(ids)
@@ -38,8 +38,10 @@ def sweep(now: datetime, *, dry_run: bool = False) -> dict:
                 counts["erased"] += 1
             except erasure.Refused as refused:
                 counts[_SKIPPED[refused.code]] += 1
-            except Exception:  # NotFound (erased meanwhile), Busy, a DB error: tomorrow's sweep tries again
+            except erasure.NotFound:  # erased meanwhile: nothing left to do
                 pass
+            except Exception:  # Busy, a DB error: counted, and tomorrow's sweep tries again
+                counts["failed"] += 1
         result[tenant_id] = counts
         erasure.record_sweep(tenant_id, {**counts, "latency_ms": round((time.monotonic() - started) * 1000)})
     return result

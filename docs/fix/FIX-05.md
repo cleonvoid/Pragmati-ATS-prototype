@@ -1,6 +1,6 @@
 # FIX-05: findings of the repo review of Dec 11
 
-**Status:** doing
+**Status:** done (Hoang OK, Dec 11)
 **Found:** Dec 11, 2026, by a whole-repo review (Claude, ponytail audit; four area reviewers, each finding re-read in the code). **Breaks:** see each item.
 **Branch:** `fix/review-findings` from `full-app`. **Model:** opus (erasure, locks, outbox, a migration, spend).
 **Scope (Hoang, Dec 11):** fix review findings 1–8, 10 and 15 now. Finding 9 only if SPEC-15 allows it (it doesn't: see below). Findings 11–14 and the 6 smaller ones go to the backlog.
@@ -20,6 +20,8 @@
 ## Cause and fix (to do; filled in as each lands)
 1. New migration `023_screening_runs_zero_candidates.sql`: the check becomes `between 0 and 150` (the list check `cardinality = candidates` already holds at 0). `retention.sweep` counts every failure except `NotFound` (already erased) in `counts["failed"]`; `retention_sweep` gets `failed` in its allowlist; the CLI prints it.
 2. `STALE_CLAIM_MINUTES` 10 → **2** (Hoang, Dec 11: more than 4× the 30 s live-call timeout, so a call still in flight is never claimed twice; the reason sits next to the constant). When the claim fails on a row that is still `running`, `score()` returns `outbox.HELD`; `run_outside` parks the outbox row with `outbox.hold(…, STALE_CLAIM_MINUTES * 60)` instead of finishing it. A held row gives its try back. SPEC-15's failure path gets "2 minutes" for the claim; the reservation sweep stays at 10.
+   **Long CVs (Hoang, Dec 11, after a heads-up):** before each chunk's call after the first, `_refresh_claim` sets `claimed_at` again, in the same short transaction as that chunk's reservation (result row 8, then reservation 9 and ledger 10; no lock is held during the call). So the window only has to cover one 30 s call, whatever the number of chunks. If the row is no longer `running` (taken over or final), no further call is made.
+   **Chunks per CV:** there is no cap today. A CV makes ⌈length / 120,000⌉ chunks (FR-15-09), bounded only by the import's 10 MB upload limit: up to about 88 chunks. The suite's longest is 3 (300,000 characters). A cap changes FR-15-09 ("nothing dropped") and needs an outcome, a reason code and page text, so it is a question for Hoang (see Result).
 3. (B-14) **Hoang, Dec 11:**
    - `so_dien_thoai`: a JSON number becomes `str(v)` (not a bool) and goes through the normal phone normalisation.
    - `ho_ten`, `email` and `cv_text`: a value that isn't text is empty.
@@ -47,6 +49,7 @@ Hoang, Dec 11: migration `023` goes in without `MIGRATIONS_MAX` in `docker-compo
 - `erasing_the_only_candidate_of_a_screening_run`: erase succeeds; the run keeps 0 candidates and an empty list. (1)
 - `retention_counts_a_failed_erasure_in_the_event`, `retention_cli_prints_the_failed_count`: a failed erasure is counted in the sweep, its event and the printout. (1)
 - `stale_claim_window_is_2_minutes`: 2, and more than 4 × 30 s. (2)
+- `a_long_cv_keeps_its_claim_between_chunks`: 3 chunks, each call "70 s" (the claim is backdated inside it). A second worker's claim attempt inside every call fails, and the CV is scored once. It failed with the refresh switched off (`the claim was refreshed before each chunk's call`) and passes with it. (2)
 - `a_young_claim_is_held_not_finished_then_reclaimed_after_2_minutes`: a claim 1 min 50 s old is not called again and its outbox row is `held`; 20 s later (timestamps moved back, no status reset) it is claimed once, scored, and the run finishes. (2)
 - `two_workers_storing_the_last_two_results_close_the_run`: two worker connections interleaved; the second waits on the first (`pg_blocking_pids`); the run is closed, with one `screening_run_finished`. (5)
 - `reservation_is_closed_when_the_cost_cannot_be_computed` / `…_when_the_final_transaction_fails`: the reservation ends `settled`, never `open`; nothing stays reserved. (6)
@@ -69,5 +72,14 @@ Hoang, Dec 11: migration `023` goes in without `MIGRATIONS_MAX` in `docker-compo
   - (10) 2 roll-off events, and the counter at 2 instead of 1.
   - (15) `id::text = any(` found.
   - (4) no `secure` on the guest cookie.
-- After: (to do) the tests passing; the full suite; every proof (`scripts/run_proofs.sh`).
+- After (Dec 11):
+  - The FIX-05 tests: all pass (16 in the file, plus the two guest-cookie tests).
+  - Full suite: **`1807 passed, 12 skipped`** (0 failed), one warning (B-13's `opentelemetry`).
+  - `scripts/run_proofs.sh`, every proof 0 FAIL: 01 61, 02 63, 03 129, 05 27, 06 37, 07 78, 08 78, 09 141, 10 113, 14 62, 15 90, 16 63, deploy 40 PASS.
+  - **How 06 and 15 were run:** the local stack runs `AI_SCORING=sim` and `DEMO_INSPECTOR=1`, but those two proofs expect the defaults (`proof_16.sh` switches to sim by itself). In the first full run that env failed them on things unrelated to this fix: an inspector hidden input on `/pool` (06) and `sim-v1` instead of `standin-v1` (15). Rerun with `AI_SCORING=standin DEMO_INSPECTOR=0` for app and worker, then the env put back:
+    - 06: 37 / 0.
+    - 15: 89 / 1 on the first rerun. The failing check read the startup log line before the swapped containers had written it.
+    - 15 again, after waiting for that line: 90 / 0.
+  - Migration 023 applied on the demo DB (`applied up to 023`).
+- Chunk cap: no cap today (up to ~88 chunks, ~$0.03, bounded by the $5 cap): parked as [B-56](../backlog/B-56.md).
 - Not changed: finding 9 (needs a SPEC-15 change); findings 11–14 and the 6 smaller ones (backlog stubs).

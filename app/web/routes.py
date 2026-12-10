@@ -1,6 +1,7 @@
 """Pages and the dev-login picker (SPEC-00 API contract)."""
 
 import json
+import uuid
 from pathlib import Path
 from urllib.parse import parse_qs
 
@@ -156,6 +157,18 @@ def home(request: Request, persona: Persona = Depends(current_persona)):
     )
 
 
+
+def _uuids(values) -> list[str]:
+    """The ids that are UUIDs, for an `id = any(%s::uuid[])` lookup (the primary key, FIX-05). A stored value that isn't
+    one names no row, and the cast would fail the whole console."""
+    found = []
+    for value in values:
+        try:
+            found.append(str(uuid.UUID(value)))
+        except ValueError:
+            pass
+    return found
+
 @router.get(
     "/events/recent",
     response_class=HTMLResponse,
@@ -188,15 +201,15 @@ def recent_events(request: Request, all: str = ""):
         # so exec_band_L9 (for a recruiter) and unknown ids both come back as "not visible".
         wanted = {p["candidate_id"].lower() for *_, p in rows if isinstance(p, dict) and isinstance(p.get("candidate_id"), str)}
         # Each lookup runs only if an event asks for it: an approver's role can't read these tables at all (AC-10-21).
-        visible = {r[0] for r in conn.execute("select id::text from candidates where id::text = any(%s)", (list(wanted),))} if wanted else set()
+        visible = {r[0] for r in conn.execute("select id::text from candidates where id = any(%s::uuid[])", (_uuids(wanted),))} if wanted else set()
         wanted_hires = {p["hire_id"].lower() for *_, p in rows if isinstance(p, dict) and isinstance(p.get("hire_id"), str)}
-        visible_hires = {r[0] for r in conn.execute("select id::text from hires where id::text = any(%s)", (list(wanted_hires),))} if wanted_hires else set()
+        visible_hires = {r[0] for r in conn.execute("select id::text from hires where id = any(%s::uuid[])", (_uuids(wanted_hires),))} if wanted_hires else set()
         # An import row id is shown only to the pod that uploaded the row's job (SPEC-05 FR-05-15).
         wanted_rows = {p["row_id"].lower() for *_, p in rows if isinstance(p, dict) and isinstance(p.get("row_id"), str)}
         visible_rows = {r[0] for r in conn.execute(
             "select r.id::text from import_rows r join import_jobs j on j.id = r.job_id"
-            " where r.id::text = any(%s) and j.uploaded_by_pod = %s",
-            (list(wanted_rows), persona.pod_id),
+            " where r.id = any(%s::uuid[]) and j.uploaded_by_pod = %s",
+            (_uuids(wanted_rows), persona.pod_id),
         )} if wanted_rows else set()
     events = []
     for event_id, ts, name, trigger, context, props in rows:

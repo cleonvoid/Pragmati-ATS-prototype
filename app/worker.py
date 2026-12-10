@@ -240,6 +240,10 @@ def run_outside(conn: psycopg.Connection, tenant_id: str, row: outbox.Claimed, h
         fail(conn, tenant_id, row, handler, type(exc).__name__, attempt=counted)
         return 1
     with system_tx(conn, tenant_id):
+        if outcome == outbox.HELD:  # another worker's claim on the result: look again once it can be stale (FIX-05)
+            outbox.hold(conn, row.id, screening.STALE_CLAIM_MINUTES * 60)
+            log(f"{row.kind} {row.id} held: its result is claimed by another worker (attempt given back)")
+            return 1
         outbox.finish(conn, row.id)
     latency_ms = outcome.latency_ms if isinstance(outcome, outbox.Done) else None
     log(f"{row.kind} {row.id} done (attempt {counted}{timing(latency_ms)})")

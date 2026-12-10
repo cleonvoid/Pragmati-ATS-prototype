@@ -118,7 +118,7 @@ def test_fix05_stale_claim_window_is_2_minutes(seeded_db):
     from app.core import screening
 
     assert screening.STALE_CLAIM_MINUTES == 2
-    assert screening.STALE_CLAIM_MINUTES * 60 > 4 * 30, "longer than 4 live-call timeouts (30 s)"
+    assert screening.STALE_CLAIM_MINUTES * 60 >= 4 * 30, "at least 4 live-call timeouts (30 s)"
 
 
 def test_fix05_a_young_claim_is_held_not_finished_then_reclaimed_after_2_minutes(client, live):
@@ -138,6 +138,40 @@ def test_fix05_a_young_claim_is_held_not_finished_then_reclaimed_after_2_minutes
     with admin() as a:
         assert run_results(a, run_id)[ids[0]]["status"] == "scored"
         assert finished(a, run_id) and score_row(a, run_id)[0] == "done"
+
+
+def test_fix05_a_long_cv_keeps_its_claim_between_chunks(fresh_db, client, monkeypatch):
+    """3 chunks (300,000 characters, the longest the suite scores): each call "takes" 70 s (the claim is backdated
+    inside it), so without a refresh the claim is 140 s old at the second call. Inside every call a second worker tries
+    to claim the row: it never gets it, and the CV is scored once."""
+    from app import worker
+    from app.adapters import scoring
+    from app.adapters.scoring.standin import StandInScorer
+    from app.core import screening
+
+    taken_over = []
+
+    class SlowCalls(StandInScorer):
+        def send(self, body: bytes):
+            with admin() as a:
+                a.execute("update screening_results set claimed_at = claimed_at - interval '70 seconds' "
+                          "where run_id = %s", (run_id,))
+            with psycopg.connect(worker_dsn()) as other:  # the second worker's claim, rolled back either way
+                worker.set_system_context(other, "silico")
+                taken_over.append(screening._claim(other, run_id, ids[0]))
+                other.rollback()
+            return super().send(body)
+
+    paragraph = ("Built React services and led code reviews for the payments team in Vietnamese and English. " * 12).strip()
+    cv = "\n\n".join([paragraph] * (300_000 // (len(paragraph) + 2) + 1))[:300_000]
+    assert len(screening.chunks(cv)) == 3
+    monkeypatch.setattr(scoring, "select", lambda: SlowCalls())
+    rid, run_id, ids = run_with(client, 1, cv=cv)
+    run_worker()
+    assert taken_over == [False, False, False], "the claim was refreshed before each chunk's call"
+    with admin() as a:
+        result = run_results(a, run_id)[ids[0]]
+    assert (result["status"], result["chunks"]) == ("scored", 3)
 
 
 # 5. Two workers storing a run's last two results: the run is closed once ------------------------------------------

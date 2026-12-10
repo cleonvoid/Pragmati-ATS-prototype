@@ -96,9 +96,9 @@ def row_from_raw(board: str, row_no: int, raw: dict) -> dict:
     """One board row (as the board exported it) in the common shape. Used by the parsers below and by a fix."""
     if board == "itviec":
         return _row(
-            row_no, raw, raw.get("ho_ten"), raw.get("email"), raw.get("so_dien_thoai"),
-            raw["ky_nang"] if isinstance(raw.get("ky_nang"), list) else [],
-            _years(raw.get("kinh_nghiem_nam")), raw.get("cv_text") or "", raw.get("itviec_id"),
+            row_no, raw, _text(raw.get("ho_ten")), _text(raw.get("email")), _phone(raw.get("so_dien_thoai")),
+            [s for s in raw["ky_nang"] if isinstance(s, str)] if isinstance(raw.get("ky_nang"), list) else [],
+            _years(raw.get("kinh_nghiem_nam")), _text(raw.get("cv_text")) or "", raw.get("itviec_id"),
         )
     if board == "topdev":
         return _row(
@@ -122,6 +122,16 @@ def _row(row_no, raw, name, email, phone, skills, years, cv_text, external_ref) 
         "row_no": row_no, "raw": raw, "name": name, "email": email, "phone": phone,
         "skills": skills, "years": years, "cv_text": cv_text, "external_ref": external_ref,
     }
+
+
+def _text(value) -> str | None:
+    """A JSON value that isn't text is empty (FIX-05, B-14): never a crash that fails the whole batch."""
+    return value if isinstance(value, str) else None
+
+
+def _phone(value) -> str | None:
+    """A phone exported as a JSON number is read as its digits; the normal normalisation then accepts or refuses it."""
+    return str(value) if isinstance(value, int) and not isinstance(value, bool) else _text(value)
 
 
 def _years(value) -> int | None:

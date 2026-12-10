@@ -331,7 +331,7 @@ send "${BODY/137/138}"       # {"error":"bad_signature"} 401   (one byte changed
 
 **Console:** `bench_rolloff_received` (candidate id, latency). **/impact (Silico):** *Roll-offs and placements*: "roll-off received → worker makes the engineer searchable: n = … median … ms (too few for a p95)", plus the fixed line "ATS reply to the ERP (the 202): p95 19 ms, n = 23 — measured in proof_03".
 
-**Trap (B-24, main and full-app):** click **Roll off** once and wait for "202 in N ms". A double-click sends two roll-offs.
+**Trap (B-24, main only):** on main, click **Roll off** once and wait for "202 in N ms": a double-click sends two roll-offs. Fixed on full-app (FIX-05): a second click resends the first event id, and the ATS records one roll-off.
 
 *Source: row 03. Proof 03.*
 
@@ -506,7 +506,7 @@ docker compose -p ats-fullapp exec app python -m app.retention --dry-run        
 docker compose -p ats-fullapp exec app python -m app.retention --now 2028-01-01 --dry-run   # what would be due then
 docker compose -p ats-fullapp exec app python -m app.retention                       # a real sweep at today's date
 ~~~
-On a fresh seed everything is recent, so today's lines read `carbon_bank: due (dry run, nothing erased) 0, skipped hire 0, bench 0, screening 0` and the same for `silico`; with `--now 2028-01-01` Carbon Bank shows 16 due. `--now` only moves the comparison date. The worker refuses it ("**refusing to start: --now is not allowed in the worker**", exit 2). Each real sweep writes one `retention_sweep` event per tenant with `erased`, `skipped_hire`, `skipped_bench`, `skipped_screening` and `latency_ms` (ids and counts only); each person erased this way also has a `candidate_erased` event with `ui_trigger` `retention`. **Careful:** a real sweep with `--now` far in the future erases most of the demo data; reset (1.5) afterwards.
+On a fresh seed everything is recent, so today's lines read `carbon_bank: due (dry run, nothing erased) 0, skipped hire 0, bench 0, screening 0, failed 0` and the same for `silico`; with `--now 2028-01-01` Carbon Bank shows 16 due. `--now` only moves the comparison date. The worker refuses it ("**refusing to start: --now is not allowed in the worker**", exit 2). Each real sweep writes one `retention_sweep` event per tenant with `erased`, `skipped_hire`, `skipped_bench`, `skipped_screening`, `failed` (an erasure that failed and is tried again tomorrow) and `latency_ms` (ids and counts only); each person erased this way also has a `candidate_erased` event with `ui_trigger` `retention`. **Careful:** a real sweep with `--now` far in the future erases most of the demo data; reset (1.5) afterwards.
 
 **Known limits:** re-importing the same board file recreates the person (their contacts are in the file again); an unlinked review row holding a name but no contact isn't found by erasure; erasure does not reach PeopleCore, the Bench ERP or a model provider (nothing real is connected). The pipeline dashboards planned for this row were cut (backlog B-43); `/impact` is unchanged.
 
@@ -604,7 +604,7 @@ Directory reads (is this ID already a worker?) work even while locked. The sim's
 | **Fail the next 3 calls** | The next 3 placement sends from the ATS answer 503. Use it to show a failed hire. |
 | **Clear** | Cancels the failing. |
 | **Engineers** table | ERP id, seniority, skills, client, roll-off date (the 5 scheduled first), the button, "ATS answer". |
-| **Roll off** | Sends a signed `engineer.rolled_off` to the ATS. Row shows "rolled off" and "202 in N ms". **Click once** (B-24). |
+| **Roll off** | Sends a signed `engineer.rolled_off` to the ATS. Row shows "rolled off" and "202 in N ms". On main, **click once** (B-24); full-app records one roll-off whatever the clicks. |
 | **Resend** | Sends the same event id again: `202` duplicate, nothing changes. |
 | **Seats** (full-app only) | Pod id + Title + Headcount + **Open seat**: sends a signed `seat.opened`. Row shows "ATS answer". **Send** / **Resend** on a listed seat. A wrong pod id → 422. |
 | **Received placements** | Every placement the ATS sent: time, hire ref, ERP id, start date, Signature (valid), Answer (201 first time, 200 repeat, 503 while failing). No pod names. |
@@ -685,7 +685,7 @@ Story cases it leaves untouched for you: `ERP-ENG-111` (roll off, Đặng Thanh 
 
 | Item | What happens | What to avoid on camera |
 | --- | --- | --- |
-| **B-24** | Double-clicking **Roll off** sends two roll-offs: two events in the console, the impact count doubles. (Found by reading the code; not reproduced.) | Click **Roll off** **once** and wait for "202 in N ms". To show it again use **Resend** (idempotent). Don't refresh right after a click. |
+| Restart during screening (FIX-05) | A worker stopped in the middle of scoring a CV leaves that CV "running": the run looks stuck. | **Don't restart the stack during a screening demo.** If it happens, the run recovers by itself within about 2 minutes. |
 | B-39 (also reachable) | The console shows *that* another pod acted (ids only). | Keep the console folded or off-screen while you switch pods during the notes and contact steps. |
 | B-38 (also reachable) | Some Silico "junior" CVs claim 8–10 years (I saw 8 on a junior). | Don't open a junior's CV and call them junior on camera; search by skill instead. |
 | Cached CVs (row 16) | A CV already screened with the same criteria is a cache hit: no call is made, so a fault or a pause has nothing to act on. | Before a fault or pause, **change a criterion** or screen CVs not screened yet. |
@@ -708,6 +708,5 @@ Story cases it leaves untouched for you: `ERP-ENG-111` (roll off, Đặng Thanh 
 8. An **expired** guest link; a second link on one list.
 9. **Live AI mode** (both live scripts; only `--dry-run` of the smoke one was run).
 13. Row 16: clicked through in a browser by Hoang on Dec 10 (H-16-004-1, H-16-006-1/2, H-16-007-1: PASS). The recording from `release/final` (6.1, 6.2): not walked yet.
-10. **B-24** is taken from the backlog notes, not reproduced.
 11. Per-proof PASS counts on main were not counted (`ALL PASS` was seen).
 12. The fake OpenRouter endpoint by hand.

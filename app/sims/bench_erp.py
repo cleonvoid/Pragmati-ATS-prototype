@@ -168,14 +168,14 @@ def roll_off(erp_id: str):
         ).fetchone()
         if row is None or not (row[0] or row[3]):
             raise HTTPException(status_code=404, detail="no such engineer, or nothing to roll off from")
-        rolled_off, event_id, rolloff_date, _ = row
-        if not rolled_off:  # a new roll-off; a Resend keeps the event id, so the ATS sees it as a duplicate
-            event_id = uuid.uuid4()
-            conn.execute(
-                "update sim_bench_engineers set rolled_off = true, rolled_off_at = now(), rolloff_event_id = %s "
-                "where erp_id = %s",
-                (event_id, erp_id),
-            )
+        rolloff_date = row[2]
+        # One statement (FIX-05, B-24): a new roll-off gets a new event id; a Resend, or a second click that waited here
+        # for the first, keeps the first id, so the ATS sees a duplicate and records one roll-off.
+        event_id = conn.execute(
+            "update sim_bench_engineers set rolled_off = true, rolled_off_at = case when rolled_off then rolled_off_at else now() end, "
+            "rolloff_event_id = coalesce(rolloff_event_id, %s) where erp_id = %s returning rolloff_event_id",
+            (uuid.uuid4(), erp_id),
+        ).fetchone()[0]
         release = rolloff_date or datetime.now(ICT).date()  # a placed engineer with no scheduled date: from today
         conn.commit()
         answer = send_rolloff(str(event_id), erp_id, release)
@@ -304,9 +304,10 @@ def receive_placement(raw: bytes, headers) -> JSONResponse:
     body_sha = hashlib.sha256(raw).hexdigest()
     with connect() as conn:
         # The demo toggle comes first: an ERP that is down doesn't check signatures. Each failed call uses one up.
-        left = fail_counter(conn)
-        if left > 0:
-            conn.execute("update sim_settings set value = %s where key = 'bench_fail_next'", (Jsonb(left - 1),))
+        # one statement (FIX-05): two calls at once each use up one failure, never the same one
+        used = conn.execute("update sim_settings set value = to_jsonb(value::int - 1) "
+                            "where key = 'bench_fail_next' and value::int > 0 returning value").fetchone()
+        if used is not None:
             log_call(conn, key, body_sha, 503, "erp_unavailable")
             return JSONResponse({"error": "erp_unavailable"}, status_code=503)
 

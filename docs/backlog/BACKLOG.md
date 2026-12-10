@@ -38,10 +38,10 @@ larger is a ROADMAP row and goes to ROADMAP-02 *Parked* instead. Each item has i
 | 17 | [B-36](B-36.md) Hash-chained requisition decisions (SBV audit) | S | opus | small change | Row 10 is append-only by trigger; owner or superuser can bypass it (KL-10-02) | Full-app only | queued |
 | 14 | [B-19](B-19.md) A permanent hand-off failure is saved in two transactions | S | opus | small change | Audit Dec 7, finding 10; affects main: yes; reproduced: no | P1 | queued |
 | 15 | [B-16](B-16.md) Retry waits vanish when a try is slow | S | opus | small change | Audit Dec 7, finding 7; affects main: yes; reproduced: no | P1 | queued |
-| 16 | [B-14](B-14.md) One non-text value in an ITviec JSON row fails the whole import | S | opus | small change | Audit Dec 7, finding 5; affects main: yes; reproduced: no | P2 | queued |
+| 16 | [B-14](B-14.md) One non-text value in an ITviec JSON row fails the whole import | S | opus | small change | Audit Dec 7, finding 5; affects main: yes; reproduced: no | P2 | fixed on full-app (FIX-05) |
 | 17 | [B-15](B-15.md) A short LinkedIn CSV row creates a candidate named "None None" | S | opus | small change | Audit Dec 7, finding 6; affects main: yes; reproduced: no | P2 | queued |
 | 18 | [B-17](B-17.md) "Edit and import" returns 500 for an ITviec row that lacks an editable key | S | opus | small change | Audit Dec 7, finding 8; affects main: yes; reproduced: no | P2 | queued |
-| 19 | [B-24](B-24.md) Double-clicking "Roll off" sends two roll-offs | S | sonnet | small change | Audit Dec 7, finding 17; affects main: yes; reproduced: no | P2; reachable from the recording (roll-off button) | queued |
+| 19 | [B-24](B-24.md) Double-clicking "Roll off" sends two roll-offs | S | sonnet | small change | Audit Dec 7, finding 17; affects main: yes; reproduced: no | P2; reachable from the recording (roll-off button) | fixed on full-app (FIX-05) |
 | 20 | [B-23](B-23.md) The "held for HR" rule copies the RLS policy by hand | S | opus | small change | Audit Dec 7, finding 16; affects main: yes; reproduced: no | P2 | queued |
 | 21 | [B-18](B-18.md) A damaged ITviec ZIP is retried 3 times and reported with the wrong reason | S | sonnet | small change | Audit Dec 7, finding 9; affects main: yes; reproduced: no | P2 | queued |
 | 22 | [B-20](B-20.md) The hand-off key is written in five places | S | sonnet | small change | Audit Dec 7, finding 13; affects main: yes; reproduced: no | P3 | queued |
@@ -64,6 +64,7 @@ larger is a ROADMAP row and goes to ROADMAP-02 *Parked* instead. Each item has i
 | 38 | [B-53](B-53.md) Bench ERP simulator: a same-key placement race answers 200 for a different body | S | sonnet | small change | Review Dec 11 (FIX-05) | P3 | queued |
 | 39 | [B-54](B-54.md) `POST /v1/erp/events` reads an unlimited body before checking the signature | S | opus | small change | Review Dec 11 (FIX-05) | P3 | queued |
 | 40 | [B-55](B-55.md) `tests/conftest.py` re-implements the DSN helpers of `app/settings.py` | S | sonnet | small change | Review Dec 11 (FIX-05) | P3 | queued |
+| 40 | [B-56](B-56.md) No cap on the number of chunks one CV can make | S | opus | small feature | FIX-05, Dec 11: up to ~88 calls (~$0.03) per CV; bounded by the $5 cap | P3; needs a SPEC-15 change | queued |
 
 <!-- Status: queued → pulled (named roadmap row or card) → done. Pulled only per WORKFLOW.md "The backlog". -->
 
@@ -71,7 +72,7 @@ larger is a ROADMAP row and goes to ROADMAP-02 *Parked* instead. Each item has i
 order, B-19 and B-16 first (P1). All affect main; none was reproduced. Not yet ordered against items 1–13 (Hoang's call).
 Reachable from the recording or `scripts/demo_activity.sh`: **B-24 only** (a double-click on the simulator's Roll off button).
 
-**Added Dec 11 (FIX-05):** B-46…B-55 from the repo review of Dec 11: finding 9 (needs a SPEC-15 change), 11, 13, 14 and the 6 smaller
+**Added Dec 11 (FIX-05):** B-46…B-56 from the repo review of Dec 11: finding 9 (needs a SPEC-15 change), 11, 13, 14 and the 6 smaller
 findings; finding 12 was added to B-26. Findings fixed in FIX-05 close B-14 and B-24 when it merges. None reachable from the recording.
 
 ## Checked and not queued (Dec 5)
