@@ -44,12 +44,12 @@
 | AC-12-06 | pass | `test_offers_core.py`, `test_offers_web.py`; `proof_12.sh` §4: declining/withdrawing closes with 0 hires; Silico offer (`ClientErpApproval`) opens `approved` immediately (0 steps) and sends directly. |
 | AC-12-07 | pass | `test_approver_role.py`, `test_delivery_lead.py`; `proof_12.sh` §1–§2, §4 & `proof_10.sh` (`113 PASS / 0 FAIL`): `pragmati_approver` grants match exact allowlist with 0 `RAW_NAME` columns, stays tenant-bound under `app.tenant_id = 'silico'`, sees `requisition_%` + `offer_%` events only, gets `403` on non-`/requisitions*`/non-`/offers*` routes and offer write actions, zero candidate PII on `/offers/{id}`; Delivery lead gets `403` on all offer POSTs. |
 | AC-12-08 | pass | `test_erasure.py`, `test_eraser_role.py`, `test_zz_no_pii_in_events.py`, `test_lock_order.py`, `test_no_core_branching.py`, `test_cv_text_paths.py`, `test_tenant_guard.py`, `test_pod_guard.py`, `test_foundation_web.py`; `proof_12.sh` §4–§5: erasing unhired Silico candidate with withdrawn offer scrubs `offer_versions` (`base_salary=0, allowance=0, clauses='', erased_at` set) while preserving append-only `offer_decisions`; 0 PII in events and logs. |
-| AC-12-09 | pass (browser checks pending Hoang) | `proof_12.sh` (`41 PASS / 0 FAIL`), all 14 proofs `0 FAIL` (including `proof_02.sh`), full pytest `1864 passed, 12 skipped, 0 failed`, `docs/guide/HOW-TO.md` updated with §3.19. |
+| AC-12-09 | pass | `proof_12.sh` (`41 PASS / 0 FAIL`), all 14 proofs `0 FAIL` (including `proof_02.sh`), full pytest `1864 passed, 12 skipped, 0 failed`, `docs/guide/HOW-TO.md` updated with §3.19; H-12-005-1..3 PASS (Dec 11, Hoang). |
 
-## Human browser checks (for Hoang)
+## Human browser checks (Hoang, Dec 11, 2026)
 - **H-12-005-1** In-band fast path & out-of-band counter-offer (`cb_recruiter` → `v1` 45M VND Branch-only send; `v2` 62M VND side-by-side compare + dual sign-off):
-  Result:
+  Result: PASS, Dec 11, 2026 (Hoang, browser)
 - **H-12-005-2** Approver PII-free view (`cb_branch_manager` & `cb_risk_approver` on `/offers/{id}`: zero candidate name/contacts/CV, approve/reject works):
-  Result:
+  Result: PASS, Dec 11, 2026 (Hoang, browser)
 - **H-12-005-3** Accepted offer → PeopleCore hand-off (`cb_recruiter` accepts sent offer with 12-digit national ID → 1 hire on `/hires`, holds while locked, sends when unlocked):
-  Result:
+  Result: PASS, Dec 11, 2026 (Hoang, browser)

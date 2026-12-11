@@ -1,6 +1,6 @@
 # PLAN-12: Offers + counter-offers
 
-**Status:** Proof (Dec 11, awaiting Hoang's browser checks H-12-005-1..3)  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
+**Status:** Done (Dec 11, Hoang approved PROOF-12)  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
 **Spec:** [SPEC-12](../spec/SPEC-12.md) (approved Dec 11) · **Branch:** `feat/12-offers` (off `docs/readme-refresh`) · **Mode:** full workflow (Opus for DB/RLS/immutability/ApprovalPort/hires integration/erasure; Sonnet for templates/proofs/docs)
 **Migration:** `db/migrations/024_offers.sql`. `docker-compose.yml` sets `MIGRATIONS_MAX: "023"` during build (C-12-002..C-12-006) and drops it at C-12-007 (PROOF-12).
 
@@ -48,11 +48,11 @@
 ## Human checks
 ### C-12-005 Offer templates and compare UI (steps: `docs/plan/cards/C-12-005.md`, "Human checks")
 - **H-12-005-1** In-band fast path & out-of-band counter-offer: as `cb_recruiter`, create an in-band offer (`v1`, 45M VND) and verify Branch manager approval alone lets it be sent (`CL-3`); create an out-of-band counter-offer (`v2`, 62M VND), inspect side-by-side diff (`v1` vs `v2`), confirm Send is blocked until both Branch and HQ/Risk approve. ACs: AC-12-01, AC-12-02, AC-12-03.
-  Result:
+  Result: PASS, Dec 11, 2026 (Hoang, browser)
 - **H-12-005-2** Approver PII-free view: sign in as `cb_branch_manager` and `cb_risk_approver`, open `/offers/{id}` and confirm comp/band/clauses display with zero candidate name, email, phone, national ID or CV, and approve/reject works cleanly. ACs: AC-12-04, AC-12-07.
-  Result:
+  Result: PASS, Dec 11, 2026 (Hoang, browser)
 - **H-12-005-3** Accepted offer → PeopleCore hand-off: as `cb_recruiter`, accept a sent approved offer with a valid 12-digit national ID and confirm 1 hire appears on `/hires` and completes PeopleCore hand-off (holding while locked, sending once unlocked). ACs: AC-12-05.
-  Result:
+  Result: PASS, Dec 11, 2026 (Hoang, browser)
 
 ## PROOF log
 Dec 11, on `feat/12-offers` (off `docs/readme-refresh`), `ats-fullapp` with migration `024_offers.sql` applied (no `MIGRATIONS_MAX`). Full suite: **1864 passed, 12 skipped, 0 failed**. All 14 live proofs **0 FAIL** (`proof_01` 61, `proof_02` 63, `proof_03` 129, `proof_05` 27, `proof_06` 37, `proof_07` 78, `proof_08` 78, `proof_09` 141, `proof_10` 113, `proof_12` 41, `proof_14` 62, `proof_15` 90, `proof_16` 63, `proof_deploy` 40). Logs: `scan_logs.py` 0 found / 0 API key prefixes; `status=500` count `0`. Detailed report: [PROOF-12.md](../proof/PROOF-12.md).
@@ -66,8 +66,8 @@ Dec 11, on `feat/12-offers` (off `docs/readme-refresh`), `ats-fullapp` with migr
 | AC-12-06 | pass | `test_offers_core.py`, `test_offers_web.py`; `proof_12.sh` §4 (decline/withdraw closes with 0 hires; Silico `ClientErpApproval` opens `approved` with 0 steps). |
 | AC-12-07 | pass | `test_approver_role.py`, `test_delivery_lead.py`; `proof_12.sh` §1–§2, §4 & `proof_10.sh` (113/0): exact `pragmati_approver` allowlist, 0 `RAW_NAME` columns, tenant-bound, 0 PII on `/offers/{id}`, Delivery lead `403` on offer POSTs. |
 | AC-12-08 | pass | `test_erasure.py`, `test_eraser_role.py`, `test_zz_no_pii_in_events.py`, `test_lock_order.py`, `test_no_core_branching.py`, `test_cv_text_paths.py`, `test_tenant_guard.py`, `test_pod_guard.py`, `test_foundation_web.py`; `proof_12.sh` §4–§5 (erasure scrubs unhired `offer_versions`, preserves `offer_decisions`, 0 PII in events/logs). |
-| AC-12-09 | pass (browser pending) | `proof_12.sh` (41/0), all 14 live proofs 0 FAIL, pytest 1864/12/0, `HOW-TO.md` §3.19 updated; H-12-005-1..3 awaiting Hoang. |
+| AC-12-09 | pass | `proof_12.sh` (41/0), all 14 live proofs 0 FAIL, pytest 1864/12/0, `HOW-TO.md` §3.19 updated; human browser checks H-12-005-1..3 PASS (Dec 11, Hoang). |
 
 ## Done check
-- [ ] PROOF approved by the human.
-- [ ] `docs/guide/HOW-TO.md` updated for this row: section added or edited, new steps walked over HTTP, steps not walked marked UNVERIFIED.
+- [x] PROOF approved by the human (Dec 11, Hoang).
+- [x] `docs/guide/HOW-TO.md` updated for this row: section added or edited, new steps walked over HTTP, steps not walked marked UNVERIFIED.
