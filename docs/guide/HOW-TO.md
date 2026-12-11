@@ -582,6 +582,17 @@ Walked over HTTP by `scripts/proof_16.sh` with `AI_SCORING=sim` (6 badges, 1 wit
 
 *Source: row 16. Proof 16.*
 
+### 3.19 Job posting to boards & public careers page (full-app only)
+
+1. Sign in as **Carbon Bank · Recruiter**, open `/requisitions`, and open an **Open** requisition (one approved by both Branch manager and HQ/Risk).
+2. Under **Job postings**, pick channels (`itviec`, `topdev`, `linkedin`, `careers` for Carbon Bank; `linkedin`, `careers` for Silico) and click **Publish to boards**. Only `open` requisitions can be published (`pending_approval`, `rejected`, and `closed` return `409`, enforced in core and PostgreSQL).
+3. The worker delivers each channel through the outbox (`posting.publish`). Repeating Publish or re-running the worker leaves **1** live posting per board.
+4. Open `http://localhost:8001/sim/boards` to inspect live ads (or inject a `503` fault and test the **Retry** button on a failed posting), and open `http://localhost:8000/careers/carbon_bank` in a logged-out window to see the public read-only careers listing (zero PII, zero pod names).
+5. To prove source-tag attribution, either click **Download sample** on a live board ad in `/sim/boards` (contains a row-level `source_tag`) or pick the posting's `source_tag` from the dropdown on `/imports` when uploading a board export. Once imported, open the candidate's **Sources** tab to see the `source_tag` badge (`data-source-tag`).
+6. Back on `/requisitions/{id}`, click **Close requisition & remove ads**. The status changes to `Closed`, the worker runs `posting.remove`, all ads turn `removed` on `/sim/boards`, and the role disappears from `/careers/carbon_bank`.
+
+*Source: row 13. Proof 13.*
+
 ## 4. Simulators (port 8001; any persona cookie)
 
 ### 4.1 PeopleCore (Carbon Bank payroll): http://localhost:8001/sim/peoplecore
