@@ -620,7 +620,7 @@ Walked over HTTP by `scripts/proof_17.sh` (30/30 checks). Browser checks (`H-17-
 3. Click **Pick this slot**, optionally click **Request reschedule**, and submit **Client interview feedback** (scores, recommendation, optional comment). The guest never reads the comment back.
 4. Back as **Silico · Pod A**, open **Interviews** → open the interview to read the client feedback comment. Switch to **Silico · Pod B** → `404` (pod-private).
 
-Walked over HTTP by `scripts/proof_11.sh`. Browser checks `H-11-005-1`..`H-11-005-3`: **UNVERIFIED** (pending Hoang).
+Walked over HTTP by `scripts/proof_11.sh`. Browser checks `H-11-005-1`..`H-11-005-3`: PASS (Hoang, Dec 12).
 
 *Source: row 11. Proof 11.*
 
@@ -775,11 +775,10 @@ Story cases it leaves untouched for you: `ERP-ENG-111` (roll off, Đặng Thanh 
 4. Carbon Bank **Retry** / **Cancel hire** buttons (a failed Carbon Bank hire was never made). Silico's Retry was pressed.
 5. The real **23rd–24th lock window** with `auto`.
 6. **Erasing in a browser** (row 14): Hoang clicked it through on Dec 10 (H-14-005-1, 2, H-14-006-1: PASS). Not walked by hand: the `screening_in_progress`, `import_in_progress` and `busy` refusals (3.14).
-6. A **clock-skew** 401 by hand.
-7. The "**couldn't be masked safely**" blind-CV message; importing the `cv_pii_board.py` file by hand.
-8. An **expired** guest link; a second link on one list.
-9. **Live AI mode** (both live scripts; only `--dry-run` of the smoke one was run).
-13. Row 16: clicked through in a browser by Hoang on Dec 10 (H-16-004-1, H-16-006-1/2, H-16-007-1: PASS). The recording from `release/final` (6.1, 6.2): not walked yet.
-11. Per-proof PASS counts on main were not counted (`ALL PASS` was seen).
-12. The fake OpenRouter endpoint by hand.
-14. Row 17 browser checks (`H-17-003-1`, `H-17-005-1`, `H-17-006-1` in `docs/plan/PLAN-17.md`): Start here, Pool auto-load/status/next-action, shortlist Copy buttons, one-click Share, and Disagree with this score in a real browser (walked over HTTP by `scripts/proof_17.sh`, 30/30 PASS).
+7. A **clock-skew** 401 by hand.
+8. The "**couldn't be masked safely**" blind-CV message; importing the `cv_pii_board.py` file by hand.
+9. An **expired** guest link; a second link on one list.
+10. **Live AI mode** (both live scripts; only `--dry-run` of the smoke one was run).
+11. Row 16: clicked through in a browser by Hoang on Dec 10 (H-16-004-1, H-16-006-1/2, H-16-007-1: PASS). The recording from `release/final` (6.1, 6.2): not walked yet.
+12. Per-proof PASS counts on main were not counted (`ALL PASS` was seen).
+13. The fake OpenRouter endpoint by hand.

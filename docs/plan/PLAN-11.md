@@ -1,6 +1,6 @@
 # PLAN-11: Interview scheduling + structured feedback
 
-**Status:** Proof (Dec 11: pytest 1951 passed / 12 skipped / 0 failed; all 14 live proofs 0 FAIL, proof_11 47/0; browser checks H-11-005-1..3 pending Hoang)  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
+**Status:** Done (Dec 12: browser checks H-11-005-1..3 PASS, Hoang; merged into `full-app` Dec 11, `95a4c41`)  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
 **Spec:** [SPEC-11](../spec/SPEC-11.md) (approved Dec 11) · **Branch:** `feat/11-interviews` (off `docs/readme-refresh`) · **Mode:** full workflow (Opus for DB/RLS/concurrency/guest/erasure; Sonnet for templates/proofs/docs)
 **Migration:** `db/migrations/024_interviews.sql`. `docker-compose.yml` sets `MIGRATIONS_MAX: "023"` during build (C-11-002..C-11-006) and drops it at C-11-007 (PROOF-11).
 
@@ -50,25 +50,25 @@
 ## Human checks
 ### C-11-005 Interview & guest templates (steps: `docs/plan/cards/C-11-005.md`, "Human checks")
 - **H-11-005-1** Blind scorecards: sign in as `cb_panelist_2` and submit a scorecard on a Carbon Bank interview; sign in as `cb_panelist_1`, open the interview and confirm peer scorecards are hidden ("Submit your scorecard to view the rest of the panel."); submit `cb_panelist_1`'s scorecard and confirm both scorecards appear immediately. ACs: AC-11-06.
-  Result:
+  Result: PASS (Hoang, Dec 12, on `full-app`).
 - **H-11-005-2** Double-booking & reschedule history: as `cb_recruiter`, schedule two interviews for `panelist_1` with overlapping times and confirm the second pick shows the plain conflict message; reschedule the first interview with a reason and confirm the prior slot stays in history and the freed time can now be booked. ACs: AC-11-02, AC-11-03.
-  Result:
+  Result: PASS (Hoang, Dec 12, on `full-app`).
 - **H-11-005-3** Silico guest timezone & pod-private feedback: as `silico_pod_a`, create a shortlist + guest link + interview with ICT slots; open the guest link, switch timezone to `America/New_York`, pick a slot and submit client feedback; confirm `silico_pod_a` sees the feedback comment on `/interviews/{id}` while `silico_pod_b` gets 404. ACs: AC-11-04, AC-11-07, AC-11-08.
-  Result:
+  Result: PASS (Hoang, Dec 12, on `full-app`).
 
 ## PROOF log
-(Full details in [PROOF-11.md](../proof/PROOF-11.md). Browser checks `H-11-005-1..3` remain pending Hoang.)
+(Full details in [PROOF-11.md](../proof/PROOF-11.md). Browser checks `H-11-005-1..3`: PASS, Hoang, Dec 12.)
 
 | AC | Pass / fail | Evidence |
 | --- | --- | --- |
 | AC-11-01 | pass (auto) | `test_interviews_core`, `test_interviews_web`, `proof_11.sh` §1 (0 bookings pre-pick) |
-| AC-11-02 | pass (auto) | `test_interviews_core` + `proof_11.sh` §1 (sequential `409` + concurrent `303 409`, `interview_slot_conflict`); browser pending `H-11-005-2` |
-| AC-11-03 | pass (auto) | `test_interviews_core` + `proof_11.sh` §2 (reschedule frees window, 3 slot rows kept, trigger blocks edit); browser pending `H-11-005-2` |
-| AC-11-04 | pass (auto) | `test_interviews_core` (EST/CET & EDT/CEST DST) + `proof_11.sh` §4 (`13:00 UTC` → `08:00 EST` / `14:00 CET`); browser pending `H-11-005-3` |
+| AC-11-02 | pass (auto) | `test_interviews_core` + `proof_11.sh` §1 (sequential `409` + concurrent `303 409`, `interview_slot_conflict`); human checked: `H-11-005-2` PASS (Dec 12) |
+| AC-11-03 | pass (auto) | `test_interviews_core` + `proof_11.sh` §2 (reschedule frees window, 3 slot rows kept, trigger blocks edit); human checked: `H-11-005-2` PASS (Dec 12) |
+| AC-11-04 | pass (auto) | `test_interviews_core` (EST/CET & EDT/CEST DST) + `proof_11.sh` §4 (`13:00 UTC` → `08:00 EST` / `14:00 CET`); human checked: `H-11-005-3` PASS (Dec 12) |
 | AC-11-05 | pass (auto) | `test_panelist_role` (59 tests) + `proof_11.sh` §3–4 |
-| AC-11-06 | pass (auto) | `test_panelist_role` + `test_interviews_web` + `proof_11.sh` §3 (0 rows pre-submit in SQL/HTTP, 2 post-submit, dup `409`, recruiter `403`); browser pending `H-11-005-1` |
-| AC-11-07 | pass (auto) | `test_guest_role`, `test_cv_text_paths`, `proof_09.sh` (144/0), `proof_11.sh` §4; browser pending `H-11-005-3` |
-| AC-11-08 | pass (auto) | `test_pod_guard`, `test_delivery_lead`, `proof_11.sh` §4 (Pod A sees comment, Pod B `404`, Delivery lead `403`, Approver `403`); browser pending `H-11-005-3` |
+| AC-11-06 | pass (auto) | `test_panelist_role` + `test_interviews_web` + `proof_11.sh` §3 (0 rows pre-submit in SQL/HTTP, 2 post-submit, dup `409`, recruiter `403`); human checked: `H-11-005-1` PASS (Dec 12) |
+| AC-11-07 | pass (auto) | `test_guest_role`, `test_cv_text_paths`, `proof_09.sh` (144/0), `proof_11.sh` §4; human checked: `H-11-005-3` PASS (Dec 12) |
+| AC-11-08 | pass (auto) | `test_pod_guard`, `test_delivery_lead`, `proof_11.sh` §4 (Pod A sees comment, Pod B `404`, Delivery lead `403`, Approver `403`); human checked: `H-11-005-3` PASS (Dec 12) |
 | AC-11-09 | pass (auto) | `test_interviews_core`, `test_eraser_role`, `test_zz_no_pii_in_events`, `proof_11.sh` §5, `scan_logs.py` (0 PII, 0 500s) |
 | AC-11-10 | pass (auto) | pytest 1951 passed / 12 skipped / 0 failed; all 14 live proofs 0 FAIL (`proof_11.sh` 47/0); `HOW-TO.md` §3.19 updated |
 
