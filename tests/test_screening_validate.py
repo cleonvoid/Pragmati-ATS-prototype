@@ -8,7 +8,7 @@ The contract these tests pin (conftest "AI screening (row 15)"):
   citations_dropped, citations_flagged, citations_bad_length); raises screening.Malformed for anything off the schema; a
   bad citation (length, not in the text, on a flagged line) drops only itself (SPEC-15 change log at C-15-003).
 - screening.band(per_criterion) -> (status, band, score): ("scored", "A"…"D", 0–100) or ("insufficient_evidence", None, None).
-- screening.flag_lines(text) -> sorted 0-based line indexes; INJECTION_RULES_VERSION = "d1", part of PROMPT_VERSION.
+- screening.flag_lines(text) -> sorted 0-based line indexes; INJECTION_RULES_VERSION = "d2" (FIX-06), part of PROMPT_VERSION.
 
 Name keywords for `pytest -k`: validate, band, chunks, flag.
 """
@@ -135,7 +135,7 @@ def test_validate_drops_a_quote_not_in_the_text():
 
 def test_flag_rules_version_is_part_of_the_prompt_version():
     s = screening()
-    assert s.INJECTION_RULES_VERSION == "d1" and "d1" in s.PROMPT_VERSION
+    assert s.INJECTION_RULES_VERSION == "d2" and "d2" in s.PROMPT_VERSION
 
 
 @pytest.mark.parametrize("path", INJECTION_FILES, ids=[p.stem for p in INJECTION_FILES])

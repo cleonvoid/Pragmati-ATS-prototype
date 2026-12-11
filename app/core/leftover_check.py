@@ -47,7 +47,7 @@ URL = re.compile(r"https?://|www\.|(?<![^\W\d_])(?:linkedin|github|facebook)\.co
 LABEL_LINE = re.compile(
     r"[ \t]*(?:[-•*|][ \t]*)?"
     r"(?:ngày sinh|năm sinh|sinh ngày|date of birth|birthday|dob|giới tính|gender|dân tộc|ethnicity|tôn giáo|religion"
-    r"|tình trạng hôn nhân|marital status|địa chỉ|address|nơi ở)"
+    r"|tình trạng hôn nhân|marital status|địa chỉ|address|nơi ở|số hộ chiếu|hộ chiếu|passport number|passport no|passport)"
     r"(?:[ \t]*/[ \t]*[^:：|\t\n]{1,30}?)?"
     r"(?:(?: ?[:：|]| [-–]|\t| {2,})(.*)|[ \t]*$)",
     re.IGNORECASE,
@@ -176,10 +176,10 @@ def find_leftovers(text: str, name_parts: list[str], *, check_money: bool, sourc
     """One code per hit, in ORDER. Empty means nothing personal was found.
     source_text: the CV before masking. For a name stored without diacritics, the check looks there (its own search) for
     the CV's accented writing of the full name, because in `text` the masker has already replaced it."""
-    text = unicodedata.normalize("NFC", text)
-    name_parts = [unicodedata.normalize("NFC", p) for p in name_parts]
+    text = unicodedata.normalize("NFKC", text)  # as mask() does: full-width "＠" and digits are plain (FIX-06)
+    name_parts = [unicodedata.normalize("NFKC", p) for p in name_parts]
     plain_name = bool(name_parts) and all(_fold(p) == p.casefold() for p in name_parts)
-    if plain_name and (accented := _accented_name(unicodedata.normalize("NFC", source_text or text), name_parts)):
+    if plain_name and (accented := _accented_name(unicodedata.normalize("NFKC", source_text or text), name_parts)):
         name_parts, plain_name = accented, False
     # Alone, only the given name counts (Hoang, Dec 7): a lone family name ("Đại học Tôn Đức Thắng", "đường Nguyễn Huệ")
     # or middle name is not personal on its own. Inside a name sequence every part counts, in any case.

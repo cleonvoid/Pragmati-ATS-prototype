@@ -43,6 +43,18 @@ x-app-env: &app-env
   DEMO_INSPECTOR: ${DEMO_INSPECTOR:-0}  # off unless .env / .env.prod sets 1
   SIMS_URL: ${SIMS_URL:-http://sims:8001}
 
+# The simulators' own environment (FIX-06): only what app/sims reads, never the superuser's or another role's password,
+# the guest secret or a model key. DEV_JWT_SECRET checks the persona cookie (KL-F06-01: HS256, so it could also mint one; B-59).
+x-sims-env: &sims-env
+  DB_HOST: db
+  DB_NAME: pragmati
+  SIM_DB_PASSWORD: ${SIM_DB_PASSWORD:-sim_dev_only}
+  DEV_JWT_SECRET: ${DEV_JWT_SECRET:-dev-only-jwt-secret-not-for-production}
+  PEOPLECORE_API_KEY: ${PEOPLECORE_API_KEY:-peoplecore_dev_only}
+  ATS_URL: ${ATS_URL:-http://app:8000}
+  BENCH_ERP_WEBHOOK_SECRET: ${BENCH_ERP_WEBHOOK_SECRET:-bench_webhook_dev_only}
+  BENCH_ERP_EVENTS_SECRET: ${BENCH_ERP_EVENTS_SECRET:-bench_events_dev_only}
+
 x-app: &app-service
   build: .
   image: pragmati-ats:fullapp
@@ -91,6 +103,7 @@ services:
   sims:
     <<: *app-service
     command: uvicorn app.sims.main:app --host 0.0.0.0 --port 8001 --reload --no-access-log
+    environment: *sims-env
     ports:
       - "8001:8001"
     depends_on:

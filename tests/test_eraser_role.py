@@ -68,7 +68,7 @@ COLUMN_GRANTS = {
     # 019 (C-14-004): lock the guest links (rank 2); read each import row's board; find a row's poll status
     ("guest_links", "SELECT"): {"id", "shortlist_id"},
     ("guest_links", "UPDATE"): {"last_used_at"},
-    ("import_jobs", "SELECT"): {"id", "board"},
+    ("import_jobs", "SELECT"): {"id", "board", "status"},  # status: FIX-06 import_in_progress
     ("import_row_status", "SELECT"): {"row_id"},
     ("tenants", "SELECT"): {"id"},  # 020 (C-14-007): the retention sweep lists every tenant
     ("interviews", "UPDATE"): {"status", "scheduled_slot_id", "updated_at"},  # 024 (row 11): FOR UPDATE + clear scheduled_slot_id before slot delete

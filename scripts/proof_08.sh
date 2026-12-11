@@ -195,7 +195,7 @@ MASKED_KEYS="candidate_id,latency_ms,n_address,n_age,n_birth_date,n_email,n_empl
 keys() { sql "select count(*) from events where event_name = '$1' and (select string_agg(k, ',' order by k) from jsonb_object_keys(properties) k) <> '$2'"; }
 check "cv_masked: every event has exactly the allowed keys" 0 "$(keys cv_masked "$MASKED_KEYS")"
 check "cv_mask_withheld: every event has exactly the allowed keys" 0 "$(keys cv_mask_withheld "candidate_id,hits,latency_ms,purpose,reason,rules_version")"
-check "purpose and rules version: preview and m2 only" "preview m2" "$(sql "select string_agg(distinct properties->>'purpose', ',') || ' ' || string_agg(distinct properties->>'rules_version', ',') from events where event_name in ('cv_masked', 'cv_mask_withheld')")"
+check "purpose and rules version: preview and m3 only (m3: FIX-06)" "preview m3" "$(sql "select string_agg(distinct properties->>'purpose', ',') || ' ' || string_agg(distinct properties->>'rules_version', ',') from events where event_name in ('cv_masked', 'cv_mask_withheld')")"
 sql "select row_to_json(e)::text from events e" > "$J/events"
 sql "select row_to_json(o)::text from outbox o" > "$J/outbox"
 docker compose logs --no-color app sims worker > "$J/logs" 2>&1

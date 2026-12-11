@@ -99,7 +99,7 @@ def test_masked_page_markers(client, seeded_db):
     login(client, "cb_recruiter")
     r = client.get(f"/candidates/{ids['CV-PII-01']}/blind")
     assert r.status_code == 200
-    assert 'data-mask="masked"' in r.text and 'data-mask-version="m2"' in r.text and "data-placeholders=" in r.text
+    assert 'data-mask="masked"' in r.text and 'data-mask-version="m3"' in r.text and "data-placeholders=" in r.text
     login(client, "cb_recruiter")
     tab = client.get(f"/candidates/{ids['CV-PII-01']}", params={"tab": "cv"}).text
     assert 'data-action="blind-cv"' in tab, "the CV tab links to the blind CV"

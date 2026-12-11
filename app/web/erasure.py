@@ -58,7 +58,7 @@ def run(persona: Persona, cid: str, trigger: str) -> tuple[int, dict]:
         401: {"description": "No valid persona cookie"},
         403: {"description": '{"error": "not_allowed"}: a role that may not erase, on a candidate it can see'},
         404: {"description": '{"error": "not_found"}: unknown, another tenant, hidden from you, or already erased'},
-        409: {"description": '{"error": "hire_exists" | "bench_managed" | "screening_in_progress" | "busy", '
+        409: {"description": '{"error": "hire_exists" | "bench_managed" | "screening_in_progress" | "import_in_progress" | "busy", '
                              '"message": "..."}: nothing was changed'},
     },
 )

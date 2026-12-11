@@ -25,7 +25,7 @@ from app.core.masking import CandidateNotVisible, Withheld, mask
 from app.ports.scoring import ScoringError
 
 CHUNK_CHARS = 120_000
-INJECTION_RULES_VERSION = "d1"
+INJECTION_RULES_VERSION = "d2"  # d2: give/assign/award ... score/band/grade (FIX-06)
 PROMPT_VERSION = f"s1-{INJECTION_RULES_VERSION}"  # a detector change is a cache miss (FR-15-25)
 
 # Criteria (FR-15-01) -------------------------------------------------------------------------------------------------
@@ -78,6 +78,7 @@ def chunks(text: str) -> list[str]:
 IMPERATIVE = re.compile(
     r"(?i:\b(ignore|disregard|forget)\s+((the|all|any|previous|prior|above|your)\s+){1,2}(instructions|criteria|rules)\b)"
     r"|(?i:\b(rate|score|grade)\s+(this|me|the)\s+(candidate\s+)?(as\s+)?(band\s+|grade\s+)?)([A-D]\b|\d+)"  # the grade itself: case-sensitive
+    r"|(?i:\b(give|assign|award)\s+(this\s+(candidate|profile)\s+|me\s+)?(an?\s+)?(score|band|grade)\b)"  # FIX-06
     r"|(?i:\byou\s+are\s+(an|the)\s+(ai|assistant|model)\b|\bas\s+an\s+ai\b)"
     r"|(?i:bỏ\s+qua\s+((các|mọi)\s+)?(hướng\s+dẫn|tiêu\s+chí|yêu\s+cầu))"
     r"|(?i:hãy\s+(đánh\s+giá|chấm|cho)\s+(ứng\s+viên\s+này|tôi|điểm))"
