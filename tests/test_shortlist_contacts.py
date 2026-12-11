@@ -128,6 +128,8 @@ def test_one_click_share_uses_tenant_default_and_renders_inline_once(fresh_db, c
     cb_cid = standard_candidates(admin_conn, "carbon_bank", 1)[0]
     login(client, "cb_recruiter")
     sid = _new_shortlist(client, "CB share test")
+    # FR-17-11: empty shortlist does not show the Share button yet.
+    assert 'data-form="share-shortlist"' not in client.get(f"/shortlists/{sid}").text
     assert client.post(f"/shortlists/{sid}/items", data={"candidate_id": cb_cid}, follow_redirects=False).status_code == 303
 
     sl_page = client.get(f"/shortlists/{sid}").text

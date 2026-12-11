@@ -19,7 +19,7 @@
       {% if r.chunks > 1 %}<span>{{ r.chunks }} chunks</span>{% endif %}
       {% if r.disagreed_reason %}
         <span class="tag amber" data-disagreed="{{ r.disagreed_reason }}">Disagreed: {{ disagree_labels.get(r.disagreed_reason, r.disagreed_reason) }}</span>
-      {% elif run.can_disagree and r.status in ("scored", "insufficient_evidence") %}
+      {% elif r.status in ("scored", "insufficient_evidence") %}
         <form method="post" action="/requisitions/{{ requisition_id }}/screenings/{{ run.id }}/results/{{ r.candidate_id }}/disagree" class="inline" data-form="disagree-score">
           <select name="reason" aria-label="Reason for disagreeing" required>
             {% for code, label in disagree_reasons %}<option value="{{ code }}">{{ label }}</option>{% endfor %}

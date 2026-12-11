@@ -118,7 +118,7 @@ def test_faults_each_kind_on_a_one_cv_run(sim, client, kind, status, code, calls
     assert fault_state()["remaining"] == left
     assert cached == 0, "a fault answer is never cached"
     page = html.unescape(run_page(client, rid, run_id).text)
-    shown = {"failed": failed_text(code), "insufficient_evidence": LOW_TEXT, "scored": 'data-status="scored"'}
+    shown = {"failed": failed_text(code) if status == "failed" else "", "insufficient_evidence": LOW_TEXT, "scored": 'data-status="scored"'}
     assert shown[status] in page
     poll = client.get(f"/requisitions/{rid}/screenings/{run_id}", headers={"HX-Request": "true"}).text
     assert "hx-trigger" not in poll, "a finished run stops polling"

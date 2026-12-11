@@ -248,6 +248,7 @@ def disagree(conn, requisition_id: str, run_id: str, candidate_id: str, *, reaso
     result_id, status = row
     if status not in DISAGREEABLE:
         raise Refused("not_disagreeable")
+    note_locks(conn, ("screening result", f"{run_id}:{candidate_id}"))
     try:
         inserted = conn.execute(
             """
@@ -449,7 +450,6 @@ def load_run(conn, requisition_id: str, run_id: str) -> dict | None:
          order by (sr.status <> 'scored'), sr.band, sr.score desc, sr.candidate_id
         """, (run_id,))
     run["results"] = [dict(zip([c.name for c in cur.description], r)) for r in cur.fetchall()]
-    run["can_disagree"] = True
     return run
 
 

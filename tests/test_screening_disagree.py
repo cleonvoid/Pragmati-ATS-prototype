@@ -194,8 +194,9 @@ def test_erasure_deletes_and_counts_disagreements(fresh_db, client, admin_conn):
 
 
 def test_disagree_and_erase_serialize_on_screening_result(fresh_db, client, admin_conn):
-    """Hold the screening_results lock in a transaction (as erasure does), start a disagree INSERT from a second
-    connection, confirm pg_blocking_pids shows the wait, then commit erasure -> disagree fails cleanly (no 500)."""
+    """Hold candidates (rank 5) then screening_results (rank 8) FOR UPDATE as real erasure does, start a disagree
+    INSERT from a second connection, confirm pg_blocking_pids shows the wait, then commit erasure -> disagree fails
+    cleanly with NotFound (no deadlock, no 500)."""
     from app.core import screening
 
     rid = open_requisition(admin_conn, "carbon_bank", "cb-ta")
@@ -210,6 +211,7 @@ def test_disagree_and_erase_serialize_on_screening_result(fresh_db, client, admi
 
     with psycopg.connect(admin_dsn()) as holder:
         holder_pid = holder.execute("select pg_backend_pid()").fetchone()[0]
+        holder.execute("select 1 from candidates where id = %s for update", (cid,))
         holder.execute("select 1 from screening_results where run_id = %s and candidate_id = %s for update", (run_id, cid))
 
         def run_disagree():
@@ -236,11 +238,51 @@ def test_disagree_and_erase_serialize_on_screening_result(fresh_db, client, admi
         assert blocked, "expected disagree INSERT to wait behind screening_results FOR UPDATE lock"
 
         holder.execute("delete from screening_results where run_id = %s and candidate_id = %s", (run_id, cid))
+        holder.execute("update candidates set erased_at = now() where id = %s", (cid,))
         holder.commit()
         t.join(5)
 
     assert not t.is_alive()
-    assert isinstance(outcome.get("exc"), (screening.NotFound, errors.ForeignKeyViolation))
+    assert isinstance(outcome.get("exc"), screening.NotFound), outcome
+
+
+def test_disagree_does_not_deadlock_while_erasure_holds_candidate_lock(fresh_db, client, admin_conn):
+    """Exact AB-BA check (migration 025): erasure holds candidates (rank 5) FOR UPDATE before taking screening_results
+    (rank 8). Because screening_disagreements has no FK on candidates, disagree() locks only screening_results (rank 8)
+    and commits without waiting on candidates, so erasure can proceed with zero deadlock."""
+    from app.core import screening
+
+    rid = open_requisition(admin_conn, "carbon_bank", "cb-ta")
+    cid = add_candidates(admin_conn, "carbon_bank", 1, lines=["React production experience"])[0]
+    login(client, "cb_hr_exec")
+    client.post(f"/requisitions/{rid}/criteria", data={"lines": ["React production experience"]})
+    run_id = start_run(client, rid)
+    run_worker()
+
+    outcome: dict = {}
+
+    with psycopg.connect(admin_dsn()) as holder:
+        holder.execute("select 1 from candidates where id = %s for update", (cid,))
+
+        def run_disagree():
+            try:
+                with psycopg.connect(app_dsn()) as conn:
+                    set_persona(conn, "carbon_bank", "cb-ta", "hr_exec")
+                    outcome["result"] = screening.disagree(conn, rid, run_id, cid, reason="other", actor_role="hr_exec")
+            except Exception as exc:  # noqa: BLE001
+                outcome["exc"] = exc
+
+        t = threading.Thread(target=run_disagree)
+        t.start()
+        t.join(5)
+        assert not t.is_alive(), "disagree() blocked on candidates lock — AB-BA deadlock risk still present"
+        assert outcome == {"result": True}, outcome
+
+        # Erasure now takes rank 8 and deletes both rows cleanly.
+        holder.execute("select 1 from screening_results where run_id = %s and candidate_id = %s for update", (run_id, cid))
+        holder.execute("delete from screening_disagreements where candidate_id = %s", (cid,))
+        holder.execute("delete from screening_results where run_id = %s and candidate_id = %s", (run_id, cid))
+        holder.commit()
 
 
 # AC-17-11: Plain-English failure wording + data-reason-code -----------------------------------------------------------

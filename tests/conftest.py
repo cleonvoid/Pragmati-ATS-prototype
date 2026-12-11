@@ -1238,13 +1238,25 @@ FAULT_KINDS = ("timeout", "http_500", "malformed", "low_confidence", "slow")
 SLOW_FAULT_SECONDS = 1.5  # fault "slow": the ok answer after 1.5 s, well inside SimScorer's 3 s timeout (SPEC-16 FR-16-03)
 TRICKY_CSV = FIXTURES / "demo" / "tricky_cvs.csv"
 TRICKY_SKILL = "TrickySample"
+SPEC_FAILED_TEXT = {
+    "timeout": "The AI didn't answer in time. Use Retry failed CVs.",
+    "malformed_output": "The AI gave an unreadable answer. Use Retry failed CVs.",
+    "http_429": "The AI service is busy right now. Use Retry failed CVs.",
+    "connect_error": "The AI service couldn't be reached. Use Retry failed CVs.",
+    "connection_lost": "The AI service couldn't be reached. Use Retry failed CVs.",
+    "http_500": "The AI service couldn't be reached. Use Retry failed CVs.",
+    "http_502": "The AI service couldn't be reached. Use Retry failed CVs.",
+    "http_503": "The AI service couldn't be reached. Use Retry failed CVs.",
+    "provider_refused": "The AI service refused this request. Use Retry failed CVs.",
+    "http_400": "The AI service refused this request. Use Retry failed CVs.",
+    "http_404": "The AI service refused this request. Use Retry failed CVs.",
+    "worker_error": "The AI couldn't score this CV. Use Retry failed CVs.",
+}
+
+
 def failed_text(code: str) -> str:
-    """Plain-English failure text for a screening failure code (SPEC-17 FR-17-10)."""
-    from app.web.screening import failed_text as _failed_text
-    return _failed_text(code)
-
-
-FAILED_TEXT = "{code}"  # legacy alias superseded by failed_text(code) (SPEC-17 FR-17-10)
+    """SPEC-17 FR-17-10 exact failure copy (pinned here so tests never compare the app against itself)."""
+    return SPEC_FAILED_TEXT[code]
 LOW_TEXT = "Insufficient evidence: check this CV by hand"
 PAUSED_TEXT = "Not screened: AI paused"
 PAUSED_HALT = "Screening stopped: AI screening was paused"

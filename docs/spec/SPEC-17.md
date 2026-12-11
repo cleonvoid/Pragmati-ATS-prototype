@@ -125,7 +125,7 @@ SPEC-09 (shortlists and guest links), SPEC-14 (erasure), SPEC-15/16 (AI screenin
 - **Q1–Q4:** all leans accepted as drafted below.
 
 ## Refined at C-17-007 (preserving row 06's zero-id `/pool` contract)
-- `FR-17-05` / `AC-17-05`: `#pool-results` auto-loads on page open via htmx (`hx-get="/pool/results?initial=1" hx-trigger="load"`), and `GET /pool/results?initial=1` skips `emit("pool_search", ...)`. This gives browsers an immediate candidate table with zero clicks while keeping row 06's `/pool` HTML zero-id / zero-name contract (`test_withdrawn_banner.py`, `proof_06.sh`) untouched.
+- `FR-17-05` / `AC-17-05` (approved Dec 11, Hoang): `#pool-results` auto-loads on page open via htmx (`hx-get="/pool/results?initial=1" hx-trigger="load"`), and `GET /pool/results?initial=1` skips `emit("pool_search", ...)`. This gives browsers an immediate candidate table with zero clicks while keeping row 06's `/pool` HTML zero-id / zero-name contract (`test_withdrawn_banner.py`, `proof_06.sh`) untouched.
 
 ## Open at the SPEC STOP (as drafted; the leans)
 - **Q1. Disagreement cardinality (FR-17-08).** **Lean:** One-shot per `(run_id, candidate_id)` (`UNIQUE` + `ON CONFLICT DO NOTHING`): immutable, zero update-race risk, no `UPDATE` grant needed. *Alt:* Append-only multiple rows (latest wins) so a recruiter can change their reason later.

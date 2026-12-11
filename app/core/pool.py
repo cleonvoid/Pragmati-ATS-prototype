@@ -36,7 +36,7 @@ from dataclasses import dataclass
 import psycopg
 from psycopg.types.json import Jsonb
 
-from app.core import placements
+from app.core import hires, placements
 from app.core.locks import lock_for_update
 from app.core.identity import normalize_email, normalize_phone
 
@@ -226,7 +226,7 @@ def _review(conn, job, row, reason, fix_of=None) -> RowResult:
 # ---------------------------------------------------------------------------------------------
 
 SEARCH_LIMIT = 100  # a prototype pool is under 100 per tenant; the cap only stops an empty search from growing forever
-_HIRE_IN_PROGRESS = ("accepted", "rejected", "queued", "held", "failed")
+_HIRE_IN_PROGRESS = hires.HIRE_IN_PROGRESS
 
 
 def _pipeline_status(has_sent_hire: bool, has_in_progress_hire: bool, availability: str | None,

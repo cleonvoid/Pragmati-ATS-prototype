@@ -51,6 +51,7 @@
   {% endif %}
 
   <h2>Review links</h2>
+  {% if view["items"] %}
   <form method="post" action="/shortlists/{{ view.shortlist_id }}/links" data-form="share-shortlist">
     <button type="submit" class="btn primary">{{ share.button }}</button>
     <details>
@@ -60,6 +61,9 @@
       <label><input type="radio" name="lifetime" value="72h" checked> 72 hours</label>
     </details>
   </form>
+  {% else %}
+    <p class="muted">Add at least one candidate above before creating a masked review link.</p>
+  {% endif %}
 
   {% for link in view.links %}
     <section class="card" data-link-id="{{ link.link_id }}" data-link-state="{{ link.state }}">

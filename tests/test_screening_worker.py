@@ -180,7 +180,7 @@ def test_worker_failures_release_the_reservation(client, live, mode, code, reque
         assert ledger(a) == start, "nothing spent and nothing left reserved"
         assert a.execute("select count(*) from scoring_reservations where status = 'open'").fetchone()[0] == 0
     assert (result["status"], result["reason_code"]) == ("failed", code)
-    from app.web.screening import failed_text
+    from conftest import failed_text
     page = html.unescape(run_page(client, rid, run_id).text)
     assert failed_text(code) in page and f'data-reason-code="{code}"' in page  # SPEC-17 FR-17-10
 

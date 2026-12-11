@@ -11,7 +11,7 @@ from fastapi.templating import Jinja2Templates
 
 from app import settings
 from app.config.tenants import PERSONAS, TENANTS, approver_db_role, locks_candidate
-from app.core import pool
+from app.core import hires, pool
 from app.core.events import redact_for_viewer
 from app.db.session import approver_tx, tenant_tx
 from app.web.auth import COOKIE_NAME, TOKEN_SECONDS, Persona, issue_token, read_token
@@ -147,7 +147,7 @@ def home(request: Request, persona: Persona = Depends(current_persona)):
         shortlists_n = conn.execute("select count(*) from shortlists").fetchone()[0]
         open_reqs = conn.execute("select count(*) from requisitions where status = 'open'").fetchone()[0]
         pending_hires = conn.execute(
-            "select count(*) from hires where status in ('accepted', 'rejected', 'queued', 'held', 'failed')"
+            "select count(*) from hires where status = any(%s)", (list(hires.HIRE_IN_PROGRESS),)
         ).fetchone()[0]
     visible_count = len(candidates) + len(restricted)
     if not persona.pod_id:
@@ -180,8 +180,8 @@ def home(request: Request, persona: Persona = Depends(current_persona)):
             })
         else:
             tasks.append({
-                "key": "hires", "href": "/hires", "title": "Confirm accepted offers",
-                "detail": f"{pending_hires} accepted offer(s) waiting for HR hand-off.",
+                "key": "hires", "href": "/hires", "title": "Track accepted offers",
+                "detail": f"{pending_hires} in-progress offer hand-off(s) to check or confirm.",
             })
     return templates.TemplateResponse(
         request,
