@@ -164,7 +164,7 @@ def test_spend_sweep_releases_reservations_older_than_10_minutes(books):
     assert as_worker(s.sweep, "silico") == 1
     status = {str(k): v for k, v in books.execute("select id, status from scoring_reservations where id in (%s, %s)", (old, recent))}
     assert status == {old: "swept", recent: "open"}
-    assert ledger(books) == (D("0"), D("0.003"))
+    assert ledger(books) == (D("0.003"), D("0.003")), "the swept one counts as spent (FIX-07); the recent one stays reserved"
     swept = events_named(books, "scoring_reservation_swept", reservation_id=old)
     assert len(swept) == 1 and swept[0]["age_sec"] >= 660 and D(str(swept[0]["worst_usd"])) == D("0.003")
     assert as_worker(lambda c: s.settle(c, old, D("0.001"))) is False, "a swept reservation can't be settled"
@@ -210,7 +210,7 @@ def test_spend_sweep_reclaims_every_tenants_stale_reservations(books):
     tenants = {r[1]: r[0] for r in books.execute(
         "select tenant_id, properties->>'reservation_id' from events where event_name = 'scoring_reservation_swept'")}
     assert tenants == {old["carbon_bank"]: "carbon_bank", old["silico"]: "silico"}
-    assert ledger(books) == (D("0"), D("0.003")), "only the recent reservation is still held"
+    assert ledger(books) == (D("0.006"), D("0.003")), "both swept count as spent (FIX-07); only the recent one is still held"
     assert books.execute("select status from scoring_reservations where id = %s", (recent,)).fetchone()[0] == "open"
 
 

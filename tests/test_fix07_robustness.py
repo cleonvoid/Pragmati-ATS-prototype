@@ -108,7 +108,7 @@ def test_fix07_fixing_an_itviec_row_with_missing_keys(fresh_db, client, admin_co
                                           "so_dien_thoai": "0912000701", "ky_nang": "Go"})
     assert r.status_code < 500, f"the fix answered {r.status_code}"
     run_worker()
-    assert review_rows(admin_conn, job_id)[0][0] == "imported", "the fixed row is imported"
+    assert review_rows(admin_conn, job_id)[0][0] == "imported_after_edit", "the fixed row is imported"
 
 
 # 6. A short LinkedIn row gives no "None" in the name ----------------------------------------------------------------

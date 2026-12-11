@@ -1,6 +1,6 @@
 # FIX-07: robustness findings of the Dec 12 audit
 
-**Status:** doing
+**Status:** done (Hoang OK, Dec 12)
 **Found:** Dec 12, 2026, by a whole-repo audit (Claude, ponytail audit; five area reviewers, each finding re-read in the code). **Breaks:** see each item.
 **Branch:** `fix/07-robustness` from `full-app`. **Model:** opus (outbox, a migration, spend, startup checks).
 **Scope (Hoang, Dec 12):** audit findings 4, 5, 6, 7, 8, 10, 12, 15, 18, 19, 20, and prod refusing placeholder secrets. Finding 14 is in the backlog.
@@ -19,7 +19,7 @@
 20. **The reservation ignores the scorer's `max_tokens`.** With `max_tokens = 4000` the reservation is `0.002969` (2000 tokens); the worst case is `0.005369`: the cap is no longer an upper bound.
 - **Placeholder secrets in prod.** With `DEPLOY_ENV=prod`, the app and the worker start with `DEV_JWT_SECRET=change-me` or any `*_dev_only` value.
 
-## Fix (to do)
+## Fix (done Dec 12)
 4. `record_failure` sets `next_try_at = now() + BACKOFF[attempts]` (the wait after the try that just failed), so the wait starts at the failure.
 5. `imports.queue_fix`: drop the "only fields the row already has" check; `boards.typed_from_form` already lets only the board's editable fields through.
 6. LinkedIn name: `" ".join` of the text parts only.
@@ -28,7 +28,7 @@
 10. `itviec_id` through `_text()` (a number as `str()`); `parse_board` refuses any file holding a NUL character as `file_unreadable`.
 12. New migration `033`: the outbox key is unique per `(tenant_id, idempotency_key)`; `enqueue` uses that conflict target.
 15. `spend.sweep` adds the swept amounts to `spent_usd` as it takes them off `reserved_usd`. SPEC-15 FR-15-18: "counted as spent (fail closed)".
-18. Delete `is_approved` from `ApprovalPort` and both adapters, the `not_approved` branch and message in `hires`, and the line in `tests/test_approval_port.py`. SPEC-10's line → approval lives at the offer stage (row 12).
+18. Delete `is_approved` from `ApprovalPort` and both adapters, the `not_approved` branch and message in `hires`, the line in `tests/test_approval_port.py` and `test_confirm_needs_the_approval_port_to_say_yes`. The now-unused `approval` argument goes from `hires.confirm`, `hires.record_offer` and `offers.accept` and their callers (`app/web/hires.py`, `app/web/offers.py`, tests). SPEC-10 Q2 and FR-10-02, SPEC-02 FR-02-02: approval lives at the offer stage (row 12).
 19. In `033`: `create index … (candidate_id)` on the five tables.
 20. Both `spend.worst` calls in `screening.py` pass `max_tokens=scorer.max_tokens`.
 - `settings.refuse_placeholder_secrets()` next to `refuse_live_in_prod()` (app and worker start-up): in prod, any secret that is empty, `change-me`, or contains `dev_only` / `dev-only` refuses to start, naming the variable, never the value.
@@ -43,4 +43,9 @@
 
 ## Result
 - Before the fix: `22 failed` (tests/test_fix07_robustness.py). Every failure is the bug: `due in -0.23 s`; `hold() brought a final row back`; `another tenant's key swallowed the event`; `ValueError: a fix may only change fields the row already has`; `'Anna None' == 'Anna'`; job `failed` after `ProgrammingError` ×3; NUL `DID NOT RAISE`; `ForeignKeyViolation … offers_hire_id_fkey` with a traceback; `spent` unchanged by the sweep; `is_approved` present; no `candidate_id` index on the 5 tables; `reserved 0.002969 … 0.005369`; prod app `DID NOT RAISE` ×3; worker `exit 0`.
-- After: (to do)
+- After: `tests/test_fix07_robustness.py` 22 passed. Full suite: **`2106 passed, 12 skipped`** (0 failed; the run before was `1 failed, 2105 passed`: `test_sim_scorer_prod_worker_starts_in_sim_mode` started a prod worker with this suite's dev DB passwords, which prod now refuses; it now checks the worker's two start-up checks in-process with real-looking secrets, since real ones can't reach the test DB).
+- Other tests changed with the behaviour: `test_spend_ledger.py` (swept reservations count as spent), `test_deploy_prod.py` (the key and flag refusals run with real-looking secrets, so the placeholder check isn't what fires), `test_hires_core.py`, `test_placement_lock.py`, `test_offers_core.py`, `test_approval_port.py` (no `approval` argument, no `is_approved`).
+- **proof_deploy.sh (Hoang, Dec 12):** it never touches the dev database. It runs in its own Compose project `ats-deployproof` with its own volumes and random secrets (the superuser's too), stops the dev stack only while it holds :8000 and 80/443 and starts it again unchanged, and removes the project with `down -v` on exit (trap on EXIT, INT, TERM). `demo_reset.sh` and `fullapp_env.sh` accept `DEMO_PROJECT=ats-deployproof` (that value only). Checked: `41 PASS / 0 FAIL` (one new check: the throwaway dev-mode stack answers); the dev DB's candidates and imports unchanged (its only new events: the dev worker's own `retention_sweep` on restart); killed with TERM mid-1a: exit 130, no `ats-deployproof` project or volume left, dev stack back (healthz 200). CLAUDE.md's compose rule and the database rules name this one exception.
+- All 17 proofs (`scripts/run_proofs.sh`, proof mode): 0 FAIL except proof_08's latency check once (`p95=53.21 ms`, budget 50, on a busy host; alone twice after: 43.12 and 41.28 ms, `78 PASS / 0 FAIL`): added to backlog [B-41](../backlog/B-41.md) (same cause: name matching ~85% of the masking time; Hoang, Dec 12). 01 61, 02 63, 03 129, 05 27, 06 37, 07 78, 08 77/1 then 78, 09 144, 10 113, 11 47, 12 41, 13 39, 14 62, 15 90, 17 30, 16 63, deploy 41.
+- Migration ceiling: `MIGRATIONS_MAX: "032"` while building, deleted before the proofs; the demo DB now runs `033`.
+- Docs: SPEC-02, SPEC-10, SPEC-15 FR-15-18; HOW-TO (`--reset-hires` refusal, deploy → 41); RUNBOOK (how proof_deploy works, placeholder refusal); CLAUDE.md, `.claude/rules/database.md`.

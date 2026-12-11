@@ -11,5 +11,3 @@ class ClientErpApproval:
     def step_for(self, role: str) -> str | None:
         return None
 
-    def is_approved(self, tenant_id: str, subject_id: str) -> bool:
-        return True  # placements: unchanged until row 12 (SPEC-10 Q2)

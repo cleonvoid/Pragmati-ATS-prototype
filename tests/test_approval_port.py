@@ -17,7 +17,6 @@ def test_approval_port_adapters_by_tenant():
     assert (cb.step_for("branch_manager"), cb.step_for("risk_approver"), cb.step_for("recruiter"),
             cb.step_for("hr_exec")) == ("branch", "hq_risk", None, None)
     assert si.steps() == () and si.offer_steps(True) == () and si.offer_steps(False) == () and si.step_for("recruiter") is None
-    assert cb.is_approved("carbon_bank", "x") and si.is_approved("silico", "x"), "hires unchanged until row 12 (Q2)"
 
 
 def test_approval_port_auto_approve_is_gone():

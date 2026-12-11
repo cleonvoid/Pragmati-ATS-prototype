@@ -147,7 +147,7 @@ def test_accept_creates_single_hire_via_hires_core_and_blocks_concurrent_accept(
     def try_accept():
         with _app_conn() as conn:
             try:
-                res = offers.accept(conn, approval, directory, oid, national_id="001299012001", locks_candidate=False)
+                res = offers.accept(conn, directory, oid, national_id="001299012001", locks_candidate=False)
                 conn.commit()
                 return ("ok", res.hire_id)
             except offers.OfferRefused as exc:

@@ -437,7 +437,6 @@ def send(conn: psycopg.Connection, approval, offer_id: str, *, ui_trigger: str =
 
 def accept(
     conn: psycopg.Connection,
-    approval,
     directory,
     offer_id: str,
     *,
@@ -467,7 +466,7 @@ def accept(
     ).fetchone()
 
     fields = hires.HireFields(national_id=national_id, branch_code=branch_code, start_date=start_date)
-    result = hires.record_offer(conn, candidate_id, fields, directory, approval,
+    result = hires.record_offer(conn, candidate_id, fields, directory,
                                 ui_trigger=ui_trigger, locks_candidate=locks_candidate)
     if result.status == "queued" and result.hire_id is not None:
         conn.execute(

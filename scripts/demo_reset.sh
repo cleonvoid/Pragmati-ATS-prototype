@@ -10,7 +10,7 @@ case "${1:-}" in
   --with-activity) activity=yes ;;
   *) echo "usage: scripts/demo_reset.sh [--with-activity]" >&2; exit 2 ;;
 esac
-DC=(docker compose -p ats-fullapp -f docker-compose.yml -f docker-compose.prod.yml --env-file "${ENV_FILE:-.env.prod}")  # ENV_FILE: proof_deploy.sh only
+DC=(docker compose -p "${DEMO_PROJECT:-ats-fullapp}" -f docker-compose.yml -f docker-compose.prod.yml --env-file "${ENV_FILE:-.env.prod}")  # DEMO_PROJECT, ENV_FILE: proof_deploy.sh only
 
 "${DC[@]}" exec -T app python -m app.seed --reset
 "${DC[@]}" exec -T app python -c "import httpx; r = httpx.get('http://localhost:8000/healthz'); print('healthz', r.status_code, r.text)"

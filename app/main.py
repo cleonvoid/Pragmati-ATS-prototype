@@ -17,6 +17,7 @@ from app.web.access_log import add_access_log
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    settings.refuse_placeholder_secrets()  # prod with a placeholder or dev secret stops the app from starting (FIX-07)
     scoring.check_mode()  # a live AI key or flag in prod, or a bad AI_SCORING, stops the app from starting
     print(status_line(settings.app_dsn()), flush=True)  # the migration ceiling, visible in docker compose logs
     yield

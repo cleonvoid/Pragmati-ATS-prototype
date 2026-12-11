@@ -101,9 +101,9 @@ def row_from_raw(board: str, row_no: int, raw: dict) -> dict:
     source_tag = tag if source_tag_ok(tag) else None
     if board == "itviec":
         return _row(
-            row_no, raw, _text(raw.get("ho_ten")), _text(raw.get("email")), _phone(raw.get("so_dien_thoai")),
+            row_no, raw, _text(raw.get("ho_ten")), _text(raw.get("email")), _text_or_int(raw.get("so_dien_thoai")),
             [s for s in raw["ky_nang"] if isinstance(s, str)] if isinstance(raw.get("ky_nang"), list) else [],
-            _years(raw.get("kinh_nghiem_nam")), _text(raw.get("cv_text")) or "", raw.get("itviec_id"),
+            _years(raw.get("kinh_nghiem_nam")), _text(raw.get("cv_text")) or "", _text_or_int(raw.get("itviec_id")),
             source_tag=source_tag,
         )
     if board == "topdev":
@@ -114,7 +114,8 @@ def row_from_raw(board: str, row_no: int, raw: dict) -> dict:
         )
     if board == "linkedin":
         return _row(
-            row_no, raw, f'{raw["First Name"]} {raw["Last Name"]}'.strip(), raw["Email Address"], raw["Phone Number"],
+            row_no, raw, " ".join(p for p in (raw["First Name"], raw["Last Name"]) if p).strip(), raw["Email Address"],
+            raw["Phone Number"],  # a short CSV row gives None for the missing cells, never the text "None" (FIX-07)
             _split(raw["Skills"], ","), None,  # LinkedIn gives no years of experience
             raw["Summary"] or "", raw["Profile URL"],
             source_tag=source_tag,
@@ -140,8 +141,9 @@ def _text(value) -> str | None:
     return value if isinstance(value, str) else None
 
 
-def _phone(value) -> str | None:
-    """A phone exported as a JSON number is read as its digits; the normal normalisation then accepts or refuses it."""
+def _text_or_int(value) -> str | None:
+    """A phone or an id exported as a JSON number is read as its digits (the phone's normalisation then accepts or refuses
+    it); any other non-text value is empty (FIX-05, FIX-07)."""
     return str(value) if isinstance(value, int) and not isinstance(value, bool) else _text(value)
 
 
@@ -203,7 +205,10 @@ def _parse_itviec(data: bytes) -> list[dict]:
     if data[:2] == b"PK":  # the ZIP signature
         data = _the_json_member(data)
     try:
-        export = json.loads(data.decode("utf-8-sig"))
+        text = data.decode("utf-8-sig")
+        if "\x00" in text or "\\u0000" in text:  # Postgres refuses NUL in text and jsonb: one would fail the batch (FIX-07)
+            raise BoardFileError(FILE_UNREADABLE)
+        export = json.loads(text)
     except (UnicodeDecodeError, ValueError, RecursionError):
         raise BoardFileError(FILE_UNREADABLE) from None
     candidates = export.get("candidates") if isinstance(export, dict) else None
@@ -219,6 +224,8 @@ def _read_csv(data: bytes, required_columns: set[str]) -> list[dict]:
     """The rows as dicts. utf-8-sig drops the BOM that Excel adds."""
     try:
         text = data.decode("utf-8-sig")
+        if "\x00" in text:  # Postgres refuses NUL in text and jsonb: one would fail the batch (FIX-07)
+            raise BoardFileError(FILE_UNREADABLE)
         reader = csv.DictReader(io.StringIO(text, newline=""))
         columns = set(reader.fieldnames or [])
         if not required_columns <= columns:

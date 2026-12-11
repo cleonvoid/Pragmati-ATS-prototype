@@ -181,7 +181,7 @@ def hire_confirm(
         with tenant_tx(persona) as conn:  # an exception below rolls this back: the hire stays as it was
             result = hires.confirm(
                 conn, hid, fields,
-                tenant_config.adapter(persona.tenant_id, "hcm_directory"), tenant_config.adapter(persona.tenant_id, "approval"),
+                tenant_config.adapter(persona.tenant_id, "hcm_directory"),
                 locks_candidate=tenant_config.locks_candidate(persona.tenant_id),
             )
     except hires.HireNotFound:
@@ -333,7 +333,7 @@ def record_offer(
         with tenant_tx(persona) as conn:  # an exception below rolls this back: nothing is created
             result = hires.record_offer(
                 conn, cid, hires.HireFields(national_id, branch_code, day),
-                tenant_config.adapter(persona.tenant_id, "hcm_directory"), tenant_config.adapter(persona.tenant_id, "approval"),
+                tenant_config.adapter(persona.tenant_id, "hcm_directory"),
                 locks_candidate=tenant_config.locks_candidate(persona.tenant_id),
             )
     except hires.HireNotFound:

@@ -357,6 +357,7 @@ def main(once: bool = False) -> None:
     signal.signal(signal.SIGINT, stop)   # Ctrl+C
     log("started")
     try:
+        settings.refuse_placeholder_secrets()  # prod with a placeholder or dev secret: refuse to start (FIX-07)
         scoring.select()  # flag on and no key: refuse to start, never fall back to the stand-in (FR-15-08)
         if settings.ai_scoring_live():
             log(f"spend cap {spend.cap()} USD")  # an unparsable SCORING_CAP_USD refuses to start (FR-15-13)

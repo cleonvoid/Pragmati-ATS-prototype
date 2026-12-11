@@ -2,7 +2,11 @@
 # run_proofs. It names the Compose project explicitly, so no command can fall back to main's default project (the folder
 # name), and it refuses to go on while another project is running beside it: main's stack and this one both use :8000 and
 # :8001 (CLAUDE.md Rules, Dec 7). Stop the other one first with `docker compose -p <project> down` (never -v).
-export COMPOSE_PROJECT_NAME=ats-fullapp
+# DEMO_PROJECT: only scripts/proof_deploy.sh sets it, to run demo_activity.sh against its throwaway project (FIX-07).
+case "${DEMO_PROJECT:-ats-fullapp}" in
+  ats-fullapp|ats-deployproof) export COMPOSE_PROJECT_NAME=${DEMO_PROJECT:-ats-fullapp} ;;
+  *) echo "REFUSED: DEMO_PROJECT may only be ats-deployproof (scripts/proof_deploy.sh)" >&2; exit 3 ;;
+esac
 
 # The hosted demo's checkout holds .env.prod (RUNBOOK §2): a proof here would --reset the live demo (FIX-05).
 if [ -f "$(dirname "${BASH_SOURCE[0]}")/../.env.prod" ]; then

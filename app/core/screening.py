@@ -323,7 +323,7 @@ def plan_run(conn, requisition_id: str, scorer, *, skill: str = "", seniority: s
     est = Decimal(0)
     if is_live(scorer):
         fixed = len(scorer.build("", list(criteria)))
-        est = sum((spend.worst(fixed + math.ceil(n * 1.25), scorer.price_prompt, scorer.price_completion)
+        est = sum((spend.worst(fixed + math.ceil(n * 1.25), scorer.price_prompt, scorer.price_completion, scorer.max_tokens)
                    for _, n in found), Decimal(0))
     return RunPlan(requisition_id, list(criteria), [f[0] for f in found], spend.usd_up(est), is_live(scorer))
 
@@ -639,7 +639,7 @@ def score(tx, payload: dict, scorer, profile: dict, outbox_id: str | None = None
     try:
         for n, part in enumerate(parts):  # 2. one call per chunk, each with its own reservation
             body = scorer.build(part, criteria)
-            worst = spend.usd_up(spend.worst(len(body), scorer.price_prompt, scorer.price_completion))
+            worst = spend.usd_up(spend.worst(len(body), scorer.price_prompt, scorer.price_completion, scorer.max_tokens))
             reservation = None
             if n or live:
                 with tx() as conn:  # the result row (8), then the reservation and the ledger (9, 10)

@@ -96,8 +96,8 @@ def release(conn, reservation_id: str) -> bool:
 
 
 def sweep(conn) -> int:
-    """Release the current tenant's reservations open for over 10 minutes (a worker that died mid-call), one
-    scoring_reservation_swept event each. Returns how many."""
+    """Close the current tenant's reservations open for over 10 minutes (a worker that died mid-call): each is counted as
+    spent, in full (it may have been billed; FR-15-18, FIX-07), with one scoring_reservation_swept event. Returns how many."""
     stale = "status = 'open' and created_at < clock_timestamp() - make_interval(mins => %s)"
     if not conn.execute(f"select exists (select 1 from scoring_reservations where {stale})", (SWEEP_AFTER_MINUTES,)).fetchone()[0]:
         return 0  # runs every loop for every tenant: an empty pass takes no lock and no transaction id
@@ -108,7 +108,9 @@ def sweep(conn) -> int:
         "returning id, worst_usd, least(extract(epoch from closed_at - created_at)::int, 1000000)", (SWEEP_AFTER_MINUTES,)).fetchall()
     if rows:
         note_locks(conn, LEDGER)
-        conn.execute("update scoring_ledger set reserved_usd = reserved_usd - %s where id = 1", (sum(r[1] for r in rows),))
+        swept = sum(r[1] for r in rows)  # FIX-07: the worker may have died after sending, so the money counts (fail closed)
+        conn.execute("update scoring_ledger set reserved_usd = reserved_usd - %s, spent_usd = spent_usd + %s where id = 1",
+                     (swept, swept))
     for rid, worst_usd, age_sec in rows:
         emit(conn, "scoring_reservation_swept", "worker",
              {"reservation_id": str(rid), "worst_usd": float(worst_usd), "age_sec": age_sec})

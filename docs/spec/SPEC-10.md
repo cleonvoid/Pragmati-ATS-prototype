@@ -12,7 +12,7 @@
   requisition and approval tables (and the narrow `events` access below): nothing on candidates, CV text, contacts,
   submittals or hires. The old KL-10-01 (web-layer-only) is closed at the database level and deleted. New ACs: AC-10-15,
   AC-10-16.
-- **Q2: A.** Hires keep today's behaviour until row 12 (`is_approved` still yes for hires in both adapters); no seed change
+- **Q2: A.** Hires keep today's behaviour until row 12 (`is_approved` still yes for hires in both adapters); no seed change. *FIX-07 (Dec 12): `is_approved` removed; approval lives at the offer stage (row 12).*
   to hires.
 - **Q3: A.** Append-only by grants and a trigger, DB clock. Hash chain → backlog [B-36](../backlog/B-36.md). Known limit
   KL-10-02 below.
@@ -54,7 +54,7 @@ steps under one persona.
 | FR | Requirement | ← OUT |
 | --- | --- | --- |
 | FR-10-01 | **B-02, first card:** a test sends N = 50 signed roll-off events at the same moment; every reply is `202` in < 500 ms, the p95 is printed, each event id has exactly one outbox row and is processed once. PROOF-10 repeats it over real HTTP against the stack, 25 roll-offs + 25 seat events. | OUT-10-03 |
-| FR-10-02 | `ApprovalPort` gains `steps() -> tuple[str, ...]` (the steps that must all approve before a requisition opens; `()` = it opens at once) and `step_for(role) -> str | None`. `is_approved` (hires) is unchanged and still answers yes in both adapters (row 12). | OUT-10-04 |
+| FR-10-02 | `ApprovalPort` gains `steps() -> tuple[str, ...]` (the steps that must all approve before a requisition opens; `()` = it opens at once) and `step_for(role) -> str | None`. `is_approved` (hires) is unchanged and still answers yes in both adapters (row 12). *Removed by FIX-07 (Dec 12): row 12 approves offers, not hires.* | OUT-10-04 |
 | FR-10-03 | Adapters: Carbon Bank `MatrixApproval`: steps `("branch", "hq_risk")`, `branch_manager` → `branch`, `risk_approver` → `hq_risk`. Silico `ClientErpApproval`: steps `()` (the client opened the seat in its own ERP). `AutoApprove` is deleted; `tenants.py` names the new ones. | OUT-10-04 |
 | FR-10-04 | A Carbon Bank recruiter or HR exec creates a requisition: title (1–120 characters), headcount (1–50), branch code. The branch code is checked through `HcmDirectoryPort.check_branch` (new; PeopleCore: in the simulator's branch list; NoHcm: always valid). It starts `pending_approval`. | OUT-10-01 |
 | FR-10-05 | An approver records **approve** or **reject** (reject needs a reason code from a fixed list) on **their own step** of a `pending_approval` requisition. One decision per step, final. | OUT-10-01 |
