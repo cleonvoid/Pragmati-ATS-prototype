@@ -73,12 +73,17 @@ def test_carbon_bank_panel_scheduling_and_blind_scorecards_http(fresh_db, admin_
         "recommendation": "strong_yes", "comment": "P2_SECRET_RATIONALE",
     }, follow_redirects=False).status_code == 303
 
-    # Panelist 1 views BEFORE submitting -> peer comment hidden!
+    # Panelist 1 views BEFORE submitting -> peer comment AND event-console recommendation are hidden!
     login(client, "cb_panelist_1")
     before = client.get(f"/interviews/{iid1}")
     assert before.status_code == 200
     assert "P2_SECRET_RATIONALE" not in before.text
     assert "Submit your scorecard to view" in before.text
+    assert "Technical Panel" not in before.text  # free-text recruiter title never leaks to panelists
+    console_before = client.get("/events/recent")
+    assert console_before.status_code == 200
+    assert "strong_yes" not in console_before.text
+    assert '"recommendation"' not in console_before.text
 
     # Panelist 1 submits -> both scorecards now visible!
     assert client.post(f"/interviews/{iid1}/scorecards", data={
@@ -129,6 +134,7 @@ def test_silico_guest_timezone_pick_reschedule_and_pod_private_feedback(fresh_db
     page = client.get(f"/guest/items/{ref}?tz=America/New_York")
     assert page.status_code == 200
     assert "08:00" in page.text and "EST" in page.text
+    assert "US Client Technical Loop" not in page.text  # free-text recruiter title never leaks to guests
     assert page.headers["cache-control"] == "no-store"
 
     # Guest picks the slot

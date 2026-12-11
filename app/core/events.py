@@ -266,11 +266,11 @@ ALLOWED = {
         "reason_code": _code(INTERVIEW_SLOT_REASONS),
     },
     "interview_scorecard_submitted": {
-        "interview_id": ID, "scorecard_id": ID, "recommendation": _code(INTERVIEW_RECOMMENDATIONS),
+        "interview_id": ID, "scorecard_id": ID,
         "has_comment": BOOL,
     },
     "interview_client_feedback_submitted": {
-        "interview_id": ID, "feedback_id": ID, "recommendation": _code(INTERVIEW_RECOMMENDATIONS),
+        "interview_id": ID, "feedback_id": ID,
         "has_comment": BOOL,
     },
 }

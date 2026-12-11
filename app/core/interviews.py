@@ -263,6 +263,7 @@ def pick_slot(
     interview_id: str,
     slot_id: str,
     actor: str,
+    decided_by_role: str | None = None,
 ) -> dict:
     if actor not in INTERVIEW_ACTORS:
         raise InvalidInput("Unknown actor.")
@@ -287,26 +288,21 @@ def pick_slot(
     if slot[0] != "offered":
         raise SlotConflict("This slot is no longer available to pick.")
 
-    # Serialize concurrent bookings per (tenant, panelist_key) in sorted order so GiST exclusion checks
-    # always produce deterministic ExclusionViolation (23P01) instead of concurrent GiST XID deadlocks.
-    if actor != "guest":
-        assigned_panelists = [r[0] for r in conn.execute(
-            "select panelist_key from interview_panelists where interview_id = %s order by panelist_key",
-            (iid,),
-        ).fetchall()]
-        for pk in assigned_panelists:
-            conn.execute("select pg_advisory_xact_lock(hashtext(%s), hashtext(%s))", (tenant_id, pk))
+    # Serialize concurrent bookings per (tenant, panelist_key) in sorted order for ALL callers (including guests,
+    # via SECURITY DEFINER lock_interview_panelists so pragmati_guest needs no SELECT on interview_panelists).
+    conn.execute("select lock_interview_panelists(%s, %s)", (tenant_id, iid))
 
+    stored_role = decided_by_role or actor
     try:
         with conn.transaction():  # savepoint: ExclusionViolation rolls back only the slot/interview writes
             conn.execute(
                 "update interview_slots set status = 'scheduled', decided_by_role = %s, decided_at = now() where id = %s",
-                (actor, sid),
+                (stored_role, sid),
             )
             conn.execute(
                 "update interview_slots set status = 'superseded', decided_by_role = %s, decided_at = now() "
                 "where interview_id = %s and id <> %s and status = 'offered'",
-                (actor, iid, sid),
+                (stored_role, iid, sid),
             )
             conn.execute(
                 "update interviews set status = 'scheduled', scheduled_slot_id = %s, updated_at = now() where id = %s",
@@ -464,7 +460,6 @@ def submit_scorecard(
     events.emit(conn, "interview_scorecard_submitted", "interview_scorecard_submit", {
         "interview_id": iid,
         "scorecard_id": sc_id,
-        "recommendation": rec,
         "has_comment": clean_comment is not None,
     })
     return {"id": sc_id, "interview_id": iid, "panelist_key": panelist_key, "recommendation": rec}
@@ -503,7 +498,6 @@ def submit_client_feedback(
     events.emit(conn, "interview_client_feedback_submitted", "guest_feedback_submit", {
         "interview_id": iid,
         "feedback_id": fb_id,
-        "recommendation": rec,
         "has_comment": clean_comment is not None,
     })
     return {"id": fb_id, "interview_id": iid, "recommendation": rec}
@@ -542,7 +536,7 @@ def list_interviews(
     for r in rows:
         out.append({
             "id": r[0],
-            "title": r[1],
+            "title": "Interview" if is_panelist else r[1],
             "status": r[2],
             "candidate_id": r[3],
             "candidate_name": r[4] or f"Candidate #{r[3][:8]}",
@@ -660,7 +654,7 @@ def get_interview(
     own_submitted = any(sc["panelist_key"] == panelist_role for sc in scorecards) if is_panelist else True
     return {
         "id": row[0],
-        "title": row[1],
+        "title": "Interview" if is_panelist else row[1],
         "status": row[2],
         "candidate_id": row[3],
         "candidate_name": row[4] or f"Candidate #{row[3][:8]}",
@@ -681,14 +675,15 @@ def get_interview(
 
 
 def guest_interviews_for_item(conn: psycopg.Connection, item_id: str, *, tz_name: str | None = None) -> list[dict]:
-    """Read interviews, slots and non-comment feedback for one shortlist item inside a pragmati_guest tx."""
+    """Read interviews, slots and non-comment feedback for one shortlist item inside a pragmati_guest tx.
+    Never returns recruiter free-text `title` to guests (shows fixed 'Interview' so unmasked names cannot leak)."""
     rows = conn.execute(
-        "select id::text, title, status, default_timezone, scheduled_slot_id::text "
+        "select id::text, status, default_timezone, scheduled_slot_id::text "
         "from interviews where shortlist_item_id = %s order by created_at desc",
         (str(item_id),),
     ).fetchall()
     out = []
-    for iid, title, status, default_tz, sched_id in rows:
+    for iid, status, default_tz, sched_id in rows:
         tz = parse_tz(tz_name or default_tz, fallback=default_tz)
         slots = [
             {
@@ -725,7 +720,7 @@ def guest_interviews_for_item(conn: psycopg.Connection, item_id: str, *, tz_name
         ]
         out.append({
             "id": iid,
-            "title": title,
+            "title": "Interview",
             "status": status,
             "tz": tz.key,
             "scheduled_slot_id": sched_id,

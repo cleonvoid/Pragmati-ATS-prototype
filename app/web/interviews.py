@@ -153,7 +153,7 @@ def pick_slot_route(request: Request, interview_id: str, slot_id: str, persona: 
     with tenant_tx(persona) as conn:
         try:
             interviews.pick_slot(conn, tenant_id=persona.tenant_id, interview_id=interview_id,
-                                 slot_id=slot_id, actor="recruiter")
+                                 slot_id=slot_id, actor="recruiter", decided_by_role=persona.role)
         except interviews.InterviewNotFound:
             raise HTTPException(404, "Interview or slot not found.")
         except interviews.SlotConflict as exc:
