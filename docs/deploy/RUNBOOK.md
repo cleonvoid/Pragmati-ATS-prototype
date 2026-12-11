@@ -115,7 +115,8 @@ git log -1 --oneline
 ~~~
 
 If the repository is private, GitHub asks for a username and a **personal access token** (read-only, this repo only)
-as the password. Deploy `full-app`; `main` stays frozen at `week3-submission`.
+as the password. Deploy `full-app` (until the final freeze: then `release/final`, section 7.1). The tag
+`week3-submission` keeps the graded Week 3 state; `main` is no longer frozen and points at `release/final` from the freeze on.
 
 ---
 
@@ -290,9 +291,14 @@ git checkout release/final
 git merge --ff-only full-app            # a fast-forward: release/final is already inside full-app
 git push origin release/final
 git log --oneline -1 release/final      # the same commit as full-app
+git checkout main
+git merge --ff-only release/final       # main points at the final release from the freeze on
+git push origin main
+git log --oneline -1 main               # the same commit as release/final
 ~~~
 
-`--ff-only` refuses if `release/final` ever got a commit of its own: stop and look, don't force it.
+`--ff-only` refuses if `release/final` or `main` ever got a commit of its own: stop and look, don't force it. Never
+move or delete the tag `week3-submission` (the graded Week 3 state).
 
 On the server (copy any new variable from `.env.prod.example` into `.env.prod` first, e.g. `AI_SCORING=sim`,
 `DEMO_INSPECTOR=1`):
