@@ -36,7 +36,7 @@ from dataclasses import dataclass
 import psycopg
 from psycopg.types.json import Jsonb
 
-from app.core import placements
+from app.core import placements, postings
 from app.core.locks import lock_for_update
 from app.core.identity import normalize_email, normalize_phone
 
@@ -52,6 +52,7 @@ class ImportJob:
     id: str
     board: str
     uploaded_by_role: str
+    source_tag: str | None = None
 
 
 @dataclass(frozen=True)
@@ -192,6 +193,22 @@ def _known_contacts(conn, candidate_id) -> tuple[set[str], set[str]]:
 
 
 def _add_source(conn, job, candidate_id, row, email_norm, phone_norm) -> None:
+    if postings.table_ready(conn):
+        tag = row.get("source_tag") or job.source_tag
+        posting_id = None
+        if tag:
+            found = conn.execute("select id::text from job_postings where source_tag = %s", (tag,)).fetchone()
+            posting_id = found[0] if found else None
+        conn.execute(
+            """
+            insert into candidate_sources
+                (tenant_id, candidate_id, board, external_ref, email, phone, email_norm, phone_norm, source_tag, posting_id)
+            values (nullif(current_setting('app.tenant_id', true), ''), %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            """,
+            (candidate_id, job.board, row["external_ref"], row["email"] or None, row["phone"] or None,
+             email_norm, phone_norm, tag, posting_id),
+        )
+        return
     conn.execute(
         """
         insert into candidate_sources (tenant_id, candidate_id, board, external_ref, email, phone, email_norm, phone_norm)
@@ -330,14 +347,26 @@ def get_profile(conn: psycopg.Connection, candidate_id: str, my_pod_id: str) -> 
     ).fetchone()
     if row is None:
         return None
-    sources = [
-        {"board": board, "seen_at": seen_at, "email": email, "phone": phone}
-        for board, seen_at, email, phone in conn.execute(
-            "select board, to_char(seen_at at time zone 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD'), email, phone"
-            "  from candidate_sources where candidate_id = %s order by candidate_sources.seen_at, id",
-            (candidate_id,),
-        )
-    ]
+    if postings.table_ready(conn):
+        sources = [
+            {"board": board, "seen_at": seen_at, "email": email, "phone": phone,
+             "source_tag": source_tag, "posting_id": posting_id}
+            for board, seen_at, email, phone, source_tag, posting_id in conn.execute(
+                "select board, to_char(seen_at at time zone 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD'), email, phone,"
+                "       source_tag, posting_id::text"
+                "  from candidate_sources where candidate_id = %s order by candidate_sources.seen_at, id",
+                (candidate_id,),
+            )
+        ]
+    else:
+        sources = [
+            {"board": board, "seen_at": seen_at, "email": email, "phone": phone, "source_tag": None, "posting_id": None}
+            for board, seen_at, email, phone in conn.execute(
+                "select board, to_char(seen_at at time zone 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD'), email, phone"
+                "  from candidate_sources where candidate_id = %s order by candidate_sources.seen_at, id",
+                (candidate_id,),
+            )
+        ]
     notes = [
         {"body": body, "created_at": created_at}
         for body, created_at in conn.execute(

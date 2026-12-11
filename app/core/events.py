@@ -80,6 +80,22 @@ SCREENING_REFUSALS = {"no_criteria", "requisition_not_open", "no_candidates", "t
 SCREENING_OUTCOMES = {"scored", "insufficient_evidence"}
 HALT_REASONS = {"provider_auth", "provider_credit", "ai_paused"}
 FAULT_KINDS = {"none", "timeout", "http_500", "malformed", "low_confidence", "slow"}  # migration 021 repeats these
+# Row 13 (SPEC-13 FR-13-09): job postings. Channels come from tenant config; source_tag is a PII-free slug.
+POSTING_CHANNELS = {ch for cfg in TENANTS.values() for ch in cfg.get("posting_channels", ())}
+POSTING_ACTIONS = {"publish", "remove"}
+SOURCE_TAG_PATTERN = re.compile(r"[a-z0-9][a-z0-9_-]{2,47}")
+LONG_DIGITS = re.compile(r"\d{8,}")
+
+
+def _source_tag(value) -> bool:
+    return isinstance(value, str) and SOURCE_TAG_PATTERN.fullmatch(value) is not None and not LONG_DIGITS.search(value)
+
+
+def _posting_reason(value) -> bool:
+    return isinstance(value, str) and (
+        value in {"timeout", "unreachable", "retries_exhausted", "worker_error"}
+        or HTTP_ERROR_CODE.fullmatch(value) is not None
+    )
 NOT_SCREENED_REASONS = {"confidential"} | WITHHELD_REASONS | HALT_REASONS
 SCREENING_FAILURES = {"timeout", "connect_error", "connection_lost", "http_429", "provider_refused",
                       "malformed_output", "worker_error"}
@@ -233,6 +249,15 @@ ALLOWED = {
     "screening_retry_requested": {"run_id": ID},
     "screening_retried": {"run_id": ID, "candidates": COUNT},
     "sim_fault_set": {"kind": _code(FAULT_KINDS), "count": _int_between(0, 30)},
+    # Row 13 (SPEC-13 FR-13-09): job posting syndication and requisition close. Zero titles or PII.
+    "posting_queued": {"requisition_id": ID, "posting_id": ID, "channel": _code(POSTING_CHANNELS), "source_tag": _source_tag},
+    "posting_published": {"requisition_id": ID, "posting_id": ID, "channel": _code(POSTING_CHANNELS), "source_tag": _source_tag, "latency_ms": LATENCY_MS},
+    "posting_remove_queued": {"requisition_id": ID, "posting_id": ID, "channel": _code(POSTING_CHANNELS)},
+    "posting_removed": {"requisition_id": ID, "posting_id": ID, "channel": _code(POSTING_CHANNELS), "latency_ms": LATENCY_MS},
+    "posting_failed": {"requisition_id": ID, "posting_id": ID, "channel": _code(POSTING_CHANNELS),
+                       "action": _code(POSTING_ACTIONS), "reason": _posting_reason},
+    "posting_retried": {"requisition_id": ID, "posting_id": ID, "channel": _code(POSTING_CHANNELS), "round": _int_between(2, 100)},
+    "requisition_closed": {"requisition_id": ID, "postings_removed": _int_between(0, 20)},
     "screening_run_finished": {
         "run_id": ID, "scored": COUNT, "insufficient": COUNT, "not_screened": COUNT, "failed": COUNT,
         "cap_reached": COUNT, "cache_hits": COUNT, "total_cost_usd": USD,

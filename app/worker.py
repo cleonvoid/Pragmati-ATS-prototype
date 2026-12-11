@@ -32,7 +32,7 @@ from app.adapters import scoring
 from app.adapters.inbound import review_fix, unified_import
 from app.config import tenants as tenant_config
 from app.config.tenants import TENANTS
-from app.core import availability, hires, outbox, requisitions, retention, screening, spend
+from app.core import availability, hires, outbox, postings, requisitions, retention, screening, spend
 from app.db.migrate import status_line
 
 HEARTBEAT_SECONDS = 5
@@ -104,6 +104,34 @@ class ScreeningRetry:
         """Nothing to undo: retry_run moves rows in one transaction, so a failed try changed nothing."""
 
 
+class PostingPublish:
+    """Serves the outbox kind "posting.publish" (SPEC-13 FR-13-02): publish an approved requisition to a board."""
+
+    def _port(self, conn: psycopg.Connection):
+        tenant_id = conn.execute("select current_setting('app.tenant_id')").fetchone()[0]
+        return tenant_config.adapter(tenant_id, "job_boards")
+
+    def run_job(self, conn: psycopg.Connection, payload: dict, outbox_id: str | None = None):
+        return postings.run_publish(conn, payload, self._port(conn), outbox_id=outbox_id)
+
+    def on_dead(self, conn: psycopg.Connection, payload: dict, outbox_id: str | None = None) -> None:
+        postings.on_dead(conn, payload, action="publish", outbox_id=outbox_id)
+
+
+class PostingRemove:
+    """Serves the outbox kind "posting.remove" (SPEC-13 FR-13-06): remove an ad after a requisition closes."""
+
+    def _port(self, conn: psycopg.Connection):
+        tenant_id = conn.execute("select current_setting('app.tenant_id')").fetchone()[0]
+        return tenant_config.adapter(tenant_id, "job_boards")
+
+    def run_job(self, conn: psycopg.Connection, payload: dict, outbox_id: str | None = None):
+        return postings.run_remove(conn, payload, self._port(conn), outbox_id=outbox_id)
+
+    def on_dead(self, conn: psycopg.Connection, payload: dict, outbox_id: str | None = None) -> None:
+        postings.on_dead(conn, payload, action="remove", outbox_id=outbox_id)
+
+
 # outbox kind -> handler. Each roadmap row adds its own:
 #   row 01: "import.parse" → app.adapters.inbound.unified_import (C-01-007b)
 #   row 02: "hire.handoff"  → HireHandoff (C-02-007)
@@ -120,6 +148,8 @@ HANDLERS: dict = {
     "requisition.seat_opened": SeatOpened(),
     "screening.score": ScreeningScore(),
     "screening.retry": ScreeningRetry(),
+    "posting.publish": PostingPublish(),
+    "posting.remove": PostingRemove(),
 }
 
 

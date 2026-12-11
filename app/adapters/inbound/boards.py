@@ -26,6 +26,8 @@ import json
 import zipfile
 from pathlib import PurePosixPath
 
+from app.core.postings import source_tag_ok
+
 FILE_UNREADABLE = "file_unreadable"
 WRONG_BOARD_FORMAT = "wrong_board_format"
 MULTIPLE_FILES = "multiple_files"
@@ -94,22 +96,28 @@ def parse_board(board: str, data: bytes) -> list[dict]:
 
 def row_from_raw(board: str, row_no: int, raw: dict) -> dict:
     """One board row (as the board exported it) in the common shape. Used by the parsers below and by a fix."""
+    raw_tag = _text(raw.get("source_tag"))
+    tag = raw_tag.strip().lower() if raw_tag else None
+    source_tag = tag if source_tag_ok(tag) else None
     if board == "itviec":
         return _row(
             row_no, raw, _text(raw.get("ho_ten")), _text(raw.get("email")), _phone(raw.get("so_dien_thoai")),
             [s for s in raw["ky_nang"] if isinstance(s, str)] if isinstance(raw.get("ky_nang"), list) else [],
             _years(raw.get("kinh_nghiem_nam")), _text(raw.get("cv_text")) or "", raw.get("itviec_id"),
+            source_tag=source_tag,
         )
     if board == "topdev":
         return _row(
             row_no, raw, raw["full_name"], raw["email"], raw["phone"], _split(raw["skills"], ";"),
             _years(raw["years_experience"]), raw["cv_text"] or "", raw["topdev_id"],
+            source_tag=source_tag,
         )
     if board == "linkedin":
         return _row(
             row_no, raw, f'{raw["First Name"]} {raw["Last Name"]}'.strip(), raw["Email Address"], raw["Phone Number"],
             _split(raw["Skills"], ","), None,  # LinkedIn gives no years of experience
             raw["Summary"] or "", raw["Profile URL"],
+            source_tag=source_tag,
         )
     raise ValueError("unknown board")
 
@@ -117,10 +125,11 @@ def row_from_raw(board: str, row_no: int, raw: dict) -> dict:
 # --- small helpers -----------------------------------------------------------------------------
 
 
-def _row(row_no, raw, name, email, phone, skills, years, cv_text, external_ref) -> dict:
+def _row(row_no, raw, name, email, phone, skills, years, cv_text, external_ref, *, source_tag: str | None = None) -> dict:
     return {
         "row_no": row_no, "raw": raw, "name": name, "email": email, "phone": phone,
         "skills": skills, "years": years, "cv_text": cv_text, "external_ref": external_ref,
+        "source_tag": source_tag,
     }
 
 

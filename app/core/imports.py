@@ -17,7 +17,7 @@ from dataclasses import dataclass
 import psycopg
 from psycopg.types.json import Jsonb
 
-from app.core import outbox, pool
+from app.core import outbox, pool, postings
 from app.core.events import emit
 from app.core.locks import lock_for_update
 
@@ -55,21 +55,37 @@ def create_job(
     data: bytes,
     idempotency_key: str,
     ui_trigger: str,
+    *,
+    source_tag: str | None = None,
 ) -> Job:
     """Store the file and queue it. A repeated key with the same file returns the earlier job and writes nothing.
     A repeated key with a different file raises KeyConflict. The key is unique per tenant (RLS limits the lookup to ours)."""
     sha256 = hashlib.sha256(data).hexdigest()
-    row = conn.execute(
-        """
-        insert into import_jobs (tenant_id, uploaded_by_pod, uploaded_by_role, idempotency_key,
-                                 board, file_name, file_sha256, file_bytes)
-        values (nullif(current_setting('app.tenant_id', true), ''), current_setting('app.pod_id', true),
-                current_setting('app.role', true), %s, %s, %s, %s, %s)
-        on conflict (tenant_id, idempotency_key) do nothing
-        returning id, status
-        """,
-        (idempotency_key, board, file_name, sha256, data),
-    ).fetchone()
+    has_tag_col = postings.table_ready(conn)
+    if has_tag_col:
+        row = conn.execute(
+            """
+            insert into import_jobs (tenant_id, uploaded_by_pod, uploaded_by_role, idempotency_key,
+                                     board, file_name, file_sha256, file_bytes, source_tag)
+            values (nullif(current_setting('app.tenant_id', true), ''), current_setting('app.pod_id', true),
+                    current_setting('app.role', true), %s, %s, %s, %s, %s, %s)
+            on conflict (tenant_id, idempotency_key) do nothing
+            returning id, status
+            """,
+            (idempotency_key, board, file_name, sha256, data, source_tag or None),
+        ).fetchone()
+    else:
+        row = conn.execute(
+            """
+            insert into import_jobs (tenant_id, uploaded_by_pod, uploaded_by_role, idempotency_key,
+                                     board, file_name, file_sha256, file_bytes)
+            values (nullif(current_setting('app.tenant_id', true), ''), current_setting('app.pod_id', true),
+                    current_setting('app.role', true), %s, %s, %s, %s, %s)
+            on conflict (tenant_id, idempotency_key) do nothing
+            returning id, status
+            """,
+            (idempotency_key, board, file_name, sha256, data),
+        ).fetchone()
 
     if row is None:
         # The key exists. Two uploads with the same key at the same moment end up here too: the second insert waits
