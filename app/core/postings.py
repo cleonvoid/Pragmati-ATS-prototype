@@ -37,11 +37,6 @@ class Refused(Exception):
         self.code = code
 
 
-def table_ready(conn: psycopg.Connection) -> bool:
-    """True once migration 024 is applied (keeps existing pages working under MIGRATIONS_MAX=023)."""
-    return bool(conn.execute("select to_regclass('public.job_postings') is not null").fetchone()[0])
-
-
 def source_tag_ok(tag: str | None) -> bool:
     """True if `tag` is a safe PII-free source tag (no emails, phones, national IDs, or spaces)."""
     if not isinstance(tag, str):
@@ -207,8 +202,6 @@ def retry_posting(
 
 def list_for_requisition(conn: psycopg.Connection, requisition_id: str) -> list[dict]:
     """Postings for one requisition (RLS: viewer's tenant and pod), ordered by channel."""
-    if not table_ready(conn):
-        return []
     rows = conn.execute(
         """
         select id::text, channel, source_tag, status, external_id, round, last_error, published_at, removed_at
@@ -222,8 +215,6 @@ def list_for_requisition(conn: psycopg.Connection, requisition_id: str) -> list[
 
 def list_for_pod(conn: psycopg.Connection) -> list[dict]:
     """Postings visible to the viewer's pod (for the /imports source_tag dropdown)."""
-    if not table_ready(conn):
-        return []
     rows = conn.execute(
         """
         select p.id::text, p.channel, p.source_tag, p.status, r.title

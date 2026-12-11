@@ -54,3 +54,7 @@
   Result: PASS, Dec 11, 2026 (Hoang, browser)
 - **H-13-005-3** Source tag attribution on import (download sample export from `/sim/boards` or select `source_tag` on `/imports`, upload → candidate Sources tab shows `data-source-tag`):
   Result: PASS, Dec 11, 2026 (Hoang, browser)
+
+## Known limits
+- **B-57 (Silico ERP seat close):** Closing a Silico seat in the ATS removes its LinkedIn/Careers ads but leaves the seat open in Bench ERP until Bench ERP emits a signed `seat.closed` event ([B-57.md](../backlog/B-57.md)). Button copy in `tenants.py` makes this explicit.
+- **KL-13-01 (Lock held during board HTTP call):** `postings.run_publish` and `postings.run_remove` hold the outbox row (3) and `job_postings` row (4) locks during the HTTP call to `sims` (up to the 3 s timeout), matching `KL-03-01`.

@@ -98,3 +98,40 @@ def test_existing_three_board_fixtures_keep_exact_counts(fresh_db, client):
         for k in totals:
             totals[k] += st[k]
     assert totals == {"created": 42, "merged": 21, "needs_review": 2}
+
+
+def test_cross_pod_import_cannot_link_another_pods_posting(fresh_db, admin_conn, sims_server, client):
+    """Row 13 review fix: Pod B importing with Pod A's source_tag must not link candidate_sources.posting_id to Pod A."""
+    from app.config import tenants as tenant_config
+    from app.core import postings
+
+    rid = open_requisition(admin_conn, tenant="silico", pod="pod-a", status="open", title="Pod A Only Seat")
+    channels = tenant_config.posting_channels("silico")
+    with psycopg.connect(app_dsn()) as conn:
+        with conn.transaction():
+            set_persona(conn, "silico", "pod-a", "recruiter")
+            created = postings.publish(conn, rid, ["linkedin"], allowed_channels=channels)
+    run_worker()
+    pod_a_tag = created[0]["source_tag"]
+
+    login(client, "silico_pod_b")
+    csv_body = (
+        "topdev_id,full_name,email,phone,skills,years_experience,cv_text,source_tag\n"
+        f"TD-PODB-1,Vo Pod B Import,podb.import@example.vn,0912345699,Go;SQL,4,Backend dev,{pod_a_tag}\n"
+    ).encode()
+    r = client.post(
+        "/v1/candidates/import",
+        data={"board": "topdev", "source_tag": pod_a_tag},
+        files={"file": ("podb.csv", csv_body, "text/csv")},
+        headers={"Idempotency-Key": str(uuid.uuid4())},
+    )
+    assert r.status_code == 202
+    run_worker()
+
+    with psycopg.connect(admin_dsn()) as aconn:
+        tag, pid = aconn.execute(
+            "select s.source_tag, s.posting_id from candidates c join candidate_sources s on s.candidate_id = c.id "
+            "where c.full_name = 'Vo Pod B Import'"
+        ).fetchone()
+    assert tag == pod_a_tag
+    assert pid is None, "Pod B import must never link to Pod A's job_postings row"

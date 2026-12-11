@@ -14,7 +14,7 @@ import time
 import psycopg
 
 from app.adapters.inbound import boards
-from app.core import pool, postings
+from app.core import pool
 from app.core.events import emit
 
 UI_TRIGGER = "import_worker"
@@ -32,20 +32,14 @@ def start(conn: psycopg.Connection, payload: dict) -> None:
 def run_job(conn: psycopg.Connection, payload: dict) -> None:
     job_id = payload["job_id"]
     # The outbox row is locked already; this lock keeps the job's own row ours while we count.
-    has_tag_col = postings.table_ready(conn)
-    if has_tag_col:
-        job = conn.execute(
-            "select board, uploaded_by_role, status, file_bytes, source_tag from import_jobs where id = %s for update",
-            (job_id,),
-        ).fetchone()
-    else:
-        job = conn.execute(
-            "select board, uploaded_by_role, status, file_bytes, null::text from import_jobs where id = %s for update",
-            (job_id,),
-        ).fetchone()
+    job = conn.execute(
+        "select board, uploaded_by_pod, uploaded_by_role, status, file_bytes, source_tag "
+        "from import_jobs where id = %s for update",
+        (job_id,),
+    ).fetchone()
     if job is None:
         raise LookupError("import job not found")  # no such job in this tenant; the outbox retries, then on_dead
-    board, uploaded_by_role, status, file_bytes, job_source_tag = job
+    board, uploaded_by_pod, uploaded_by_role, status, file_bytes, job_source_tag = job
     if status in ("done", "failed"):
         return  # finished already: running the same job twice changes nothing. (`queued` or `running`: go on.)
 
@@ -58,7 +52,10 @@ def run_job(conn: psycopg.Connection, payload: dict) -> None:
         _fail(conn, job_id, err.code)
         return
 
-    import_job = pool.ImportJob(id=str(job_id), board=board, uploaded_by_role=uploaded_by_role, source_tag=job_source_tag)
+    import_job = pool.ImportJob(
+        id=str(job_id), board=board, uploaded_by_role=uploaded_by_role,
+        uploaded_by_pod=uploaded_by_pod, source_tag=job_source_tag,
+    )
     counts = {"created": 0, "merged": 0, "needs_review": 0, "held_for_hr": 0}
     for row in rows:
         result = pool.import_row(conn, import_job, row)

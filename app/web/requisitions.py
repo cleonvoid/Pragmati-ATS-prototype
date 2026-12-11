@@ -130,6 +130,7 @@ def _detail(request: Request, persona: Persona, requisition_id: str, status_code
     posted_channels = {p["channel"] for p in postings_list}
     return _render(
         request, persona, "requisition.html", status_code, r=_shown(persona, found[0]),
+        ui=tenant_config.requisition_ui(persona.tenant_id),
         reasons=REASON_LABELS, error=error, refused=refused, can_screen=persona.role in CREATORS,
         can_post=persona.role in CREATORS, postings=postings_list,
         unposted_channels=[ch for ch in configured_channels if ch not in posted_channels],

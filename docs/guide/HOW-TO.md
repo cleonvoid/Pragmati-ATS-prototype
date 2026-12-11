@@ -589,7 +589,11 @@ Walked over HTTP by `scripts/proof_16.sh` with `AI_SCORING=sim` (6 badges, 1 wit
 3. The worker delivers each channel through the outbox (`posting.publish`). Repeating Publish or re-running the worker leaves **1** live posting per board.
 4. Open `http://localhost:8001/sim/boards` to inspect live ads (or inject a `503` fault and test the **Retry** button on a failed posting), and open `http://localhost:8000/careers/carbon_bank` in a logged-out window to see the public read-only careers listing (zero PII, zero pod names).
 5. To prove source-tag attribution, either click **Download sample** on a live board ad in `/sim/boards` (contains a row-level `source_tag`) or pick the posting's `source_tag` from the dropdown on `/imports` when uploading a board export. Once imported, open the candidate's **Sources** tab to see the `source_tag` badge (`data-source-tag`).
-6. Back on `/requisitions/{id}`, click **Close requisition & remove ads**. The status changes to `Closed`, the worker runs `posting.remove`, all ads turn `removed` on `/sim/boards`, and the role disappears from `/careers/carbon_bank`.
+6. Back on `/requisitions/{id}`, click **Close requisition & remove ads** (Silico shows **Close in ATS (the Bench ERP seat stays open)**). The status changes to `Closed`, the worker runs `posting.remove`, all ads turn `removed` on `/sim/boards`, and the role disappears from `/careers/carbon_bank`.
+
+Known limits (row 13):
+- Closing a Silico seat in the ATS removes its board/careers ads but does not close the seat in Bench ERP (queued as `B-57`: signed `seat.closed` ERP event).
+- `KL-13-01`: the worker holds the outbox and `job_postings` row locks during the HTTP call to the board simulator (up to 3 s timeout, same trade-off as `KL-03-01`), so a concurrent close waits until the call returns.
 
 *Source: row 13. Proof 13.*
 

@@ -56,7 +56,8 @@ TENANTS = {
         # Row 10: the requisition pages. create_in_app: recruiters and HR execs start requisitions here (with a branch);
         # step_labels: the words for each approval step (the core knows only the step codes).
         "requisition_ui": {"create_in_app": True, "branch_field": True,
-                           "step_labels": {"branch": "Branch manager", "hq_risk": "HQ / Risk"}},
+                           "step_labels": {"branch": "Branch manager", "hq_risk": "HQ / Risk"},
+                           "close_label": "Close requisition & remove ads"},
         "erasure_roles": ["hr_exec"],  # row 14 (FR-14-06): tenant-wide roles that may erase a candidate
         # Row 16 (FR-16-06): who may pause AI screening, and how messages name them. Migration 021 seeds the same role.
         "ai_switch_role": "hr_exec",
@@ -98,7 +99,8 @@ TENANTS = {
         "availability_source": "bench_erp",
         "erp_events_secret_env": "BENCH_ERP_EVENTS_SECRET",
         "masking": {"salary": False, "employers": True},
-        "requisition_ui": {"create_in_app": False, "branch_field": False, "step_labels": {}},  # seats come from the ERP
+        "requisition_ui": {"create_in_app": False, "branch_field": False, "step_labels": {},
+                           "close_label": "Close in ATS (the Bench ERP seat stays open)"},  # seats come from the ERP; B-57
         "erasure_roles": ["delivery_lead"],  # the pod-less persona (FR-14-16, C-14-006)
         "ai_switch_role": "delivery_lead",
         "ai_switch_label": "the Delivery lead",

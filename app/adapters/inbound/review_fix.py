@@ -14,18 +14,16 @@ The payload is {job_id, row_id}. Nothing here logs or raises with a name, email 
 import psycopg
 
 from app.adapters.inbound import boards
-from app.core import imports, pool, postings
+from app.core import imports, pool
 from app.core.locks import lock_for_update
 
 
 def run_job(conn: psycopg.Connection, payload: dict) -> None:
     job_id, row_id = payload["job_id"], payload["row_id"]
     lock_for_update(conn, import_row_id=row_id)
-    has_tag_col = postings.table_ready(conn)
-    tag_expr = "j.source_tag" if has_tag_col else "null::text"
     found = conn.execute(
-        f"""
-        select r.row_no, r.status, r.edited, r.fixed_by_role, j.board, j.uploaded_by_role, {tag_expr}
+        """
+        select r.row_no, r.status, r.edited, r.fixed_by_role, j.board, j.uploaded_by_pod, j.uploaded_by_role, j.source_tag
           from import_rows r join import_jobs j on j.id = r.job_id
          where r.id = %s and r.job_id = %s
         """,
@@ -33,13 +31,14 @@ def run_job(conn: psycopg.Connection, payload: dict) -> None:
     ).fetchone()
     if found is None or found[1] != "fix_queued":
         return  # done already (or gone): running the same fix twice changes nothing
-    row_no, _, edited, fixed_by_role, board, uploaded_by_role, job_source_tag = found
+    row_no, _, edited, fixed_by_role, board, uploaded_by_pod, uploaded_by_role, job_source_tag = found
 
     # The edited row is in the board's own shape, so it goes through the same mapping as an upload (one mapping).
     row = boards.row_from_raw(board, row_no, edited)
     result = pool.import_row(
         conn,
-        pool.ImportJob(id=job_id, board=board, uploaded_by_role=fixed_by_role, source_tag=job_source_tag),
+        pool.ImportJob(id=job_id, board=board, uploaded_by_role=fixed_by_role,
+                       uploaded_by_pod=uploaded_by_pod, source_tag=job_source_tag),
         row,
         fix_of=row_id,
     )

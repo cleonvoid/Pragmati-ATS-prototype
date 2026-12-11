@@ -72,7 +72,7 @@
       </form>
     {% endif %}
     <form method="post" action="/requisitions/{{ r.id }}/close" data-form="close-requisition" style="margin-top:0.75rem;">
-      <button type="submit" class="btn" data-action="close-requisition">Close requisition &amp; remove ads</button>
+      <button type="submit" class="btn" data-action="close-requisition">{{ ui.close_label }}</button>
     </form>
   {% endif %}
   {% endif %}

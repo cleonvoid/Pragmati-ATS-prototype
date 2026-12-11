@@ -4,7 +4,7 @@ import psycopg
 import pytest
 from psycopg import errors
 
-from conftest import SIMS_BASE, admin_dsn, app_dsn, open_requisition, run_worker, set_persona, sim_dsn
+from conftest import PERSONAS, SIMS_BASE, admin_dsn, app_dsn, approver_dsn, open_requisition, run_worker, set_persona, sim_dsn
 
 
 def test_db_refuses_posting_for_non_open_requisition_and_app_approval_bypass(fresh_db, admin_conn):
@@ -23,6 +23,14 @@ def test_db_refuses_posting_for_non_open_requisition_and_app_approval_bypass(fre
             # pragmati_app must never bypass Row 10 approval by flipping pending_approval -> open
             with pytest.raises(errors.InsufficientPrivilege):
                 conn.execute("update requisitions set status = 'open' where id = %s", (pending_id,))
+
+    # Migration 025: approvers may not close a requisition directly in SQL (only pragmati_app may move open -> closed).
+    open_id = open_requisition(admin_conn, tenant="carbon_bank", pod="cb-ta", status="open", title="Open Role")
+    with psycopg.connect(approver_dsn("cb_branch_manager")) as aconn:
+        with aconn.transaction():
+            set_persona(aconn, *PERSONAS["cb_branch_manager"])
+            with pytest.raises(errors.InsufficientPrivilege):
+                aconn.execute("update requisitions set status = 'closed', closed_at = now() where id = %s", (open_id,))
 
 
 def test_core_publish_idempotent_and_worker_single_ad_per_board(fresh_db, admin_conn, sims_server):
