@@ -1,6 +1,6 @@
 # PLAN-11: Interview scheduling + structured feedback
 
-**Status:** Approved (Dec 11, Hoang; auto-run through C-11-007)  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
+**Status:** Proof (Dec 11: pytest 1951 passed / 12 skipped / 0 failed; all 14 live proofs 0 FAIL, proof_11 47/0; browser checks H-11-005-1..3 pending Hoang)  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
 **Spec:** [SPEC-11](../spec/SPEC-11.md) (approved Dec 11) · **Branch:** `feat/11-interviews` (off `docs/readme-refresh`) · **Mode:** full workflow (Opus for DB/RLS/concurrency/guest/erasure; Sonnet for templates/proofs/docs)
 **Migration:** `db/migrations/024_interviews.sql`. `docker-compose.yml` sets `MIGRATIONS_MAX: "023"` during build (C-11-002..C-11-006) and drops it at C-11-007 (PROOF-11).
 
@@ -38,7 +38,7 @@
 | C-11-004 | Internal & guest routes, gates, route classification | AC-11-01..09 | `test_interviews_web`, `test_cv_text_paths`, `test_delivery_lead` pass | done | opus |
 | C-11-005 | Templates, nav, guest slot/feedback UI, candidate/shortlist links | AC-11-01..08 | `test_interviews_web`, `test_pages_at_each_migration`, `test_guest_links` pass | done | sonnet |
 | C-11-006 | `proof_11.sh`, `run_proofs.sh`, `HOW-TO.md`, `CLAUDE.md`, `ROADMAP-03.md` | AC-11-10 | files clean and `proof_11.sh` syntax-checked (`bash -n`) | done | sonnet |
-| C-11-007 | Drop `MIGRATIONS_MAX`, reset stack, full pytest, all proofs, `PROOF-11.md` | AC-11-10 | pytest 0 failed, all proofs 0 FAIL, logs clean, `PROOF-11.md` drafted | todo | opus |
+| C-11-007 | Drop `MIGRATIONS_MAX`, reset stack, full pytest, all proofs, `PROOF-11.md` | AC-11-10 | pytest 0 failed, all proofs 0 FAIL, logs clean, `PROOF-11.md` drafted | done | opus |
 
 ## Trace check
 - [x] Every AC has at least one card.
@@ -57,18 +57,20 @@
   Result:
 
 ## PROOF log
+(Full details in [PROOF-11.md](../proof/PROOF-11.md). Browser checks `H-11-005-1..3` remain pending Hoang.)
+
 | AC | Pass / fail | Evidence |
 | --- | --- | --- |
-| AC-11-01 | | |
-| AC-11-02 | | |
-| AC-11-03 | | |
-| AC-11-04 | | |
-| AC-11-05 | | |
-| AC-11-06 | | |
-| AC-11-07 | | |
-| AC-11-08 | | |
-| AC-11-09 | | |
-| AC-11-10 | | |
+| AC-11-01 | pass (auto) | `test_interviews_core`, `test_interviews_web`, `proof_11.sh` §1 (0 bookings pre-pick) |
+| AC-11-02 | pass (auto) | `test_interviews_core` + `proof_11.sh` §1 (sequential `409` + concurrent `303 409`, `interview_slot_conflict`); browser pending `H-11-005-2` |
+| AC-11-03 | pass (auto) | `test_interviews_core` + `proof_11.sh` §2 (reschedule frees window, 3 slot rows kept, trigger blocks edit); browser pending `H-11-005-2` |
+| AC-11-04 | pass (auto) | `test_interviews_core` (EST/CET & EDT/CEST DST) + `proof_11.sh` §4 (`13:00 UTC` → `08:00 EST` / `14:00 CET`); browser pending `H-11-005-3` |
+| AC-11-05 | pass (auto) | `test_panelist_role` (59 tests) + `proof_11.sh` §3–4 |
+| AC-11-06 | pass (auto) | `test_panelist_role` + `test_interviews_web` + `proof_11.sh` §3 (0 rows pre-submit in SQL/HTTP, 2 post-submit, dup `409`, recruiter `403`); browser pending `H-11-005-1` |
+| AC-11-07 | pass (auto) | `test_guest_role`, `test_cv_text_paths`, `proof_09.sh` (144/0), `proof_11.sh` §4; browser pending `H-11-005-3` |
+| AC-11-08 | pass (auto) | `test_pod_guard`, `test_delivery_lead`, `proof_11.sh` §4 (Pod A sees comment, Pod B `404`, Delivery lead `403`, Approver `403`); browser pending `H-11-005-3` |
+| AC-11-09 | pass (auto) | `test_interviews_core`, `test_eraser_role`, `test_zz_no_pii_in_events`, `proof_11.sh` §5, `scan_logs.py` (0 PII, 0 500s) |
+| AC-11-10 | pass (auto) | pytest 1951 passed / 12 skipped / 0 failed; all 14 live proofs 0 FAIL (`proof_11.sh` 47/0); `HOW-TO.md` §3.19 updated |
 
 ## Done check
 - [ ] PROOF approved by the human.

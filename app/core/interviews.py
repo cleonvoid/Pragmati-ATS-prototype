@@ -287,6 +287,16 @@ def pick_slot(
     if slot[0] != "offered":
         raise SlotConflict("This slot is no longer available to pick.")
 
+    # Serialize concurrent bookings per (tenant, panelist_key) in sorted order so GiST exclusion checks
+    # always produce deterministic ExclusionViolation (23P01) instead of concurrent GiST XID deadlocks.
+    if actor != "guest":
+        assigned_panelists = [r[0] for r in conn.execute(
+            "select panelist_key from interview_panelists where interview_id = %s order by panelist_key",
+            (iid,),
+        ).fetchall()]
+        for pk in assigned_panelists:
+            conn.execute("select pg_advisory_xact_lock(hashtext(%s), hashtext(%s))", (tenant_id, pk))
+
     try:
         with conn.transaction():  # savepoint: ExclusionViolation rolls back only the slot/interview writes
             conn.execute(
