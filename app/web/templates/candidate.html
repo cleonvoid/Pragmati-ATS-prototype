@@ -97,11 +97,15 @@
 
   <section id="tab-sources" {% if tab != "sources" %}hidden{% endif %}>
     <table>
-      <tr><th>Board</th><th>Seen</th><th>Email as given</th><th>Phone as given</th></tr>
+      <tr><th>Board</th><th>Source tag</th><th>Seen</th><th>Email as given</th><th>Phone as given</th></tr>
       {% for s in p.sources %}
-        <tr><td>{{ s.board }}</td><td>{{ s.seen_at }}</td><td>{{ s.email or "–" }}</td><td>{{ s.phone or "–" }}</td></tr>
+        <tr>
+          <td>{{ s.board }}</td>
+          <td>{% if s.source_tag %}<code data-source-tag="{{ s.source_tag }}">{{ s.source_tag }}</code>{% else %}–{% endif %}</td>
+          <td>{{ s.seen_at }}</td><td>{{ s.email or "–" }}</td><td>{{ s.phone or "–" }}</td>
+        </tr>
       {% else %}
-        <tr><td colspan="4" class="muted">No sources.</td></tr>
+        <tr><td colspan="5" class="muted">No sources.</td></tr>
       {% endfor %}
     </table>
   </section>

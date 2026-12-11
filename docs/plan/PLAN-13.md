@@ -1,6 +1,6 @@
 # PLAN-13: Job posting to boards
 
-**Status:** Building (C-13-005) — next: web routes, public careers page, templates and route classification  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
+**Status:** Building (C-13-006) — next: proof_13.sh, run_proofs.sh and docs  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
 **Spec:** [SPEC-13](../spec/SPEC-13.md) (approved Dec 11) · **Branch:** `feat/13-job-posting` (off `docs/readme-refresh`) · **Mode:** full workflow (Opus for DB/RLS/triggers/sims/ports/outbox/locks/core; Sonnet for web templates/proofs/docs)
 **Migration:** `db/migrations/024_job_postings.sql`. `docker-compose.yml` sets `MIGRATIONS_MAX: "023"` during build (C-13-002..C-13-006) and drops it at C-13-007 (PROOF-13).
 
@@ -34,7 +34,7 @@
 | C-13-002 | Migration 024, triggers, RLS, `seed.py` reset, guard tests | AC-13-01, 07, 08 | `test_tenant_guard`, `test_pod_guard`, `test_approver_role`, `test_eraser_role`, `test_migration_checksums`, `test_migration_ceiling` pass | done | opus |
 | C-13-003 | `app/sims/boards.py`, `JobBoardPort`, `SimJobBoards`, `tenants.py` | AC-13-02..05, 08 | `test_postings_sim`, `test_adapters_no_db`, `test_sims_landing` pass | done | opus |
 | C-13-004 | `locks.py`, `events.py`, `app/core/postings.py`, `worker.py`, import `source_tag` | AC-13-01..06, 08 | `test_postings_core`, `test_postings_import`, `test_lock_order`, `test_no_core_branching`, `test_zz_no_pii_in_events` pass | done | opus |
-| C-13-005 | Web routes (`requisitions`, `careers`, `imports`, `rest_api`), templates, route classification | AC-13-01..08 | `test_postings_web`, `test_cv_text_paths`, `test_delivery_lead`, `test_async_routes`, `test_pages_at_each_migration` pass | todo | sonnet |
+| C-13-005 | Web routes (`requisitions`, `careers`, `imports`, `rest_api`), templates, route classification | AC-13-01..08 | `test_postings_web`, `test_cv_text_paths`, `test_delivery_lead`, `test_async_routes`, `test_pages_at_each_migration` pass | done | sonnet |
 | C-13-006 | `proof_13.sh`, `run_proofs.sh`, `HOW-TO.md`, `CLAUDE.md`, `ROADMAP-03.md` | AC-13-09 | `bash -n` clean; docs match implementation | todo | sonnet |
 | C-13-007 | Drop `MIGRATIONS_MAX`, reset stack, full pytest, all 14 live proofs, `PROOF-13.md` | AC-13-09 | pytest 0 failed, all 14 proofs 0 FAIL, logs clean, `PROOF-13.md` drafted | todo | opus |
 

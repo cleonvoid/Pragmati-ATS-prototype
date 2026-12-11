@@ -67,6 +67,11 @@ ROUTE_CLASS = {
     ("GET", "/inspector/faults"): NONE, ("POST", "/inspector/faults"): NONE,  # row 16: a fault kind and a count
     ("POST", "/imports/sample/tricky"): NONE,  # row 16: the upload panel with the job's counts
     ("POST", "/requisitions/{requisition_id}/screenings/{run_id}/retry"): NONE,  # row 16: Retry failed CVs, ids only
+    # row 13: job board postings and public careers page carry no CV text
+    ("POST", "/requisitions/{requisition_id}/postings"): NONE,
+    ("POST", "/requisitions/{requisition_id}/postings/{posting_id}/retry"): NONE,
+    ("POST", "/requisitions/{requisition_id}/close"): NONE,
+    ("GET", "/careers/{tenant_id}"): NONE,
 }
 # Crawled with a random candidate id (404), so the crawl never erases the planted candidate the later routes still read.
 ERASING = {("POST", "/candidates/{candidate_id}/erase"), ("DELETE", "/v1/candidates/{candidate_id}")}
@@ -78,6 +83,13 @@ SIMS_CLASS = {
     ("POST", "/sim/bench-erp/seats"): NONE, ("POST", "/sim/bench-erp/seats/{seat_id}/send"): NONE,  # row 10
     ("POST", "/sim/openrouter/api/v1/chat/completions"): NONE,  # row 15: echoes only the request it got; reads no CV column
     ("GET", "/sim/openrouter/faults"): NONE, ("POST", "/sim/openrouter/faults"): NONE,  # row 16: a kind and a count
+    # row 13: job board simulators carry only requisition titles/source tags, never CV text
+    ("GET", "/sim/boards"): NONE,
+    ("POST", "/sim/boards/{channel}/jobs"): NONE,
+    ("DELETE", "/sim/boards/{channel}/jobs/{external_id}"): NONE,
+    ("GET", "/sim/boards/careers/{tenant_id}"): NONE,
+    ("POST", "/sim/boards/{channel}/fail-next"): NONE,
+    ("GET", "/sim/boards/{channel}/jobs/{external_id}/sample-export"): NONE,
     ("GET", "/sim/peoplecore"): NONE, ("POST", "/sim/peoplecore/lock"): NONE, ("GET", "/sim/peoplecore/api/lock"): NONE,
     ("POST", "/sim/peoplecore/api/directory/check"): NONE, ("POST", "/sim/peoplecore/api/hires"): NONE,
     ("GET", "/openapi.json"): NONE, ("GET", "/docs"): NONE, ("GET", "/docs/oauth2-redirect"): NONE, ("GET", "/redoc"): NONE,
@@ -121,6 +133,12 @@ SAMPLE_FORMS = {
     "/shortlists/{shortlist_id}/items/{item_id}/remove": lambda p: {},
     "/shortlists/{shortlist_id}/links": lambda p: {"reviewer_label": "Crawl reviewer", "lifetime": "24h"},
     "/shortlists/{shortlist_id}/links/{link_id}/revoke": lambda p: {},
+    # row 13: job board postings and simulators
+    "/requisitions/{requisition_id}/postings": lambda p: {"channels": ["careers"]},
+    "/requisitions/{requisition_id}/postings/{posting_id}/retry": lambda p: {},
+    "/requisitions/{requisition_id}/close": lambda p: {},
+    "/sim/boards/{channel}/jobs": lambda p: {},
+    "/sim/boards/{channel}/fail-next": lambda p: {"count": "0", "status_code": "503"},
 }
 
 
@@ -203,6 +221,7 @@ def planted(fresh_db, client, sims_server, ats_server):
         # guest crawl (below) builds a real link.
         params[tenant] = {"candidate_id": cid, "job_id": job, "row_id": row, "hire_id": hire, "erp_id": "ERP-ENG-137", "seat_id": "ERP-SEAT-0001",
                           "requisition_id": str(uuid.uuid4()), "run_id": str(uuid.uuid4()), "shortlist_id": str(uuid.uuid4()), "item_id": str(uuid.uuid4()), "link_id": str(uuid.uuid4()),
+                          "posting_id": str(uuid.uuid4()), "tenant_id": tenant, "channel": "topdev", "external_id": str(uuid.uuid4()),
                           "token": "not-a-guest-token"}
     return params
 
@@ -223,7 +242,8 @@ def test_responses_carry_cv_text_only_as_classified(planted, client):
             is_sim = (method, path) in SIMS_CLASS and (method, path) not in ROUTE_CLASS or path.startswith("/sim/")
             url = _fill(path, {**values, "candidate_id": str(uuid.uuid4())} if (method, path) in ERASING else values)
             if method == "DELETE":
-                r = client.delete(url)
+                r = (httpx.delete(SIMS_BASE + url, cookies={COOKIE: client.cookies.get(COOKIE)}) if is_sim
+                     else client.delete(url))
             elif method == "GET":
                 r = (httpx.get(SIMS_BASE + url, cookies={COOKIE: client.cookies.get(COOKIE)}) if is_sim
                      else client.get(url, follow_redirects=False))
@@ -327,6 +347,7 @@ ALLOWED_CV_FILES = {
     "core/masking.py", "core/pool.py", "adapters/inbound/boards.py", "web/imports.py", "seed.py", "web/templates/candidate.html",
     "core/screening.py",  # row 15: octet_length(cv_text) only, for the confirm step's estimate (SPEC-15 FR-15-03)
     "core/erasure.py",  # row 14: writes cv_text = '' and names the raw key to null; never reads the text (FR-14-03/04)
+    "sims/boards.py",  # row 13: writes fake sample board export column headers ('cv_text'/'Summary'); never reads any CV
 }
 CV_READ = re.compile(r"cv_text|[\"']Summary[\"']|\[[\"']cv[\"']\]|get\([\"']cv[\"']")
 

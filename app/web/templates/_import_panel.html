@@ -8,6 +8,14 @@
         {% for b in boards %}<option value="{{ b }}">{{ b }}</option>{% endfor %}
       </select>
     </label>
+    {% if postings %}
+    <label>Posting source tag (optional)
+      <select name="source_tag">
+        <option value="">– none –</option>
+        {% for p in postings %}<option value="{{ p.source_tag }}">{{ p.source_tag }} · {{ p.title }} ({{ p.channel }})</option>{% endfor %}
+      </select>
+    </label>
+    {% endif %}
     <label>Export file (JSON, ZIP or CSV, up to 10 MB)
       <input type="file" name="file" accept=".json,.zip,.csv" required>
     </label>

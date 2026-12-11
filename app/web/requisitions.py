@@ -16,7 +16,7 @@ from fastapi.responses import RedirectResponse
 
 from app.config import tenants as tenant_config
 from app.config.tenants import PERSONAS, approver_db_role
-from app.core import ai_switch, requisitions, screening
+from app.core import ai_switch, postings, requisitions, screening
 from app.db.session import approver_tx, tenant_tx
 from app.ports import DirectoryUnavailable
 from app.web.auth import Persona
@@ -33,7 +33,13 @@ Viewer = Annotated[Persona, Depends(current_persona)]
 ICT = timezone(timedelta(hours=7))  # the clinic's time zone; stored as timestamptz
 CREATORS = ("recruiter", "hr_exec")
 
-STATUS_LABELS = {"pending_approval": "Waiting for approval", "open": "Open", "rejected": "Rejected"}
+STATUS_LABELS = {"pending_approval": "Waiting for approval", "open": "Open", "rejected": "Rejected", "closed": "Closed"}
+POSTING_REFUSED = {
+    "requisition_not_open": (409, "Only an open requisition can be posted to boards."),
+    "not_open": (409, "Only an open requisition can be closed."),
+    "channel_invalid": (422, "Choose at least one configured channel."),
+    "not_failed": (409, "Only a failed posting can be retried."),
+}
 REASON_LABELS = {  # the fixed list; core.events.REQUISITION_REJECT_REASONS and migration 013 hold the same codes
     "budget_not_available": "Budget not available", "headcount_freeze": "Headcount freeze",
     "duplicate_request": "Duplicate request", "role_not_justified": "Role not justified", "other": "Other",
@@ -110,17 +116,26 @@ def _detail(request: Request, persona: Persona, requisition_id: str, status_code
     except ValueError:
         return _not_found(request, persona)
     approval = tenant_config.adapter(persona.tenant_id, "approval")
+    approver = approver_db_role(persona.role) is not None
     with tx_for(persona) as conn:
         found = requisitions.load(conn, approval, requisition_id)
         row = conn.execute("select criteria from requisitions where id = %s", (requisition_id,)).fetchone()
         runs = screening.list_runs(conn, requisition_id) if found and persona.role in CREATORS else []
+        postings_list = postings.list_for_requisition(conn, requisition_id) if found and not approver else []
     runs = [{**run, "created_at": run["created_at"].astimezone(ICT)} for run in runs]
     if not found:
         return _not_found(request, persona)
     criteria = list(row[0] or [])
-    return _render(request, persona, "requisition.html", status_code, r=_shown(persona, found[0]),
-                   reasons=REASON_LABELS, error=error, refused=refused, can_screen=persona.role in CREATORS,
-                   criteria=criteria, runs=runs, criteria_inputs=criteria + [""] * min(3, 8 - len(criteria)))
+    configured_channels = tenant_config.posting_channels(persona.tenant_id)
+    posted_channels = {p["channel"] for p in postings_list}
+    return _render(
+        request, persona, "requisition.html", status_code, r=_shown(persona, found[0]),
+        reasons=REASON_LABELS, error=error, refused=refused, can_screen=persona.role in CREATORS,
+        can_post=persona.role in CREATORS, postings=postings_list,
+        unposted_channels=[ch for ch in configured_channels if ch not in posted_channels],
+        configured_channels=configured_channels,
+        criteria=criteria, runs=runs, criteria_inputs=criteria + [""] * min(3, 8 - len(criteria)),
+    )
 
 
 @router.get("/requisitions", summary="Your pod's requisitions, with each approval step's state and time")
@@ -174,4 +189,58 @@ def decide_requisition(request: Request, requisition_id: str, persona: Viewer, d
     if refused:
         status_code, text = DECIDE_REFUSED[refused]
         return _detail(request, persona, requisition_id, status_code, error=text, refused=refused)
+    return RedirectResponse(f"/requisitions/{requisition_id}", status_code=303)
+
+
+@router.post("/requisitions/{requisition_id}/postings",
+             summary="Publish an open requisition to configured job boards via the outbox")
+def publish_requisition_postings(
+    request: Request,
+    requisition_id: str,
+    persona: Viewer,
+    channels: Annotated[list[str] | None, Form()] = None,
+):
+    if persona.role not in CREATORS:
+        return _detail(request, persona, requisition_id, 403, error="Your role cannot publish job postings.")
+    allowed = tenant_config.posting_channels(persona.tenant_id)
+    try:
+        with tenant_tx(persona) as conn:
+            postings.publish(conn, requisition_id, channels or [], allowed_channels=allowed)
+    except postings.Refused as exc:
+        if exc.code == "not_found":
+            return _not_found(request, persona)
+        status_code, text = POSTING_REFUSED[exc.code]
+        return _detail(request, persona, requisition_id, status_code, error=text, refused=exc.code)
+    return RedirectResponse(f"/requisitions/{requisition_id}", status_code=303)
+
+
+@router.post("/requisitions/{requisition_id}/postings/{posting_id}/retry",
+             summary="Retry a failed job board publish or takedown")
+def retry_requisition_posting(request: Request, requisition_id: str, posting_id: str, persona: Viewer):
+    if persona.role not in CREATORS:
+        return _detail(request, persona, requisition_id, 403, error="Your role cannot retry job postings.")
+    try:
+        with tenant_tx(persona) as conn:
+            postings.retry_posting(conn, requisition_id, posting_id)
+    except postings.Refused as exc:
+        if exc.code == "not_found":
+            return _not_found(request, persona)
+        status_code, text = POSTING_REFUSED[exc.code]
+        return _detail(request, persona, requisition_id, status_code, error=text, refused=exc.code)
+    return RedirectResponse(f"/requisitions/{requisition_id}", status_code=303)
+
+
+@router.post("/requisitions/{requisition_id}/close",
+             summary="Close an open requisition and queue takedowns for all active board ads")
+def close_requisition(request: Request, requisition_id: str, persona: Viewer):
+    if persona.role not in CREATORS:
+        return _detail(request, persona, requisition_id, 403, error="Your role cannot close requisitions.")
+    try:
+        with tenant_tx(persona) as conn:
+            postings.close_requisition(conn, requisition_id)
+    except postings.Refused as exc:
+        if exc.code == "not_found":
+            return _not_found(request, persona)
+        status_code, text = POSTING_REFUSED[exc.code]
+        return _detail(request, persona, requisition_id, status_code, error=text, refused=exc.code)
     return RedirectResponse(f"/requisitions/{requisition_id}", status_code=303)

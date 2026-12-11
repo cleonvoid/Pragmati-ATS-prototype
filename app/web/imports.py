@@ -21,7 +21,7 @@ from fastapi.responses import HTMLResponse
 
 from app import settings
 from app.adapters.inbound import boards
-from app.core import imports
+from app.core import imports, postings
 from app.core.identity import phone_unrecognised
 from app.core.events import emit
 from app.core.locks import lock_for_update
@@ -58,12 +58,16 @@ def load_jobs(conn, job_id=None, limit=10) -> list[dict]:
     return jobs
 
 
-def panel_response(request: Request, job: dict | None = None, error: str | None = None, status_code: int = 200):
+def panel_response(request: Request, job: dict | None = None, error: str | None = None,
+                   postings_list: list[dict] | None = None, *, postings: list[dict] | None = None,
+                   status_code: int = 200):
     """The upload panel: the form (with a key that is new on every render), a message, and the job just queued.
     The form's reply replaces the whole panel, which is how the key is renewed after every upload."""
     return templates.TemplateResponse(
         request, "_import_panel.html",
-        {"key": str(uuid.uuid4()), "boards": BOARDS, "job": job, "error": error}, status_code=status_code,
+        {"key": str(uuid.uuid4()), "boards": BOARDS, "job": job, "error": error,
+         "postings": postings if postings is not None else (postings_list or [])},
+        status_code=status_code,
     )
 
 
@@ -80,10 +84,11 @@ def fragment_404(what: str) -> HTMLResponse:
 def imports_page(request: Request, persona: Annotated[Persona, Depends(current_persona)]):
     with tenant_tx(persona) as conn:
         jobs = load_jobs(conn)
+        pod_postings = postings.list_for_pod(conn)
     return templates.TemplateResponse(
         request, "imports.html",
         {"persona": persona, "personas": _personas(), "key": str(uuid.uuid4()), "boards": BOARDS, "job": None,
-         "error": None, "jobs": jobs, "tricky": settings.demo_inspector()},
+         "error": None, "jobs": jobs, "postings": pod_postings, "tricky": settings.demo_inspector()},
     )
 
 
