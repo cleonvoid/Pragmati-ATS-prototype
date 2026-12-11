@@ -24,6 +24,14 @@ x-secrets: &secrets
   DEPLOY_ENV: prod
   COOKIE_DOMAIN: ${COOKIE_DOMAIN:?set it in .env.prod}
 
+# The simulators get only their own secrets (FIX-06), required like the rest.
+x-sims-secrets: &sims-secrets
+  SIM_DB_PASSWORD: ${SIM_DB_PASSWORD:?set it in .env.prod}
+  DEV_JWT_SECRET: ${DEV_JWT_SECRET:?set it in .env.prod}
+  PEOPLECORE_API_KEY: ${PEOPLECORE_API_KEY:?set it in .env.prod}
+  BENCH_ERP_WEBHOOK_SECRET: ${BENCH_ERP_WEBHOOK_SECRET:?set it in .env.prod}
+  BENCH_ERP_EVENTS_SECRET: ${BENCH_ERP_EVENTS_SECRET:?set it in .env.prod}
+
 x-eraser: &eraser
   ERASER_DB_PASSWORD: ${ERASER_DB_PASSWORD:?set it in .env.prod}
 
@@ -57,7 +65,7 @@ services:
     command: uvicorn app.sims.main:app --host 0.0.0.0 --port 8001 --no-access-log --proxy-headers --forwarded-allow-ips=*
     ports: !reset []
     environment:
-      <<: *secrets
+      <<: *sims-secrets
 
   worker:
     <<: *prod

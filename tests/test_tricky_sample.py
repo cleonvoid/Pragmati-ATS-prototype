@@ -76,7 +76,7 @@ def test_tricky_fixture_unique_against_the_seed(fresh_db):
 # AC-16-12: Load sample ------------------------------------------------------------------------------------------------
 
 
-def test_tricky_load_sample_imports_7_then_merges(fresh_db, client, inspector):
+def test_tricky_load_sample_imports_8_then_merges(fresh_db, client, inspector):
     login(client, "silico_pod_a")
     assert 'data-form="load-tricky"' in client.get("/imports").text
     job_id = load_sample(client)
@@ -99,7 +99,7 @@ def test_tricky_load_sample_imports_7_then_merges(fresh_db, client, inspector):
 # AC-16-13 -------------------------------------------------------------------------------------------------------------
 
 
-def test_tricky_screening_shows_6_badges_and_withholds_the_disguised_email(client, sim, inspector):
+def test_tricky_screening_shows_7_badges_and_withholds_the_disguised_email(client, sim, inspector):
     rid = new_requisition(client, "silico_pod_a")
     load_sample(client)
     run_worker()

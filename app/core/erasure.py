@@ -44,6 +44,7 @@ REFUSAL_MESSAGES = {
     "hire_exists": "Has a hire: personal data stays while the hire is open or done.",
     "bench_managed": "Managed by {system}; erase there.",
     "screening_in_progress": "Screening in progress: try again in a minute.",
+    "import_in_progress": "Import in progress: try again in a minute.",
 }
 BUSY_MESSAGE = "Busy: this candidate changed while erasing. Try again in a minute."
 TRIGGERS = {"erase_button", "erase_api", "retention"}
@@ -206,6 +207,8 @@ def _erase(conn, cid: str, trigger: str, actor_pod: str, actor_role: str) -> dic
         code = "bench_managed"
     elif statuses & {"pending", "running"}:
         code = "screening_in_progress"
+    elif conn.execute("select 1 from import_jobs where status in ('queued', 'running') limit 1").fetchone():
+        code = "import_in_progress"  # FIX-06: its file may hold this person, and the worker would create them again
     else:
         code = None
     _act_as(conn, actor_pod, actor_role)

@@ -23,7 +23,7 @@ import psycopg
 from app.core.events import PLACEHOLDER_KINDS, emit
 from app.core.leftover_check import find_leftovers
 
-MASK_RULES_VERSION = "m2"  # m2: disguised emails (FIX-04)
+MASK_RULES_VERSION = "m3"  # m2: disguised emails (FIX-04); m3: NFKC (full-width ＠ and digits) and passports (FIX-06)
 
 
 class CandidateNotVisible(Exception):
@@ -76,6 +76,7 @@ _LABELS = {
     "RELIGION": ("tôn giáo", "religion"),
     "MARITAL_STATUS": ("tình trạng hôn nhân", "hôn nhân", "marital status"),
     "REFEREE": ("người tham chiếu", "tham chiếu", "referee", "reference"),
+    "NATIONAL_ID": ("số hộ chiếu", "hộ chiếu", "passport number", "passport no", "passport"),  # FIX-06: "C1234567" fits no number rule
 }
 _SALARY_LABELS = ("lương mong muốn", "lương hiện tại", "mức lương", "lương", "expected salary", "current salary", "salary")
 
@@ -170,9 +171,10 @@ _HEADING_LEAD = re.compile(r"[ \t#]*(?:[-•*][ \t]*)?(?:(?:[IVXLC]+|\d+)[.)][ \
 
 
 def _normalise(text: str) -> str:
-    """mask() runs this first, before the masker and the check: NFC, every Unicode space as a plain space, and
-    invisible format characters (zero-width spaces, joiners, the BOM) removed. Tabs and line breaks stay."""
-    text = unicodedata.normalize("NFC", text)
+    """mask() runs this first, before the masker and the check: NFKC (full-width "＠" and digits become plain ones, FIX-06),
+    every Unicode space as a plain space, and invisible format characters (zero-width spaces, joiners, the BOM) removed.
+    Tabs and line breaks stay."""
+    text = unicodedata.normalize("NFKC", text)
     return "".join(" " if unicodedata.category(c) in _SPACES else c for c in text
                    if unicodedata.category(c) not in _INVISIBLE)
 

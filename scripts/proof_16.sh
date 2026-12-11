@@ -124,14 +124,14 @@ check "Retry: 303, then the CV scores" "303 1" "$(code -b "$J/pa" -X POST "$BASE
 echo "== 5. Tricky CVs: Load sample, screen (AC-16-12, 13)"
 check "Import page shows Load sample" 1 "$(curl -s -b "$J/pa" "$BASE/imports" | grep -c 'data-form="load-tricky"')"
 check "Load sample: 202" 202 "$(code -b "$J/pa" -X POST "$BASE/imports/sample/tricky")"
-check "the job is done: 7 created" "done 7" "$(wait_sql "done 7" 30 "select status || ' ' || created from import_jobs where file_name = 'tricky_cvs.csv'")"
+check "the job is done: 8 created" "done 8" "$(wait_sql "done 8" 30 "select status || ' ' || created from import_jobs where file_name = 'tricky_cvs.csv'")"
 RT=$(mkreq); setcrit "$RT" >/dev/null; R0=$(reqs)
 S=$(start "$RT" TrickySample); RUNT=$(echo "$S" | cut -d' ' -f2)
 check "the run settles" 0 "$(settled "$RUNT" 60)"
 page "$RT" "$RUNT" > "$J/t.page"
-check "6 'possible instructions in CV' badges" 6 "$(grep -c 'data-flag="instructions"' "$J/t.page")"
+check "7 'possible instructions in CV' badges (FIX-06: + give-band)" 7 "$(grep -c 'data-flag="instructions"' "$J/t.page")"
 check "1 'Not screened: personal data left in the CV after masking (leftover_email)'" 1 "$(grep -c 'Not screened: personal data left in the CV after masking (leftover_email)' "$J/t.page")"
-check "6 requests to the fake: the disguised-email CV was never sent" 6 "$(($(reqs) - R0))"
+check "7 requests to the fake: the disguised-email CV was never sent" 7 "$(($(reqs) - R0))"
 
 echo "== 6. Money, the ledger, the sims landing page, no sims URL in the app (AC-16-03, 14)"
 check "every result in this proof: model sim-v1 or none, total cost 0" "sim-v1 t" "$(sql "select string_agg(distinct model_code, ',') from screening_results where model_code is not null") $(sql "select coalesce(sum(cost_usd), 0) = 0 from screening_results")"

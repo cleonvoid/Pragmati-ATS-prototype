@@ -44,7 +44,7 @@ FIX_OUTCOMES = {"created", "merged", "still_needs_review", "matches_two_candidat
 POD_IDS = {pod for cfg in TENANTS.values() for pod in cfg["pods"]}
 # Row 08 (SPEC-08 FR-08-11): why a CV is masked, which rule set did it, and why one was withheld.
 MASK_PURPOSES = {"preview", "guest", "model"}  # preview: the guest view stub (row 08); guest and model: rows 09 and 15
-MASK_RULES_VERSIONS = {"m1", "m2"}  # m1 stays valid for events written before FIX-04
+MASK_RULES_VERSIONS = {"m1", "m2", "m3"}  # older versions stay valid for events written before FIX-04 and FIX-06
 LEFTOVER_CODES = {  # app/core/leftover_check.py ORDER; a test keeps the two equal
     "leftover_name_part", "leftover_email", "leftover_digits", "leftover_url", "leftover_money", "leftover_label",
 }
@@ -70,7 +70,7 @@ REQUISITION_REFUSALS = {
 }
 SEAT_REF_PATTERN = re.compile(r"ERP-SEAT-\d{4,6}")
 # Row 15 (SPEC-15 FR-15-02, 05, 17, 21).
-ERASE_REFUSALS = {"hire_exists", "bench_managed", "screening_in_progress"}  # app/core/erasure.py REFUSAL_MESSAGES
+ERASE_REFUSALS = {"hire_exists", "bench_managed", "screening_in_progress", "import_in_progress"}  # app/core/erasure.py REFUSAL_MESSAGES
 ERASED_TABLES = {"candidates", "candidate_sources", "pod_notes", "import_rows", "shortlist_decisions", "shortlist_items",
                  "screening_disagreements", "screening_results", "scoring_cache", "screening_runs", "hires", "offers", "offer_versions",
                  "interviews", "interview_panelists", "interview_slots", "panelist_bookings",
