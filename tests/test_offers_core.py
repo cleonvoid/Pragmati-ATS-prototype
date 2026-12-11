@@ -42,7 +42,9 @@ def test_in_band_and_out_of_band_counter_offer_approval_flow(fresh_db, admin_con
         oid = offers.create(conn, approval, directory, candidate_id=cid, template_code="cb_g6_engineer",
                             base_salary=45_000_000, allowance=3_000_000, branch_code="CB-HN-01",
                             start_date=date(2027, 2, 1))
-        # Cannot send before branch approves
+        conn.commit()
+    # Cannot send before branch approves (separate request/tx)
+    with _app_conn() as conn:
         with pytest.raises(offers.OfferRefused) as exc:
             offers.send(conn, approval, oid)
         assert exc.value.code == "not_approved"
@@ -190,6 +192,8 @@ def test_silico_auto_approved_and_unhired_offer_erasure_scrub(fresh_db, admin_co
                             clauses="Special clause for Phạm Gia Huy")
         # Silico has 0 approval steps -> approved immediately!
         assert conn.execute("select status from offers where id = %s", (oid,)).fetchone()[0] == "approved"
+        conn.commit()
+    with _app_conn("silico_pod_a") as conn:
         offers.send(conn, approval, oid)
         offers.close(conn, oid, status="declined")
         conn.commit()

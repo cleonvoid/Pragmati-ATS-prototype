@@ -5,6 +5,9 @@ class ClientErpApproval:
     def steps(self) -> tuple[str, ...]:
         return ()
 
+    def offer_steps(self, in_band: bool) -> tuple[str, ...]:
+        return ()
+
     def step_for(self, role: str) -> str | None:
         return None
 

@@ -147,6 +147,10 @@ def record_sweep(tenant_id: str, counts: dict) -> None:
         events.emit(conn, "retention_sweep", "retention", counts)
 
 
+def _related_offers(conn, cid: str) -> list[str]:
+    return [r[0] for r in conn.execute("select id::text from offers where candidate_id = %s order by 1", (cid,))]
+
+
 def _related(conn, cid: str) -> tuple[list[str], list[str], list[str]]:
     """(shortlist ids holding the candidate, their guest link ids, its import row ids: linked or matched by contact),
     each sorted."""
@@ -164,8 +168,11 @@ def _erase(conn, cid: str, trigger: str, actor_pod: str, actor_role: str) -> dic
     """The erasure's result, or a refusal code (its event emitted, nothing else written)."""
     if conn.execute("select 1 from candidates where id = %s and erased_at is null", (cid,)).fetchone() is None:
         raise NotFound
+    offer_ids = _related_offers(conn, cid)
     related = _related(conn, cid)
     shortlists, links, import_rows = related
+    for offer_id in offer_ids:  # rank 1: before shortlists, links, import rows and candidate
+        lock_for_update(conn, offer_id=offer_id)
     for shortlist_id in shortlists:  # every shortlist first, then every link: never a link before a shortlist
         lock_for_update(conn, shortlist_id=shortlist_id)
     for link_id in links:
@@ -176,7 +183,7 @@ def _erase(conn, cid: str, trigger: str, actor_pod: str, actor_role: str) -> dic
         raise NotFound
     if conn.execute("select erased_at from candidates where id = %s", (cid,)).fetchone()[0] is not None:
         raise NotFound  # erased by the transaction we waited for
-    if _related(conn, cid) != related:
+    if _related(conn, cid) != related or _related_offers(conn, cid) != offer_ids:
         raise _Moved
     hires = [r[0] for r in conn.execute("select id::text from hires where candidate_id = %s order by id", (cid,))]
     for hire_id in hires:
@@ -227,6 +234,8 @@ def _erase(conn, cid: str, trigger: str, actor_pod: str, actor_role: str) -> dic
     run("screening_runs", "update screening_runs set candidate_ids = array_remove(candidate_ids, %(c)s::uuid), "
         "candidates = greatest(candidates - 1, 0) where %(c)s::uuid = any(candidate_ids)", {"c": cid})
     run("hires", "update hires set national_id = null where candidate_id = %s", (cid,))
+    run("offer_versions", "update offer_versions set base_salary = 0, allowance = 0, clauses = '', erased_at = now() "
+        "where offer_id = any(%s::uuid[]) and erased_at is null", (offer_ids,))
     run("candidates", "update candidates set full_name = '', email = null, phone = null, email_norm = null, "
         "phone_norm = null, seniority = null, available_from = null, availability = null, cv_text = '', "
         "skills = '{}', erased_at = now() where id = %s", (cid,))

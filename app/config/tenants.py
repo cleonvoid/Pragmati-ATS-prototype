@@ -57,6 +57,7 @@ TENANTS = {
         # step_labels: the words for each approval step (the core knows only the step codes).
         "requisition_ui": {"create_in_app": True, "branch_field": True,
                            "step_labels": {"branch": "Branch manager", "hq_risk": "HQ / Risk"}},
+        "offer_ui": {"branch_field": True, "step_labels": {"branch": "Branch manager", "hq_risk": "HQ / Risk"}},
         "erasure_roles": ["hr_exec"],  # row 14 (FR-14-06): tenant-wide roles that may erase a candidate
         # Row 16 (FR-16-06): who may pause AI screening, and how messages name them. Migration 021 seeds the same role.
         "ai_switch_role": "hr_exec",
@@ -97,6 +98,7 @@ TENANTS = {
         "erp_events_secret_env": "BENCH_ERP_EVENTS_SECRET",
         "masking": {"salary": False, "employers": True},
         "requisition_ui": {"create_in_app": False, "branch_field": False, "step_labels": {}},  # seats come from the ERP
+        "offer_ui": {"branch_field": False, "step_labels": {}},
         "erasure_roles": ["delivery_lead"],  # the pod-less persona (FR-14-16, C-14-006)
         "ai_switch_role": "delivery_lead",
         "ai_switch_label": "the Delivery lead",
@@ -168,6 +170,11 @@ def hire_ui(tenant_id: str) -> dict:
 def requisition_ui(tenant_id: str) -> dict:
     """The requisition pages' words and fields for this tenant (row 10): {"create_in_app", "branch_field", "step_labels"}."""
     return dict(TENANTS[tenant_id]["requisition_ui"])
+
+
+def offer_ui(tenant_id: str) -> dict:
+    """The offer pages' fields and step labels for this tenant (row 12)."""
+    return dict(TENANTS[tenant_id]["offer_ui"])
 
 
 def masking_profile(tenant_id: str) -> dict:

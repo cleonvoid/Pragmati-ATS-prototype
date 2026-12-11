@@ -72,7 +72,17 @@ SEAT_REF_PATTERN = re.compile(r"ERP-SEAT-\d{4,6}")
 # Row 15 (SPEC-15 FR-15-02, 05, 17, 21).
 ERASE_REFUSALS = {"hire_exists", "bench_managed", "screening_in_progress"}  # app/core/erasure.py REFUSAL_MESSAGES
 ERASED_TABLES = {"candidates", "candidate_sources", "pod_notes", "import_rows", "shortlist_decisions", "shortlist_items",
-                 "screening_results", "scoring_cache", "screening_runs", "hires"}
+                 "screening_results", "scoring_cache", "screening_runs", "hires", "offer_versions"}
+# Row 12 (SPEC-12): offers, counter-offer versions, dual sign-off, and acceptance.
+OFFER_CHANGE_REASONS = {"initial", "candidate_counter", "band_adjustment", "start_date_change", "branch_change", "other"}
+OFFER_DECISIONS = {"approve", "reject"}
+OFFER_REJECT_REASONS = {"above_pay_band", "budget_not_available", "terms_non_compliant", "role_mismatch", "other"}
+OFFER_REFUSALS = {
+    "not_an_approver", "already_decided", "not_pending", "reason_required",
+    "requester_cannot_decide", "same_actor_twice", "step_not_allowed",
+    "not_approved", "already_accepted", "offer_closed", "active_offer_exists",
+}
+OFFER_CLOSE_STATUSES = {"declined", "withdrawn"}
 # Row 16: ai_paused (the tenant's AI switch is off) refuses a Start, a Retry or a claim; nothing_to_retry and
 # provider_stopped (the run was halted by provider_auth or provider_credit) refuse a Retry.
 SCREENING_REFUSALS = {"no_criteria", "requisition_not_open", "no_candidates", "too_many_candidates", "ai_paused",
@@ -237,6 +247,24 @@ ALLOWED = {
         "run_id": ID, "scored": COUNT, "insufficient": COUNT, "not_screened": COUNT, "failed": COUNT,
         "cap_reached": COUNT, "cache_hits": COUNT, "total_cost_usd": USD,
     },
+    # Row 12 (SPEC-12): offers and counter-offers (ids, version numbers, booleans and fixed codes only — never salary or PII).
+    "offer_created": {
+        "offer_id": ID, "candidate_id": ID, "version_no": _int_between(1, 50), "in_band": BOOL, "steps": _int_between(0, 10),
+    },
+    "offer_version_created": {
+        "offer_id": ID, "version_no": _int_between(1, 50), "in_band": BOOL,
+        "change_reason": _code(OFFER_CHANGE_REASONS), "steps": _int_between(0, 10),
+    },
+    "offer_decision_recorded": {
+        "offer_id": ID, "version_no": _int_between(1, 50), "step": _code(APPROVAL_STEPS),
+        "decision": _code(OFFER_DECISIONS), "reason": _code(OFFER_REJECT_REASONS),
+    },
+    "offer_decision_refused": {"offer_id": ID, "code": _code(OFFER_REFUSALS)},
+    "offer_approved": {"offer_id": ID, "version_no": _int_between(1, 50), "in_band": BOOL},
+    "offer_rejected": {"offer_id": ID, "version_no": _int_between(1, 50), "step": _code(APPROVAL_STEPS)},
+    "offer_sent": {"offer_id": ID, "version_no": _int_between(1, 50), "in_band": BOOL},
+    "offer_accepted": {"offer_id": ID, "version_no": _int_between(1, 50), "hire_id": ID},
+    "offer_closed": {"offer_id": ID, "version_no": _int_between(1, 50), "status": _code(OFFER_CLOSE_STATUSES)},
 }
 
 UI_TRIGGER = re.compile(r"[a-z][a-z0-9_]{0,47}")
