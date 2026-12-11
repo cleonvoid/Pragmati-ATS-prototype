@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% block title %}Interviews · Pragmati ATS{% endblock %}
+{% block content %}
+  <h1>Interviews</h1>
+  <p class="muted">
+    {% if viewer_is_panelist %}
+      Interviews assigned to you. Peer scorecards stay hidden by the database until you submit your own.
+    {% else %}
+      Offer time slots and confirm picks without double-booking panelists. Times are stored in UTC and shown in your chosen timezone.
+    {% endif %}
+  </p>
+
+  {% if error %}<p class="error" data-error>{{ error }}</p>{% endif %}
+
+  <form method="get" action="/interviews" class="form-row">
+    <label>Status
+      <select name="status">
+        <option value="" {% if not status_filter %}selected{% endif %}>All</option>
+        {% for st in ("offered", "scheduled", "reschedule_requested", "completed", "no_show", "cancelled") %}
+          <option value="{{ st }}" {% if status_filter == st %}selected{% endif %}>{{ st | replace('_', ' ') }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Timezone
+      <select name="tz">
+        {% for z in timezones %}
+          <option value="{{ z }}" {% if tz == z %}selected{% endif %}>{{ z }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <button type="submit" class="btn">Apply</button>
+  </form>
+
+  <section data-testid="interviews-list">
+    {% if interviews %}
+      <table>
+        <thead>
+          <tr>
+            <th>Interview</th>
+            <th>Candidate</th>
+            <th>Status</th>
+            <th>Scheduled ({{ tz }})</th>
+            <th>Scorecards</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for iv in interviews %}
+            <tr data-interview-id="{{ iv.id }}" data-status="{{ iv.status }}">
+              <td><a href="/interviews/{{ iv.id }}?tz={{ tz }}">{{ iv.title }}</a></td>
+              <td>
+                {% if viewer_is_panelist %}
+                  {{ iv.candidate_name }}
+                  {% if iv.seniority %}<span class="muted">· {{ iv.seniority }}</span>{% endif %}
+                {% else %}
+                  <a href="/candidates/{{ iv.candidate_id }}">{{ iv.candidate_name }}</a>
+                {% endif %}
+              </td>
+              <td><span class="tag">{{ iv.status | replace('_', ' ') }}</span></td>
+              <td>{{ iv.scheduled_display or "Not scheduled yet" }}</td>
+              <td>{% if iv.panelist_count %}{{ iv.visible_scorecards }} / {{ iv.panelist_count }}{% else %}–{% endif %}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <p class="muted">No interviews yet.</p>
+    {% endif %}
+  </section>
+
+  {% if not viewer_is_panelist and persona.pod_id %}
+    <section class="card" data-testid="create-interview-form">
+      <h2>Schedule an interview</h2>
+      <form method="post" action="/interviews">
+        {% if prefill_shortlist_item_id %}
+          <input type="hidden" name="shortlist_item_id" value="{{ prefill_shortlist_item_id }}">
+        {% endif %}
+        <label>Candidate
+          <select name="candidate_id" required>
+            <option value="">Pick a candidate</option>
+            {% for c in candidates %}
+              <option value="{{ c.id }}" {% if prefill_candidate_id == c.id %}selected{% endif %}>{{ c.full_name }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>Interview title
+          <input name="title" maxlength="120" required placeholder="e.g. Round 1 · Branch Technical Panel">
+        </label>
+        {% if panelist_options %}
+          <fieldset>
+            <legend>Assigned panelists (optional)</legend>
+            {% for p in panelist_options %}
+              <label>
+                <input type="checkbox" name="panelist_keys" value="{{ p.panelist_key }}">
+                {{ p.display_label }}
+              </label>
+            {% endfor %}
+          </fieldset>
+        {% endif %}
+        <label>Default display timezone
+          <select name="default_timezone">
+            {% for z in timezones %}
+              <option value="{{ z }}" {% if default_tz == z %}selected{% endif %}>{{ z }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <button type="submit" class="btn primary">Create interview</button>
+      </form>
+    </section>
+  {% endif %}
+{% endblock %}

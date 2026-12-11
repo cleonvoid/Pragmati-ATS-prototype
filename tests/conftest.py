@@ -51,6 +51,8 @@ PERSONAS = {
     "silico_pod_c": ("silico", "pod-c", "recruiter"),
     "cb_branch_manager": ("carbon_bank", "cb-ta", "branch_manager"),  # row 10: an approver persona
     "cb_risk_approver": ("carbon_bank", "cb-ta", "risk_approver"),  # row 10: an approver persona
+    "cb_panelist_1": ("carbon_bank", "cb-ta", "panelist_1"),  # row 11: panelist persona
+    "cb_panelist_2": ("carbon_bank", "cb-ta", "panelist_2"),  # row 11: panelist persona
     "silico_delivery_lead": ("silico", "", "delivery_lead"),  # row 14: tenant-wide, no pod
 }
 
@@ -89,6 +91,19 @@ def approver_dsn(persona: str) -> str:
     """The DSN of an approver persona's own login role. .get(): until C-10-003 the role and its env var don't exist, and
     the test fails on "password authentication failed / role does not exist", the real reason."""
     role, env = APPROVER_LOGINS[persona]
+    return _dsn(role, os.environ.get(env, ""))
+
+
+# Row 11: each panelist persona connects as its own login role (members of the group role pragmati_panelist).
+PANELIST_LOGINS = {
+    "cb_panelist_1": ("pragmati_panelist_1", "PANELIST_1_DB_PASSWORD"),
+    "cb_panelist_2": ("pragmati_panelist_2", "PANELIST_2_DB_PASSWORD"),
+}
+
+
+def panelist_dsn(persona: str) -> str:
+    """The DSN of a panelist persona's own login role."""
+    role, env = PANELIST_LOGINS[persona]
     return _dsn(role, os.environ.get(env, ""))
 
 

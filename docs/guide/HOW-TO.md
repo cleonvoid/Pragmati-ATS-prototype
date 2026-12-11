@@ -658,6 +658,29 @@ Walked over HTTP by `scripts/proof_17.sh` (30/30 checks). Browser checks (`H-17-
 
 *Source: row 17. Proof 17.*
 
+### 3.20 Interview scheduling, blind scorecards, and guest timezone feedback (row 11)
+
+**Available on:** **full-app only** (from migration `026_interviews.sql`).
+
+**Carbon Bank panel + DB-enforced blind scorecards**
+1. Sign in as **Carbon Bank · Recruiter** → **Interviews** (or click **Schedule interview** on a candidate page).
+2. Create an interview assigning **Branch interviewer** (`panelist_1`) and **Technical interviewer** (`panelist_2`).
+3. Offer 2+ time slots (offer-and-pick only; no panelist is booked until confirmed). Click **Confirm slot** on one slot.
+4. Create a second interview assigning **Branch interviewer** with an overlapping slot and click **Confirm slot** → refused (`409`, *"Panelist already booked during that time."*), enforced by Postgres `EXCLUDE USING gist`.
+5. Click **Reschedule** (or **Mark no-show**) with a reason code → the prior slot stays in history and the freed window is immediately bookable again.
+6. Switch to **Carbon Bank · Technical interviewer** (`cb_panelist_2`) → lands on **Interviews** (all other pages return `403`). Open the interview and submit a scorecard.
+7. Switch to **Carbon Bank · Branch interviewer** (`cb_panelist_1`) → open the same interview. Before submitting, the page says *"Submit your scorecard to view the rest of the panel."* (PostgreSQL RLS returns 0 peer rows even on direct SQL). Submit your scorecard → both scorecards appear immediately.
+
+**Silico 3-party timezone scheduling + pod-private client feedback**
+1. Sign in as **Silico · Pod A** → create a shortlist, add a candidate, create a guest review link, then click **Schedule interview** on that shortlist item and offer slots in ICT (`Asia/Ho_Chi_Minh`).
+2. Open the guest link in a private window → open the candidate → switch **Your timezone** to `America/New_York` or `Europe/Berlin` (UTC stored in DB, DST-safe `zoneinfo` display).
+3. Click **Pick this slot**, optionally click **Request reschedule**, and submit **Client interview feedback** (scores, recommendation, optional comment). The guest never reads the comment back.
+4. Back as **Silico · Pod A**, open **Interviews** → open the interview to read the client feedback comment. Switch to **Silico · Pod B** → `404` (pod-private).
+
+Walked over HTTP by `scripts/proof_11.sh`. Browser checks `H-11-005-1`..`H-11-005-3`: **UNVERIFIED** (pending Hoang).
+
+*Source: row 11. Proof 11.*
+
 ## 4. Simulators (port 8001; any persona cookie)
 
 ### 4.1 PeopleCore (Carbon Bank payroll): http://localhost:8001/sim/peoplecore
@@ -701,10 +724,10 @@ Commands run from `/Users/cleon/Development/artifact10` with the stack up. A pro
 | Command | Takes | A pass looks like |
 | --- | --- | --- |
 | `scripts/run_proofs.sh` (all fourteen, one after another; `scripts/run_proofs.sh 07 09` for some) | **about 10 min** (Dec 11) | Thirteen lines `PROOF-NN live checks: ALL PASS` and `PROOF-deploy: 40 PASS / 0 FAIL`, each followed by "(counted in its log: N PASS lines, 0 FAIL lines)". `deploy` swaps the dev stack for the hosted-demo override and back (1.6), so the dev stack restarts once; `16` recreates app and worker in sim mode and back |
-| `docker compose -p ats-fullapp exec app pytest` | **335 s (about 6 min)** | `1858 passed, 12 skipped, 1 warning in 335.06s` (Dec 11, after merging row 17 into full-app; 12 skipped = the dashboard tests held for B-43; the warning is a harmless OpenTelemetry deprecation) |
+| `docker compose -p ats-fullapp exec app pytest` | **409 s (about 7 min)** | `1983 passed, 12 skipped, 1 warning in 408.82s` (Dec 11, after merging row 11 into full-app; 12 skipped = the dashboard tests held for B-43; the warning is a harmless OpenTelemetry deprecation) |
 | `scripts/smoke_00.sh` | about 7 s | `PASS: AC-00-01` |
 
-PASS lines per proof: 01 → 61, 02 → 63, 03 → 129 (includes 02: don't add both), 05 → 27, 06 → 37, 07 → 78, 08 → 78, 09 → 141, 10 → 113, 14 → 62, 15 → 90, 17 → 30, 16 → 63, deploy → 40. `proof_16.sh` switches app and worker to `AI_SCORING=sim` and `DEMO_INSPECTOR=1` and puts them back on the previous mode on any exit (even Ctrl-C). **Proofs 01–15, 17 and `run_proofs.sh` check the running app and worker first** and refuse with `REFUSED: Proofs need AI_SCORING=standin and DEMO_INSPECTOR=0 locally; you have AI_SCORING=… DEMO_INSPECTOR=… (app), worker AI_SCORING=…` (exit 3) if the stack runs the sim scorer or the inspector (a `.env` value or a shell variable), or says the stack isn't up. Run **`scripts/fullapp_mode.sh proof`** (recreates app and worker with `AI_SCORING=standin` and `DEMO_INSPECTOR=0` through environment overrides; `.env` is not edited; it prints `mode: proof (…)`), run the proofs, then **`scripts/fullapp_mode.sh demo`** (`sim` and `1`) to get the inspector and the fake model's faults back. A plain `scripts/fullapp_up.sh` goes back to your `.env` values, so switch after it; `16` and `deploy` don't check (they switch the environment themselves).
+PASS lines per proof: 01 → 61, 02 → 63, 03 → 129 (includes 02: don't add both), 05 → 27, 06 → 37, 07 → 78, 08 → 78, 09 → 144, 10 → 113, 11 → 47, 14 → 62, 15 → 90, 17 → 30, 16 → 63, deploy → 40. `proof_16.sh` switches app and worker to `AI_SCORING=sim` and `DEMO_INSPECTOR=1` and puts them back on the previous mode on any exit (even Ctrl-C). **Proofs 01–15, 17 and `run_proofs.sh` check the running app and worker first** and refuse with `REFUSED: Proofs need AI_SCORING=standin and DEMO_INSPECTOR=0 locally; you have AI_SCORING=… DEMO_INSPECTOR=… (app), worker AI_SCORING=…` (exit 3) if the stack runs the sim scorer or the inspector (a `.env` value or a shell variable), or says the stack isn't up. Run **`scripts/fullapp_mode.sh proof`** (recreates app and worker with `AI_SCORING=standin` and `DEMO_INSPECTOR=0` through environment overrides; `.env` is not edited; it prints `mode: proof (…)`), run the proofs, then **`scripts/fullapp_mode.sh demo`** (`sim` and `1`) to get the inspector and the fake model's faults back. A plain `scripts/fullapp_up.sh` goes back to your `.env` values, so switch after it; `16` and `deploy` don't check (they switch the environment themselves).
 
 ### 5.2 Main (measured Dec 9, on the throwaway copy)
 

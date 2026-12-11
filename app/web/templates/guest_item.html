@@ -29,4 +29,76 @@
     </label>
     <button type="submit">Send</button>
   </form>
+
+  {% if interviews %}
+    <section data-testid="guest-interviews">
+      <h2>Interview scheduling</h2>
+      <form method="get" action="/guest/items/{{ item_ref }}">
+        <label>Your timezone
+          <select name="tz">
+            {% for z in timezones %}
+              <option value="{{ z }}" {% if tz == z %}selected{% endif %}>{{ z }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <button type="submit">Update timezone</button>
+      </form>
+
+      {% for iv in interviews %}
+        <div data-guest-interview-id="{{ iv.id }}" data-status="{{ iv.status }}">
+          <h3>{{ iv.title }} <span class="muted">· {{ iv.status | replace('_', ' ') }}</span></h3>
+          {% if iv.slots %}
+            <ul>
+              {% for slot in iv.slots %}
+                <li data-slot-id="{{ slot.id }}" data-slot-status="{{ slot.status }}">
+                  <strong>{{ slot.display }}</strong> · {{ slot.status | replace('_', ' ') }}
+                  {% if slot.status == "offered" and iv.status not in ("scheduled", "completed", "cancelled") %}
+                    <form method="post" action="/guest/items/{{ item_ref }}/slots/{{ slot.id }}/pick" class="inline">
+                      <input type="hidden" name="tz" value="{{ tz }}">
+                      <button type="submit">Pick this slot</button>
+                    </form>
+                  {% endif %}
+                </li>
+              {% endfor %}
+            </ul>
+          {% endif %}
+
+          {% if iv.status == "scheduled" %}
+            <form method="post" action="/guest/items/{{ item_ref }}/reschedule">
+              <input type="hidden" name="tz" value="{{ tz }}">
+              <button type="submit">Request reschedule</button>
+            </form>
+          {% endif %}
+
+          {% if iv.feedback %}
+            <p>Submitted feedback:</p>
+            <ul>
+              {% for fb in iv.feedback %}
+                <li>{{ fb.recommendation_label }} ({{ fb.recommendation }}) · Role fit {{ fb.role_fit }}/5, Problem solving {{ fb.problem_solving }}/5, Communication {{ fb.communication }}/5</li>
+              {% endfor %}
+            </ul>
+          {% endif %}
+
+          <form method="post" action="/guest/items/{{ item_ref }}/feedback" class="guest-feedback">
+            <input type="hidden" name="tz" value="{{ tz }}">
+            <h4>Client interview feedback</h4>
+            <label>Role / technical fit (1–5) <input type="number" name="role_fit" min="1" max="5" required></label>
+            <label>Problem solving (1–5) <input type="number" name="problem_solving" min="1" max="5" required></label>
+            <label>Communication (1–5) <input type="number" name="communication" min="1" max="5" required></label>
+            <label>Recommendation
+              <select name="recommendation" required>
+                {% for code, label in recommendations.items() %}
+                  <option value="{{ code }}">{{ label }}</option>
+                {% endfor %}
+              </select>
+            </label>
+            <label>Comment (optional, at most 500 characters; visible to your recruiting pod only)
+              <textarea name="comment" maxlength="500" rows="3"></textarea>
+            </label>
+            <button type="submit">Submit feedback</button>
+          </form>
+        </div>
+      {% endfor %}
+    </section>
+  {% endif %}
 {% endblock %}

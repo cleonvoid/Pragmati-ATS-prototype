@@ -99,6 +99,25 @@ def approver_dsn(login_role: str) -> str:
     return _dsn(login_role, APPROVER_PASSWORDS[login_role]())
 
 
+def panelist_1_db_password() -> str:
+    return os.environ["PANELIST_1_DB_PASSWORD"]
+
+
+def panelist_2_db_password() -> str:
+    return os.environ["PANELIST_2_DB_PASSWORD"]
+
+
+PANELIST_PASSWORDS = {
+    "pragmati_panelist_1": panelist_1_db_password,
+    "pragmati_panelist_2": panelist_2_db_password,
+}
+
+
+def panelist_dsn(login_role: str) -> str:
+    """A panelist persona's own login role (row 11, migration 024): assigned interviews, blind scorecards, interview events."""
+    return _dsn(login_role, PANELIST_PASSWORDS[login_role]())
+
+
 def guest_jwt_secret() -> str:
     """Signs guest link tokens. Separate from DEV_JWT_SECRET, so a persona token is never a guest token (FR-09-03)."""
     return os.environ["GUEST_JWT_SECRET"]

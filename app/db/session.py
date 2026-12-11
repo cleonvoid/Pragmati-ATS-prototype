@@ -44,6 +44,23 @@ def approver_tx(persona) -> Iterator[psycopg.Connection]:
 
 
 @contextmanager
+def panelist_tx(persona) -> Iterator[psycopg.Connection]:
+    """For a panelist persona's requests (row 11): connects as that persona's own login role (tenants.py maps the role),
+    whose grants reach only assigned interviews, blind scorecards, non-PII candidate fields and interview events (024)."""
+    from app.config.tenants import panelist_db_role
+
+    login_role = panelist_db_role(persona.role)
+    if login_role is None:
+        raise KeyError(f"not a panelist persona: {persona.key}")
+    with psycopg.connect(settings.panelist_dsn(login_role)) as conn:
+        with conn.transaction():
+            conn.execute("select set_config('app.tenant_id', %s, true)", (persona.tenant_id,))
+            conn.execute("select set_config('app.pod_id', %s, true)", (persona.pod_id,))
+            conn.execute("select set_config('app.role', %s, true)", (persona.role,))
+            yield conn
+
+
+@contextmanager
 def integration_tx(tenant_id: str) -> Iterator[psycopg.Connection]:
     """For POST /v1/erp/events only: a signed event from a client's ERP, no person behind it. It connects as its own DB
     role, pragmati_integration, which may touch only the outbox and insert events (migration 009); RLS still applies.

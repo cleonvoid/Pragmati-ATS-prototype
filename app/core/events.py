@@ -72,9 +72,20 @@ SEAT_REF_PATTERN = re.compile(r"ERP-SEAT-\d{4,6}")
 # Row 15 (SPEC-15 FR-15-02, 05, 17, 21).
 ERASE_REFUSALS = {"hire_exists", "bench_managed", "screening_in_progress"}  # app/core/erasure.py REFUSAL_MESSAGES
 ERASED_TABLES = {"candidates", "candidate_sources", "pod_notes", "import_rows", "shortlist_decisions", "shortlist_items",
-                 "screening_disagreements", "screening_results", "scoring_cache", "screening_runs", "hires"}
+                 "screening_disagreements", "screening_results", "scoring_cache", "screening_runs", "hires",
+                 "interviews", "interview_panelists", "interview_slots", "panelist_bookings",
+                 "interview_scorecards", "interview_client_feedback"}
 # Row 17 (SPEC-17 FR-17-08): fixed reason codes for disagreeing with a screening score; never free text.
 DISAGREE_REASONS = {"missed_experience", "wrong_quote", "overrated", "underrated", "other"}
+# Row 11 (SPEC-11): interview scheduling, blind scorecards, and guest-link client feedback.
+INTERVIEW_ACTORS = {"recruiter", "guest"}
+INTERVIEW_SLOT_REASONS = {
+    "candidate_no_show", "panelist_no_show", "panelist_cancelled",
+    "client_rescheduled", "candidate_rescheduled", "recruiter_rescheduled", "other",
+}
+INTERVIEW_TERMINAL_STATUSES = {"completed", "no_show", "cancelled"}
+INTERVIEW_RECOMMENDATIONS = {"strong_yes", "yes", "no", "strong_no"}
+INTERVIEW_CONFLICT_REASONS = {"panelist_double_booked"}
 # Row 16: ai_paused (the tenant's AI switch is off) refuses a Start, a Retry or a claim; nothing_to_retry and
 # provider_stopped (the run was halted by provider_auth or provider_credit) refuse a Retry.
 SCREENING_REFUSALS = {"no_criteria", "requisition_not_open", "no_candidates", "too_many_candidates", "ai_paused",
@@ -240,6 +251,31 @@ ALLOWED = {
     "screening_run_finished": {
         "run_id": ID, "scored": COUNT, "insufficient": COUNT, "not_screened": COUNT, "failed": COUNT,
         "cap_reached": COUNT, "cache_hits": COUNT, "total_cost_usd": USD,
+    },
+    # Row 11 (SPEC-11): interview scheduling, blind scorecards, and guest-link client feedback (ids and codes only).
+    "interview_created": {
+        "interview_id": ID, "candidate_id": ID, "panelist_count": _int_between(0, 10), "has_shortlist_item": BOOL,
+    },
+    "interview_slot_offered": {"interview_id": ID, "slot_id": ID, "duration_minutes": _int_between(1, 480)},
+    "interview_slot_picked": {"interview_id": ID, "slot_id": ID, "actor": _code(INTERVIEW_ACTORS)},
+    "interview_slot_conflict": {
+        "interview_id": ID, "slot_id": ID, "reason_code": _code(INTERVIEW_CONFLICT_REASONS),
+    },
+    "interview_rescheduled": {
+        "interview_id": ID, "slot_id": ID, "reason_code": _code(INTERVIEW_SLOT_REASONS),
+        "actor": _code(INTERVIEW_ACTORS),
+    },
+    "interview_status_changed": {
+        "interview_id": ID, "slot_id": ID, "status": _code(INTERVIEW_TERMINAL_STATUSES),
+        "reason_code": _code(INTERVIEW_SLOT_REASONS),
+    },
+    "interview_scorecard_submitted": {
+        "interview_id": ID, "scorecard_id": ID,
+        "has_comment": BOOL,
+    },
+    "interview_client_feedback_submitted": {
+        "interview_id": ID, "feedback_id": ID,
+        "has_comment": BOOL,
     },
 }
 

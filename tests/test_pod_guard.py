@@ -95,6 +95,60 @@ POD_TABLES = {
         "insert into screening_disagreements (result_id, run_id, tenant_id, pod_id, candidate_id, reason, disagreed_by_role) "
         "select sr.id, sr.run_id, %s, %s, sr.candidate_id, 'other', 'recruiter' from sr",
     ),
+    # row 11 (024): all six interview tables are pod-private.
+    "interviews": (
+        "pod_id",
+        "insert into interviews (tenant_id, pod_id, candidate_id, title) "
+        "select %s, %s, id, 't' from candidates where tenant_id = 'silico' limit 1",
+    ),
+    "interview_panelists": (
+        "pod_id",
+        "with p as (insert into panelists (tenant_id, panelist_key, db_role, display_label) "
+        "           values ('silico', 'pod_guard_p', 'pod_guard_role', 'Guard') on conflict do nothing), "
+        "     iv as (insert into interviews (tenant_id, pod_id, candidate_id, title) "
+        "            select 'silico', 'pod-a', id, 't' from candidates where tenant_id = 'silico' limit 1 returning id) "
+        "insert into interview_panelists (tenant_id, pod_id, interview_id, panelist_key) "
+        "select %s, %s, iv.id, 'pod_guard_p' from iv",
+    ),
+    "interview_slots": (
+        "pod_id",
+        "with iv as (insert into interviews (tenant_id, pod_id, candidate_id, title) "
+        "            select 'silico', 'pod-a', id, 't' from candidates where tenant_id = 'silico' limit 1 returning id) "
+        "insert into interview_slots (tenant_id, pod_id, interview_id, starts_at, ends_at) "
+        "select %s, %s, iv.id, now(), now() + interval '1 hour' from iv",
+    ),
+    "panelist_bookings": (
+        "pod_id",
+        "with p as (insert into panelists (tenant_id, panelist_key, db_role, display_label) "
+        "           values ('silico', 'pod_guard_p', 'pod_guard_role', 'Guard') on conflict do nothing), "
+        "     iv as (insert into interviews (tenant_id, pod_id, candidate_id, title) "
+        "            select 'silico', 'pod-a', id, 't' from candidates where tenant_id = 'silico' limit 1 returning id), "
+        "     sl as (insert into interview_slots (tenant_id, pod_id, interview_id, starts_at, ends_at) "
+        "            select 'silico', 'pod-a', iv.id, now(), now() + interval '1 hour' from iv returning id, interview_id) "
+        "insert into panelist_bookings (tenant_id, pod_id, interview_id, slot_id, panelist_key, during) "
+        "select %s, %s, sl.interview_id, sl.id, 'pod_guard_p', tstzrange(now(), now() + interval '1 hour', '[)') from sl",
+    ),
+    "interview_scorecards": (
+        "pod_id",
+        "with p as (insert into panelists (tenant_id, panelist_key, db_role, display_label) "
+        "           values ('silico', 'pod_guard_p', 'pod_guard_role', 'Guard') on conflict do nothing), "
+        "     iv as (insert into interviews (tenant_id, pod_id, candidate_id, title) "
+        "            select 'silico', 'pod-a', id, 't' from candidates where tenant_id = 'silico' limit 1 returning id), "
+        "     ip as (insert into interview_panelists (tenant_id, pod_id, interview_id, panelist_key) "
+        "            select 'silico', 'pod-a', iv.id, 'pod_guard_p' from iv returning interview_id, panelist_key) "
+        "insert into interview_scorecards (tenant_id, pod_id, interview_id, panelist_key, role_fit, problem_solving, communication, recommendation) "
+        "select %s, %s, ip.interview_id, ip.panelist_key, 4, 4, 4, 'yes' from ip",
+    ),
+    "interview_client_feedback": (
+        "pod_id",
+        "with s as (insert into shortlists (tenant_id, pod_id, title) values ('silico', 'pod-a', 't') returning id), "
+        "     l as (insert into guest_links (tenant_id, pod_id, shortlist_id, token_sha256, reviewer_label, created_at, expires_at) "
+        "           select 'silico', 'pod-a', s.id, sha256(gen_random_uuid()::text::bytea), 'r', now(), now() + interval '72 hours' from s returning id), "
+        "     iv as (insert into interviews (tenant_id, pod_id, candidate_id, title) "
+        "            select 'silico', 'pod-a', id, 't' from candidates where tenant_id = 'silico' limit 1 returning id) "
+        "insert into interview_client_feedback (tenant_id, pod_id, interview_id, link_id, role_fit, problem_solving, communication, recommendation) "
+        "select %s, %s, iv.id, l.id, 4, 4, 4, 'yes' from iv, l",
+    ),
 }
 
 

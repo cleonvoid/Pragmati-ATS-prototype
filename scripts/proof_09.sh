@@ -277,6 +277,9 @@ SCOPE = {  # the rows this link may reach, read as the admin
     "guest_links": "select id from guest_links where id = %(l)s",
     "shortlist_decisions": "select id from shortlist_decisions where link_id = %(l)s",
     "events": "select id from events where tenant_context->>'guest_link_id' = %(l)s",
+    "interviews": "select iv.id from interviews iv where iv.shortlist_item_id in (" + ACTIVE.format(col="id") + ")",
+    "interview_slots": "select s.id from interview_slots s join interviews iv on iv.id = s.interview_id where iv.shortlist_item_id in (" + ACTIVE.format(col="id") + ")",
+    "interview_client_feedback": "select id from interview_client_feedback where link_id = %(l)s",
 }
 with psycopg.connect(settings.admin_dsn(), autocommit=True) as admin:
     tables = [r[0] for r in admin.execute(
@@ -296,7 +299,7 @@ for t in tables:
     print(t, f"outside={len(seen - scope[t])}", f"inside={len(seen & scope[t])}")
 PY
 while read -r t out _; do check "as pragmati_guest in this link's context: $t rows outside the link" outside=0 "$out"; done < "$J/scope"
-check "tables the guest can select (each with a scope rule)" "6 0" "$(wc -l < "$J/scope" | tr -d ' ') $(grep -c no_rule "$J/scope")"
+check "tables the guest can select (each with a scope rule)" "9 0" "$(wc -l < "$J/scope" | tr -d ' ') $(grep -c no_rule "$J/scope")"
 check "control: it does see its own shortlist, 2 active items and 3 decisions" "inside=1 inside=2 inside=3" "$(awk '$1 == "shortlists" {a=$3} $1 == "shortlist_items" {b=$3} $1 == "shortlist_decisions" {c=$3} END {print a, b, c}' "$J/scope")"
 
 echo "== 11. Headers, events, tokens, personal data (AC-09-11, 12, 17)"

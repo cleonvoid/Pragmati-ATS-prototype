@@ -60,6 +60,7 @@ TENANTS = {
                            "step_labels": {"branch": "Branch manager", "hq_risk": "HQ / Risk"},
                            "hint": "Open roles waiting for parallel Branch manager and HQ / Risk approval, or ready for AI screening.",
                            "empty_hint": "Create a new requisition below to start approvals."},
+        "interview_ui": {"default_timezone": "Asia/Ho_Chi_Minh", "has_internal_panelists": True},
         "erasure_roles": ["hr_exec"],  # row 14 (FR-14-06): tenant-wide roles that may erase a candidate
         # Row 16 (FR-16-06): who may pause AI screening, and how messages name them. Migration 021 seeds the same role.
         "ai_switch_role": "hr_exec",
@@ -105,6 +106,7 @@ TENANTS = {
         "requisition_ui": {"create_in_app": False, "branch_field": False, "step_labels": {},
                            "hint": "Client seats opened by Bench ERP for your pod, ready for AI screening.",
                            "empty_hint": "Seats arrive automatically when a client opens one in Bench ERP."},  # seats come from the ERP
+        "interview_ui": {"default_timezone": "America/New_York", "has_internal_panelists": False},
         "erasure_roles": ["delivery_lead"],  # the pod-less persona (FR-14-16, C-14-006)
         "ai_switch_role": "delivery_lead",
         "ai_switch_label": "the Delivery lead",
@@ -126,6 +128,9 @@ PERSONAS = {
     # Row 10: approvers. Their requests connect as their own login role (APPROVER_DB_ROLES) and reach only /requisitions*.
     "cb_branch_manager": {"label": "Carbon Bank · Branch manager", "tenant_id": "carbon_bank", "pod_id": "cb-ta", "role": "branch_manager"},
     "cb_risk_approver": {"label": "Carbon Bank · HQ/Risk approver", "tenant_id": "carbon_bank", "pod_id": "cb-ta", "role": "risk_approver"},
+    # Row 11: panelists. Their requests connect as their own login role (PANELIST_DB_ROLES) and reach only /interviews*.
+    "cb_panelist_1": {"label": "Carbon Bank · Branch interviewer", "tenant_id": "carbon_bank", "pod_id": "cb-ta", "role": "panelist_1"},
+    "cb_panelist_2": {"label": "Carbon Bank · Technical interviewer", "tenant_id": "carbon_bank", "pod_id": "cb-ta", "role": "panelist_2"},
     "silico_pod_a": {"label": "Silico · Pod A", "tenant_id": "silico", "pod_id": "pod-a", "role": "recruiter"},
     "silico_pod_b": {"label": "Silico · Pod B", "tenant_id": "silico", "pod_id": "pod-b", "role": "recruiter"},
     "silico_pod_c": {"label": "Silico · Pod C", "tenant_id": "silico", "pod_id": "pod-c", "role": "recruiter"},
@@ -141,6 +146,20 @@ APPROVER_DB_ROLES = {"branch_manager": "pragmati_branch_approver", "risk_approve
 def approver_db_role(role: str) -> str | None:
     """The login role an approver persona connects as, or None for a role that isn't an approver."""
     return APPROVER_DB_ROLES.get(role)
+
+
+# Row 11: a panelist persona's role → the DB login role its requests connect as (migration 024, panelists).
+PANELIST_DB_ROLES = {"panelist_1": "pragmati_panelist_1", "panelist_2": "pragmati_panelist_2"}
+
+
+def panelist_db_role(role: str) -> str | None:
+    """The login role a panelist persona connects as, or None for a role that isn't a panelist."""
+    return PANELIST_DB_ROLES.get(role)
+
+
+def interview_ui(tenant_id: str) -> dict:
+    """The interview pages' defaults for this tenant (row 11)."""
+    return dict(TENANTS[tenant_id]["interview_ui"])
 
 
 def find_persona(tenant_id: str, pod_id: str, role: str) -> str | None:

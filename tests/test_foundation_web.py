@@ -59,8 +59,9 @@ def get_home_with(client, raw_token):
 def test_login_each_persona_sets_httponly_cookie(client, persona):
     r = login(client, persona)
     assert r.status_code == 303
-    approver = PERSONAS[persona][2] in ("branch_manager", "risk_approver")  # row 10: approvers land on their only page
-    assert r.headers["location"] == ("/requisitions" if approver else "/")
+    role = PERSONAS[persona][2]
+    expected = "/requisitions" if role in ("branch_manager", "risk_approver") else "/interviews" if role in ("panelist_1", "panelist_2") else "/"
+    assert r.headers["location"] == expected
     set_cookie = r.headers["set-cookie"]
     assert set_cookie.startswith(f"{COOKIE}=")
     assert "httponly" in set_cookie.lower()
