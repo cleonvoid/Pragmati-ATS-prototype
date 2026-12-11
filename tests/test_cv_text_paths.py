@@ -80,6 +80,15 @@ ROUTE_CLASS = {
     ("POST", "/guest/items/{item_id}/slots/{slot_id}/pick"): NONE,
     ("POST", "/guest/items/{item_id}/reschedule"): NONE,
     ("POST", "/guest/items/{item_id}/feedback"): NONE,
+    # row 12: offers carry no CV text
+    ("GET", "/offers"): NONE,
+    ("POST", "/offers"): NONE,
+    ("GET", "/offers/{offer_id}"): NONE,
+    ("POST", "/offers/{offer_id}/versions"): NONE,
+    ("POST", "/offers/{offer_id}/decisions"): NONE,
+    ("POST", "/offers/{offer_id}/send"): NONE,
+    ("POST", "/offers/{offer_id}/accept"): NONE,
+    ("POST", "/offers/{offer_id}/close"): NONE,
 }
 # Crawled with a random candidate id (404), so the crawl never erases the planted candidate the later routes still read.
 ERASING = {("POST", "/candidates/{candidate_id}/erase"), ("DELETE", "/v1/candidates/{candidate_id}")}
@@ -144,6 +153,12 @@ SAMPLE_FORMS = {
     "/guest/items/{item_id}/slots/{slot_id}/pick": lambda p: {"tz": "America/New_York"},
     "/guest/items/{item_id}/reschedule": lambda p: {"tz": "America/New_York"},
     "/guest/items/{item_id}/feedback": lambda p: {"role_fit": "4", "problem_solving": "4", "communication": "4", "recommendation": "yes"},
+    "/offers": lambda p: {"candidate_id": str(uuid.uuid4()), "template_code": "cb_g6_engineer", "base_salary": "45000000", "start_date": "2027-02-01"},
+    "/offers/{offer_id}/versions": lambda p: {"base_salary": "50000000", "start_date": "2027-02-01", "change_reason": "candidate_counter"},
+    "/offers/{offer_id}/decisions": lambda p: {"decision": "approve"},
+    "/offers/{offer_id}/send": lambda p: {},
+    "/offers/{offer_id}/accept": lambda p: {"national_id": "001299000199"},
+    "/offers/{offer_id}/close": lambda p: {"status": "withdrawn"},
 }
 
 
@@ -225,7 +240,7 @@ def planted(fresh_db, client, sims_server, ats_server):
         # Row 09's path parameters: ids no one owns and a token that isn't one, so the persona crawl gets 401/404 there; the
         # guest crawl (below) builds a real link.
         params[tenant] = {"candidate_id": cid, "job_id": job, "row_id": row, "hire_id": hire, "erp_id": "ERP-ENG-137", "seat_id": "ERP-SEAT-0001",
-                          "requisition_id": str(uuid.uuid4()), "run_id": str(uuid.uuid4()), "shortlist_id": str(uuid.uuid4()), "item_id": str(uuid.uuid4()), "link_id": str(uuid.uuid4()),
+                          "requisition_id": str(uuid.uuid4()), "offer_id": str(uuid.uuid4()), "run_id": str(uuid.uuid4()), "shortlist_id": str(uuid.uuid4()), "item_id": str(uuid.uuid4()), "link_id": str(uuid.uuid4()),
                           "interview_id": str(uuid.uuid4()), "slot_id": str(uuid.uuid4()), "token": "not-a-guest-token"}
     return params
 

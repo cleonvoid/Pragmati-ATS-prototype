@@ -61,6 +61,7 @@ TENANTS = {
                            "hint": "Open roles waiting for parallel Branch manager and HQ / Risk approval, or ready for AI screening.",
                            "empty_hint": "Create a new requisition below to start approvals."},
         "interview_ui": {"default_timezone": "Asia/Ho_Chi_Minh", "has_internal_panelists": True},
+        "offer_ui": {"branch_field": True, "step_labels": {"branch": "Branch manager", "hq_risk": "HQ / Risk"}},
         "erasure_roles": ["hr_exec"],  # row 14 (FR-14-06): tenant-wide roles that may erase a candidate
         # Row 16 (FR-16-06): who may pause AI screening, and how messages name them. Migration 021 seeds the same role.
         "ai_switch_role": "hr_exec",
@@ -107,6 +108,7 @@ TENANTS = {
                            "hint": "Client seats opened by Bench ERP for your pod, ready for AI screening.",
                            "empty_hint": "Seats arrive automatically when a client opens one in Bench ERP."},  # seats come from the ERP
         "interview_ui": {"default_timezone": "America/New_York", "has_internal_panelists": False},
+        "offer_ui": {"branch_field": False, "step_labels": {}},
         "erasure_roles": ["delivery_lead"],  # the pod-less persona (FR-14-16, C-14-006)
         "ai_switch_role": "delivery_lead",
         "ai_switch_label": "the Delivery lead",
@@ -196,6 +198,11 @@ def hire_ui(tenant_id: str) -> dict:
 def requisition_ui(tenant_id: str) -> dict:
     """The requisition pages' words and fields for this tenant (row 10): {"create_in_app", "branch_field", "step_labels"}."""
     return dict(TENANTS[tenant_id]["requisition_ui"])
+
+
+def offer_ui(tenant_id: str) -> dict:
+    """The offer pages' fields and step labels for this tenant (row 12)."""
+    return dict(TENANTS[tenant_id]["offer_ui"])
 
 
 def masking_profile(tenant_id: str) -> dict:

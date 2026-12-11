@@ -67,8 +67,10 @@ def current_persona(request: Request) -> Persona:
     persona = read_token(request.cookies.get(COOKIE_NAME))
     if persona is None:
         raise NotLoggedIn()
-    if approver_db_role(persona.role) and not request.scope["route"].path.startswith("/requisitions"):
-        raise HTTPException(403, "Approvers see only requisitions.")
+    if approver_db_role(persona.role) and not (
+        request.scope["route"].path.startswith("/requisitions") or request.scope["route"].path.startswith("/offers")
+    ):
+        raise HTTPException(403, "Approvers see only requisitions and offers.")
     if panelist_db_role(persona.role) and not request.scope["route"].path.startswith("/interviews"):
         raise HTTPException(403, "Panelists see only interviews.")
     return persona
@@ -248,13 +250,14 @@ def recent_events(request: Request, all: str = ""):
         ).fetchall()
         # Which of the candidate ids in these events can this viewer read? Asked under their own RLS,
         # so exec_band_L9 (for a recruiter) and unknown ids both come back as "not visible".
-        wanted = {p["candidate_id"].lower() for *_, p in rows if isinstance(p, dict) and isinstance(p.get("candidate_id"), str)}
-        # Each lookup runs only if an event asks for it: an approver's role can't read these tables at all (AC-10-21).
+        is_app_approver = bool(approver_db_role(persona.role))
+        wanted = set() if is_app_approver else {p["candidate_id"].lower() for *_, p in rows if isinstance(p, dict) and isinstance(p.get("candidate_id"), str)}
+        # Each lookup runs only if an event asks for it: an approver's role can't read these tables at all (AC-10-21, AC-12-07).
         visible = {r[0] for r in conn.execute("select id::text from candidates where id = any(%s::uuid[])", (_uuids(wanted),))} if wanted else set()
-        wanted_hires = {p["hire_id"].lower() for *_, p in rows if isinstance(p, dict) and isinstance(p.get("hire_id"), str)}
+        wanted_hires = set() if is_app_approver else {p["hire_id"].lower() for *_, p in rows if isinstance(p, dict) and isinstance(p.get("hire_id"), str)}
         visible_hires = {r[0] for r in conn.execute("select id::text from hires where id = any(%s::uuid[])", (_uuids(wanted_hires),))} if wanted_hires else set()
         # An import row id is shown only to the pod that uploaded the row's job (SPEC-05 FR-05-15).
-        wanted_rows = {p["row_id"].lower() for *_, p in rows if isinstance(p, dict) and isinstance(p.get("row_id"), str)}
+        wanted_rows = set() if is_app_approver else {p["row_id"].lower() for *_, p in rows if isinstance(p, dict) and isinstance(p.get("row_id"), str)}
         visible_rows = {r[0] for r in conn.execute(
             "select r.id::text from import_rows r join import_jobs j on j.id = r.job_id"
             " where r.id = any(%s::uuid[]) and j.uploaded_by_pod = %s",

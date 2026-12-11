@@ -134,6 +134,22 @@ INSERTS = {
         "insert into interview_client_feedback (tenant_id, pod_id, interview_id, link_id, role_fit, problem_solving, communication, recommendation) "
         "select %s, 'pod-a', iv.id, l.id, 4, 4, 4, 'yes' from iv, l"
     ),
+    # row 12 (024): offers, immutable versions, append-only decisions.
+    "offers": (
+        "insert into offers (tenant_id, pod_id, candidate_id, template_code) "
+        "select %s, 'cb-ta', id, 'cb_g6_engineer' from candidates where tenant_id = 'carbon_bank' limit 1"
+    ),
+    "offer_versions": (
+        "with o as (insert into offers (tenant_id, pod_id, candidate_id, template_code) "
+        "           select 'carbon_bank', 'cb-ta', id, 'cb_g6_engineer' from candidates where tenant_id = 'carbon_bank' limit 1 returning id) "
+        "insert into offer_versions (tenant_id, pod_id, offer_id, version_no, template_code, role_title, grade, currency, "
+        "base_salary, allowance, band_min, band_max, in_band, start_date, probation_days, notice_days, clauses) "
+        "select %s, 'cb-ta', o.id, 1, 'cb_g6_engineer', 'Guard', 'G6', 'VND', 45000000, 0, 35000000, 55000000, true, '2027-02-01', 60, 30, 'c' from o"
+    ),
+    "offer_decisions": (
+        "insert into offer_decisions (tenant_id, pod_id, offer_id, version_id, step, decision) "
+        "select %s, 'cb-ta', offer_id, id, 'branch', 'approve' from offer_versions where role_title = 'guard parent offer' and tenant_id = 'carbon_bank'"
+    ),
 }
 
 
@@ -148,13 +164,25 @@ def _a_requisition_made_by_the_app(seeded_db):
         if conn.execute("select count(*) from requisitions where title = 'guard parent'").fetchone()[0] == 0:
             conn.execute("insert into requisitions (tenant_id, pod_id, title, headcount, source, status) "
                          "values ('carbon_bank', 'cb-ta', 'guard parent', 1, 'app', 'pending_approval')")
+        if conn.execute("select count(*) from offer_versions where role_title = 'guard parent offer'").fetchone()[0] == 0:
+            oid = conn.execute(
+                "insert into offers (tenant_id, pod_id, candidate_id, template_code, status) "
+                "select 'carbon_bank', 'cb-ta', id, 'cb_g6_engineer', 'withdrawn' from candidates "
+                "where tenant_id = 'carbon_bank' and confidentiality_tier = 'standard' limit 1 returning id"
+            ).fetchone()[0]
+            conn.execute(
+                "insert into offer_versions (tenant_id, pod_id, offer_id, version_no, template_code, role_title, grade, "
+                "currency, base_salary, allowance, band_min, band_max, in_band, start_date, probation_days, notice_days, clauses) "
+                "values ('carbon_bank', 'cb-ta', %s, 1, 'cb_g6_engineer', 'guard parent offer', 'G6', 'VND', "
+                "45000000, 0, 35000000, 55000000, true, '2027-02-01', 60, 30, 'c')", (oid,)
+            )
 
 
 # Reference tables: they name what is valid (tenants, pods) rather than hold a tenant's data. No grants for the app
 # roles, so no RLS and no INSERTS line; their tenant_id still has to be a foreign key to tenants.
 # approval_steps (row 10, 013): which login role may decide which step for which tenant; no tenant data, read only by
 # the approver roles, and the decision check compares it with the requisition's tenant, never with app.tenant_id.
-REFERENCE_TABLES = {"pods", "approval_steps", "panelists"}
+REFERENCE_TABLES = {"pods", "approval_steps", "panelists", "offer_templates"}
 
 
 def tables_with_tenant_id(conn):

@@ -681,6 +681,21 @@ Walked over HTTP by `scripts/proof_11.sh`. Browser checks `H-11-005-1`..`H-11-00
 
 *Source: row 11. Proof 11.*
 
+### 3.21 Offers, counter-offers and dual sign-off (row 12)
+
+**Available on:** **full-app only** (from migration `028_offers.sql`).
+
+1. Sign in as **Carbon Bank · Recruiter** → **Offers** (or click **Draft offer** on a candidate page).
+2. Create an in-band offer from template `cb_g6_engineer` (35M–55M VND, e.g. `45000000` VND, branch `CB-HN-01`, start date). Status is **Waiting for approval**; Send is blocked until approved.
+3. Switch to **Carbon Bank · Branch manager** → **Offers** → open the offer (compensation and band status only; zero candidate PII). Click **Approve**. Because `v1` is in-band (CL-3), it becomes **Approved (ready to send)** without HQ/Risk.
+4. Switch back to **Carbon Bank · Recruiter** and click **Send offer to candidate**.
+5. Draft a counter-offer (`v2`, e.g. `62000000` VND, reason `Candidate counter-offer`). `v1` stays immutable in Postgres; the page shows a side-by-side **Compare versions (v1 vs v2)** table and classifies `v2` as **Out-of-band**, resetting approval so Send is refused until **both** Branch manager and HQ/Risk approve (in either order).
+6. Approve `v2` as **Branch manager** and **HQ/Risk approver**, send `v2` as **Recruiter**, then submit **Record accepted offer & hand off** with a 12-digit national ID. Exactly one hire is created through the existing hires core (`hires.record_offer`) and follows the PeopleCore payroll-lock hand-off on **Hires** (3.5).
+
+Walked over HTTP by `scripts/proof_12.sh`. Browser checks `H-12-005-1`..`H-12-005-3`: **UNVERIFIED** (pending Hoang).
+
+*Source: row 12. Proof 12.*
+
 ## 4. Simulators (port 8001; any persona cookie)
 
 ### 4.1 PeopleCore (Carbon Bank payroll): http://localhost:8001/sim/peoplecore
@@ -724,10 +739,10 @@ Commands run from `/Users/cleon/Development/artifact10` with the stack up. A pro
 | Command | Takes | A pass looks like |
 | --- | --- | --- |
 | `scripts/run_proofs.sh` (all fourteen, one after another; `scripts/run_proofs.sh 07 09` for some) | **about 10 min** (Dec 11) | Thirteen lines `PROOF-NN live checks: ALL PASS` and `PROOF-deploy: 40 PASS / 0 FAIL`, each followed by "(counted in its log: N PASS lines, 0 FAIL lines)". `deploy` swaps the dev stack for the hosted-demo override and back (1.6), so the dev stack restarts once; `16` recreates app and worker in sim mode and back |
-| `docker compose -p ats-fullapp exec app pytest` | **409 s (about 7 min)** | `1983 passed, 12 skipped, 1 warning in 408.82s` (Dec 11, after merging row 11 into full-app; 12 skipped = the dashboard tests held for B-43; the warning is a harmless OpenTelemetry deprecation) |
+| `docker compose -p ats-fullapp exec app pytest` | **437 s (about 7 min)** | `2023 passed, 12 skipped, 1 warning in 437.20s` (Dec 11, after merging row 12 into full-app; 12 skipped = the dashboard tests held for B-43; the warning is a harmless OpenTelemetry deprecation) |
 | `scripts/smoke_00.sh` | about 7 s | `PASS: AC-00-01` |
 
-PASS lines per proof: 01 → 61, 02 → 63, 03 → 129 (includes 02: don't add both), 05 → 27, 06 → 37, 07 → 78, 08 → 78, 09 → 144, 10 → 113, 11 → 47, 14 → 62, 15 → 90, 17 → 30, 16 → 63, deploy → 40. `proof_16.sh` switches app and worker to `AI_SCORING=sim` and `DEMO_INSPECTOR=1` and puts them back on the previous mode on any exit (even Ctrl-C). **Proofs 01–15, 17 and `run_proofs.sh` check the running app and worker first** and refuse with `REFUSED: Proofs need AI_SCORING=standin and DEMO_INSPECTOR=0 locally; you have AI_SCORING=… DEMO_INSPECTOR=… (app), worker AI_SCORING=…` (exit 3) if the stack runs the sim scorer or the inspector (a `.env` value or a shell variable), or says the stack isn't up. Run **`scripts/fullapp_mode.sh proof`** (recreates app and worker with `AI_SCORING=standin` and `DEMO_INSPECTOR=0` through environment overrides; `.env` is not edited; it prints `mode: proof (…)`), run the proofs, then **`scripts/fullapp_mode.sh demo`** (`sim` and `1`) to get the inspector and the fake model's faults back. A plain `scripts/fullapp_up.sh` goes back to your `.env` values, so switch after it; `16` and `deploy` don't check (they switch the environment themselves).
+PASS lines per proof: 01 → 61, 02 → 63, 03 → 129 (includes 02: don't add both), 05 → 27, 06 → 37, 07 → 78, 08 → 78, 09 → 144, 10 → 113, 11 → 47, 12 → 41, 14 → 62, 15 → 90, 17 → 30, 16 → 63, deploy → 40. `proof_16.sh` switches app and worker to `AI_SCORING=sim` and `DEMO_INSPECTOR=1` and puts them back on the previous mode on any exit (even Ctrl-C). **Proofs 01–15, 17 and `run_proofs.sh` check the running app and worker first** and refuse with `REFUSED: Proofs need AI_SCORING=standin and DEMO_INSPECTOR=0 locally; you have AI_SCORING=… DEMO_INSPECTOR=… (app), worker AI_SCORING=…` (exit 3) if the stack runs the sim scorer or the inspector (a `.env` value or a shell variable), or says the stack isn't up. Run **`scripts/fullapp_mode.sh proof`** (recreates app and worker with `AI_SCORING=standin` and `DEMO_INSPECTOR=0` through environment overrides; `.env` is not edited; it prints `mode: proof (…)`), run the proofs, then **`scripts/fullapp_mode.sh demo`** (`sim` and `1`) to get the inspector and the fake model's faults back. A plain `scripts/fullapp_up.sh` goes back to your `.env` values, so switch after it; `16` and `deploy` don't check (they switch the environment themselves).
 
 ### 5.2 Main (measured Dec 9, on the throwaway copy)
 

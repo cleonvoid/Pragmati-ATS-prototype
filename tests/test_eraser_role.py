@@ -50,6 +50,9 @@ TABLE_GRANTS = {
     "panelist_bookings": {"SELECT", "DELETE"},
     "interview_scorecards": {"SELECT", "DELETE"},
     "interview_client_feedback": {"SELECT", "DELETE"},
+    # 024 (row 12): scrub unhired candidates' offer compensation terms
+    "offers": {"SELECT"},
+    "offer_versions": {"SELECT"},
 }
 # (table, privilege) -> the only columns granted (018). shortlists/screening_results.updated_at: FOR UPDATE needs an UPDATE grant on some
 # column (as 012 gives the app); events.id: emit() inserts with RETURNING id.
@@ -69,6 +72,8 @@ COLUMN_GRANTS = {
     ("import_row_status", "SELECT"): {"row_id"},
     ("tenants", "SELECT"): {"id"},  # 020 (C-14-007): the retention sweep lists every tenant
     ("interviews", "UPDATE"): {"status", "scheduled_slot_id", "updated_at"},  # 024 (row 11): FOR UPDATE + clear scheduled_slot_id before slot delete
+    ("offers", "UPDATE"): {"status", "closed_at", "updated_at"},  # 024/025 (row 12): rank-1 lock + withdraw open offers on erasure
+    ("offer_versions", "UPDATE"): {"base_salary", "allowance", "clauses", "erased_at"},  # 024: scrub unhired comp terms
 }
 
 

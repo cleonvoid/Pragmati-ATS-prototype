@@ -35,7 +35,8 @@ POD_TABLES = ["pod_notes", "shortlists", "shortlist_items", "guest_links", "shor
               "requisitions", "requisition_decisions", "screening_runs", "screening_results",
               "screening_disagreements", "import_row_status",
               "interviews", "interview_panelists", "interview_slots", "panelist_bookings",
-              "interview_scorecards", "interview_client_feedback"]
+              "interview_scorecards", "interview_client_feedback",
+              "offers", "offer_versions", "offer_decisions"]
 
 
 def write_routes() -> list[tuple[str, str]]:

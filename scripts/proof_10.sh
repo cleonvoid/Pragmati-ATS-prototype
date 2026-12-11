@@ -89,7 +89,7 @@ for k in bm rk; do
   got=""; for p in / /pool /pool/withdrawn /hires /imports /shortlists /impact "/candidates/$CID"; do got="$got$(code -b "$J/$k" "$BASE$p") "; done
   check "$k: every non-requisition page is 403" "403 403 403 403 403 403 403 403 " "$got"
   check "$k: POST /requisitions is 403 (an approver can't create)" 403 "$(code -b "$J/$k" -d title=x -d headcount=1 -d branch_code=CB-HN-01 "$BASE/requisitions")"
-  check "$k: the nav shows only Requisitions" requisitions "$(curl -s -b "$J/$k" "$BASE/requisitions" | grep -o 'data-nav="[a-z_-]*"' | cut -d'"' -f2 | sort -u | tr '\n' ' ' | sed 's/ $//')"
+  check "$k: the nav shows only Requisitions and Offers" "offers requisitions" "$(curl -s -b "$J/$k" "$BASE/requisitions" | grep -o 'data-nav="[a-z_-]*"' | cut -d'"' -f2 | sort -u | tr '\n' ' ' | sed 's/ $//')"
 done
 check "Silico Pod A: Carbon Bank's requisition is 404 and not in its list" "404 0" "$(code -b "$J/pa" "$BASE/requisitions/$R1") $(curl -s -b "$J/pa" "$BASE/requisitions" | grep -c "$R1")"
 check "Silico Pod A can't create (no in-app create): 403" 403 "$(code -b "$J/pa" -d title=x -d headcount=1 "$BASE/requisitions")"
@@ -201,9 +201,9 @@ for role in pragmati_branch_approver pragmati_risk_approver; do
   done
   check "$role: 12 reads on candidate, CV, contact, hire, note, import and shortlist tables -> permission denied" 12 "$n"
 done
-check "pragmati_approver's table grants, exactly" "approval_steps:SELECT events:INSERT events:SELECT requisition_decisions:INSERT requisition_decisions:SELECT requisitions:SELECT" \
+check "pragmati_approver's table grants, exactly" "approval_steps:SELECT events:INSERT events:SELECT offer_decisions:INSERT offer_decisions:SELECT offer_templates:SELECT offer_versions:SELECT offers:SELECT requisition_decisions:INSERT requisition_decisions:SELECT requisitions:SELECT" \
   "$(sql "select string_agg(table_name || ':' || privilege_type, ' ' order by table_name, privilege_type) from information_schema.role_table_grants where grantee = 'pragmati_approver'")"
-check "…and its column grants: update on status, opened_at, closed_at" "closed_at opened_at status" "$(sql "select string_agg(column_name, ' ' order by column_name) from information_schema.column_privileges where grantee = 'pragmati_approver' and privilege_type = 'UPDATE'")"
+check "…and its column grants: update on requisitions and offers status columns" "offers:closed_at offers:status offers:updated_at requisitions:closed_at requisitions:opened_at requisitions:status" "$(sql "select string_agg(table_name || ':' || column_name, ' ' order by table_name, column_name) from information_schema.column_privileges where grantee = 'pragmati_approver' and privilege_type = 'UPDATE'")"
 
 echo "== 8. Two approvers at the same moment (AC-10-11)"
 create cb "Proof race"; R9=$RID

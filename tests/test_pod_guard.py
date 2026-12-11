@@ -149,6 +149,25 @@ POD_TABLES = {
         "insert into interview_client_feedback (tenant_id, pod_id, interview_id, link_id, role_fit, problem_solving, communication, recommendation) "
         "select %s, %s, iv.id, l.id, 4, 4, 4, 'yes' from iv, l",
     ),
+    # row 12 (024): offers, versions, decisions are pod-private.
+    "offers": (
+        "pod_id",
+        "insert into offers (tenant_id, pod_id, candidate_id, template_code, status) "
+        "select %s, %s, id, 'si_contractor', 'withdrawn' from candidates where tenant_id = 'silico' limit 1",
+    ),
+    "offer_versions": (
+        "pod_id",
+        "with o as (insert into offers (tenant_id, pod_id, candidate_id, template_code, status) "
+        "           select 'silico', 'pod-a', id, 'si_contractor', 'withdrawn' from candidates where tenant_id = 'silico' limit 1 returning id) "
+        "insert into offer_versions (tenant_id, pod_id, offer_id, version_no, template_code, role_title, grade, currency, "
+        "base_salary, allowance, band_min, band_max, in_band, start_date, probation_days, notice_days, clauses) "
+        "select %s, %s, o.id, 1, 'si_contractor', 'Guard', 'L2', 'USD', 4000, 0, 2500, 5500, true, '2027-02-01', 30, 30, 'c' from o",
+    ),
+    "offer_decisions": (
+        "pod_id",
+        "insert into offer_decisions (tenant_id, pod_id, offer_id, version_id, step, decision) "
+        "select %s, %s, offer_id, id, 'branch', 'approve' from offer_versions where role_title = 'guard parent offer' and pod_id = 'pod-a'",
+    ),
 }
 
 
@@ -163,6 +182,18 @@ def _a_requisition_made_by_the_app(seeded_db):
         if conn.execute("select count(*) from requisitions where title = 'guard parent'").fetchone()[0] == 0:
             conn.execute("insert into requisitions (tenant_id, pod_id, title, headcount, source, status) "
                          "values ('silico', 'pod-a', 'guard parent', 1, 'app', 'pending_approval')")
+        if conn.execute("select count(*) from offer_versions where role_title = 'guard parent offer'").fetchone()[0] == 0:
+            oid = conn.execute(
+                "insert into offers (tenant_id, pod_id, candidate_id, template_code, status) "
+                "select 'silico', 'pod-a', id, 'si_contractor', 'withdrawn' from candidates "
+                "where tenant_id = 'silico' and confidentiality_tier = 'standard' limit 1 returning id"
+            ).fetchone()[0]
+            conn.execute(
+                "insert into offer_versions (tenant_id, pod_id, offer_id, version_no, template_code, role_title, grade, "
+                "currency, base_salary, allowance, band_min, band_max, in_band, start_date, probation_days, notice_days, clauses) "
+                "values ('silico', 'pod-a', %s, 1, 'si_contractor', 'guard parent offer', 'L2', 'USD', "
+                "4000, 0, 2500, 5500, true, '2027-02-01', 30, 30, 'c')", (oid,)
+            )
 
 
 def test_the_insert_list_covers_every_pod_column(admin_conn):

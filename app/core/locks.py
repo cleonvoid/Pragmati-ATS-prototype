@@ -39,8 +39,8 @@ before_locking = None
 # candidate or hire (mask() only reads), so outbox row → screening result holds.
 # FIX-05: the screening run row (11) is last: finish_run_if_done locks it after the result (and any settle) of its
 # transaction, as every other path that writes the run already did (store → finish, _halt, retry_run).
-RANKS = {"requisition": 0, "shortlist": 1, "guest link": 2, "outbox row": 3, "import row": 4, "candidate": 5, "hire": 6, "submittals": 7,
-         "screening result": 8, "scoring reservation": 9, "scoring ledger": 10, "screening run": 11, "interview": 12}
+RANKS = {"requisition": 0, "offer": 1, "shortlist": 2, "guest link": 3, "outbox row": 4, "import row": 5, "candidate": 6, "hire": 7, "submittals": 8,
+         "screening result": 9, "scoring reservation": 10, "scoring ledger": 11, "screening run": 12, "interview": 13}
 _taken = weakref.WeakKeyDictionary()  # connection -> (transaction id, (highest rank, its kind), {(kind, row id) held})
 
 
@@ -85,6 +85,7 @@ def candidate_of(conn, hire_id: str) -> str | None:
 def lock_for_update(
     conn, candidate_id: str | None = None, hire_id: str | None = None, *, import_row_id: str | None = None,
     shortlist_id: str | None = None, link_id: str | None = None, requisition_id: str | None = None,
+    offer_id: str | None = None,
     interview_id: str | None = None,
 ) -> LockedCandidate | None:
     """Lock, for the rest of the transaction and in this order: the shortlist row, the guest link row, the import row
@@ -103,10 +104,12 @@ def lock_for_update(
         before_locking(conn)
     # note_locks reads pg_current_xact_id(), which assigns the id now if needed; the first lock would assign one anyway.
     note_locks(conn, *[(kind, given) for kind, given in (
-        ("requisition", requisition_id), ("shortlist", shortlist_id), ("guest link", link_id), ("import row", import_row_id), ("candidate", candidate_id),
+        ("requisition", requisition_id), ("offer", offer_id), ("shortlist", shortlist_id), ("guest link", link_id), ("import row", import_row_id), ("candidate", candidate_id),
         ("hire", hire_id if candidate_id is not None else None), ("interview", interview_id)) if given is not None])
     if requisition_id is not None:  # row 10: rank 0, before everything else
         conn.execute("select 1 from requisitions where id = %s for update", (str(requisition_id),))
+    if offer_id is not None:  # row 12: rank 1, before candidate/hire so accept -> hires.record_offer is monotonic
+        conn.execute("select 1 from offers where id = %s for update", (str(offer_id),))
     if shortlist_id is not None:
         conn.execute("select 1 from shortlists where id = %s for update", (str(shortlist_id),))
     if link_id is not None:

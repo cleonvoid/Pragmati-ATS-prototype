@@ -24,6 +24,7 @@ Both clients run on one shared, client-neutral core (`app/core/`). Every client 
 - **Demo controls** (`full-app`, `release/final`) — Per-tenant DB-enforced AI kill-switch, optional FDE Inspector drawer (`DEMO_INSPECTOR=1`), injectable fake-model faults with Retry (`AI_SCORING=sim`), a 7-CV tricky sample (6 prompt-injection, 1 withheld for leftover email), plus the live Event console and `/impact` panel (console and `/impact` are on `main` too).
 - **First-look UX** (`full-app`) — "Start here" landing page with persona tasks, pipeline status and next action on Pool and Candidate, "Not given by the board" for blank fields, contacts with Copy on internal shortlists (never on guest pages), one-click "Share with client" link, plain-English screening failures, and "Disagree with this score" with fixed reasons.
 - **Interviews** (`full-app`) — Offer-and-pick interview slots (never auto-booked), panelist double-booking refused by Postgres, reschedule and no-show history kept, times stored in UTC and shown in each party's zone, DB-enforced blind scorecards for two Carbon Bank panelist logins, and pod-private client feedback through the existing guest link.
+- **Offers** (`full-app`) — Offers from grade templates with immutable, side-by-side comparable versions; in-band offers need Branch manager sign-off, out-of-band need Branch and HQ/Risk (enforced by a database trigger, even in SQL); accepting a sent offer creates exactly one hire through the existing PeopleCore hand-off.
 
 ## Architecture and database roles
 
@@ -113,7 +114,7 @@ Run from the repo root with the `ats-fullapp` stack up. Tests use a separate `pr
 docker compose -p ats-fullapp exec app pytest   # full test suite (about 7.5 min)
 scripts/smoke_00.sh                             # quick health, worker heartbeat, and seed check (about 7 s)
 scripts/fullapp_mode.sh proof                   # required if .env sets DEMO_INSPECTOR=1 or AI_SCORING=sim
-scripts/run_proofs.sh                           # all 15 live proof scripts (about 11 min); pass numbers for a subset, e.g. 07 09
+scripts/run_proofs.sh                           # all 16 live proof scripts (about 12 min); pass numbers for a subset, e.g. 07 09
 scripts/fullapp_mode.sh demo                    # switch back to sim scorer + inspector afterwards
 ```
 
@@ -121,8 +122,8 @@ scripts/fullapp_mode.sh demo                    # switch back to sim scorer + in
 
 | Suite | Result | Source |
 | --- | --- | --- |
-| Full pytest suite (`full-app`) | **1983 passed, 12 skipped, 0 failed** (12 skipped = deferred dashboard tests) | `docs/guide/HOW-TO.md` |
-| All 15 proof scripts (`full-app`) | **0 FAIL** across all 15 — PASS lines: `01` (61), `02` (63), `03` (129, includes `02`), `05` (27), `06` (37), `07` (78), `08` (78), `09` (144), `10` (113), `11` (47), `14` (62), `15` (90), `17` (30), `16` (63), `deploy` (40) | `docs/guide/HOW-TO.md`, `docs/fix/FIX-05.md` |
+| Full pytest suite (`full-app`) | **2023 passed, 12 skipped, 0 failed** (12 skipped = deferred dashboard tests) | `docs/guide/HOW-TO.md` |
+| All 16 proof scripts (`full-app`) | **0 FAIL** across all 16 — PASS lines: `01` (61), `02` (63), `03` (129, includes `02`), `05` (27), `06` (37), `07` (78), `08` (78), `09` (144), `10` (113), `11` (47), `12` (41), `14` (62), `15` (90), `17` (30), `16` (63), `deploy` (40) | `docs/guide/HOW-TO.md`, `docs/fix/FIX-05.md` |
 | Frozen `main` (`week3-submission`) | **768 passed** in 124 s; proofs `01`, `03` (includes `02`), `05`, `06`, `07` all PASS | `docs/guide/HOW-TO.md` |
 
 ## Where to read more

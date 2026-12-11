@@ -1,0 +1,200 @@
+{% extends "base.html" %}
+{% block title %}{{ view.current.role_title }} (v{{ view.current_version_no }}) · Offers · Pragmati ATS{% endblock %}
+{% block content %}
+  <p class="crumbs"><a href="/offers">Offers</a></p>
+  <div data-testid="offer-detail" data-offer-id="{{ view.id }}" data-offer-status="{{ view.status }}">
+    <h1>{{ view.current.role_title }} <span class="muted">· v{{ view.current_version_no }} ({{ view.current.grade }})</span></h1>
+    {% if error %}<p class="error" role="alert" {% if refused %}data-refused="{{ refused }}"{% endif %} data-error>{{ error }}</p>{% endif %}
+
+    <dl class="props">
+      <dt>Candidate</dt>
+      <dd>
+        {% if viewer_is_approver %}
+          {{ view.candidate_name }}
+        {% else %}
+          <a href="/candidates/{{ view.candidate_id }}">{{ view.candidate_name }}</a>
+        {% endif %}
+      </dd>
+      <dt>Status</dt><dd><span class="tag">{{ view.status_label }}</span></dd>
+      <dt>Base salary</dt><dd>{{ "{:,}".format(view.current.base_salary) }} {{ view.current.currency }}</dd>
+      <dt>Allowance</dt><dd>{{ "{:,}".format(view.current.allowance) }} {{ view.current.currency }}</dd>
+      <dt>Pay band</dt>
+      <dd>
+        <span class="tag {{ 'green' if view.current.in_band else 'amber' }}">{{ "In-band" if view.current.in_band else "Out-of-band" }}</span>
+        <span class="muted">({{ "{:,}".format(view.current.band_min) }}–{{ "{:,}".format(view.current.band_max) }} {{ view.current.currency }})</span>
+      </dd>
+      {% if view.current.branch_code %}<dt>Branch</dt><dd>{{ view.current.branch_code }}</dd>{% endif %}
+      <dt>Start date</dt><dd>{{ view.current.start_date }}</dd>
+      {% if view.hire_id and not viewer_is_approver %}
+        <dt>Hire hand-off</dt><dd><a href="/hires">View on Hires ({{ view.hire_id[:8] }})</a></dd>
+      {% endif %}
+    </dl>
+
+    <h2>Approval steps (v{{ view.current_version_no }})</h2>
+    {% if view.current.steps %}
+      <ul data-testid="offer-approval-steps">
+        {% for s in view.current.steps %}
+          <li data-step="{{ s.step }}" data-step-state="{{ s.state }}">
+            <strong>{{ s.label }}</strong> · {{ s.state }}
+            {% if s.at_ict %} · {{ s.at_ict.strftime("%d %b %Y %H:%M:%S") }} ICT{% endif %}
+            {% if s.reason_label %} · {{ s.reason_label }}{% endif %}
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="muted">No internal sign-off steps required for this tenant.</p>
+    {% endif %}
+
+    {% if view.can_decide %}
+      <section class="card" data-testid="offer-decision-form">
+        <h3>Your decision on v{{ view.current_version_no }}</h3>
+        <form method="post" action="/offers/{{ view.id }}/decisions" class="form-row">
+          <input type="hidden" name="decision" value="approve">
+          <button type="submit" class="btn primary" data-action="approve">Approve</button>
+        </form>
+        <form method="post" action="/offers/{{ view.id }}/decisions" class="form-row">
+          <input type="hidden" name="decision" value="reject">
+          <label>Rejection reason
+            <select name="reason" required>
+              <option value="">Choose a reason</option>
+              {% for code, label in reject_reasons.items() %}
+                <option value="{{ code }}">{{ label }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <button type="submit" class="btn" data-action="reject">Reject</button>
+        </form>
+      </section>
+    {% endif %}
+
+    {% if not viewer_is_approver and persona.pod_id %}
+      <section class="card" data-testid="offer-actions">
+        <h3>Actions</h3>
+        {% if view.status == "approved" %}
+          <form method="post" action="/offers/{{ view.id }}/send" class="form-row">
+            <button type="submit" class="btn primary" data-action="send-offer">Send offer to candidate</button>
+          </form>
+        {% endif %}
+
+        {% if view.status == "sent" %}
+          <form method="post" action="/offers/{{ view.id }}/accept" class="form-row" data-testid="accept-offer-form">
+            {% if "national_id" in hire_fields %}
+              <label>Candidate national ID (12 digits)
+                <input name="national_id" maxlength="20" required placeholder="e.g. 001299012001">
+              </label>
+            {% endif %}
+            <button type="submit" class="btn primary" data-action="accept-offer">Record accepted offer &amp; hand off</button>
+          </form>
+          <form method="post" action="/offers/{{ view.id }}/close" class="form-row">
+            <input type="hidden" name="status" value="declined">
+            <button type="submit" class="btn" data-action="decline-offer">Mark declined</button>
+          </form>
+        {% endif %}
+
+        {% if view.status not in ("accepted", "declined", "withdrawn") %}
+          <form method="post" action="/offers/{{ view.id }}/close" class="form-row">
+            <input type="hidden" name="status" value="withdrawn">
+            <button type="submit" class="btn" data-action="withdraw-offer">Withdraw offer</button>
+          </form>
+        {% endif %}
+      </section>
+    {% endif %}
+
+    <h2>Offer letter preview (v{{ view.current_version_no }})</h2>
+    <section class="card" data-testid="offer-letter-preview">
+      <p><strong>Position:</strong> {{ view.current.role_title }} (Grade {{ view.current.grade }})</p>
+      <p><strong>Monthly base salary:</strong> {{ "{:,}".format(view.current.base_salary) }} {{ view.current.currency }} ·
+         <strong>Allowance:</strong> {{ "{:,}".format(view.current.allowance) }} {{ view.current.currency }}</p>
+      <p><strong>Start date:</strong> {{ view.current.start_date }} ·
+         <strong>Probation:</strong> {{ view.current.probation_days }} days ·
+         <strong>Notice:</strong> {{ view.current.notice_days }} days</p>
+      <p>{{ view.current.clauses }}</p>
+    </section>
+
+    <h2>Versions ({{ view.versions | length }})</h2>
+    <ol data-testid="offer-versions-list">
+      {% for v in view.versions %}
+        <li data-version-no="{{ v.version_no }}">
+          <strong>v{{ v.version_no }}</strong> · {{ "{:,}".format(v.base_salary) }} {{ v.currency }}
+          (+ {{ "{:,}".format(v.allowance) }}) ·
+          <span class="tag {{ 'green' if v.in_band else 'amber' }}">{{ "In-band" if v.in_band else "Out-of-band" }}</span> ·
+          {{ v.change_reason_label }} · start {{ v.start_date }}
+        </li>
+      {% endfor %}
+    </ol>
+
+    {% if diff_rows %}
+      <h2>Compare versions (v{{ left_no }} vs v{{ right_no }})</h2>
+      <form method="get" action="/offers/{{ view.id }}" class="form-row">
+        <label>Left
+          <select name="left">
+            {% for v in view.versions %}<option value="{{ v.version_no }}" {% if v.version_no == left_no %}selected{% endif %}>v{{ v.version_no }}</option>{% endfor %}
+          </select>
+        </label>
+        <label>Right
+          <select name="right">
+            {% for v in view.versions %}<option value="{{ v.version_no }}" {% if v.version_no == right_no %}selected{% endif %}>v{{ v.version_no }}</option>{% endfor %}
+          </select>
+        </label>
+        <button type="submit" class="btn">Compare</button>
+      </form>
+      <table data-testid="version-compare">
+        <thead>
+          <tr><th>Field</th><th>v{{ left_no }}</th><th>v{{ right_no }}</th><th>Changed</th></tr>
+        </thead>
+        <tbody>
+          {% for row in diff_rows %}
+            <tr data-field="{{ row.field }}" data-changed="{{ 'yes' if row.changed else 'no' }}">
+              <td>{{ row.label }}</td>
+              <td>
+                {% if row.field in ("base_salary", "allowance") %}{{ "{:,}".format(row.left) }}
+                {% elif row.field == "in_band" %}{{ "In-band" if row.left else "Out-of-band" }}
+                {% else %}{{ row.left }}{% endif %}
+              </td>
+              <td>
+                {% if row.field in ("base_salary", "allowance") %}{{ "{:,}".format(row.right) }}
+                {% elif row.field == "in_band" %}{{ "In-band" if row.right else "Out-of-band" }}
+                {% else %}{{ row.right }}{% endif %}
+              </td>
+              <td>{{ "Changed" if row.changed else "Same" }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% endif %}
+
+    {% if not viewer_is_approver and persona.pod_id and view.status not in ("accepted", "declined", "withdrawn") %}
+      <section class="card" data-testid="counter-offer-form">
+        <h3>Create counter-offer / new version (v{{ view.current_version_no + 1 }})</h3>
+        <form method="post" action="/offers/{{ view.id }}/versions">
+          <label>Revision reason
+            <select name="change_reason" required>
+              {% for code, label in change_reasons.items() %}
+                <option value="{{ code }}">{{ label }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label>Base salary (integer)
+            <input type="number" name="base_salary" min="1" step="1" required value="{{ view.current.base_salary }}">
+          </label>
+          <label>Allowance
+            <input type="number" name="allowance" min="0" step="1" value="{{ view.current.allowance }}">
+          </label>
+          {% if view.branch_field %}
+            <label>Branch
+              <select name="branch_code">
+                {% for b in branches %}
+                  <option value="{{ b }}" {% if b == view.current.branch_code %}selected{% endif %}>{{ b }}</option>
+                {% endfor %}
+              </select>
+            </label>
+          {% endif %}
+          <label>Start date
+            <input type="date" name="start_date" required value="{{ view.current.start_date }}">
+          </label>
+          <button type="submit" class="btn primary">Create v{{ view.current_version_no + 1 }}</button>
+        </form>
+      </section>
+    {% endif %}
+  </div>
+{% endblock %}
