@@ -1,0 +1,183 @@
+{% extends "base.html" %}
+{% block title %}{{ view.title }} · Interviews · Pragmati ATS{% endblock %}
+{% block content %}
+  <p class="crumbs"><a href="/interviews?tz={{ view.tz }}">Interviews</a></p>
+  <div data-testid="interview-detail" data-interview-id="{{ view.id }}" data-status="{{ view.status }}">
+    <h1>{{ view.title }}</h1>
+    {% if error %}<p class="error" role="alert" data-error>{{ error }}</p>{% endif %}
+
+    <dl class="props">
+      <dt>Candidate</dt>
+      <dd>
+        {% if viewer_is_panelist %}
+          {{ view.candidate_name }}
+          {% if view.seniority %}<span class="muted">· {{ view.seniority }}</span>{% endif %}
+          {% if view.skills %}
+            <div>{% for s in view.skills %}<span class="tag">{{ s }}</span>{% endfor %}</div>
+          {% endif %}
+        {% else %}
+          <a href="/candidates/{{ view.candidate_id }}">{{ view.candidate_name }}</a>
+        {% endif %}
+      </dd>
+      <dt>Status</dt><dd><span class="tag">{{ view.status | replace('_', ' ') }}</span></dd>
+      <dt>Panelists</dt>
+      <dd>
+        {% if view.panelists %}
+          {% for p in view.panelists %}<span class="tag">{{ p.display_label }}</span>{% endfor %}
+        {% else %}
+          <span class="muted">External / guest reviewer</span>
+        {% endif %}
+      </dd>
+    </dl>
+
+    <form method="get" action="/interviews/{{ view.id }}" class="form-row">
+      <label>Show times in
+        <select name="tz">
+          {% for z in timezones %}
+            <option value="{{ z }}" {% if view.tz == z %}selected{% endif %}>{{ z }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <button type="submit" class="btn">Switch timezone</button>
+    </form>
+
+    <h2>Slots and history ({{ view.tz }})</h2>
+    {% if view.slots %}
+      <ol data-testid="slot-history">
+        {% for slot in view.slots %}
+          <li data-slot-id="{{ slot.id }}" data-slot-status="{{ slot.status }}">
+            <strong>{{ slot.display }}</strong>
+            <span class="muted">({{ slot.utc_display }})</span>
+            · <span class="tag">{{ slot.status | replace('_', ' ') }}</span>
+            {% if slot.reason_label %}<span class="muted">· {{ slot.reason_label }}</span>{% endif %}
+            {% if not viewer_is_panelist and persona.pod_id and slot.status == "offered" and view.status not in ("scheduled", "completed", "cancelled") %}
+              <form method="post" action="/interviews/{{ view.id }}/slots/{{ slot.id }}/pick" class="inline">
+                <input type="hidden" name="tz" value="{{ view.tz }}">
+                <button type="submit" class="btn primary">Confirm slot</button>
+              </form>
+            {% endif %}
+          </li>
+        {% endfor %}
+      </ol>
+    {% else %}
+      <p class="muted">No slots offered yet.</p>
+    {% endif %}
+
+    {% if not viewer_is_panelist and persona.pod_id and view.status not in ("completed", "cancelled") %}
+      <section class="card" data-testid="offer-slot-form">
+        <h3>Offer a slot</h3>
+        <form method="post" action="/interviews/{{ view.id }}/slots">
+          <label>Start (YYYY-MM-DDTHH:MM)
+            <input name="starts_at" type="datetime-local" required>
+          </label>
+          <label>End (YYYY-MM-DDTHH:MM)
+            <input name="ends_at" type="datetime-local" required>
+          </label>
+          <label>Timezone
+            <select name="timezone">
+              {% for z in timezones %}
+                <option value="{{ z }}" {% if view.tz == z %}selected{% endif %}>{{ z }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <button type="submit" class="btn">Offer slot</button>
+        </form>
+      </section>
+
+      {% if view.status == "scheduled" %}
+        <section class="card" data-testid="manage-scheduled">
+          <h3>Reschedule or record outcome</h3>
+          <form method="post" action="/interviews/{{ view.id }}/reschedule" class="form-row">
+            <input type="hidden" name="tz" value="{{ view.tz }}">
+            <label>Reschedule reason
+              <select name="reason_code" required>
+                {% for code, label in reasons.items() %}
+                  <option value="{{ code }}">{{ label }}</option>
+                {% endfor %}
+              </select>
+            </label>
+            <button type="submit" class="btn">Reschedule</button>
+          </form>
+          <form method="post" action="/interviews/{{ view.id }}/status" class="form-row">
+            <input type="hidden" name="tz" value="{{ view.tz }}">
+            <input type="hidden" name="status" value="completed">
+            <button type="submit" class="btn primary">Mark completed</button>
+          </form>
+          <form method="post" action="/interviews/{{ view.id }}/status" class="form-row">
+            <input type="hidden" name="tz" value="{{ view.tz }}">
+            <input type="hidden" name="status" value="no_show">
+            <label>No-show reason
+              <select name="reason_code" required>
+                <option value="candidate_no_show">Candidate no-show</option>
+                <option value="panelist_no_show">Panelist no-show</option>
+                <option value="other">Other</option>
+              </select>
+            </label>
+            <button type="submit" class="btn">Mark no-show</button>
+          </form>
+        </section>
+      {% endif %}
+
+      <form method="post" action="/interviews/{{ view.id }}/status" class="form-row">
+        <input type="hidden" name="tz" value="{{ view.tz }}">
+        <input type="hidden" name="status" value="cancelled">
+        <input type="hidden" name="reason_code" value="other">
+        <button type="submit" class="btn">Cancel interview</button>
+      </form>
+    {% endif %}
+
+    {% if view.panelists %}
+      <h2>Scorecards ({{ view.scorecards | length }} / {{ view.panelists | length }} visible)</h2>
+      {% if viewer_is_panelist and not view.own_submitted %}
+        <p class="callout" data-testid="blind-notice">Submit your scorecard to view the rest of the panel.</p>
+        <section class="card" data-testid="scorecard-form">
+          <h3>Your scorecard</h3>
+          <form method="post" action="/interviews/{{ view.id }}/scorecards">
+            <input type="hidden" name="tz" value="{{ view.tz }}">
+            <label>Role / technical fit (1–5) <input type="number" name="role_fit" min="1" max="5" required></label>
+            <label>Problem solving (1–5) <input type="number" name="problem_solving" min="1" max="5" required></label>
+            <label>Communication (1–5) <input type="number" name="communication" min="1" max="5" required></label>
+            <label>Recommendation
+              <select name="recommendation" required>
+                {% for code, label in recommendations.items() %}
+                  <option value="{{ code }}">{{ label }}</option>
+                {% endfor %}
+              </select>
+            </label>
+            <label>Comment (optional, max 500 characters)
+              <textarea name="comment" maxlength="500" rows="3"></textarea>
+            </label>
+            <button type="submit" class="btn primary">Submit scorecard</button>
+          </form>
+        </section>
+      {% else %}
+        {% if view.scorecards %}
+          <ul data-testid="scorecards-list">
+            {% for sc in view.scorecards %}
+              <li data-scorecard-id="{{ sc.id }}" data-panelist="{{ sc.panelist_key }}">
+                <strong>{{ sc.display_label }}</strong> · {{ sc.recommendation_label }}
+                (Role fit {{ sc.role_fit }}/5, Problem solving {{ sc.problem_solving }}/5, Communication {{ sc.communication }}/5)
+                {% if sc.comment %}<blockquote>{{ sc.comment }}</blockquote>{% endif %}
+              </li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p class="muted">No scorecards submitted yet.</p>
+        {% endif %}
+      {% endif %}
+    {% endif %}
+
+    {% if not viewer_is_panelist and view.client_feedback %}
+      <h2>Client interview feedback (pod-private)</h2>
+      <ul data-testid="client-feedback-list">
+        {% for fb in view.client_feedback %}
+          <li data-feedback-id="{{ fb.id }}">
+            <strong>{{ fb.recommendation_label }}</strong>
+            (Role fit {{ fb.role_fit }}/5, Problem solving {{ fb.problem_solving }}/5, Communication {{ fb.communication }}/5)
+            {% if fb.comment %}<blockquote>{{ fb.comment }}</blockquote>{% endif %}
+          </li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+  </div>
+{% endblock %}

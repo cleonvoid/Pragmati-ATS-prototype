@@ -25,18 +25,21 @@
     </div>
     {% if persona %}
       <nav class="nav">
-        {% if not is_approver(persona) %}
+        {% if is_panelist(persona) %}
+        <a href="/interviews" data-nav="interviews" {% if path.startswith("/interviews") %}aria-current="page"{% endif %}>Interviews</a>
+        {% elif not is_approver(persona) %}
         <a href="/pool" {% if path.startswith("/pool") or path.startswith("/candidates") %}aria-current="page"{% endif %}>Pool</a>
         {% if persona.pod_id %}{# row 14: a pod-less persona has no pod pages #}
         <a href="/imports" {% if path.startswith("/imports") %}aria-current="page"{% endif %}>Import</a>
         {% set nav = hire_nav(persona) %}
         {% if nav %}<a href="/hires" data-nav="hires" {% if path.startswith("/hires") %}aria-current="page"{% endif %}>{{ nav }}</a>{% endif %}
         <a href="/shortlists" data-nav="shortlists" {% if path.startswith("/shortlists") %}aria-current="page"{% endif %}>Shortlists</a>
+        <a href="/interviews" data-nav="interviews" {% if path.startswith("/interviews") %}aria-current="page"{% endif %}>Interviews</a>
         {% endif %}
         <a href="/" {% if path == "/" %}aria-current="page"{% endif %}>Overview</a>
         <a href="/impact" data-nav="impact" {% if path.startswith("/impact") %}aria-current="page"{% endif %}>Impact</a>
         {% endif %}
-        {% if persona.pod_id %}<a href="/requisitions" data-nav="requisitions" {% if path.startswith("/requisitions") %}aria-current="page"{% endif %}>Requisitions</a>{% endif %}
+        {% if persona.pod_id and not is_panelist(persona) %}<a href="/requisitions" data-nav="requisitions" {% if path.startswith("/requisitions") %}aria-current="page"{% endif %}>Requisitions</a>{% endif %}
       </nav>
       <form method="post" action="/logout" class="signout"><button type="submit">Sign out</button></form>
     {% endif %}

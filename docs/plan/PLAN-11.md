@@ -36,7 +36,7 @@
 | C-11-002 | Migration 024, `btree_gist`, panelist roles, RLS, guard tests | AC-11-02, 03, 05..08 | `test_panelist_role`, `test_tenant_guard`, `test_pod_guard`, `test_guest_role`, `test_eraser_role` pass | done | opus |
 | C-11-003 | Core interviews, locks, events, personas/session, erasure, PII scan | AC-11-01..04, 06, 09 | `test_interviews_core`, `test_lock_order`, `test_no_core_branching`, `test_erasure` pass | done | opus |
 | C-11-004 | Internal & guest routes, gates, route classification | AC-11-01..09 | `test_interviews_web`, `test_cv_text_paths`, `test_delivery_lead` pass | done | opus |
-| C-11-005 | Templates, nav, guest slot/feedback UI, candidate/shortlist links | AC-11-01..08 | `test_interviews_web`, `test_pages_at_each_migration`, `test_guest_links` pass | todo | sonnet |
+| C-11-005 | Templates, nav, guest slot/feedback UI, candidate/shortlist links | AC-11-01..08 | `test_interviews_web`, `test_pages_at_each_migration`, `test_guest_links` pass | done | sonnet |
 | C-11-006 | `proof_11.sh`, `run_proofs.sh`, `HOW-TO.md`, `CLAUDE.md`, `ROADMAP-03.md` | AC-11-10 | files clean and `proof_11.sh` syntax-checked (`bash -n`) | todo | sonnet |
 | C-11-007 | Drop `MIGRATIONS_MAX`, reset stack, full pytest, all proofs, `PROOF-11.md` | AC-11-10 | pytest 0 failed, all proofs 0 FAIL, logs clean, `PROOF-11.md` drafted | todo | opus |
 

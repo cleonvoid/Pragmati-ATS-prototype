@@ -133,6 +133,15 @@ SAMPLE_FORMS = {
     "/shortlists/{shortlist_id}/items/{item_id}/remove": lambda p: {},
     "/shortlists/{shortlist_id}/links": lambda p: {"reviewer_label": "Crawl reviewer", "lifetime": "24h"},
     "/shortlists/{shortlist_id}/links/{link_id}/revoke": lambda p: {},
+    "/interviews": lambda p: {"candidate_id": str(uuid.uuid4()), "title": "Crawl interview"},
+    "/interviews/{interview_id}/slots": lambda p: {"starts_at": "2026-12-20T09:00", "ends_at": "2026-12-20T10:00", "timezone": "Asia/Ho_Chi_Minh"},
+    "/interviews/{interview_id}/slots/{slot_id}/pick": lambda p: {},
+    "/interviews/{interview_id}/reschedule": lambda p: {"reason_code": "other"},
+    "/interviews/{interview_id}/status": lambda p: {"status": "cancelled", "reason_code": "other"},
+    "/interviews/{interview_id}/scorecards": lambda p: {"role_fit": "4", "problem_solving": "4", "communication": "4", "recommendation": "yes"},
+    "/guest/items/{item_id}/slots/{slot_id}/pick": lambda p: {"tz": "America/New_York"},
+    "/guest/items/{item_id}/reschedule": lambda p: {"tz": "America/New_York"},
+    "/guest/items/{item_id}/feedback": lambda p: {"role_fit": "4", "problem_solving": "4", "communication": "4", "recommendation": "yes"},
 }
 
 
@@ -215,7 +224,7 @@ def planted(fresh_db, client, sims_server, ats_server):
         # guest crawl (below) builds a real link.
         params[tenant] = {"candidate_id": cid, "job_id": job, "row_id": row, "hire_id": hire, "erp_id": "ERP-ENG-137", "seat_id": "ERP-SEAT-0001",
                           "requisition_id": str(uuid.uuid4()), "run_id": str(uuid.uuid4()), "shortlist_id": str(uuid.uuid4()), "item_id": str(uuid.uuid4()), "link_id": str(uuid.uuid4()),
-                          "token": "not-a-guest-token"}
+                          "interview_id": str(uuid.uuid4()), "slot_id": str(uuid.uuid4()), "token": "not-a-guest-token"}
     return params
 
 

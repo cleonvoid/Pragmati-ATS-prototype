@@ -49,7 +49,7 @@ def _render_detail(request: Request, persona: Persona, conn, interview_id: str, 
     if view is None:
         raise HTTPException(404, "Interview not found.")
     return templates.TemplateResponse(request, "interview.html", {
-        "personas": PERSONAS, "persona": persona, "view": view, "is_panelist": is_p,
+        "personas": PERSONAS, "persona": persona, "view": view, "viewer_is_panelist": is_p,
         "timezones": interviews.COMMON_TIMEZONES, "reasons": interviews.REASON_LABELS,
         "recommendations": interviews.RECOMMENDATION_LABELS, "error": error,
     }, status_code=status_code)
@@ -76,7 +76,7 @@ def list_interviews_page(
                 for r in conn.execute("select id::text, full_name from candidates order by full_name limit 100").fetchall()
             ]
     return templates.TemplateResponse(request, "interviews.html", {
-        "personas": PERSONAS, "persona": persona, "interviews": items, "is_panelist": is_p,
+        "personas": PERSONAS, "persona": persona, "interviews": items, "viewer_is_panelist": is_p,
         "status_filter": status, "tz": tz_name, "timezones": interviews.COMMON_TIMEZONES,
         "panelist_options": panelist_options, "candidates": candidates,
         "prefill_candidate_id": candidate_id, "prefill_shortlist_item_id": shortlist_item_id,

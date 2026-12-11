@@ -12,6 +12,7 @@
       {% for item in view["items"] %}
         <li data-item-id="{{ item.item_id }}">
           <a href="/candidates/{{ item.candidate_id }}">{{ item.full_name }}</a>
+          <a class="btn" href="/interviews?candidate_id={{ item.candidate_id }}&shortlist_item_id={{ item.item_id }}" data-action="schedule-interview">Schedule interview</a>
           <form method="post" action="/shortlists/{{ view.shortlist_id }}/items/{{ item.item_id }}/remove" class="inline">
             <button type="submit">Remove</button>
           </form>
