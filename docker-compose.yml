@@ -20,6 +20,9 @@ x-app-env: &app-env
   MASKER_DB_PASSWORD: ${MASKER_DB_PASSWORD:-masker_dev_only}
   BRANCH_APPROVER_DB_PASSWORD: ${BRANCH_APPROVER_DB_PASSWORD:-branch_approver_dev_only}
   RISK_APPROVER_DB_PASSWORD: ${RISK_APPROVER_DB_PASSWORD:-risk_approver_dev_only}
+  PANELIST_1_DB_PASSWORD: ${PANELIST_1_DB_PASSWORD:-panelist_1_dev_only}
+  PANELIST_2_DB_PASSWORD: ${PANELIST_2_DB_PASSWORD:-panelist_2_dev_only}
+  MIGRATIONS_MAX: "023"  # row 11 ceiling during build; removed at C-11-007 (PROOF-11)
   GUEST_JWT_SECRET: ${GUEST_JWT_SECRET:-dev-only-guest-jwt-secret-not-for-production}
   # PeopleCore simulator (row 02): where the adapters call it, the bearer key it checks, and how often a held hand-off rechecks the lock.
   PEOPLECORE_URL: ${PEOPLECORE_URL:-http://sims:8001/sim/peoplecore}

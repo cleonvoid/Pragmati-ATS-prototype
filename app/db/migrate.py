@@ -57,6 +57,9 @@ def ensure_roles(conn: psycopg.Connection) -> None:
         ("pragmati_approver", None),  # row 10: a group role holding the approvers' grants (013); never connects
         ("pragmati_branch_approver", settings.branch_approver_db_password()),  # the Branch manager persona's login
         ("pragmati_risk_approver", settings.risk_approver_db_password()),  # the HQ/Risk approver persona's login
+        ("pragmati_panelist", None),  # row 11: group role holding panelists' grants (024); never connects
+        ("pragmati_panelist_1", settings.panelist_1_db_password()),  # Carbon Bank Branch interviewer login
+        ("pragmati_panelist_2", settings.panelist_2_db_password()),  # Carbon Bank Technical interviewer login
         ("pragmati_eraser", settings.eraser_db_password()),  # erasure.erase() only (row 14; grants in 018), member of nothing
     ]
     for name, password in roles:
@@ -75,6 +78,8 @@ def ensure_roles(conn: psycopg.Connection) -> None:
         )
     for member in ("pragmati_branch_approver", "pragmati_risk_approver"):  # idempotent: a repeat grant is a notice
         conn.execute(sql.SQL("grant pragmati_approver to {}").format(sql.Identifier(member)))
+    for member in ("pragmati_panelist_1", "pragmati_panelist_2"):  # row 11: panelists inherit pragmati_panelist
+        conn.execute(sql.SQL("grant pragmati_panelist to {}").format(sql.Identifier(member)))
 
 
 def reset_schema(conn: psycopg.Connection) -> None:
@@ -91,9 +96,10 @@ def reset_schema(conn: psycopg.Connection) -> None:
 def prepare_schema(conn: psycopg.Connection) -> None:
     conn.execute("alter schema public owner to pragmati_owner")
     conn.execute("revoke all on schema public from public")
+    conn.execute("create extension if not exists btree_gist schema public")
     conn.execute(
         "grant usage on schema public to pragmati_app, sim_role, pragmati_worker, pragmati_integration, "
-        "pragmati_guest, pragmati_masker, pragmati_approver, pragmati_eraser"
+        "pragmati_guest, pragmati_masker, pragmati_approver, pragmati_panelist, pragmati_eraser"
     )
 
 

@@ -81,6 +81,48 @@ INSERTS = {
     "scoring_reservations": "insert into scoring_reservations (tenant_id, worst_usd) values (%s, 0.001)",
     # row 16 (021): one row per tenant; an invalid tenant is refused by the FK whatever else is right.
     "tenant_ai_settings": "insert into tenant_ai_settings (tenant_id, switch_role) values (%s, 'hr_exec')",
+    # row 11 (024): interview scheduling, blind scorecards, client feedback.
+    "interviews": (
+        "insert into interviews (tenant_id, pod_id, candidate_id, title) "
+        "select %s, 'cb-ta', id, 't' from candidates where tenant_id = 'carbon_bank' limit 1"
+    ),
+    "interview_panelists": (
+        "with iv as (insert into interviews (tenant_id, pod_id, candidate_id, title) "
+        "            select 'carbon_bank', 'cb-ta', id, 't' from candidates where tenant_id = 'carbon_bank' limit 1 returning id) "
+        "insert into interview_panelists (tenant_id, pod_id, interview_id, panelist_key) "
+        "select %s, 'cb-ta', iv.id, 'panelist_1' from iv"
+    ),
+    "interview_slots": (
+        "with iv as (insert into interviews (tenant_id, pod_id, candidate_id, title) "
+        "            select 'carbon_bank', 'cb-ta', id, 't' from candidates where tenant_id = 'carbon_bank' limit 1 returning id) "
+        "insert into interview_slots (tenant_id, pod_id, interview_id, starts_at, ends_at) "
+        "select %s, 'cb-ta', iv.id, now(), now() + interval '1 hour' from iv"
+    ),
+    "panelist_bookings": (
+        "with iv as (insert into interviews (tenant_id, pod_id, candidate_id, title) "
+        "            select 'carbon_bank', 'cb-ta', id, 't' from candidates where tenant_id = 'carbon_bank' limit 1 returning id), "
+        "     sl as (insert into interview_slots (tenant_id, pod_id, interview_id, starts_at, ends_at) "
+        "            select 'carbon_bank', 'cb-ta', iv.id, now(), now() + interval '1 hour' from iv returning id, interview_id) "
+        "insert into panelist_bookings (tenant_id, pod_id, interview_id, slot_id, panelist_key, during) "
+        "select %s, 'cb-ta', sl.interview_id, sl.id, 'panelist_1', tstzrange(now(), now() + interval '1 hour', '[)') from sl"
+    ),
+    "interview_scorecards": (
+        "with iv as (insert into interviews (tenant_id, pod_id, candidate_id, title) "
+        "            select 'carbon_bank', 'cb-ta', id, 't' from candidates where tenant_id = 'carbon_bank' limit 1 returning id), "
+        "     ip as (insert into interview_panelists (tenant_id, pod_id, interview_id, panelist_key) "
+        "            select 'carbon_bank', 'cb-ta', iv.id, 'panelist_1' from iv returning interview_id, panelist_key) "
+        "insert into interview_scorecards (tenant_id, pod_id, interview_id, panelist_key, role_fit, problem_solving, communication, recommendation) "
+        "select %s, 'cb-ta', ip.interview_id, ip.panelist_key, 4, 4, 4, 'yes' from ip"
+    ),
+    "interview_client_feedback": (
+        "with s as (insert into shortlists (tenant_id, pod_id, title) values ('silico', 'pod-a', 't') returning id), "
+        "     l as (insert into guest_links (tenant_id, pod_id, shortlist_id, token_sha256, reviewer_label, created_at, expires_at) "
+        "           select 'silico', 'pod-a', s.id, sha256(gen_random_uuid()::text::bytea), 'r', now(), now() + interval '72 hours' from s returning id), "
+        "     iv as (insert into interviews (tenant_id, pod_id, candidate_id, title) "
+        "            select 'silico', 'pod-a', id, 't' from candidates where tenant_id = 'silico' limit 1 returning id) "
+        "insert into interview_client_feedback (tenant_id, pod_id, interview_id, link_id, role_fit, problem_solving, communication, recommendation) "
+        "select %s, 'pod-a', iv.id, l.id, 4, 4, 4, 'yes' from iv, l"
+    ),
 }
 
 
@@ -101,7 +143,7 @@ def _a_requisition_made_by_the_app(seeded_db):
 # roles, so no RLS and no INSERTS line; their tenant_id still has to be a foreign key to tenants.
 # approval_steps (row 10, 013): which login role may decide which step for which tenant; no tenant data, read only by
 # the approver roles, and the decision check compares it with the requisition's tenant, never with app.tenant_id.
-REFERENCE_TABLES = {"pods", "approval_steps"}
+REFERENCE_TABLES = {"pods", "approval_steps", "panelists"}
 
 
 def tables_with_tenant_id(conn):

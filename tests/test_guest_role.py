@@ -79,8 +79,9 @@ def build_world(admin) -> dict:
     admin.execute("insert into hires (tenant_id, pod_id, candidate_id, start_date, status) "
                   "values ('silico', 'pod-b', %s, current_date, 'sent')", (a,))
     events = {}
-    for link, item in ((l1, s1["item_ids"][0]), (l2, s1["item_ids"][1]), (l3, s2["item_ids"][0]),
-                       (l4, s3["item_ids"][0]), (l5, s4["item_ids"][0])):
+    interviews_map, slots_map = {}, {}
+    for link, item, cand in ((l1, s1["item_ids"][0], a), (l2, s1["item_ids"][1], b), (l3, s2["item_ids"][0], d),
+                             (l4, s3["item_ids"][0], a), (l5, s4["item_ids"][0], cb)):
         admin.execute(
             "insert into shortlist_decisions (tenant_id, pod_id, link_id, item_id, decision, reason, comment) "
             "values (%s, %s, %s, %s, 'approve', 'good_match', 'a comment')",
@@ -90,13 +91,29 @@ def build_world(admin) -> dict:
             "(%s, 'guest_link_opened', 'guest_open', jsonb_build_object('tenant_id', %s::text, 'pod_id', %s::text, "
             "'role', 'guest', 'guest_link_id', %s::text), '{}') returning id",
             (link["tenant_id"], link["tenant_id"], link["pod_id"], link["link_id"])).fetchone()[0])
+        iv_id = str(admin.execute(
+            "insert into interviews (tenant_id, pod_id, candidate_id, shortlist_item_id, title) "
+            "values (%s, %s, %s, %s, 'Client loop') returning id",
+            (link["tenant_id"], link["pod_id"], cand, item)).fetchone()[0])
+        sl_id = str(admin.execute(
+            "insert into interview_slots (tenant_id, pod_id, interview_id, starts_at, ends_at) "
+            "values (%s, %s, %s, now() + interval '1 day', now() + interval '25 hours') returning id",
+            (link["tenant_id"], link["pod_id"], iv_id)).fetchone()[0])
+        admin.execute(
+            "insert into interview_client_feedback (tenant_id, pod_id, interview_id, link_id, role_fit, "
+            "problem_solving, communication, recommendation, comment) "
+            "values (%s, %s, %s, %s, 4, 4, 4, 'yes', 'private client feedback')",
+            (link["tenant_id"], link["pod_id"], iv_id, link["link_id"]))
+        interviews_map[link["link_id"]] = iv_id
+        slots_map[link["link_id"]] = sl_id
     return {"a": a, "b": b, "c": c, "d": d, "l9": l9, "s1": s1, "s2": s2, "s3": s3, "s4": s4,
-            "l1": l1, "l2": l2, "l3": l3, "l4": l4, "l5": l5, "events": events}
+            "l1": l1, "l2": l2, "l3": l3, "l4": l4, "l5": l5, "events": events,
+            "interviews": interviews_map, "slots": slots_map}
 
 
 def in_scope(admin, w) -> dict[str, tuple[str, set[str]]]:
     """table -> (the column that decides, the values link 1 may see). Worked out as the admin from the world."""
-    l1 = w["l1"]["link_id"]
+    l1, l2 = w["l1"]["link_id"], w["l2"]["link_id"]
     active_items = ids(admin, "select id from shortlist_items where shortlist_id = %s and removed_at is null",
                        (w["s1"]["shortlist_id"],))
     return {
@@ -106,6 +123,9 @@ def in_scope(admin, w) -> dict[str, tuple[str, set[str]]]:
         "shortlist_decisions": ("link_id", {l1}),
         "candidates": ("id", {w["a"], w["b"]}),  # the active items' standard candidates: not C (removed), not the L9 one
         "events": ("id", {w["events"][l1]}),
+        "interviews": ("id", {w["interviews"][l1], w["interviews"][l2]}),  # both active items of S1
+        "interview_slots": ("id", {w["slots"][l1], w["slots"][l2]}),
+        "interview_client_feedback": ("link_id", {l1}),
     }
 
 
@@ -170,7 +190,8 @@ RAW_COLUMNS = [
     ("candidates", "phone_norm"), ("candidates", "cv_text"),
     ("candidate_sources", "email"), ("candidate_sources", "phone"), ("candidate_sources", "email_norm"),
     ("candidate_sources", "phone_norm"), ("hires", "national_id"), ("import_rows", "raw"), ("import_rows", "edited"),
-    ("shortlist_decisions", "comment"), ("sim_peoplecore_workers", "national_id"), ("sim_peoplecore_workers", "full_name"),
+    ("shortlist_decisions", "comment"), ("interview_client_feedback", "comment"), ("interview_scorecards", "comment"),
+    ("sim_peoplecore_workers", "national_id"), ("sim_peoplecore_workers", "full_name"),
     ("sim_bench_engineers", "full_name"),
 ]
 RAW_NAME = re.compile(r"email|phone|national_id|cv_text|full_name|address|url|^raw$|^edited$|^comment$|^body$")
@@ -263,16 +284,23 @@ def grants(admin, role: str) -> tuple[list, list]:
 
 def test_guest_role_grants_are_exactly_these(admin_conn):
     tables, columns = grants(admin_conn, GUEST)
-    assert tables == [("events", "INSERT"), ("guest_links", "SELECT"), ("shortlist_decisions", "INSERT"),
+    assert tables == [("events", "INSERT"), ("guest_links", "SELECT"), ("interview_client_feedback", "INSERT"),
+                      ("interview_slots", "SELECT"), ("interviews", "SELECT"), ("shortlist_decisions", "INSERT"),
                       ("shortlist_items", "SELECT"), ("shortlists", "SELECT")]
     decision_cols = [c for (c,) in admin_conn.execute(
         "select column_name from information_schema.columns where table_name = 'shortlist_decisions' order by 1")]
-    assert "comment" in decision_cols
+    fb_cols = [c for (c,) in admin_conn.execute(
+        "select column_name from information_schema.columns where table_name = 'interview_client_feedback' order by 1")]
+    assert "comment" in decision_cols and "comment" in fb_cols
     assert columns == sorted(
         [("candidates", "id", "SELECT"), ("events", "id", "SELECT"),
          ("guest_links", "last_used_at", "UPDATE"), ("guest_links", "window_count", "UPDATE"),
-         ("guest_links", "window_start", "UPDATE")]
-        + [("shortlist_decisions", c, "SELECT") for c in decision_cols if c != "comment"])
+         ("guest_links", "window_start", "UPDATE"),
+         ("interviews", "scheduled_slot_id", "UPDATE"), ("interviews", "status", "UPDATE"), ("interviews", "updated_at", "UPDATE"),
+         ("interview_slots", "decided_at", "UPDATE"), ("interview_slots", "decided_by_role", "UPDATE"),
+         ("interview_slots", "reason_code", "UPDATE"), ("interview_slots", "status", "UPDATE")]
+        + [("shortlist_decisions", c, "SELECT") for c in decision_cols if c != "comment"]
+        + [("interview_client_feedback", c, "SELECT") for c in fb_cols if c != "comment"])
 
 
 # Hoang, C-09-003: the guest's UPDATE grant on guest_links is exactly window_start, window_count and last_used_at, all set in
@@ -412,6 +440,7 @@ def test_every_granted_table_has_a_restrictive_policy_for_its_role_only(admin_co
     policies = admin_conn.execute(
         "select tablename, policyname, permissive, roles::text[], cmd from pg_policies where schemaname = 'public'").fetchall()
     for role, prefix, tables in ((GUEST, "guest_", {"guest_links", "shortlists", "shortlist_items", "shortlist_decisions",
+                                                    "interviews", "interview_slots", "interview_client_feedback",
                                                     "candidates", "events"}),
                                  (MASKER, "masker_", {"candidates", "candidate_sources", "hires"})):
         restrictive = {t for t, name, perm, roles, _ in policies
