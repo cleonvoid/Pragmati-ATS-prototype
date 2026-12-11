@@ -21,6 +21,7 @@ LOGINS = {"cb_branch_manager": "pragmati_branch_approver", "cb_risk_approver": "
 ALLOWED_TABLES = {"requisitions", "requisition_decisions", "approval_steps", "events"}
 FORBIDDEN = ["candidates", "candidate_sources", "hires", "submittals", "pod_notes", "import_jobs", "import_rows",
              "shortlists", "shortlist_items", "shortlist_decisions", "guest_links", "outbox", "branches",
+             "job_postings", "sim_board_postings", "sim_board_faults",
              "sim_peoplecore_workers", "sim_bench_engineers", "sim_webhook_log", "sim_settings"]
 RAW_COLUMNS = [("candidates", "full_name"), ("candidates", "email"), ("candidates", "phone"), ("candidates", "cv_text"),
                ("candidates", "email_norm"), ("candidates", "phone_norm"), ("candidate_sources", "email"),

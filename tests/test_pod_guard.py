@@ -83,6 +83,14 @@ POD_TABLES = {
         "insert into screening_results (run_id, tenant_id, pod_id, candidate_id) "
         "select r.id, %s, %s, c.id from r, (select id from candidates where tenant_id = 'silico' limit 1) c",
     ),
+    # row 13 (024): pod-private job postings; parent requisition is open in silico pod-a.
+    "job_postings": (
+        "pod_id",
+        "with r as (insert into requisitions (tenant_id, pod_id, title, headcount, source, status) "
+        "           values ('silico', 'pod-a', 'post guard', 1, 'app', 'open') returning id) "
+        "insert into job_postings (tenant_id, pod_id, requisition_id, channel, source_tag) "
+        "select %s, %s, r.id, 'linkedin', 'req-grd00002-linkedin' from r",
+    ),
 }
 
 

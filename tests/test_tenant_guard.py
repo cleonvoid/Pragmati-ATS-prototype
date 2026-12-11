@@ -81,6 +81,13 @@ INSERTS = {
     "scoring_reservations": "insert into scoring_reservations (tenant_id, worst_usd) values (%s, 0.001)",
     # row 16 (021): one row per tenant; an invalid tenant is refused by the FK whatever else is right.
     "tenant_ai_settings": "insert into tenant_ai_settings (tenant_id, switch_role) values (%s, 'hr_exec')",
+    # row 13 (024): pod-private job postings; parent requisition is open in carbon_bank so only tenant_id is wrong.
+    "job_postings": (
+        "with r as (insert into requisitions (tenant_id, pod_id, title, headcount, source, status) "
+        "           values ('carbon_bank', 'cb-ta', 'post guard', 1, 'app', 'open') returning id) "
+        "insert into job_postings (tenant_id, pod_id, requisition_id, channel, source_tag) "
+        "select %s, 'cb-ta', r.id, 'itviec', 'req-grd00001-itviec' from r"
+    ),
 }
 
 
