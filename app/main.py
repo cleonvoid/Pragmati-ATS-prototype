@@ -11,8 +11,8 @@ from app import settings
 from app.adapters import scoring
 from app.adapters.inbound import erp_events, rest_api
 from app.db.migrate import status_line
-from app.web import (erasure, guest, hires, impact, imports, inspector, pool, requisitions, routes, screening, settings_ai,
-                     shortlists)
+from app.web import (erasure, guest, hires, impact, imports, inspector, offers, pool, requisitions, routes, screening,
+                     settings_ai, shortlists)
 from app.web.access_log import add_access_log
 
 @asynccontextmanager
@@ -36,6 +36,7 @@ app.include_router(impact.router)
 app.include_router(guest.router)
 app.include_router(shortlists.router)
 app.include_router(requisitions.router)
+app.include_router(offers.router)
 app.include_router(screening.router)
 app.include_router(erasure.router)
 app.include_router(settings_ai.router)
