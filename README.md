@@ -8,7 +8,7 @@ Both clients run on one shared, client-neutral core (`app/core/`). Every client 
 
 | Branch | Purpose |
 | --- | --- |
-| `main` | Frozen Week 3 submission (tag `week3-submission`). Never committed to. |
+| `main` | Week 3 submission, graded; the tag `week3-submission` keeps that state. No longer frozen. |
 | `full-app` | Integration branch for all later work (blind CV, guest links, approvals, AI screening, erasure, demo controls, hosted demo, and review fixes). |
 | `release/final` | Tested demo version used for recordings and the hosted demo (fast-forwarded from `full-app` at each freeze). |
 

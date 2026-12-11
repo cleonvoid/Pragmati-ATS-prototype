@@ -34,7 +34,7 @@ Before stopping, update the PLAN's Status line with the current card and one lin
 ## Branches and commits
 
 - Check the branch before any change. `feat/NN-name` for features, `fix/NN-name` for bugs, `chore/name` for small
-  changes. Merge into `full-app` (`--no-ff`) only after the human's OK; `main` is frozen.
+  changes. Merge into `full-app` (`--no-ff`) only after the human's OK.
 - Commit each record (INTENT, SPEC, PLAN) on the human's OK.
 - Commit **each card** once its done-check passes and the human has OK'd it at the card's STOP, as `C-NN-00X: <what it does>`. Never leave an approved card uncommitted.
 - Merge the feature branch after PROOF is approved.

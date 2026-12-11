@@ -3,7 +3,7 @@
 ## What this is
 A full-stack prototype of recruiting workflows for two clients, Carbon Bank and Silico, of "Pragmati", a fictional AI-ATS vendor from a course case study. Every outside system is a mock. The backend is real: queues, RLS and signed webhooks actually work. Prefer plain, readable code: Hoang, the developer, must be able to explain every line.
 
-`main` is frozen at tag `week3-submission` until grading. Work happens on `full-app`: ROADMAP-03, rows 08–15 ([ADR-2026-002](docs/adr/ADR-2026-002.md)).
+Week 3 is graded; its state is kept by the tag `week3-submission`. Work happens on `full-app`: ROADMAP-03, rows 08–15 ([ADR-2026-002](docs/adr/ADR-2026-002.md)).
 
 ## How we work
 - Every change follows the **workflow skill** (`.claude/skills/workflow/SKILL.md`): size the request first (small change, small feature, bug or feature); a feature goes through INTENT → SPEC → PLAN → BUILD → PROOF. Load it before you start or resume a step.
@@ -29,7 +29,7 @@ A full-stack prototype of recruiting workflows for two clients, Carbon Bank and 
 - Inbound adapters open the transaction and set tenant context. Outbound adapters never receive a DB connection. Adapters reach the simulators only over HTTP.
 
 ## Hard rules
-- **`main` is frozen:** never commit to it (a hook blocks it). Feature branches are cut from `full-app` and merged back with `--no-ff` after Hoang's OK.
+- **Branches:** feature branches are cut from `full-app` and merged back with `--no-ff` after Hoang's OK. Never move or delete the tag `week3-submission`.
 - **Every compose command names the project `ats-fullapp`:** `-p ats-fullapp`, or `source scripts/fullapp_env.sh` in a script. Run `docker compose -p ats-fullapp down` (no `-v`; the one exception, abandoning a feature, is in the database rules) before switching branches.
 - **No personal data** (name, email, phone, national ID, CV text) in events, logs, webhook payloads, error messages, URLs or query strings. Refer to people by `candidate_id` or `hire_id`. `emit()` enforces an allowlist.
 - **Isolation is enforced in the database, not in app code:** FORCE RLS on every tenant table, the app connects as a role that doesn't own the tables, and each kind of caller has its own DB role (app, worker, integration, guest, masker, approvers, panelists, eraser). No role is a member of another caller's role, so none can `SET ROLE` into it. Without a valid tenant context the answer is `401` or zero rows, never a default tenant.

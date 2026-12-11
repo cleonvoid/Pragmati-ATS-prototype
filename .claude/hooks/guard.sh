@@ -1,15 +1,10 @@
 #!/usr/bin/env bash
-# PreToolUse guard (CLAUDE.md Hard rules): no commit on main; no edit to a migration already on full-app.
+# PreToolUse guard (CLAUDE.md Hard rules): no edit to a migration already on full-app.
 input=$(cat)
 cd "${CLAUDE_PROJECT_DIR:-$(dirname "$0")/../..}" || exit 0
 block() { echo "$1" >&2; exit 2; }
 
 case "$(jq -r '.tool_name' <<<"$input")" in
-  Bash)
-    cmd=$(jq -r '.tool_input.command // ""' <<<"$input")
-    if grep -Eq '(^|[^[:alnum:]_-])git[[:space:]].*commit' <<<"$cmd" && [ "$(git branch --show-current)" = main ]; then
-      block "Blocked: main is frozen. Commit on a feature branch cut from full-app."
-    fi ;;
   Edit|Write|MultiEdit|NotebookEdit)
     path=$(jq -r '.tool_input.file_path // .tool_input.notebook_path // ""' <<<"$input")
     rel=${path#"$(pwd -P)"/}; rel=${rel#"$PWD"/}
