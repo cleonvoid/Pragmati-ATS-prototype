@@ -37,6 +37,7 @@
         <a href="/impact" data-nav="impact" {% if path.startswith("/impact") %}aria-current="page"{% endif %}>Impact</a>
         {% endif %}
         {% if persona.pod_id %}<a href="/requisitions" data-nav="requisitions" {% if path.startswith("/requisitions") %}aria-current="page"{% endif %}>Requisitions</a>{% endif %}
+        {% if persona.pod_id %}<a href="/offers" data-nav="offers" {% if path.startswith("/offers") %}aria-current="page"{% endif %}>Offers</a>{% endif %}
       </nav>
       <form method="post" action="/logout" class="signout"><button type="submit">Sign out</button></form>
     {% endif %}

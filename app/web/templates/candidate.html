@@ -59,6 +59,7 @@
       {% if offer and not offer.placed and not offer.blocked %}
         <a class="btn" href="?tab=hire" data-action="record-placement">{{ offer.ui.submit }}</a>
       {% endif %}
+      <a class="btn" href="/offers?candidate_id={{ p.id }}" data-action="draft-offer">Draft offer</a>
     </div>
   {% endif %}
 
