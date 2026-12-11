@@ -186,6 +186,10 @@ def _erase(conn, cid: str, trigger: str, actor_pod: str, actor_role: str) -> dic
     note_locks(conn, *[("screening result", f"{run}:{cid}") for run in runs])
     statuses = {r[0] for r in conn.execute(
         "select status from screening_results where candidate_id = %s for update", (cid,))}
+    interview_ids = [r[0] for r in conn.execute(
+        "select id::text from interviews where candidate_id = %s order by id", (cid,))]
+    for iv_id in interview_ids:
+        lock_for_update(conn, interview_id=iv_id)
 
     # FR-14-05: refusals, before anything changes. The tenant context names who asked.
     if conn.execute("select 1 from hires where candidate_id = %s and status <> 'cancelled'", (cid,)).fetchone():
@@ -219,6 +223,15 @@ def _erase(conn, cid: str, trigger: str, actor_pod: str, actor_role: str) -> dic
         {"keep": Jsonb({board: sorted(keys) for board, keys in IMPORT_KEEP_KEYS.items()}), "ids": import_rows})
     run("candidate_sources", "delete from candidate_sources where candidate_id = %s", (cid,))
     run("pod_notes", "delete from pod_notes where candidate_id = %s", (cid,))
+    run("interview_client_feedback", "delete from interview_client_feedback where interview_id = any(%s::uuid[])", (interview_ids,))
+    run("interview_scorecards", "delete from interview_scorecards where interview_id = any(%s::uuid[])", (interview_ids,))
+    run("panelist_bookings", "delete from panelist_bookings where interview_id = any(%s::uuid[])", (interview_ids,))
+    if interview_ids:
+        conn.execute("update interviews set status = 'cancelled', scheduled_slot_id = null where id = any(%s::uuid[])",
+                     (interview_ids,))
+    run("interview_slots", "delete from interview_slots where interview_id = any(%s::uuid[])", (interview_ids,))
+    run("interview_panelists", "delete from interview_panelists where interview_id = any(%s::uuid[])", (interview_ids,))
+    run("interviews", "delete from interviews where id = any(%s::uuid[])", (interview_ids,))
     run("shortlist_decisions", "delete from shortlist_decisions where item_id in "
         "(select id from shortlist_items where candidate_id = %s)", (cid,))
     run("shortlist_items", "delete from shortlist_items where candidate_id = %s", (cid,))

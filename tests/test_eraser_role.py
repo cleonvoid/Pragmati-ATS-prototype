@@ -67,7 +67,7 @@ COLUMN_GRANTS = {
     ("import_jobs", "SELECT"): {"id", "board"},
     ("import_row_status", "SELECT"): {"row_id"},
     ("tenants", "SELECT"): {"id"},  # 020 (C-14-007): the retention sweep lists every tenant
-    ("interviews", "UPDATE"): {"updated_at"},  # 024 (row 11): FOR UPDATE lock at rank 12
+    ("interviews", "UPDATE"): {"status", "scheduled_slot_id", "updated_at"},  # 024 (row 11): FOR UPDATE + clear scheduled_slot_id before slot delete
 }
 
 

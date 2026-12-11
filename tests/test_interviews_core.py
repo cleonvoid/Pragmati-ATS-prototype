@@ -68,7 +68,7 @@ def test_offer_and_pick_and_double_booking_prevented(fresh_db, admin_conn):
 
     assert admin_conn.execute("select status from interviews where id = %s", (i2["id"],)).fetchone()[0] == "offered"
     conflicts = events_named(admin_conn, "interview_slot_conflict")
-    assert len(conflicts) >= 1 and conflicts[-1]["properties"]["reason_code"] == "panelist_double_booked"
+    assert len(conflicts) >= 1 and conflicts[-1]["reason_code"] == "panelist_double_booked"
 
 
 def test_concurrent_double_booking_race_allows_exactly_one(fresh_db, admin_conn):
@@ -233,8 +233,7 @@ def test_erasure_removes_interviews_scorecards_and_client_feedback(fresh_db, adm
                 "interview_scorecards", "interview_client_feedback"):
         assert admin_conn.execute(f"select count(*) from {tbl} where tenant_id = 'carbon_bank'").fetchone()[0] == 0, tbl
 
-    # Events remain intact and carry 0 PII
+    # Events remain intact and carry 0 PII; no personal value remains in any owned table
     assert admin_conn.execute("select count(*) from events where event_name = 'interview_scorecard_submitted'").fetchone()[0] >= 1
-    hits = pii_scan.scan_tables(admin_conn, ["interview_scorecards", "interview_client_feedback", "events"],
-                                ["Đặng Quỳnh Anh", "dang.quynh.anh@example.vn", "+84900001199"])
+    hits = pii_scan.find_everywhere(admin_conn, {"Đặng Quỳnh Anh", "dang.quynh.anh@example.vn", "+84900001199"})
     assert hits == [], hits

@@ -415,4 +415,4 @@ grant select (id, tenant_id, pod_id, interview_id, link_id, role_fit, problem_so
 -- pragmati_eraser: deletes all 6 interview tables on candidate erasure
 grant select, delete on interviews, interview_panelists, interview_slots, panelist_bookings,
                         interview_scorecards, interview_client_feedback to pragmati_eraser;
-grant update (updated_at) on interviews to pragmati_eraser;
+grant update (status, scheduled_slot_id, updated_at) on interviews to pragmati_eraser;
