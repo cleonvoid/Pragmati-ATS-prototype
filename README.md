@@ -10,7 +10,7 @@ Both clients run on one shared, client-neutral core (`app/core/`). Every client 
 | --- | --- |
 | `main` | Frozen Week 3 submission (tag `week3-submission`). Never committed to. |
 | `full-app` | Integration branch for all later work (blind CV, guest links, approvals, AI screening, erasure, demo controls, hosted demo, and review fixes). |
-| `release/final` | Tested demo version used for recordings and the hosted demo (fast-forwarded from `full-app`; interim checkpoint at `947f4ba`, moves again at the final freeze). |
+| `release/final` | Tested demo version used for recordings and the hosted demo (fast-forwarded from `full-app` at each freeze). |
 
 ## What's built
 
@@ -22,6 +22,21 @@ Both clients run on one shared, client-neutral core (`app/core/`). Every client 
 - **AI screening** (`full-app`, `release/final`) — Worker-run screening against up to 8 requisition criteria on masked CV text only, with document-hash caching, quote checks, and a database-enforced spend cap.
 - **Erasure and retention** (`full-app`, `release/final`) — Carbon Bank HR exec and Silico Delivery lead can erase unhired, non-Bench-managed candidates while keeping `events` append-only and PII-free; a daily worker sweep erases inactive records after 365 days without consent or 730 days with consent.
 - **Demo controls** (`full-app`, `release/final`) — Per-tenant DB-enforced AI kill-switch, optional FDE Inspector drawer (`DEMO_INSPECTOR=1`), injectable fake-model faults with Retry (`AI_SCORING=sim`), a 7-CV tricky sample (6 prompt-injection, 1 withheld for leftover email), plus the live Event console and `/impact` panel (console and `/impact` are on `main` too).
+
+## Architecture and database roles
+
+One shared, client-neutral domain core (`app/core/`) serves both clients without naming any tenant or client system (enforced by automated tests). Client behavior plugs in through four hexagonal ports (`app/ports/`) selected by `app/config/tenants.py`: `HcmDirectoryPort` (`PeopleCoreDirectory` / `NoHcmDirectory`), `HiringEventsPort` (`PeopleCoreHandoff` / `BenchErpEvents`), `ApprovalPort` (`MatrixApproval` / `ClientErpApproval`), and client-neutral `ScoringPort` (`StandInScorer`, `SimScorer`, or opt-in `OpenRouterScorer`).
+
+Tenant and pod isolation is enforced in PostgreSQL (`FORCE ROW LEVEL SECURITY` on every tenant table). Each caller connects as its own non-owner role with no role membership in any other caller:
+
+- `pragmati_app` — Internal web routes, scoped to session `app.tenant_id`, `app.pod_id`, and `app.role`.
+- `pragmati_worker` — Background outbox worker (`app.role = 'system'`, one tenant per transaction).
+- `pragmati_integration` — Signed inbound `POST /v1/erp/events` only (outbox enqueue + events).
+- `pragmati_guest` — Expiring guest review links, restricted to one shortlist with zero raw CV or contact access.
+- `pragmati_masker` — Short connection used by `mask(purpose="guest")` through a security-definer function for valid links only.
+- `pragmati_branch_approver` / `pragmati_risk_approver` (`pragmati_approver`) — Requisitions, append-only decisions, and requisition events only; zero access to candidates or hires.
+- `pragmati_eraser` — Tenant-wide erasure of unhired personal rows while leaving append-only `events` untouched.
+- `sim_role` — Local simulator tables (`sim_*`) only.
 
 ## Run it locally
 
@@ -93,22 +108,24 @@ On the server, reset demo data before a session with `scripts/demo_reset.sh` (ad
 Run from the repo root with the `ats-fullapp` stack up. Tests use a separate `pragmati_test` database and leave demo data untouched. Every proof script except `proof_02.sh` wipes and re-seeds the demo database, so run `scripts/demo_activity.sh` afterwards if you want `/impact` filled.
 
 ```bash
-docker compose -p ats-fullapp exec app pytest   # full test suite (about 7 min)
+docker compose -p ats-fullapp exec app pytest   # full test suite (about 7.5 min)
 scripts/smoke_00.sh                             # quick health, worker heartbeat, and seed check (about 7 s)
+scripts/fullapp_mode.sh proof                   # required if .env sets DEMO_INSPECTOR=1 or AI_SCORING=sim
 scripts/run_proofs.sh                           # all 13 live proof scripts (about 10 min); pass numbers for a subset, e.g. 07 09
+scripts/fullapp_mode.sh demo                    # switch back to sim scorer + inspector afterwards
 ```
 
 **Latest recorded totals:**
 
 | Suite | Result | Source |
 | --- | --- | --- |
-| Full pytest suite (`full-app`) | **1807 passed, 12 skipped, 0 failed** (12 skipped = deferred dashboard tests) | `docs/fix/FIX-05.md` |
-| All 13 proof scripts (`full-app`) | **0 FAIL** across all 13 — PASS lines: `01` (61), `02` (63), `03` (129, includes `02`), `05` (27), `06` (37), `07` (78), `08` (78), `09` (141), `10` (113), `14` (62), `15` (90), `16` (63), `deploy` (40) | `docs/fix/FIX-05.md`, `docs/guide/HOW-TO.md` |
+| Full pytest suite (`full-app`) | **1826 passed, 12 skipped, 0 failed** (12 skipped = deferred dashboard tests) | `docs/guide/HOW-TO.md` |
+| All 13 proof scripts (`full-app`) | **0 FAIL** across all 13 — PASS lines: `01` (61), `02` (63), `03` (129, includes `02`), `05` (27), `06` (37), `07` (78), `08` (78), `09` (141), `10` (113), `14` (62), `15` (90), `16` (63), `deploy` (40) | `docs/guide/HOW-TO.md`, `docs/fix/FIX-05.md` |
 | Frozen `main` (`week3-submission`) | **768 passed** in 124 s; proofs `01`, `03` (includes `02`), `05`, `06`, `07` all PASS | `docs/guide/HOW-TO.md` |
 
 ## Where to read more
 
-- [`docs/guide/HOW-TO.md`](docs/guide/HOW-TO.md) — Step-by-step clicks, failure paths, simulator controls, proof details, and recording checklist.
+- [`docs/guide/HOW-TO.md`](docs/guide/HOW-TO.md) — Step-by-step clicks, failure paths, simulator controls, proof details, troubleshooting ("If something won't start"), known flakes, and recording checklist.
 - [`docs/deploy/RUNBOOK.md`](docs/deploy/RUNBOOK.md) — VPS setup, Caddy HTTPS, `.env.prod`, logs, resets, updates, and `release/final` freeze steps.
 - [`CLAUDE.md`](CLAUDE.md) — Fixed stack, hexagonal port/adapter architecture, database role isolation, and hard rules.
 
@@ -126,3 +143,4 @@ scripts/run_proofs.sh                           # all 13 live proof scripts (abo
 - **Stand-in or sim AI only on the demo.** Local runs default to the deterministic stand-in (`AI_SCORING=standin`). The hosted demo runs the free fake-model simulator (`AI_SCORING=sim`). In `DEPLOY_ENV=prod`, setting `AI_SCORING_LIVE=1` or `OPENROUTER_API_KEY` stops the app and worker from starting.
 - **Live AI is opt-in through scripts only.** `scripts/live_smoke_15.sh` and `scripts/live_calibrate_15.sh` read `OPENROUTER_API_KEY` only from a gitignored `.env.live` file, run against the test database, send masked CV text only, and enforce spend caps ($5 database cap in code, $4.00 cumulative script limit; see `docs/adr/ADR-2026-002.md`). Use `--dry-run` to inspect payloads with no network calls.
 - **No real personal data.** Every seeded and fixture name, email (`@example.vn`), phone (`+84 900 000 xxx`), national ID (`999…`), and CV is fake. Do not upload real CVs or real personal data. Events, logs, webhooks, and error messages never store or print personal data.
+- **Vendored htmx 4.0.2:** `app/web/static/htmx-4.0.2.min.js` SHA-256 `fd25ba3fe5e44768756f23862a6daa4f928192199a121e825e882e719bc8aabd`.
