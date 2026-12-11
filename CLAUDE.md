@@ -30,7 +30,7 @@ Week 3 is graded; its state is kept by the tag `week3-submission`. Work happens 
 
 ## Hard rules
 - **Branches:** feature branches are cut from `full-app` and merged back with `--no-ff` after Hoang's OK. Never move or delete the tag `week3-submission`.
-- **Every compose command names the project `ats-fullapp`:** `-p ats-fullapp`, or `source scripts/fullapp_env.sh` in a script. Run `docker compose -p ats-fullapp down` (no `-v`; the one exception, abandoning a feature, is in the database rules) before switching branches.
+- **Every compose command names the project `ats-fullapp`:** `-p ats-fullapp`, or `source scripts/fullapp_env.sh` in a script. Run `docker compose -p ats-fullapp down` (no `-v`; the one exception, abandoning a feature, is in the database rules) before switching branches. Only `scripts/proof_deploy.sh` uses another project, its throwaway `ats-deployproof` (own volumes, random secrets, removed with `down -v` on exit).
 - **No personal data** (name, email, phone, national ID, CV text) in events, logs, webhook payloads, error messages, URLs or query strings. Refer to people by `candidate_id` or `hire_id`. `emit()` enforces an allowlist.
 - **Isolation is enforced in the database, not in app code:** FORCE RLS on every tenant table, the app connects as a role that doesn't own the tables, and each kind of caller has its own DB role (app, worker, integration, guest, masker, approvers, panelists, eraser). No role is a member of another caller's role, so none can `SET ROLE` into it. Without a valid tenant context the answer is `401` or zero rows, never a default tenant.
 - **Never show another pod's name; hires and notes are pod-private; tenant and pod isolation is enforced in the DB.**

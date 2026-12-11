@@ -61,7 +61,6 @@ MESSAGES = {
     "hire_in_progress_elsewhere": "In progress in another pod",  # another pod's hire, invisible here: no id, no pod
     "placed_by_another_pod": "Placed by another pod",
     "directory_unavailable": "Can't check with {system} right now, try again in a moment",
-    "not_approved": "This offer isn't approved yet",
     "hire_not_failed": "Only a failed hire can be retried",
     "hire_handed_off": "Sent to {system}, contact HR to reverse",
     "hire_closed": "This hire is already closed",
@@ -122,9 +121,9 @@ def _reject(conn, hire_id: str, reason: str, ui_trigger: str) -> Result:
     return Result(hire_id, "rejected", reason)
 
 
-def confirm(conn, hire_id, fields: HireFields, directory, approval, ui_trigger: str = "hires_confirm",
+def confirm(conn, hire_id, fields: HireFields, directory, ui_trigger: str = "hires_confirm",
             locks_candidate: bool = False) -> Result:
-    """Save the fields, ask the approval port, validate through the tenant's HcmDirectoryPort, then queue the hand-off
+    """Save the fields, validate through the tenant's HcmDirectoryPort, then queue the hand-off
     or reject. Allowed from `accepted` and `rejected` only (a second Confirm is a HireConflict).
 
     The fields are saved before the check, so a rejected hire keeps what was typed and the form can be shown again for
@@ -146,8 +145,6 @@ def confirm(conn, hire_id, fields: HireFields, directory, approval, ui_trigger: 
         return _blocked(conn, candidate_id, "placed_by_another_pod", ui_trigger)
     if status not in CONFIRMABLE:
         raise HireConflict("hire_not_confirmable")
-    if not approval.is_approved(tenant_id, hire_id):
-        raise HireConflict("not_approved")
 
     national_id = (fields.national_id or "").strip() or None  # stored trimmed; empty means "none given"
     branch_code = (fields.branch_code or "").strip() or None
@@ -180,7 +177,7 @@ def confirm(conn, hire_id, fields: HireFields, directory, approval, ui_trigger: 
     return Result(hire_id, "queued", None)
 
 
-def record_offer(conn, candidate_id, fields: HireFields, directory, approval, ui_trigger: str = "offer_form",
+def record_offer(conn, candidate_id, fields: HireFields, directory, ui_trigger: str = "offer_form",
                  locks_candidate: bool = False) -> Result:
     """Record an accepted offer from the candidate's page: one open hire per candidate.
 
@@ -208,7 +205,7 @@ def record_offer(conn, candidate_id, fields: HireFields, directory, approval, ui
     if open_hire is not None:
         hire_id, status = open_hire
         if status in CONFIRMABLE:
-            return confirm(conn, hire_id, fields, directory, approval, ui_trigger, locks_candidate)
+            return confirm(conn, hire_id, fields, directory, ui_trigger, locks_candidate)
         raise HireConflict("hire_failed" if status == "failed" else "hire_queued_or_held")
 
     try:
@@ -233,7 +230,7 @@ def record_offer(conn, candidate_id, fields: HireFields, directory, approval, ui
         return _blocked(conn, candidate_id, "hire_in_progress_elsewhere", ui_trigger)
     except _Placed:
         return _blocked(conn, candidate_id, "placed_by_another_pod", ui_trigger)
-    return confirm(conn, hire_id, fields, directory, approval, ui_trigger, locks_candidate)
+    return confirm(conn, hire_id, fields, directory, ui_trigger, locks_candidate)
 
 
 def _refuse(conn, hire_id, action: str):

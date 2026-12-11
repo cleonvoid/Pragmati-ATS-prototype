@@ -89,14 +89,6 @@ def test_lock_placement_withdraws_places_and_marks_placed_in_one_go(bench, clien
     assert withdrawn["pod_id"] == "pod-b"
 
 
-def silico_approval():
-    """Silico's configured ApprovalPort (ClientErpApproval from row 10; it says yes to every placement until row 12, as
-    AutoApprove did). These tests are about the placement lock, not approval."""
-    from app.config import tenants
-
-    return tenants.adapter("silico", "approval")
-
-
 def test_lock_nothing_is_kept_when_the_placement_is_rolled_back(bench, admin_conn):
     """The same transaction: if the confirm rolls back, no submittal or availability change survives."""
     from app.adapters.silico import NoHcmDirectory
@@ -109,7 +101,7 @@ def test_lock_nothing_is_kept_when_the_placement_is_rolled_back(bench, admin_con
         with pytest.raises(RuntimeError):
             with conn.transaction():
                 set_persona(conn, "silico", "pod-a", "recruiter")
-                hires.record_offer(conn, cid, hires.HireFields(None, None, date(2027, 1, 4)), NoHcmDirectory(), silico_approval(),
+                hires.record_offer(conn, cid, hires.HireFields(None, None, date(2027, 1, 4)), NoHcmDirectory(),
                                    locks_candidate=True)
                 raise RuntimeError("roll back")
     assert submittals_of(admin_conn, cid) == {"pod-a": "active", "pod-b": "active"}
@@ -391,7 +383,7 @@ def test_race_confirm_first_then_cancel_waits_and_gets_409(bench, admin_conn, mo
 
     cid, hid = accepted_placement(admin_conn)
     holder = Holding(POD_A, lambda conn: hires.confirm(conn, hid, hires.HireFields(None, None, date(2027, 1, 4)),
-                                                       NoHcmDirectory(), silico_approval(), locks_candidate=True))
+                                                       NoHcmDirectory(), locks_candidate=True))
     assert holder.result.status == "queued"
     t, out = web_in_thread(monkeypatch, "silico_pod_a", lambda c: c.post(f"/hires/{hid}/cancel"))
     assert_waits_on(admin_conn, holder)
@@ -429,7 +421,7 @@ def test_race_placement_first_then_contact_waits_and_is_placed_by_another_pod(be
 
     cid = engineer_id(admin_conn, "ERP-ENG-136")
     holder = Holding(POD_A, lambda conn: hires.record_offer(conn, cid, hires.HireFields(None, None, date(2027, 1, 4)),
-                                                            NoHcmDirectory(), silico_approval(), locks_candidate=True))
+                                                            NoHcmDirectory(), locks_candidate=True))
     assert holder.result.status == "queued"
     t, out = web_in_thread(monkeypatch, "silico_pod_b", lambda c: log_contact(c, cid))
     assert_waits_on(admin_conn, holder)
@@ -472,7 +464,7 @@ def test_race_two_pods_place_at_once_one_wins(bench, admin_conn, monkeypatch):
 
     cid = engineer_id(admin_conn, "ERP-ENG-136")
     holder = Holding(POD_A, lambda conn: hires.record_offer(conn, cid, hires.HireFields(None, None, date(2027, 1, 4)),
-                                                            NoHcmDirectory(), silico_approval(), locks_candidate=True))
+                                                            NoHcmDirectory(), locks_candidate=True))
     t, out = web_in_thread(monkeypatch, "silico_pod_b", lambda c: place(c, cid))
     assert_waits_on(admin_conn, holder)
     finish(holder, t, out)

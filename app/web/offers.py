@@ -260,13 +260,12 @@ def send_offer_route(request: Request, offer_id: str, persona: Viewer):
 @router.post("/offers/{offer_id}/accept", status_code=303, summary="Accept a sent offer and create one hire via hires core")
 def accept_offer_route(request: Request, offer_id: str, persona: Viewer, national_id: str = Form("")):
     _require_recruiter(persona)
-    approval = tenant_config.adapter(persona.tenant_id, "approval")
     directory = tenant_config.adapter(persona.tenant_id, "hcm_directory")
     names = tenant_config.message_names(persona.tenant_id)
     with tenant_tx(persona) as conn:
         try:
             res = offers.accept(
-                conn, approval, directory, offer_id,
+                conn, directory, offer_id,
                 national_id=national_id or None,
                 locks_candidate=tenant_config.locks_candidate(persona.tenant_id),
             )

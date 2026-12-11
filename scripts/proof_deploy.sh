@@ -3,13 +3,14 @@
 # the dev stack up (scripts/fullapp_up.sh):
 #   scripts/proof_deploy.sh
 #
-# It RESETS the demo database several times and swaps the dev stack for the prod override and back. On exit, pass or fail,
-# the prod override is stopped, the dev stack is started again and reseeded. Nothing is written into the checkout: the
-# throwaway .env.prod (random values, Caddy's internal certificates) lives in a temp folder and is deleted at the end.
+# It never touches the dev database (FIX-07, Hoang Dec 12): everything runs in its own Compose project, ats-deployproof,
+# with its own volumes and freshly generated random secrets (no placeholder, no dev default: prod refuses those). The dev
+# stack is only stopped while the proof holds :8000 and the host's 80/443, and started again unchanged. On exit, pass,
+# fail or Ctrl-C, the throwaway project is removed with its volumes (down -v) and its env file deleted.
 # Both real hostnames are sent to 127.0.0.1 with curl --resolve, so no /etc/hosts change is needed.
 #
-#   1. demo_activity.sh on the dev stack (from the host), and inside the prod network (demo_reset.sh --with-activity):
-#      /impact shows the same tiles and figures (timestamps and ms timings aside).
+#   1. demo_activity.sh on a dev-mode throwaway stack (from the host), and inside the prod network (demo_reset.sh
+#      --with-activity): /impact shows the same tiles and figures (timestamps and ms timings aside).
 #   2. The password: every path but a guest's answers 401 without it, on both names; http -> https.
 #   3. The persona cookie: Domain=prats.uspark.space, Secure; the sims' page needs it.
 #   4. Guests: /g/<valid token> works with no password, through to the decision form; /g/<random> -> 404.
@@ -18,33 +19,34 @@
 # Bash 3.2 (macOS) compatible. Prints codes and counts, never a password, token or value.
 set -uo pipefail
 cd "$(dirname "$0")/.."
-source scripts/fullapp_env.sh  # the ats-fullapp project, explicitly; refuses if main's stack runs
+source scripts/fullapp_env.sh  # refuses if main's stack runs; the dev project stays ats-fullapp
 
+DP=ats-deployproof  # the throwaway project: never the dev one
 T=$(mktemp -d); FAILS=0; PASSES=0
 export ENV_FILE="$T/env.prod"
-PROD=(docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file "$ENV_FILE")
+DEV=(docker compose -p "$DP" -f docker-compose.yml --env-file "$ENV_FILE")
+PROD=(docker compose -p "$DP" -f docker-compose.yml -f docker-compose.prod.yml --env-file "$ENV_FILE")
 A=https://prats.uspark.space; SM=https://sims.prats.uspark.space
 R=(-k --resolve prats.uspark.space:443:127.0.0.1 --resolve sims.prats.uspark.space:443:127.0.0.1 --resolve prats.uspark.space:80:127.0.0.1)
 check() { if [ "$2" == "$3" ]; then echo "  PASS  $1 (= $3)"; PASSES=$((PASSES+1)); else echo "  FAIL  $1: expected $2, got $3"; FAILS=$((FAILS+1)); fi; }
 c() { curl -s "${R[@]}" -o /dev/null -w '%{http_code}' "$@"; }
 tiles() { grep -E '^  (cb|pa):' "$1" | sed -E 's/header\.oldest=[^ ]+ //; s/_ms=[0-9]+/_ms=N/g'; }
-back_to_dev() {
-  echo "== Back to the dev stack"
-  "${PROD[@]}" down 2>&1 | tail -1
-  scripts/fullapp_up.sh > /dev/null 2>&1
-  for _ in $(seq 1 60); do [ "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8000/healthz)" == 200 ] && break; sleep 0.5; done
-  docker compose exec -T app python -m app.seed --reset | tail -1
+teardown() {
+  echo "== Remove the throwaway project ($DP, with its volumes); start the dev stack again"
+  "${PROD[@]}" down -v --remove-orphans 2>&1 | tail -1
   rm -rf "$T"
+  docker compose -p ats-fullapp start > /dev/null 2>&1
+  for _ in $(seq 1 60); do [ "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8000/healthz)" == 200 ] && break; sleep 0.5; done
 }
-trap back_to_dev EXIT
+trap teardown EXIT
+trap 'exit 130' INT TERM  # Ctrl-C: exit, so the EXIT trap tears down
 
-echo "== A throwaway env file"
+echo "== A throwaway env file (random secrets, the superuser's too: a fresh volume)"
 PW=$(openssl rand -hex 12)
 HASH=$(docker run --rm caddy:2.11.1-alpine caddy hash-password --plaintext "$PW")
 {
-  echo "POSTGRES_PASSWORD='${POSTGRES_PASSWORD:-postgres_dev_only}'"  # fixed when the volume was made: keep the dev one
-  for v in APP_DB_PASSWORD SIM_DB_PASSWORD WORKER_DB_PASSWORD INTEGRATION_DB_PASSWORD GUEST_DB_PASSWORD MASKER_DB_PASSWORD \
-           BRANCH_APPROVER_DB_PASSWORD RISK_APPROVER_DB_PASSWORD PANELIST_1_DB_PASSWORD PANELIST_2_DB_PASSWORD \
+  for v in POSTGRES_PASSWORD APP_DB_PASSWORD SIM_DB_PASSWORD WORKER_DB_PASSWORD INTEGRATION_DB_PASSWORD GUEST_DB_PASSWORD \
+           MASKER_DB_PASSWORD BRANCH_APPROVER_DB_PASSWORD RISK_APPROVER_DB_PASSWORD PANELIST_1_DB_PASSWORD PANELIST_2_DB_PASSWORD \
            ERASER_DB_PASSWORD DEV_JWT_SECRET GUEST_JWT_SECRET \
            PEOPLECORE_API_KEY BENCH_ERP_WEBHOOK_SECRET BENCH_ERP_EVENTS_SECRET; do
     echo "$v='$(openssl rand -hex 16)'"
@@ -54,22 +56,31 @@ HASH=$(docker run --rm caddy:2.11.1-alpine caddy hash-password --plaintext "$PW"
 } > "$ENV_FILE"
 check "env file has every variable the override needs" 0 "$("${PROD[@]}" config -q > /dev/null 2>&1; echo $?)"
 
-echo "== 1a. demo_activity.sh on the dev stack, from the host"
-docker compose exec -T app python -m app.seed --reset | tail -1
-scripts/demo_activity.sh > "$T/dev.txt" 2>&1
+echo "== Stop the dev stack (unchanged, started again at the end); a leftover throwaway project is removed first"
+"${PROD[@]}" down -v --remove-orphans > /dev/null 2>&1
+docker compose -p ats-fullapp stop 2>&1 | tail -1
+"${DEV[@]}" up --build -d > "$T/dev-up.txt" 2>&1 || { cat "$T/dev-up.txt"; exit 1; }
+for _ in $(seq 1 120); do [ "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8000/healthz)" == 200 ] && break; sleep 0.5; done
+check "the throwaway dev-mode stack answers" 200 "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8000/healthz)"
+
+echo "== 1a. demo_activity.sh on the dev-mode throwaway stack, from the host"
+"${DEV[@]}" exec -T app python -m app.seed --reset | tail -1  # the throwaway DB, reset as demo_reset.sh does in 1b
+DEMO_PROJECT="$DP" scripts/demo_activity.sh > "$T/dev.txt" 2>&1
+grep -v '^  ' "$T/dev.txt" | tail -3  # why, if it stopped early (codes and counts only)
 check "demo_activity (dev) finished" 1 "$(grep -c '^demo_activity: done' "$T/dev.txt")"
 
-echo "== Swap to the prod override"
-docker compose down 2>&1 | tail -1
+echo "== Swap to the prod override (same throwaway project and volume)"
+"${DEV[@]}" down 2>&1 | tail -1
 "${PROD[@]}" up --build -d > "$T/up.txt" 2>&1 || { cat "$T/up.txt"; exit 1; }
 for _ in $(seq 1 60); do [ "$(c -u "demo:$PW" $A/login)" == 200 ] && break; sleep 0.5; done
 check "the app answers through Caddy" 200 "$(c -u "demo:$PW" $A/login)"
 
 echo "== 1b. demo_reset.sh --with-activity (demo_activity.sh inside the compose network)"
-scripts/demo_reset.sh --with-activity > "$T/prod.txt" 2>&1
+DEMO_PROJECT="$DP" scripts/demo_reset.sh --with-activity > "$T/prod.txt" 2>&1
 check "demo_reset reseeded" 1 "$(grep -c "^seed loaded: {'candidates': 56" "$T/prod.txt")"
 check "demo_activity (in network) finished" 1 "$(grep -c '^demo_activity: done' "$T/prod.txt")"
 check "/impact: same tiles both ways (lines that differ)" 0 "$(diff <(tiles "$T/dev.txt") <(tiles "$T/prod.txt") | grep -c '^[<>]')"
+diff <(tiles "$T/dev.txt") <(tiles "$T/prod.txt") | grep '^[<>]' | head -8  # figures only: what differs, if anything
 check "/impact: Carbon Bank tiles with no events" "none" "$(sed -n 's/^  cb: tiles with no events yet: //p' "$T/prod.txt")"
 
 echo "== 2. The password"
@@ -91,7 +102,7 @@ check "Bench ERP page, password + persona" 200 "$(c -u "demo:$PW" -b "$P" $SM/si
 
 echo "== 4. Guests"
 SL=$(curl -s "${R[@]}" -u "demo:$PW" -b "$P" -o /dev/null -w '%{redirect_url}' -d title=proof-deploy $A/shortlists)
-CID=$(docker compose exec -T db psql -U postgres -d pragmati -tAc "select id from candidates where tenant_id = 'carbon_bank' and confidentiality_tier = 'standard' order by id limit 1")
+CID=$("${PROD[@]}" exec -T db psql -U postgres -d pragmati -tAc "select id from candidates where tenant_id = 'carbon_bank' and confidentiality_tier = 'standard' order by id limit 1")
 check "recruiter adds a candidate" 303 "$(c -u "demo:$PW" -b "$P" -d "candidate_id=$CID" "$SL/items")"
 LINK=$(curl -s "${R[@]}" -u "demo:$PW" -b "$P" -d reviewer_label=proof -d lifetime=24h "$SL/links" | grep -o 'https://prats.uspark.space/g/[A-Za-z0-9._-]*' | head -1)
 check "guest link is https on the app's name" 1 "$(echo "$LINK" | grep -c '^https://prats.uspark.space/g/')"

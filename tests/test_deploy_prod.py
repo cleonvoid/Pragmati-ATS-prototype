@@ -6,6 +6,12 @@ import pytest
 from conftest import FAKE_KEY
 from test_standin_scorer import worker_output
 
+# Real-looking values for every secret, so prod's placeholder check (FIX-07) passes and the check under test is the one that fires.
+def strong() -> dict:
+    from app import settings
+
+    return {name: f"proof-{n:02d}-a8f3c1d9e07b5264" for n, name in enumerate(settings.SECRET_ENV)}
+
 
 @pytest.mark.parametrize("live, key", [("1", FAKE_KEY), ("0", FAKE_KEY), ("1", "")])
 def test_deploy_prod_refuses_live_flag_or_key(monkeypatch, live, key):
@@ -34,9 +40,9 @@ def test_deploy_dev_keeps_the_key(monkeypatch):
 
 
 def test_deploy_prod_worker_refuses_to_start(fresh_db):
-    code, out = worker_output({"DEPLOY_ENV": "prod", "AI_SCORING_LIVE": "0", "OPENROUTER_API_KEY": FAKE_KEY})
+    code, out = worker_output({**strong(), "DEPLOY_ENV": "prod", "AI_SCORING_LIVE": "0", "OPENROUTER_API_KEY": FAKE_KEY})
     assert code == 2, f"exit {code}: {out[-300:]}"
-    assert "refusing to start: DEPLOY_ENV=prod" in out
+    assert "refusing to start: DEPLOY_ENV=prod" in out and "placeholder" not in out, "the key, not a placeholder, refused it"
     assert FAKE_KEY not in out
 
 
@@ -44,11 +50,14 @@ def test_deploy_prod_app_refuses_to_start(seeded_db, monkeypatch):
     from fastapi.testclient import TestClient
 
     from app.main import app
+    for name, value in strong().items():
+        monkeypatch.setenv(name, value)
     monkeypatch.setenv("DEPLOY_ENV", "prod")
     monkeypatch.setenv("OPENROUTER_API_KEY", FAKE_KEY)
-    with pytest.raises(RuntimeError, match="DEPLOY_ENV=prod"):
+    with pytest.raises(RuntimeError, match="DEPLOY_ENV=prod") as refused:
         with TestClient(app):
             pass
+    assert "placeholder" not in str(refused.value), "the key, not a placeholder, refused it"
 
 
 def test_deploy_cookie_domain_and_secure(client, monkeypatch):

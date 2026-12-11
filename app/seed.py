@@ -253,6 +253,9 @@ def reset_hires() -> None:
             if len(found) != 1:
                 raise SystemExit("reset-hires: the seeded pool people are not in the database (run --reset first)")
             pool_ids.append(found[0][0])
+        if conn.execute("select 1 from offers where tenant_id = 'carbon_bank' and hire_id is not null limit 1").fetchone():
+            raise SystemExit("reset-hires: an accepted Carbon Bank offer points at a hire; run --reset instead "
+                             "(it wipes everything)")  # FIX-07: the offer's foreign key would fail the delete
         # Carbon Bank only: a hire's outbox row, then the hires; the PeopleCore simulator's workers that came from a
         # hand-off (hire_ref set; only Carbon Bank hands off to PeopleCore).
         outbox = conn.execute(

@@ -127,7 +127,8 @@ cp .env.prod.example .env.prod
 chmod 600 .env.prod
 ~~~
 
-Then open it (`nano .env.prod`) and replace every `change-me` with its own random value. Make one with:
+Then open it (`nano .env.prod`) and replace every `change-me` with its own random value (the app and the worker refuse to
+start while any secret is still `change-me`, empty or a dev default: FIX-07). Make one with:
 
 ~~~bash
 openssl rand -hex 24
@@ -340,13 +341,18 @@ nothing.
 - **Faults (row 16) are global** and every reset clears them (`demo_reset.sh` and `--reset-hires` too).
 - **Live AI mode is impossible here on purpose.** `refusing to start: DEPLOY_ENV=prod allows the stand-in or sim, never live` in the
   worker's or app's log means an AI flag or key got into the environment: remove it from `.env.prod` and the shell.
+- **Placeholder secrets are refused.** `refusing to start: DEPLOY_ENV=prod with placeholder secrets: <NAMES>` in the
+  worker's or app's log: those variables in `.env.prod` are still `change-me`, empty or a dev default. Set real values
+  (section 2) and start again; the message names the variables, never a value.
 
 ## How this is tested: `scripts/proof_deploy.sh`
 
-Run on the Mac with the dev stack up (it is the last proof in `scripts/run_proofs.sh`). It swaps the dev stack for this
-override with a throwaway env file in a temp folder (Caddy's `local_certs`, both real names sent to 127.0.0.1 by
-`curl --resolve`), checks, and on exit puts the dev stack back with a fresh seed. It checks:
-- `demo_activity.sh` from the host on the dev stack and inside the prod network give the same `/impact` tiles.
+Run on the Mac with the dev stack up (it is the last proof in `scripts/run_proofs.sh`). It never touches the dev database
+(FIX-07): it runs in its own Compose project, `ats-deployproof`, with its own volumes and freshly generated random secrets
+(the superuser's too; no placeholder, no dev default), in a temp folder (Caddy's `local_certs`, both real names sent to
+127.0.0.1 by `curl --resolve`). The dev stack is only stopped while the proof holds :8000 and 80/443, and started again
+unchanged. On exit (pass, fail or Ctrl-C) it removes `ats-deployproof` with `down -v`. It checks:
+- `demo_activity.sh` from the host on a dev-mode throwaway stack and inside the prod network give the same `/impact` tiles.
 - No password or a wrong one: `401` on both names (Caddy's challenge), `http://` → `308`. Ports 8000 and 8001 refused.
 - The cookie: `Domain=prats.uspark.space`, `Secure`, `HttpOnly`. The sims need the password and a persona.
 - A guest link: `https://prats.uspark.space/g/…`; with no password, the link, the list, an item, the stylesheet and the

@@ -144,9 +144,7 @@ def queue_fix(conn: psycopg.Connection, job_id: str, row_id: str, typed: dict) -
     row = dict(zip(("id", "row_no", "status", "reason", "raw", "edited"), found[:6]))
 
     base = row["edited"] or row["raw"]
-    if not set(typed) <= set(base):
-        raise ValueError("a fix may only change fields the row already has")
-    edited = {**base, **typed}
+    edited = {**base, **typed}  # typed holds only the board's editable fields (boards.typed_from_form), even ones the row lacked
 
     # The status is checked here, in the update, and nowhere before it: this one statement decides who wins.
     queued = conn.execute(

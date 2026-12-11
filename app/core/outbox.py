@@ -89,7 +89,7 @@ def enqueue(conn: psycopg.Connection, kind: str, idempotency_key: str, payload: 
         """
         insert into outbox (tenant_id, kind, idempotency_key, payload)
         values (nullif(current_setting('app.tenant_id', true), ''), %s, %s, %s)
-        on conflict (idempotency_key) do nothing
+        on conflict (tenant_id, idempotency_key) do nothing
         returning id
         """,
         (kind, idempotency_key, Jsonb(payload)),
@@ -182,29 +182,31 @@ def hold(conn: psycopg.Connection, outbox_id: str, seconds: float) -> None:
         update outbox
            set status = 'held', attempts = greatest(attempts - 1, 0),
                next_try_at = now() + %s * interval '1 second', updated_at = now()
-         where id = %s
+         where id = %s and status in ('pending', 'held')
         """,
         (seconds, outbox_id),
-    )
+    )  # FIX-07: a row another worker finished (or marked dead) stays as it is
 
 
 def finish(conn: psycopg.Connection, outbox_id: str) -> None:
-    conn.execute("update outbox set status = 'done', updated_at = now() where id = %s", (outbox_id,))
+    conn.execute("update outbox set status = 'done', updated_at = now() where id = %s and status in ('pending', 'held')",
+                 (outbox_id,))  # FIX-07: never over a row another worker marked dead
 
 
 def record_failure(conn: psycopg.Connection, outbox_id: str, error_code: str, give_up: bool = False) -> str:
     """Step 3. Keep the error code (a class name, never a message). The row goes dead after MAX_ATTEMPTS,
-    or at once with give_up. Returns the row's status afterwards: 'pending' (will retry) or 'dead'."""
+    or at once with give_up. The wait for the next try starts now (FIX-07: a slow try must not use it up). Returns the row's status afterwards: 'pending' (will retry) or 'dead'."""
     return conn.execute(
         """
         update outbox
            set last_error = %s,
                status = case when %s or attempts >= %s then 'dead' else status end,
+               next_try_at = now() + coalesce((%s::int[])[attempts], %s) * interval '1 second',
                updated_at = now()
          where id = %s
         returning status
         """,
-        (error_code, give_up, MAX_ATTEMPTS, outbox_id),
+        (error_code, give_up, MAX_ATTEMPTS, list(BACKOFF), BACKOFF[-1], outbox_id),
     ).fetchone()[0]
 
 

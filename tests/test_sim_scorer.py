@@ -96,9 +96,19 @@ def test_sim_scorer_bad_mode_app_refuses_to_start(seeded_db, monkeypatch, change
             pass
 
 
-def test_sim_scorer_prod_worker_starts_in_sim_mode(fresh_db):
-    code, out = worker_output({"DEPLOY_ENV": "prod", "AI_SCORING": "sim", "AI_SCORING_LIVE": "0"}, drop=("OPENROUTER_API_KEY",))
-    assert code == 0, f"exit {code}: {out[-300:]}"
+def test_sim_scorer_prod_worker_starts_in_sim_mode(monkeypatch):
+    """The worker's start-up checks, in its order (app/worker.py main): prod with real secrets and AI_SCORING=sim passes
+    both and gets the SimScorer. In-process since FIX-07: a prod worker refuses this suite's dev DB passwords (placeholders),
+    and real ones would not connect to the test DB."""
+    from app import settings
+    from app.adapters import scoring
+
+    for n, name in enumerate(settings.SECRET_ENV):
+        monkeypatch.setenv(name, f"proof-{n:02d}-a8f3c1d9e07b5264")
+    env(monkeypatch, DEPLOY_ENV="prod", AI_SCORING="sim", AI_SCORING_LIVE="0")
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    settings.refuse_placeholder_secrets()
+    assert type(scoring.select()).__name__ == "SimScorer"
 
 
 # AC-16-02 -------------------------------------------------------------------------------------------------------------

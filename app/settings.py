@@ -217,6 +217,30 @@ def secret(env_name: str) -> str | None:
     return os.environ.get(env_name) or None
 
 
+# Every secret the app and the worker read (docker-compose.prod.yml x-secrets and x-eraser): prod refuses a placeholder.
+SECRET_ENV = (
+    "POSTGRES_PASSWORD", "APP_DB_PASSWORD", "SIM_DB_PASSWORD", "WORKER_DB_PASSWORD", "INTEGRATION_DB_PASSWORD",
+    "GUEST_DB_PASSWORD", "MASKER_DB_PASSWORD", "ERASER_DB_PASSWORD", "BRANCH_APPROVER_DB_PASSWORD",
+    "RISK_APPROVER_DB_PASSWORD", "PANELIST_1_DB_PASSWORD", "PANELIST_2_DB_PASSWORD", "DEV_JWT_SECRET", "GUEST_JWT_SECRET",
+    "PEOPLECORE_API_KEY", "BENCH_ERP_WEBHOOK_SECRET", "BENCH_ERP_EVENTS_SECRET",
+)
+
+
+def refuse_placeholder_secrets() -> None:
+    """In prod (FIX-07), a secret left empty, as .env.prod.example's placeholder or as a dev default (docker-compose.yml's
+    "…dev_only" / "dev-only…") stops the app and the worker from starting. The message names the variables, never a value."""
+    if not is_prod():
+        return
+    bad = [name for name in SECRET_ENV if _placeholder(os.environ.get(name, ""))]
+    if bad:
+        raise RuntimeError(f"DEPLOY_ENV=prod with placeholder secrets: {', '.join(bad)} (set real values in .env.prod)")
+
+
+def _placeholder(value: str) -> bool:
+    v = value.strip().lower()
+    return v in ("", "change-me", "changeme") or "dev_only" in v or "dev-only" in v
+
+
 def is_prod() -> bool:
     """Only docker-compose.prod.yml sets DEPLOY_ENV=prod (the hosted demo): stand-in scoring only."""
     return os.environ.get("DEPLOY_ENV") == "prod"

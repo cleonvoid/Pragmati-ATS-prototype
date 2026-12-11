@@ -15,5 +15,3 @@ class MatrixApproval:
     def step_for(self, role: str) -> str | None:
         return self.STEPS.get(role)
 
-    def is_approved(self, tenant_id: str, subject_id: str) -> bool:
-        return True  # hires: unchanged until row 12 (SPEC-10 Q2)
