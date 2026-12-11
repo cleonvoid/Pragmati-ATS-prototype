@@ -133,5 +133,5 @@ def test_cross_pod_import_cannot_link_another_pods_posting(fresh_db, admin_conn,
             "select s.source_tag, s.posting_id from candidates c join candidate_sources s on s.candidate_id = c.id "
             "where c.full_name = 'Vo Pod B Import'"
         ).fetchone()
-    assert tag == pod_a_tag
+    assert tag is None, "Pod B import must drop another pod's source_tag too"
     assert pid is None, "Pod B import must never link to Pod A's job_postings row"

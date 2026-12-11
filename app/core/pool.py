@@ -194,15 +194,18 @@ def _known_contacts(conn, candidate_id) -> tuple[set[str], set[str]]:
 
 
 def _add_source(conn, job, candidate_id, row, email_norm, phone_norm) -> None:
-    tag = row.get("source_tag") or job.source_tag
+    raw_tag = row.get("source_tag") or job.source_tag
+    tag = None
     posting_id = None
-    if tag and job.uploaded_by_pod:
-        # Scope lookup to the uploading pod so another pod's import can never link to this pod's posting.
+    if raw_tag and job.uploaded_by_pod:
+        # Scope lookup to the uploading pod; drop the tag completely if no posting in this pod matches
+        # so another pod's requisition prefix never lands on this pod's candidate_sources row.
         found = conn.execute(
             "select id::text from job_postings where source_tag = %s and pod_id = %s",
-            (tag, job.uploaded_by_pod),
+            (raw_tag, job.uploaded_by_pod),
         ).fetchone()
-        posting_id = found[0] if found else None
+        if found is not None:
+            tag, posting_id = raw_tag, found[0]
     conn.execute(
         """
         insert into candidate_sources
