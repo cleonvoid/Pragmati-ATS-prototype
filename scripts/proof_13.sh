@@ -59,7 +59,9 @@ check "public GET /careers/carbon_bank (no cookie): 200, role shown, 0 pod id, 0
 check "public GET /careers/unknown_tenant: 404" 404 "$(code "$BASE/careers/unknown_tenant")"
 
 echo "== 3. Tenant channel config, pod isolation, approver & delivery lead refusals (AC-13-03, AC-13-07)"
-SI_REQ=$(sql "select id::text from requisitions where tenant_id = 'silico' and pod_id = 'pod-a' and status = 'open' limit 1")
+curl -s -o /dev/null -b "$J/pa" -d "pod_id=pod-a" -d "title=Proof 13 Silico Go" -d "headcount=1" "$SIMS/sim/bench-erp/seats"
+check "Bench ERP opens Silico Pod A requisition" 1 "$(wait_sql 1 15 "select count(*) from requisitions where tenant_id = 'silico' and pod_id = 'pod-a' and title = 'Proof 13 Silico Go' and status = 'open'")"
+SI_REQ=$(sql "select id::text from requisitions where tenant_id = 'silico' and pod_id = 'pod-a' and title = 'Proof 13 Silico Go' and status = 'open' limit 1")
 check "Silico Pod A posting to unconfigured itviec: 422" 422 "$(code -b "$J/pa" -d channels=itviec "$BASE/requisitions/$SI_REQ/postings")"
 check "Silico Pod A posting to linkedin + careers: 303" 303 "$(code -b "$J/pa" -d channels=linkedin -d channels=careers "$BASE/requisitions/$SI_REQ/postings")"
 check "worker delivers 2 Silico postings" 2 "$(wait_sql 2 15 "select count(*) from job_postings where requisition_id = '$SI_REQ' and status = 'live'")"
@@ -114,15 +116,16 @@ check "closed role gone from public /careers/carbon_bank" 0 "$(grep -c 'Proof 13
 check "posting closed requisition refused: 409" 409 "$(code -b "$J/cb" -d channels=itviec "$BASE/requisitions/$CB_REQ/postings")"
 
 echo "== 7. Zero PII in events and outbox payloads (AC-13-08)"
-PII_HITS=$(docker compose exec -T app python -c "
+PII_HITS=$(docker compose exec -T app python - <<'PY'
+import sys
+sys.path.insert(0, "tests")
 import psycopg
 from app import settings
-from tests import pii_scan
+import pii_scan
 with psycopg.connect(settings.admin_dsn()) as conn:
-    vals = pii_scan.collect_values(conn)
-    hits = pii_scan.scan_tables(conn, vals)
-print(len(hits))
-")
+    print(len(pii_scan.find_pii(conn)))
+PY
+)
 check "pii_scan over events and outbox payloads" 0 "$PII_HITS"
 
 echo "== 8. Reset demo database"

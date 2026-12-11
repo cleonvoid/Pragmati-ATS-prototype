@@ -126,11 +126,13 @@ def row_from_raw(board: str, row_no: int, raw: dict) -> dict:
 
 
 def _row(row_no, raw, name, email, phone, skills, years, cv_text, external_ref, *, source_tag: str | None = None) -> dict:
-    return {
+    row = {
         "row_no": row_no, "raw": raw, "name": name, "email": email, "phone": phone,
         "skills": skills, "years": years, "cv_text": cv_text, "external_ref": external_ref,
-        "source_tag": source_tag,
     }
+    if source_tag is not None:
+        row["source_tag"] = source_tag
+    return row
 
 
 def _text(value) -> str | None:

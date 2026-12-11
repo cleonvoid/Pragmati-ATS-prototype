@@ -1,6 +1,6 @@
 # PLAN-13: Job posting to boards
 
-**Status:** Building (C-13-007) — next: lift MIGRATIONS_MAX, run full pytest, all 14 live proofs and draft PROOF-13  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
+**Status:** Proof (Dec 11, awaiting Hoang's browser checks H-13-005-1..3)  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
 **Spec:** [SPEC-13](../spec/SPEC-13.md) (approved Dec 11) · **Branch:** `feat/13-job-posting` (off `docs/readme-refresh`) · **Mode:** full workflow (Opus for DB/RLS/triggers/sims/ports/outbox/locks/core; Sonnet for web templates/proofs/docs)
 **Migration:** `db/migrations/024_job_postings.sql`. `docker-compose.yml` sets `MIGRATIONS_MAX: "023"` during build (C-13-002..C-13-006) and drops it at C-13-007 (PROOF-13).
 
@@ -36,7 +36,7 @@
 | C-13-004 | `locks.py`, `events.py`, `app/core/postings.py`, `worker.py`, import `source_tag` | AC-13-01..06, 08 | `test_postings_core`, `test_postings_import`, `test_lock_order`, `test_no_core_branching`, `test_zz_no_pii_in_events` pass | done | opus |
 | C-13-005 | Web routes (`requisitions`, `careers`, `imports`, `rest_api`), templates, route classification | AC-13-01..08 | `test_postings_web`, `test_cv_text_paths`, `test_delivery_lead`, `test_async_routes`, `test_pages_at_each_migration` pass | done | sonnet |
 | C-13-006 | `proof_13.sh`, `run_proofs.sh`, `HOW-TO.md`, `CLAUDE.md`, `ROADMAP-03.md` | AC-13-09 | `bash -n` clean; docs match implementation | done | sonnet |
-| C-13-007 | Drop `MIGRATIONS_MAX`, reset stack, full pytest, all 14 live proofs, `PROOF-13.md` | AC-13-09 | pytest 0 failed, all 14 proofs 0 FAIL, logs clean, `PROOF-13.md` drafted | todo | opus |
+| C-13-007 | Drop `MIGRATIONS_MAX`, reset stack, full pytest, all 14 live proofs, `PROOF-13.md` | AC-13-09 | pytest 0 failed, all 14 proofs 0 FAIL, logs clean, `PROOF-13.md` drafted | done | opus |
 
 ## Trace check
 - [x] Every AC has at least one card.
@@ -55,17 +55,18 @@
   Result:
 
 ## PROOF log
+Dec 11, on `feat/13-job-posting` (off `docs/readme-refresh`), `ats-fullapp` with migration `024_job_postings.sql` applied (no `MIGRATIONS_MAX`). Full suite: **1855 passed, 12 skipped, 0 failed**. All 14 live proofs **0 FAIL** (`proof_01` 61, `proof_02` 63, `proof_03` 129, `proof_05` 27, `proof_06` 37, `proof_07` 78, `proof_08` 78, `proof_09` 141, `proof_10` 113, `proof_13` 39, `proof_14` 62, `proof_15` 90, `proof_16` 63, `proof_deploy` 40). Logs: `scan_logs.py` 0 found / 0 API key prefixes; `status=500` count `0`. Detailed report: [PROOF-13.md](../proof/PROOF-13.md).
 | AC | Pass / fail | Evidence |
 | --- | --- | --- |
-| AC-13-01 | | |
-| AC-13-02 | | |
-| AC-13-03 | | |
-| AC-13-04 | | |
-| AC-13-05 | | |
-| AC-13-06 | | |
-| AC-13-07 | | |
-| AC-13-08 | | |
-| AC-13-09 | | |
+| AC-13-01 | pass | `test_postings_core.py`, `test_postings_web.py`; `proof_13.sh` §1 (pending → `409`, DB triggers refuse non-open insert & `pragmati_app` approval bypass). |
+| AC-13-02 | pass | `test_postings_core.py`, `test_postings_sim.py`, `test_postings_web.py`; `proof_13.sh` §2 (4 channels live, repeat publish & worker reruns keep 4 ads). |
+| AC-13-03 | pass | `test_postings_web.py`, `test_no_core_branching.py`, `test_adapters_no_db.py`; `proof_13.sh` §3 (Silico `linkedin`/`careers` live, `itviec` `422`). |
+| AC-13-04 | pass | `test_postings_core.py`, `test_postings_web.py`; `proof_13.sh` §6 (close → all 4 ads removed on `/sim/boards` & gone from `/careers/carbon_bank`). |
+| AC-13-05 | pass | `test_postings_core.py`, `test_postings_sim.py`; `proof_13.sh` §4 (`503` ×3 → `failed` → manual Retry → `live`, `round=2`; permanent `400` fails after 1 try). |
+| AC-13-06 | pass | `test_postings_import.py`, `test_shared_pool_import.py`; `proof_13.sh` §5 (row-level & job-level `source_tag` → `candidate_sources` + `data-source-tag`; fixtures keep `42/21/2`). |
+| AC-13-07 | pass | `test_postings_web.py`, `test_approver_role.py`, `test_delivery_lead.py`; `proof_13.sh` §2–§3 (approvers `403`/0 grants, Delivery lead `403`, other pod `404`, public `/careers/carbon_bank` 0 PII/pod IDs). |
+| AC-13-08 | pass | All 11 guard test files pass in full suite; `proof_13.sh` §7 `pii_scan` = `0`. |
+| AC-13-09 | pass (browser pending) | `proof_13.sh` (39/0), all 14 live proofs 0 FAIL, pytest 1855/12/0, `HOW-TO.md` §3.19 updated; H-13-005-1..3 awaiting Hoang. |
 
 ## Done check
 - [ ] PROOF approved by the human.
