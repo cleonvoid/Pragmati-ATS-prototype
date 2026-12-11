@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block content %}
   <h1>Requisitions</h1>
+  <p class="muted" data-page-hint>{{ ui.hint }}</p>
   {% if ai %}
     <div data-ai-screening="{{ 'on' if ai.enabled else 'paused' }}">
       AI screening: {{ 'On' if ai.enabled else 'Paused' }}
@@ -36,7 +37,7 @@
       </tbody>
     </table>
   {% else %}
-    <p class="muted">Your pod has no requisitions yet.</p>
+    <p class="muted">Your pod has no requisitions yet. {{ ui.empty_hint }}</p>
   {% endif %}
   {% if can_create %}
     <h2>New requisition</h2>

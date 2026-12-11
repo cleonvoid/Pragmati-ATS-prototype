@@ -67,6 +67,7 @@ ROUTE_CLASS = {
     ("GET", "/inspector/faults"): NONE, ("POST", "/inspector/faults"): NONE,  # row 16: a fault kind and a count
     ("POST", "/imports/sample/tricky"): NONE,  # row 16: the upload panel with the job's counts
     ("POST", "/requisitions/{requisition_id}/screenings/{run_id}/retry"): NONE,  # row 16: Retry failed CVs, ids only
+    ("POST", "/requisitions/{requisition_id}/screenings/{run_id}/results/{candidate_id}/disagree"): NONE,  # row 17: fixed reason code only
 }
 # Crawled with a random candidate id (404), so the crawl never erases the planted candidate the later routes still read.
 ERASING = {("POST", "/candidates/{candidate_id}/erase"), ("DELETE", "/v1/candidates/{candidate_id}")}
@@ -107,6 +108,7 @@ SAMPLE_FORMS = {
     "/inspector/faults": lambda p: {"kind": "none"},  # row 16: clear (404 here: the crawl runs without DEMO_INSPECTOR)
     "/imports/sample/tricky": lambda p: {},  # row 16: 404 here too
     "/requisitions/{requisition_id}/screenings/{run_id}/retry": lambda p: {},  # row 16: no form fields
+    "/requisitions/{requisition_id}/screenings/{run_id}/results/{candidate_id}/disagree": lambda p: {"reason": "other"},  # row 17
     "/sim/peoplecore/lock": lambda p: {"mode": "auto"},
     "/sim/peoplecore/api/directory/check": lambda p: {},
     "/sim/peoplecore/api/hires": lambda p: {},

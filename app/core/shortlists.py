@@ -179,8 +179,8 @@ def shortlist_view(conn, shortlist_id) -> dict:
     row = conn.execute("select id::text, title, created_at, updated_at from shortlists where id = %s", (sid,)).fetchone()
     if row is None:
         raise NotFound()
-    items = [dict(zip(("item_id", "candidate_id", "position", "full_name", "availability", "added_at"), r)) for r in conn.execute(
-        "select i.id::text, i.candidate_id::text, i.position, c.full_name, c.availability, i.added_at "
+    items = [dict(zip(("item_id", "candidate_id", "position", "full_name", "availability", "added_at", "email", "phone"), r)) for r in conn.execute(
+        "select i.id::text, i.candidate_id::text, i.position, c.full_name, c.availability, i.added_at, c.email, c.phone "
         "from shortlist_items i left join candidates c on c.id = i.candidate_id "
         "where i.shortlist_id = %s and i.removed_at is null order by i.position", (sid,))]
     links = {}

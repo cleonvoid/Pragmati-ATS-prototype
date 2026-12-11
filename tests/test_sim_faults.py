@@ -11,10 +11,11 @@ import re
 import time
 
 import httpx
+import html
 import psycopg
 import pytest
 
-from conftest import (CRITERIA, FAILED_TEXT, LOW_TEXT, PAUSED_TEXT, SIM_FAKE, SLOW_FAULT_SECONDS, admin_dsn, clear_faults, fault_state, need,
+from conftest import (CRITERIA, LOW_TEXT, PAUSED_TEXT, SIM_FAKE, SLOW_FAULT_SECONDS, admin_dsn, clear_faults, failed_text, fault_state, need,
                       run_page, run_results, run_row, run_with, run_worker, set_fault, start_run)
 
 MASKED = "Summary: [NAME], frontend developer\nReact production dashboards for logistics\nLeads code reviews weekly\n"
@@ -116,8 +117,8 @@ def test_faults_each_kind_on_a_one_cv_run(sim, client, kind, status, code, calls
     assert run_row(run_id)["finished_at"] is not None, "the run finishes with partial results"
     assert fault_state()["remaining"] == left
     assert cached == 0, "a fault answer is never cached"
-    page = run_page(client, rid, run_id).text
-    shown = {"failed": FAILED_TEXT.format(code=code), "insufficient_evidence": LOW_TEXT, "scored": 'data-status="scored"'}
+    page = html.unescape(run_page(client, rid, run_id).text)
+    shown = {"failed": failed_text(code) if status == "failed" else "", "insufficient_evidence": LOW_TEXT, "scored": 'data-status="scored"'}
     assert shown[status] in page
     poll = client.get(f"/requisitions/{rid}/screenings/{run_id}", headers={"HX-Request": "true"}).text
     assert "hx-trigger" not in poll, "a finished run stops polling"
@@ -142,7 +143,7 @@ def test_faults_low_confidence_is_not_replayed_from_the_cache(sim, client):
 def test_faults_every_failed_row_reads_the_same(code):
     from app.web.screening import status_text
 
-    assert status_text({"status": "failed", "reason_code": code, "band": None, "score": None}) == FAILED_TEXT.format(code=code)
+    assert status_text({"status": "failed", "reason_code": code, "band": None, "score": None}) == failed_text(code)
 
 
 def test_faults_insufficient_and_paused_wording():

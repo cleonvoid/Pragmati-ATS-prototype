@@ -83,6 +83,18 @@ POD_TABLES = {
         "insert into screening_results (run_id, tenant_id, pod_id, candidate_id) "
         "select r.id, %s, %s, c.id from r, (select id from candidates where tenant_id = 'silico' limit 1) c",
     ),
+    # row 17 (024): pod-private. Valid Silico Pod A run and result are made in the same statement.
+    "screening_disagreements": (
+        "pod_id",
+        "with r as (insert into screening_runs (tenant_id, pod_id, requisition_id, candidate_ids, criteria, criteria_sha256, model_code, prompt_version, candidates, started_by_role) "
+        "           select 'silico', 'pod-a', id, array[gen_random_uuid()], array['crit'], 's', 'm', 'p', 1, 'recruiter' "
+        "           from requisitions where title = 'guard parent' and pod_id = 'pod-a' returning id), "
+        "     sr as (insert into screening_results (run_id, tenant_id, pod_id, candidate_id) "
+        "            select r.id, 'silico', 'pod-a', c.id from r, (select id from candidates where tenant_id = 'silico' limit 1) c "
+        "            returning id, run_id, candidate_id) "
+        "insert into screening_disagreements (result_id, run_id, tenant_id, pod_id, candidate_id, reason, disagreed_by_role) "
+        "select sr.id, sr.run_id, %s, %s, sr.candidate_id, 'other', 'recruiter' from sr",
+    ),
 }
 
 

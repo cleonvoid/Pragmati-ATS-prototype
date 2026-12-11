@@ -36,7 +36,7 @@ from dataclasses import dataclass
 import psycopg
 from psycopg.types.json import Jsonb
 
-from app.core import placements
+from app.core import hires, placements
 from app.core.locks import lock_for_update
 from app.core.identity import normalize_email, normalize_phone
 
@@ -226,6 +226,29 @@ def _review(conn, job, row, reason, fix_of=None) -> RowResult:
 # ---------------------------------------------------------------------------------------------
 
 SEARCH_LIMIT = 100  # a prototype pool is under 100 per tenant; the cap only stops an empty search from growing forever
+_HIRE_IN_PROGRESS = hires.HIRE_IN_PROGRESS
+
+
+def _pipeline_status(has_sent_hire: bool, has_in_progress_hire: bool, availability: str | None,
+                     has_shortlist: bool, active_in_my_pod: bool, *, placement_locks_candidate: bool,
+                     podless: bool) -> str:
+    """Single highest stage for this candidate in the caller's pod (SPEC-17 FR-17-02).
+
+    When `placement_locks_candidate` is True, a past `sent` hire does not outlive a roll-off: live placement comes from
+    `availability == 'placed'`, so a rolled-off candidate returns to `in_pool` (Q2)."""
+    if podless:
+        return "placed" if availability == "placed" else "in_pool"
+    if not placement_locks_candidate and has_sent_hire:
+        return "hired"
+    if has_in_progress_hire:
+        return "offer_in_progress"
+    if availability == "placed":
+        return "placed"
+    if has_shortlist:
+        return "shortlisted"
+    if active_in_my_pod:
+        return "submitted"
+    return "in_pool"
 
 
 @dataclass(frozen=True)
@@ -242,10 +265,13 @@ class PoolHit:
     active_in_other_pods: int
     contacted_by_my_pod: bool  # a submittal of this pod with contacted_at in the last 7 days (any status)
     contacted_by_other_pod: bool  # the same for any other pod: one flag however many pods
+    pipeline_status: str = "in_pool"
+    primary_shortlist_id: str | None = None
+    restricted: bool = False
 
 
 def search(conn: psycopg.Connection, my_pod_id: str, skill: str = "", seniority: str = "",
-           availability: str = "", q: str = "") -> list[PoolHit]:
+           availability: str = "", q: str = "", *, placement_locks_candidate: bool = False) -> list[PoolHit]:
     """Candidates matching every filter that is not empty, across the WHOLE tenant: there is no pod filter on
     purpose. Row-level security supplies the tenant and hides exec_band_L9 from a recruiter. `skill` must equal one
     skill (so "Go" does not find "Django"), in any case; `q` is a part of the name, in any case.
@@ -258,7 +284,13 @@ def search(conn: psycopg.Connection, my_pod_id: str, skill: str = "", seniority:
                coalesce(bool_or(s.status = 'active' and s.pod_id = %(pod)s), false) as active_in_my_pod,
                count(distinct s.pod_id) filter (where s.status = 'active' and s.pod_id <> %(pod)s) as active_in_other_pods,
                coalesce(bool_or(s.pod_id = %(pod)s and s.contacted_at > now() - interval '7 days'), false) as contacted_by_my_pod,
-               coalesce(bool_or(s.pod_id <> %(pod)s and s.contacted_at > now() - interval '7 days'), false) as contacted_by_other_pod
+               coalesce(bool_or(s.pod_id <> %(pod)s and s.contacted_at > now() - interval '7 days'), false) as contacted_by_other_pod,
+               c.confidentiality_tier <> 'standard' as restricted,
+               exists (select 1 from hires h where h.candidate_id = c.id and h.status = 'sent') as has_sent_hire,
+               exists (select 1 from hires h where h.candidate_id = c.id and h.status = any(%(in_prog)s)) as has_in_progress_hire,
+               (select si.shortlist_id::text from shortlist_items si join shortlists sl on sl.id = si.shortlist_id
+                 where si.candidate_id = c.id and si.removed_at is null
+                 order by sl.updated_at desc, si.added_at desc limit 1) as primary_shortlist_id
           from candidates c
           left join submittals s on s.candidate_id = c.id
          where (%(skill)s = '' or exists (select 1 from unnest(c.skills) k where lower(k) = lower(%(skill)s)))
@@ -270,9 +302,17 @@ def search(conn: psycopg.Connection, my_pod_id: str, skill: str = "", seniority:
          limit %(limit)s
         """,
         {"pod": my_pod_id, "skill": skill.strip(), "seniority": seniority.strip(), "availability": availability.strip(),
-         "q": q.strip(), "limit": SEARCH_LIMIT},
+         "q": q.strip(), "limit": SEARCH_LIMIT, "in_prog": list(_HIRE_IN_PROGRESS)},
     ).fetchall()
-    return [PoolHit(str(r[0]), *r[1:]) for r in rows]
+    podless = not my_pod_id
+    out = []
+    for r in rows:
+        base, restricted, has_sent, has_in_prog, primary_sl = r[:10], r[10], r[11], r[12], r[13]
+        stage = _pipeline_status(has_sent, has_in_prog, base[4], primary_sl is not None, base[6],
+                                 placement_locks_candidate=placement_locks_candidate, podless=podless)
+        out.append(PoolHit(str(base[0]), *base[1:], pipeline_status=stage, primary_shortlist_id=primary_sl,
+                           restricted=bool(restricted)))
+    return out
 
 
 # ---------------------------------------------------------------------------------------------
@@ -303,9 +343,13 @@ class Profile:
     my_submittal_withdrawn: bool  # this pod's submittal was withdrawn (by another pod's placement)
     sources: list[dict]  # board, seen_at, email, phone: as each board gave them, oldest first
     notes: list[dict]  # this pod's notes only (RLS), newest first: body, created_at
+    pipeline_status: str = "in_pool"
+    primary_shortlist_id: str | None = None
+    restricted: bool = False
 
 
-def get_profile(conn: psycopg.Connection, candidate_id: str, my_pod_id: str) -> Profile | None:
+def get_profile(conn: psycopg.Connection, candidate_id: str, my_pod_id: str, *,
+                placement_locks_candidate: bool = False) -> Profile | None:
     """The profile, or None when the viewer can't see this candidate (missing, another tenant's, or exec_band_L9 for a
     recruiter: RLS answers all three the same way). Notes come back through the pod policy, so another pod's are not here."""
     row = conn.execute(
@@ -322,14 +366,23 @@ def get_profile(conn: psycopg.Connection, candidate_id: str, my_pod_id: str) -> 
                exists (select 1 from submittals s where s.candidate_id = c.id and s.pod_id <> %(pod)s
                           and s.contacted_at > now() - interval '7 days'),
                exists (select 1 from submittals s where s.candidate_id = c.id and s.status = 'placed' and s.pod_id = %(pod)s),
-               exists (select 1 from submittals s where s.candidate_id = c.id and s.status = 'withdrawn' and s.pod_id = %(pod)s)
+               exists (select 1 from submittals s where s.candidate_id = c.id and s.status = 'withdrawn' and s.pod_id = %(pod)s),
+               c.confidentiality_tier <> 'standard',
+               exists (select 1 from hires h where h.candidate_id = c.id and h.status = 'sent'),
+               exists (select 1 from hires h where h.candidate_id = c.id and h.status = any(%(in_prog)s)),
+               (select si.shortlist_id::text from shortlist_items si join shortlists sl on sl.id = si.shortlist_id
+                 where si.candidate_id = c.id and si.removed_at is null
+                 order by sl.updated_at desc, si.added_at desc limit 1)
           from candidates c
          where c.id = %(id)s
         """,
-        {"id": candidate_id, "pod": my_pod_id},
+        {"id": candidate_id, "pod": my_pod_id, "in_prog": list(_HIRE_IN_PROGRESS)},
     ).fetchone()
     if row is None:
         return None
+    base, restricted, has_sent, has_in_prog, primary_sl = row[:17], row[17], row[18], row[19], row[20]
+    stage = _pipeline_status(has_sent, has_in_prog, base[6], primary_sl is not None, base[11],
+                             placement_locks_candidate=placement_locks_candidate, podless=not my_pod_id)
     sources = [
         {"board": board, "seen_at": seen_at, "email": email, "phone": phone}
         for board, seen_at, email, phone in conn.execute(
@@ -346,7 +399,8 @@ def get_profile(conn: psycopg.Connection, candidate_id: str, my_pod_id: str) -> 
             (candidate_id,),
         )
     ]
-    return Profile(str(row[0]), *row[1:], sources, notes)
+    return Profile(str(base[0]), *base[1:], sources, notes, pipeline_status=stage, primary_shortlist_id=primary_sl,
+                   restricted=bool(restricted))
 
 
 def add_note(conn: psycopg.Connection, candidate_id: str, body: str) -> bool:

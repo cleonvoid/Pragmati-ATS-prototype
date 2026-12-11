@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block content %}
-  <h1>Import candidates</h1>
-  <p class="muted">Pick the board and its export, exactly as it came (ITviec: the ZIP). The file is queued at once; a worker reads it.</p>
+  <h1>Board imports</h1>
+  <p class="muted" data-page-hint>Upload job-board exports (ITviec ZIP, TopDev CSV, LinkedIn CSV). Files queue at once and deduplicate in the background.</p>
   {% include "_import_panel.html" %}
   {% if tricky %}
     {# DEMO_INSPECTOR=1 (SPEC-16 FR-16-13): 7 fake CVs (6 prompt injections, 1 disguised email), skill TrickySample. #}
@@ -11,6 +11,6 @@
   {% endif %}
   <h2>Recent jobs</h2>
   <div id="jobs">
-    {% for job in jobs %}{% include "_job_row.html" %}{% else %}<p class="muted">No imports yet.</p>{% endfor %}
+    {% for job in jobs %}{% include "_job_row.html" %}{% else %}<p class="muted">No imports yet. Pick a board above and upload an export file to get started.</p>{% endfor %}
   </div>
 {% endblock %}

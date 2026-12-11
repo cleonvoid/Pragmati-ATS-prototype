@@ -8,7 +8,8 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from app.config.tenants import PERSONAS, TENANTS, erasure_roles, masking_profile, withdrawn_banner_days, withdrawn_row_text
+from app.config.tenants import (PERSONAS, TENANTS, erasure_roles, locks_candidate, masking_profile,
+                                withdrawn_banner_days, withdrawn_row_text)
 from app.core import erasure, masking, placements, pool
 from app.core.events import emit
 from app.db.session import tenant_tx
@@ -18,6 +19,25 @@ from app.web.routes import current_persona, templates
 
 router = APIRouter(tags=["pool"])
 UNAUTH = {401: {"description": "No valid persona cookie"}}
+STATUS_LABELS = {
+    "hired": "Hired",
+    "offer_in_progress": "Offer in progress",
+    "placed": "Placed",
+    "shortlisted": "Shortlisted",
+    "submitted": "Submitted",
+    "in_pool": "In pool",
+}
+
+
+def _results_ctx(persona: Persona, hits: list[pool.PoolHit]) -> dict:
+    locks = locks_candidate(persona.tenant_id)
+    return {
+        "hits": hits,
+        "capped": len(hits) == pool.SEARCH_LIMIT,
+        "podless": not persona.pod_id,
+        "status_labels": STATUS_LABELS,
+        "view_offer_label": "View placement" if locks else "View offer",
+    }
 
 
 @router.get(
@@ -29,6 +49,7 @@ UNAUTH = {401: {"description": "No valid persona cookie"}}
 def pool_page(request: Request, persona: Annotated[Persona, Depends(current_persona)]):
     # Row 06: the withdrawn banner is rendered here, on page load. The window comes from tenant config only; this route
     # takes no parameter, so nothing in the request can change it (or the pod: that is the session's app.pod_id).
+    # Row 17: #pool-results auto-loads via htmx (GET /pool/results?initial=1) so /pool itself keeps row 06's zero-id HTML.
     days = withdrawn_banner_days(persona.tenant_id)
     with tenant_tx(persona) as conn:
         recent_count, _rows, _capped = placements.withdrawn_for_my_pod(conn, days)
@@ -68,18 +89,19 @@ def pool_results(
     seniority: Annotated[str, Query()] = "",
     availability: Annotated[str, Query()] = "",
     q: Annotated[str, Query(description="Name contains")] = "",
+    initial: Annotated[str, Query()] = "",
 ):
     started = time.perf_counter()
+    locks = locks_candidate(persona.tenant_id)
     with tenant_tx(persona) as conn:
-        hits = pool.search(conn, persona.pod_id, skill, seniority, availability, q)
+        hits = pool.search(conn, persona.pod_id, skill, seniority, availability, q, placement_locks_candidate=locks)
         latency_ms = round((time.perf_counter() - started) * 1000)
         # pods_covered: how many pods the search spans (the tenant's pod list). Read here, in the web layer,
-        # so the core never looks at which client this is.
-        emit(conn, "pool_search", "search_form",
-             {"latency_ms": latency_ms, "pods_covered": len(TENANTS[persona.tenant_id]["pods"]), "results": len(hits)})
-    return templates.TemplateResponse(
-        request, "_pool_results.html", {"hits": hits, "capped": len(hits) == pool.SEARCH_LIMIT, "podless": not persona.pod_id}
-    )
+        # so the core never looks at which client this is. Initial auto-load (initial=1) writes no synthetic search event.
+        if initial != "1":
+            emit(conn, "pool_search", "search_form",
+                 {"latency_ms": latency_ms, "pods_covered": len(TENANTS[persona.tenant_id]["pods"]), "results": len(hits)})
+    return templates.TemplateResponse(request, "_pool_results.html", _results_ctx(persona, hits))
 
 
 def as_uuid(text: str) -> str | None:
@@ -115,8 +137,9 @@ def profile_page(request: Request, candidate_id: str, persona: Annotated[Persona
     cid = as_uuid(candidate_id)
     if cid is None:
         return missing_page(request, persona)
+    locks = locks_candidate(persona.tenant_id)
     with tenant_tx(persona) as conn:
-        found = pool.get_profile(conn, cid, persona.pod_id)
+        found = pool.get_profile(conn, cid, persona.pod_id, placement_locks_candidate=locks)
         # None for a tenant without hires, and for a pod-less persona (row 14): hires are pod-private, it records none
         offer = hires_web.offer_context(conn, persona, cid) if found is not None and persona.pod_id else None
         journey = hires_web.journey(conn, persona, cid) if found is not None and persona.pod_id else None
@@ -129,7 +152,7 @@ def profile_page(request: Request, candidate_id: str, persona: Annotated[Persona
     return templates.TemplateResponse(
         request, "candidate.html",
         {"persona": persona, "personas": PERSONAS, "p": found, "offer": offer, "journey": journey, "tab": tab,
-         "multi_pod": len(TENANTS[persona.tenant_id]["pods"]) > 1,
+         "multi_pod": len(TENANTS[persona.tenant_id]["pods"]) > 1, "status_labels": STATUS_LABELS,
          # row 14: the button only for an erasing role, and never on a client system's own record (always refused)
          "can_erase": persona.role in erasure_roles(persona.tenant_id)
                       and all(s["board"] in erasure.ERASABLE_SOURCES for s in found.sources)},

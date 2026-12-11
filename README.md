@@ -22,6 +22,7 @@ Both clients run on one shared, client-neutral core (`app/core/`). Every client 
 - **AI screening** (`full-app`, `release/final`) — Worker-run screening against up to 8 requisition criteria on masked CV text only, with document-hash caching, quote checks, and a database-enforced spend cap.
 - **Erasure and retention** (`full-app`, `release/final`) — Carbon Bank HR exec and Silico Delivery lead can erase unhired, non-Bench-managed candidates while keeping `events` append-only and PII-free; a daily worker sweep erases inactive records after 365 days without consent or 730 days with consent.
 - **Demo controls** (`full-app`, `release/final`) — Per-tenant DB-enforced AI kill-switch, optional FDE Inspector drawer (`DEMO_INSPECTOR=1`), injectable fake-model faults with Retry (`AI_SCORING=sim`), a 7-CV tricky sample (6 prompt-injection, 1 withheld for leftover email), plus the live Event console and `/impact` panel (console and `/impact` are on `main` too).
+- **First-look UX** (`full-app`) — "Start here" landing page with persona tasks, pipeline status and next action on Pool and Candidate, "Not given by the board" for blank fields, contacts with Copy on internal shortlists (never on guest pages), one-click "Share with client" link, plain-English screening failures, and "Disagree with this score" with fixed reasons.
 
 ## Architecture and database roles
 
@@ -111,7 +112,7 @@ Run from the repo root with the `ats-fullapp` stack up. Tests use a separate `pr
 docker compose -p ats-fullapp exec app pytest   # full test suite (about 7.5 min)
 scripts/smoke_00.sh                             # quick health, worker heartbeat, and seed check (about 7 s)
 scripts/fullapp_mode.sh proof                   # required if .env sets DEMO_INSPECTOR=1 or AI_SCORING=sim
-scripts/run_proofs.sh                           # all 13 live proof scripts (about 10 min); pass numbers for a subset, e.g. 07 09
+scripts/run_proofs.sh                           # all 14 live proof scripts (about 11 min); pass numbers for a subset, e.g. 07 09
 scripts/fullapp_mode.sh demo                    # switch back to sim scorer + inspector afterwards
 ```
 
@@ -119,8 +120,8 @@ scripts/fullapp_mode.sh demo                    # switch back to sim scorer + in
 
 | Suite | Result | Source |
 | --- | --- | --- |
-| Full pytest suite (`full-app`) | **1826 passed, 12 skipped, 0 failed** (12 skipped = deferred dashboard tests) | `docs/guide/HOW-TO.md` |
-| All 13 proof scripts (`full-app`) | **0 FAIL** across all 13 — PASS lines: `01` (61), `02` (63), `03` (129, includes `02`), `05` (27), `06` (37), `07` (78), `08` (78), `09` (141), `10` (113), `14` (62), `15` (90), `16` (63), `deploy` (40) | `docs/guide/HOW-TO.md`, `docs/fix/FIX-05.md` |
+| Full pytest suite (`full-app`) | **1858 passed, 12 skipped, 0 failed** (12 skipped = deferred dashboard tests) | `docs/guide/HOW-TO.md` |
+| All 14 proof scripts (`full-app`) | **0 FAIL** across all 14 — PASS lines: `01` (61), `02` (63), `03` (129, includes `02`), `05` (27), `06` (37), `07` (78), `08` (78), `09` (141), `10` (113), `14` (62), `15` (90), `17` (30), `16` (63), `deploy` (40) | `docs/guide/HOW-TO.md`, `docs/fix/FIX-05.md` |
 | Frozen `main` (`week3-submission`) | **768 passed** in 124 s; proofs `01`, `03` (includes `02`), `05`, `06`, `07` all PASS | `docs/guide/HOW-TO.md` |
 
 ## Where to read more

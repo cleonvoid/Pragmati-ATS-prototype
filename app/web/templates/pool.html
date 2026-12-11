@@ -6,7 +6,7 @@
   {% if withdrawn_count %}
     <p class="callout amber" data-withdrawn-banner data-count="{{ withdrawn_count }}">{{ withdrawn_count }} of your pod's submittals were withdrawn in the last {{ withdrawn_days }} days → <a href="/pool/withdrawn">view</a></p>
   {% endif %}
-  <p class="muted">One search covers every pod in your organisation. Leave a box empty to ignore it.</p>
+  <p class="muted" data-page-hint>One search covers every pod in your organisation. Check each candidate's stage and take the next step.</p>
   {# htmx 4: the form fires the request, so hx-get / hx-target sit on the form itself (no inheritance). #}
   <form id="pool-search" class="search-bar" hx-get="/pool/results" hx-target="#pool-results" hx-trigger="submit">
     <label class="grow">Skill <input name="skill" placeholder="Go"></label>
@@ -26,5 +26,5 @@
     <label class="grow">Name contains <input name="q"></label>
     <button type="submit" class="primary">Search</button>
   </form>
-  <div id="pool-results" aria-live="polite"><p class="muted">Search to see candidates.</p></div>
+  <div id="pool-results" aria-live="polite" hx-get="/pool/results?initial=1" hx-trigger="load"><p class="muted">Loading candidates…</p></div>
 {% endblock %}

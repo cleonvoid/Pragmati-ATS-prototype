@@ -14,10 +14,11 @@ import uuid
 from dataclasses import dataclass
 from decimal import Decimal
 
+import psycopg
 from psycopg.types.json import Jsonb
 
 from app.core import ai_switch, outbox, spend
-from app.core.events import emit
+from app.core.events import DISAGREE_REASONS, emit
 from app.core.leftover_check import SPOKEN_EMAIL
 from app.core.locks import lock_for_update, note_locks
 from app.core.masking import CandidateNotVisible, Withheld, mask
@@ -219,6 +220,56 @@ class Refused(Exception):
         self.code = code
 
 
+class NotFound(Exception):
+    """The run or result doesn't exist or isn't visible to this viewer."""
+
+
+DISAGREEABLE = ("scored", "insufficient_evidence")
+
+
+def disagree(conn, requisition_id: str, run_id: str, candidate_id: str, *, reason: str, actor_role: str) -> bool:
+    """Record a fixed-reason disagreement on one visible screening result (FR-17-08).
+
+    Returns True if newly recorded, False on an idempotent repeat. Raises ValueError for an invalid reason, NotFound if
+    missing/hidden (RLS) or erased while waiting on the rank-8 screening_results lock, Refused('not_disagreeable') if
+    the result is not scored or insufficient_evidence."""
+    if reason not in DISAGREE_REASONS:
+        raise ValueError("bad_reason")
+    row = conn.execute(
+        """
+        select sr.id::text, sr.status
+          from screening_results sr join screening_runs r on r.id = sr.run_id
+         where sr.run_id = %s and r.requisition_id = %s and sr.candidate_id = %s
+        """,
+        (run_id, requisition_id, candidate_id),
+    ).fetchone()
+    if row is None:
+        raise NotFound()
+    result_id, status = row
+    if status not in DISAGREEABLE:
+        raise Refused("not_disagreeable")
+    note_locks(conn, ("screening result", f"{run_id}:{candidate_id}"))
+    try:
+        inserted = conn.execute(
+            """
+            insert into screening_disagreements
+                (result_id, run_id, tenant_id, pod_id, candidate_id, reason, disagreed_by_role)
+            select sr.id, sr.run_id, sr.tenant_id, sr.pod_id, sr.candidate_id, %s, %s
+              from screening_results sr where sr.id = %s
+            on conflict (run_id, candidate_id) do nothing
+            returning id
+            """,
+            (reason, actor_role, result_id),
+        ).fetchone()
+    except psycopg.errors.ForeignKeyViolation:
+        raise NotFound() from None
+    if inserted is None:
+        return False
+    emit(conn, "screening_disagreed", "disagree_score",
+         {"run_id": run_id, "candidate_id": candidate_id, "reason": reason})
+    return True
+
+
 @dataclass(frozen=True)
 class RunPlan:
     requisition_id: str
@@ -391,10 +442,12 @@ def load_run(conn, requisition_id: str, run_id: str) -> dict | None:
     run = dict(zip([c.name for c in cur.description], row))
     cur = conn.execute(
         """
-        select candidate_id::text, status, reason_code, band, score, per_criterion, cache_hit, cost_usd, chunks,
-               flagged_lines, model_code
-          from screening_results where run_id = %s
-         order by (status <> 'scored'), band, score desc, candidate_id
+        select sr.candidate_id::text, sr.status, sr.reason_code, sr.band, sr.score, sr.per_criterion, sr.cache_hit,
+               sr.cost_usd, sr.chunks, sr.flagged_lines, sr.model_code, d.reason as disagreed_reason
+          from screening_results sr
+          left join screening_disagreements d on d.run_id = sr.run_id and d.candidate_id = sr.candidate_id
+         where sr.run_id = %s
+         order by (sr.status <> 'scored'), sr.band, sr.score desc, sr.candidate_id
         """, (run_id,))
     run["results"] = [dict(zip([c.name for c in cur.description], r)) for r in cur.fetchall()]
     return run

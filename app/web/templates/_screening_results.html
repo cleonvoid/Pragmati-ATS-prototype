@@ -11,12 +11,22 @@
   {% endif %}
   <ol>
     {% for r in run.results %}
-    <li data-result="{{ r.candidate_id }}" data-status="{{ r.status }}" data-chunks="{{ r.chunks }}"{% if r.band %} data-band="{{ r.band }}" data-score="{{ r.score }}"{% endif %}>
+    <li data-result="{{ r.candidate_id }}" data-status="{{ r.status }}" data-reason-code="{{ r.reason_code or '' }}" data-chunks="{{ r.chunks }}"{% if r.band %} data-band="{{ r.band }}" data-score="{{ r.score }}"{% endif %}>
       <a href="/candidates/{{ r.candidate_id }}">Candidate</a> · {{ r.text }}
       {% if r.cache_hit %}<span data-cache-hit>cached</span>{% endif %}
       {% if r.cost_usd %}<span data-cost>cost ${{ r.cost_usd }}</span>{% endif %}
       {% if r.flagged_lines %}<span data-flag="instructions">possible instructions in CV</span>{% endif %}
       {% if r.chunks > 1 %}<span>{{ r.chunks }} chunks</span>{% endif %}
+      {% if r.disagreed_reason %}
+        <span class="tag amber" data-disagreed="{{ r.disagreed_reason }}">Disagreed: {{ disagree_labels.get(r.disagreed_reason, r.disagreed_reason) }}</span>
+      {% elif r.status in ("scored", "insufficient_evidence") %}
+        <form method="post" action="/requisitions/{{ requisition_id }}/screenings/{{ run.id }}/results/{{ r.candidate_id }}/disagree" class="inline" data-form="disagree-score">
+          <select name="reason" aria-label="Reason for disagreeing" required>
+            {% for code, label in disagree_reasons %}<option value="{{ code }}">{{ label }}</option>{% endfor %}
+          </select>
+          <button type="submit">Disagree with this score</button>
+        </form>
+      {% endif %}
       {% if r.per_criterion %}
       <ol>
         {% for c in r.per_criterion %}

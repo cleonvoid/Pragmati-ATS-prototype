@@ -45,15 +45,39 @@ START_REFUSED = {
                          "Retry won't help; check the AI settings."),
 }
 HALT_TEXT = {
-    "provider_auth": "Screening stopped: the AI provider refused the API key (provider_auth).",
-    "provider_credit": "Screening stopped: the AI provider account is out of credit (provider_credit).",
+    "provider_auth": "Screening stopped: the AI service rejected the API key.",
+    "provider_credit": "Screening stopped: the AI service account is out of credit.",
     "ai_paused": "Screening stopped: AI screening was paused.",
 }
 PAUSED_REFUSAL = "AI screening is paused for your company. Ask {who} to resume it."
+DISAGREE_REASONS = (
+    ("missed_experience", "Missed relevant experience"),
+    ("wrong_quote", "Quoted evidence doesn't support the score"),
+    ("overrated", "Score is too high"),
+    ("underrated", "Score is too low"),
+    ("other", "Other reason"),
+)
+DISAGREE_LABELS = dict(DISAGREE_REASONS)
+
+
+def failed_text(code: str | None) -> str:
+    """Plain-English failure copy (SPEC-17 FR-17-10): never exposes raw snake_case codes in visible text."""
+    c = code or ""
+    if c == "timeout":
+        return "The AI didn't answer in time. Use Retry failed CVs."
+    if c == "malformed_output":
+        return "The AI gave an unreadable answer. Use Retry failed CVs."
+    if c == "http_429":
+        return "The AI service is busy right now. Use Retry failed CVs."
+    if c in ("connect_error", "connection_lost") or c.startswith("http_5"):
+        return "The AI service couldn't be reached. Use Retry failed CVs."
+    if c == "provider_refused" or c.startswith("http_4"):
+        return "The AI service refused this request. Use Retry failed CVs."
+    return "The AI couldn't score this CV. Use Retry failed CVs."
 
 
 def status_text(r: dict) -> str:
-    """The SPEC's fixed words for a result's state (FR-15-19)."""
+    """The SPEC's fixed words for a result's state (FR-15-19, FR-16-05, FR-17-10)."""
     status, code = r["status"], r["reason_code"]
     if status == "scored":
         return f"Band {r['band']} · score {r['score']}"
@@ -62,14 +86,14 @@ def status_text(r: dict) -> str:
     if status == "cap_reached":
         return "Spend cap reached: not screened"
     if status == "failed":
-        return f"Screening failed: {code}. Use Retry failed CVs."  # one wording for every code (SPEC-16 FR-16-05, Q2)
+        return failed_text(code)
     if status == "not_screened":
         if code == "confidential":
             return "Not screened: confidential candidate"
         if code == "ai_paused":
             return "Not screened: AI paused"
         if code in HALT_TEXT:
-            return f"Not screened: {code}"
+            return HALT_TEXT[code]
         return f"Not screened: personal data left in the CV after masking ({code})"
     return "Scoring…" if status == "running" else "Waiting"
 
@@ -220,6 +244,7 @@ def run_page(request: Request, requisition_id: str, run_id: str, persona: Viewer
     query = urlencode({k: v for k, v in shown.items() if v is not None})
     context = {"requisition_id": ids[0], "run": run, "halt_text": HALT_TEXT.get(run["halted_reason"]), "total": total,
                "done": done, "shown": shown, "can_retry": can_retry, "retrying": retrying,
+               "disagree_reasons": DISAGREE_REASONS, "disagree_labels": DISAGREE_LABELS,
                "needs_criterion": n is None and (low is not None or sort == "criterion"),  # else ignored without a word
                "poll_url": f"/requisitions/{ids[0]}/screenings/{ids[1]}" + (f"?{query}" if query else "")}
     if "HX-Request" in request.headers:  # a poll: only the part that changes
@@ -242,4 +267,26 @@ def retry(request: Request, requisition_id: str, run_id: str, persona: Viewer):
         return _start_refused(persona, refused, 409)
     if found is None:
         return _not_found(request, persona)
+    return _go(request, f"/requisitions/{ids[0]}/screenings/{ids[1]}")
+
+
+@router.post(
+    "/requisitions/{requisition_id}/screenings/{run_id}/results/{candidate_id}/disagree",
+    summary="Disagree with a screening score using a fixed reason code: 303 back; 422 bad reason; 409 not disagreeable; 404 other pod/L9",
+)
+def disagree(request: Request, requisition_id: str, run_id: str, candidate_id: str, persona: Viewer,
+             reason: Annotated[str, Form()] = ""):
+    ids = _ids(requisition_id, run_id, candidate_id)
+    if ids is None or persona.role not in SCREENERS:
+        return _not_found(request, persona)
+    try:
+        with tenant_tx(persona) as conn:
+            screening.disagree(conn, ids[0], ids[1], ids[2], reason=reason, actor_role=persona.role)
+    except ValueError:
+        return _fragment("data-error", "bad_reason", "Choose a reason from the list.", 422)
+    except screening.NotFound:
+        return _not_found(request, persona)
+    except screening.Refused as exc:
+        return _fragment("data-refused", exc.code,
+                         "You can only disagree with a scored or insufficient-evidence result.", 409)
     return _go(request, f"/requisitions/{ids[0]}/screenings/{ids[1]}")

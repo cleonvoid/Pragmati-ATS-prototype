@@ -91,5 +91,5 @@ def test_cb_unchanged_offer_form_and_nav_are_as_before(client, admin_conn):
     (cid,) = free_cb_candidates(admin_conn, 1)
     login(client, "cb_recruiter")
     page = client.get(f"/candidates/{cid}").text
-    assert ">Hires<" in page and "Record accepted offer" in page
+    assert 'data-nav="hires"' in page and ">Accepted offers<" in page and "Record accepted offer" in page
     assert 'name="national_id"' in page and 'name="branch_code"' in page and 'name="start_date"' in page

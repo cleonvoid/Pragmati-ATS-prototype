@@ -222,6 +222,7 @@ def _erase(conn, cid: str, trigger: str, actor_pod: str, actor_role: str) -> dic
     run("shortlist_decisions", "delete from shortlist_decisions where item_id in "
         "(select id from shortlist_items where candidate_id = %s)", (cid,))
     run("shortlist_items", "delete from shortlist_items where candidate_id = %s", (cid,))
+    run("screening_disagreements", "delete from screening_disagreements where candidate_id = %s", (cid,))
     run("screening_results", "delete from screening_results where candidate_id = %s", (cid,))
     run("scoring_cache", "delete from scoring_cache where candidate_id = %s", (cid,))
     run("screening_runs", "update screening_runs set candidate_ids = array_remove(candidate_ids, %(c)s::uuid), "

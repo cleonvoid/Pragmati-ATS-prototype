@@ -1,12 +1,12 @@
 {% extends "base.html" %}
 {% block content %}
   <h1>{{ ui.nav }}</h1>
-  <p class="muted">Accepted offers and where each one is. National IDs are masked.</p>
+  <p class="muted" data-page-hint>{{ ui.hint }}</p>
   <section id="hires">
     {% for h in hires %}
       {% include "_hire_row.html" %}
     {% else %}
-      <p class="muted">No hires yet. Record an accepted offer on a candidate's page.</p>
+      <p class="muted">No {{ ui.nav | lower }} yet. <a href="/pool">Open the pool</a> to record one on a candidate's page.</p>
     {% endfor %}
   </section>
 {% endblock %}

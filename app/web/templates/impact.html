@@ -26,6 +26,7 @@
 
 {% block content %}
   <h1>Impact</h1>
+  <p class="muted" data-page-hint>Read-only operational metrics computed live from the append-only event log.</p>
   <p class="callout" data-impact-header>
     Figures from this database's events since {{ fig("header.oldest", header.oldest) }},
     {{ fig("header.events_n", header.events_n) }} events.

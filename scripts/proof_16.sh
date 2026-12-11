@@ -16,10 +16,11 @@ source scripts/fullapp_env.sh  # the ats-fullapp project, explicitly; refuses if
 BASE=http://localhost:8000
 SIMS=http://localhost:8001
 J=$(mktemp -d); FAILS=0; PASSES=0; RESTORED=0
-W0=$(docker compose exec -T worker printenv AI_SCORING | tr -d '\r\n')  # what your env gives the worker, put back at the end
-restore() {  # app and worker back on your own env (.env or the compose defaults): the shell's overrides are dropped
+W0=$(docker compose exec -T worker printenv AI_SCORING | tr -d '\r\n')  # what the stack ran before this proof, put back at the end
+I0=$(docker compose exec -T app printenv DEMO_INSPECTOR | tr -d '\r\n')
+restore() {  # app and worker back to the mode they were in before this proof (proof mode or .env)
   [ $RESTORED -eq 1 ] && return; RESTORED=1
-  env -u AI_SCORING -u DEMO_INSPECTOR docker compose up -d --no-deps app worker >/dev/null 2>&1
+  AI_SCORING="$W0" DEMO_INSPECTOR="$I0" docker compose up -d --no-deps app worker >/dev/null 2>&1
 }
 trap 'restore; rm -rf "$J"' EXIT
 # Ctrl-C (SIGINT) or kill: stop any background job, then exit, which runs the EXIT trap (restore).
@@ -117,7 +118,7 @@ check "the fault plan, read from the sims DB: timeout 3" "timeout 3" "$(sql "sel
 S=$(start "$RF" Fault16); RUNF=$(echo "$S" | cut -d' ' -f2)
 check "the run finishes (3 tries of 3 s, with back-off)" t "$(finished "$RUNF" 60)"
 check "the CV failed with timeout; fault plan used up; no cache row from a fault answer" "1 0 0" "$(st "$RUNF" failed timeout) $(sql "select remaining from sim_openrouter_faults") $(sql "select count(*) from scoring_cache c join screening_results r on r.candidate_id = c.candidate_id where r.run_id = '$RUNF'")"
-check "run page: 'Screening failed: timeout. Use Retry failed CVs.' and the Retry button" "1 1" "$(page "$RF" "$RUNF" | grep -c 'Screening failed: timeout. Use Retry failed CVs.') $(page "$RF" "$RUNF" | grep -c 'data-form="retry-failed"')"
+check "run page: plain timeout copy, data-reason-code=timeout, and Retry button" "1 1 1" "$(page "$RF" "$RUNF" | grep -c "The AI didn&#39;t answer in time. Use Retry failed CVs.") $(page "$RF" "$RUNF" | grep -c 'data-reason-code="timeout"') $(page "$RF" "$RUNF" | grep -c 'data-form="retry-failed"')"
 check "Retry: 303, then the CV scores" "303 1" "$(code -b "$J/pa" -X POST "$BASE/requisitions/$RF/screenings/$RUNF/retry") $(wait_sql 1 30 "select count(*) from screening_results where run_id = '$RUNF' and status = 'scored'")"
 
 echo "== 5. Tricky CVs: Load sample, screen (AC-16-12, 13)"

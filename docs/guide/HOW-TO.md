@@ -178,8 +178,8 @@ Notes:
 - Recruiter and HR exec share one pod (`cb-ta`), so they share notes and import review rows. The hidden candidate is the one thing HR sees and the recruiter does not.
 - The persona is a cookie (8 hours). It is shared by ports 8000 and 8001, so the sims know who you are too (on the hosted demo, by both names: 1.6).
 - Approvers use their own database login. That is why they get 403 on pages the others use.
-- The page "Overview" (`/`) shows the persona's tenant, pod, role, the pod's notes and how many candidates are visible.
-- Sidebar: Pool, Import, Hires (Carbon Bank) or Placements (Silico), Shortlists (full-app), Overview, Impact, Requisitions (full-app). The Delivery lead sees only Pool, Overview and Impact.
+- The page "Start here" (`/`, called "Overview" on main) shows 2–3 next tasks for your persona with live counts, followed by your RLS-filtered access scope (pod notes and visible candidates).
+- Sidebar (full-app): Start here, Pool, Board imports, Requisitions, Shortlists, Accepted offers (Carbon Bank) or Placements (Silico), Impact. The Delivery lead sees only Start here, Pool and Impact. (On main: Pool, Import, Hires/Placements, Overview, Impact.)
 
 ---
 
@@ -193,7 +193,7 @@ Each section: where it exists, what to set up, the steps, failures to try, and w
 **Persona:** Carbon Bank · Recruiter.
 **Setup:** fresh database (1.5). Do the files **in this order**; the counts below depend on it.
 
-1. Sidebar → **Import**. You see "Import candidates", a **Board** dropdown (itviec, topdev, linkedin), a file picker ("Export file (JSON, ZIP or CSV, up to 10 MB)") and **Upload**.
+1. Sidebar → **Board imports** (called **Import** on main). You see "Board imports" with a one-line hint, a **Board** dropdown (itviec, topdev, linkedin), a file picker ("Export file (JSON, ZIP or CSV, up to 10 MB)") and **Upload**.
 2. Board **itviec**, file `fixtures/itviec_export.zip` (the ZIP as it comes) → **Upload**. A job row appears at once and updates by itself until done. You see: `itviec · itviec_export.zip · … · done · 23 rows: 20 new, 3 merged, 0 to review`.
 3. Board **topdev**, `fixtures/topdev_export.csv` → `21 rows: 12 new, 8 merged, 1 to review`.
 4. Board **linkedin**, `fixtures/linkedin_export.csv` → `21 rows: 10 new, 10 merged, 1 to review`.
@@ -435,8 +435,8 @@ Read-only: no button changes anything. Signed out → 401.
 **Setup:** Carbon Bank imports done. Use a **private window** for the guest, so the persona cookie doesn't interfere.
 
 1. **Carbon Bank · Recruiter** → sidebar **Shortlists** → "New shortlist": Title `How-to shortlist` (internal; the reviewer never sees it) → **Create**.
-2. Open **Bùi Hải Phong** → tab **CV** → **Add to shortlist** → on the list press **Add here**. The shortlist page lists "Bùi Hải Phong" with **Remove**.
-3. On the shortlist page, "New link (one per reviewer)": Reviewer `Reviewer one`, pick **24 hours** or **72 hours** → **Create link**. You see "**Link created**" and the full URL **once**. Copy it now. (It starts with `http://localhost:8000/g/…`. Treat it as a password.)
+2. Open **Bùi Hải Phong** (or click **Add to shortlist** from the **Pool** table's Next action column or the candidate header) → on the list press **Add here**. The shortlist page highlights the added candidate with their **email and phone (and Copy buttons)** for your pod — never shown to guests.
+3. On the shortlist page, click **Share with hiring manager** (Carbon Bank) or **Share with client** (Silico) — optional reviewer name and **24 hours** / **72 hours** live under **Options**. You stay on the shortlist page and see a top "**Link ready**" box with the full URL **once** and a **Copy link** button. Reloading removes the URL. (It starts with `http://localhost:8000/g/…`. Treat it as a password.)
 4. Private window → paste the URL. You land on "**Candidates to review**" → "Candidate 1". Click it: the masked CV and "Your decision": **Approve** / **Reject**, **Reason**, optional **Comment** (500 characters) → **Send**.
 5. Approve with reason "good match" → back on the item; the list shows "your decision: approve (good match)".
 6. Back as the recruiter: the shortlist page shows "Reviewer one · active · until …", "Last opened …", and "Bùi Hải Phong: approve (good match), time · latest" with the comment. **These times are in UTC** (the rest of the app uses ICT).
@@ -535,6 +535,25 @@ Walked over HTTP by `scripts/proof_16.sh` (steps 1–5, the refusals; a 20-CV ru
 
 *Source: row 16. Proof 16.*
 
+### 3.19 First-look UX: Start here, Pool status, shortlist contacts, and Disagree with this score
+
+**Available on:** **full-app only**.
+
+1. **Start here (`/`):** Sign in as any non-approver persona. You land on **Start here** with 2–3 next tasks (live counts and links), followed by your RLS-filtered access scope. Every internal page has a plain one-line hint under its title.
+2. **Pool initial load, blank fields, and pipeline status:** Open **Pool** (`/pool`). The candidate table loads immediately (no synthetic `pool_search` event). Carbon Bank candidates whose board gave no seniority or availability show "**Not given by the board**" instead of blank cells; Silico's 40 engineers show their real values. Each row shows **Status** (`In pool`, `Submitted`, `Shortlisted`, `Offer in progress`, `Placed`, `Hired`) and a single **Next action** link (strictly pod-private under RLS; rolled-off Silico engineers return to `In pool`).
+3. **Shortlist contacts & one-click Share:** Click **Add to shortlist** → **Add here** → you land on the shortlist with the added candidate highlighted and their **email + phone + Copy** shown for your pod only (never on guest links). Click **Share with hiring manager** / **Share with client** for a one-time URL callout + **Copy link** on the same page.
+4. **Disagree with this score:** On any finished screening run, each scored or insufficient-evidence CV has a **Disagree with this score** control with fixed reasons (`Missed relevant experience`, `Quoted evidence doesn't support the score`, `Score is too high`, `Score is too low`, `Other reason`). Submitting persists a badge on reload and writes an allowlisted PII-free `screening_disagreed` event. Erasing the candidate also removes their disagreements.
+
+**Failure paths to try**
+- Disagree with a bad/free-text reason → `422`; on a `failed` or `pending` result → `409`; as another pod or approver → `404`; as Delivery lead → `403`.
+- Open a guest review link in a private window → zero email, phone, or copy controls appear.
+
+**Console:** `screening_disagreed` `{run_id, candidate_id, reason}` (never free text).
+
+Walked over HTTP by `scripts/proof_17.sh` (30/30 checks). Browser checks (`H-17-003-1`, `H-17-005-1`, `H-17-006-1`): **UNVERIFIED** (pending Hoang's browser walkthrough).
+
+*Source: row 17. Proof 17.*
+
 ### 3.16 FDE Inspector (the drawer)
 
 **Available on:** **full-app only**, and only when the app runs with `DEMO_INSPECTOR=1` (in `.env` locally, `.env.prod` on the hosted demo; off by default). Without it the pages are exactly as before and `/inspector/…` is `404`.
@@ -549,12 +568,31 @@ Checked in a browser by Hoang, Dec 10, 2026: opens and closes on every internal 
 
 *Source: row 16. Proof 16.*
 
+### 3.19 First-look UX: Start here, Pool status, shortlist contacts, and Disagree with this score
+
+**Available on:** **full-app only**.
+
+1. **Start here (`/`):** Sign in as any non-approver persona. You land on **Start here** with 2–3 next tasks (live counts and links), followed by your RLS-filtered access scope. Every internal page has a plain one-line hint under its title.
+2. **Pool initial load, blank fields, and pipeline status:** Open **Pool** (`/pool`). The candidate table loads immediately (no synthetic `pool_search` event). Carbon Bank candidates whose board gave no seniority or availability show "**Not given by the board**" instead of blank cells; Silico's 40 engineers show their real values. Each row shows **Status** (`In pool`, `Submitted`, `Shortlisted`, `Offer in progress`, `Placed`, `Hired`) and a single **Next action** link (strictly pod-private under RLS; rolled-off Silico engineers return to `In pool`).
+3. **Shortlist contacts & one-click Share:** Click **Add to shortlist** → **Add here** → you land on the shortlist with the added candidate highlighted and their **email + phone + Copy** shown for your pod only (never on guest links). Click **Share with hiring manager** / **Share with client** for a one-time URL callout + **Copy link** on the same page.
+4. **Disagree with this score:** On any finished screening run, each scored or insufficient-evidence CV has a **Disagree with this score** control with fixed reasons (`Missed relevant experience`, `Quoted evidence doesn't support the score`, `Score is too high`, `Score is too low`, `Other reason`). Submitting persists a badge on reload and writes an allowlisted PII-free `screening_disagreed` event. Erasing the candidate also removes their disagreements.
+
+**Failure paths to try**
+- Disagree with a bad/free-text reason → `422`; on a `failed` or `pending` result → `409`; as another pod or approver → `404`; as Delivery lead → `403`.
+- Open a guest review link in a private window → zero email, phone, or copy controls appear.
+
+**Console:** `screening_disagreed` `{run_id, candidate_id, reason}` (never free text).
+
+Walked over HTTP by `scripts/proof_17.sh` (30/30 checks). Browser checks (`H-17-003-1`, `H-17-005-1`, `H-17-006-1`): **UNVERIFIED** (pending Hoang's browser walkthrough).
+
+*Source: row 17. Proof 17.*
+
 ### 3.17 Cause a failure on cue, then Retry (faults)
 
 **Available on:** **full-app only**, with `DEMO_INSPECTOR=1` **and** `AI_SCORING=sim` (app and worker). Sim mode scores with the simulators' fake model: free, never the real one.
 
 1. Inspector → fault **timeout**, calls **3** → **Apply**. The status reads "**next 3 calls: timeout**" (refreshed every 2 s while the drawer is open). N counts calls, not CVs: one CV tries up to 3 times, so 3 calls fail one CV.
-2. Screen **1 CV that has not been screened with these criteria before** (a cached CV makes no call: change a criterion first). After about 15 s: "**Screening failed: timeout. Use Retry failed CVs.**" and a **Retry failed CVs** button. The status reads "No fault: calls answer normally."
+2. Screen **1 CV that has not been screened with these criteria before** (a cached CV makes no call: change a criterion first). After about 15 s: "**The AI didn't answer in time. Use Retry failed CVs.**" and a **Retry failed CVs** button. The status reads "No fault: calls answer normally."
 3. Press **Retry failed CVs**: the CV is scored.
 4. Other kinds: `http_500` and `malformed` fail the same way; `low_confidence` gives "**Insufficient evidence: check this CV by hand**"; `slow` answers late but in time (useful to show a pause while a call is in flight, 3.15 step 4). **Clear** sets none.
 
@@ -567,6 +605,25 @@ Checked in a browser by Hoang, Dec 10, 2026: opens and closes on every internal 
 Walked over HTTP by `scripts/proof_16.sh` (timeout ×3 on 1 CV, Retry). Checked in a browser by Hoang, Dec 10, 2026 (timeout ×6 on 2 CVs: both fail, Retry scores both).
 
 *Source: row 16. Proof 16.*
+
+### 3.19 First-look UX: Start here, Pool status, shortlist contacts, and Disagree with this score
+
+**Available on:** **full-app only**.
+
+1. **Start here (`/`):** Sign in as any non-approver persona. You land on **Start here** with 2–3 next tasks (live counts and links), followed by your RLS-filtered access scope. Every internal page has a plain one-line hint under its title.
+2. **Pool initial load, blank fields, and pipeline status:** Open **Pool** (`/pool`). The candidate table loads immediately (no synthetic `pool_search` event). Carbon Bank candidates whose board gave no seniority or availability show "**Not given by the board**" instead of blank cells; Silico's 40 engineers show their real values. Each row shows **Status** (`In pool`, `Submitted`, `Shortlisted`, `Offer in progress`, `Placed`, `Hired`) and a single **Next action** link (strictly pod-private under RLS; rolled-off Silico engineers return to `In pool`).
+3. **Shortlist contacts & one-click Share:** Click **Add to shortlist** → **Add here** → you land on the shortlist with the added candidate highlighted and their **email + phone + Copy** shown for your pod only (never on guest links). Click **Share with hiring manager** / **Share with client** for a one-time URL callout + **Copy link** on the same page.
+4. **Disagree with this score:** On any finished screening run, each scored or insufficient-evidence CV has a **Disagree with this score** control with fixed reasons (`Missed relevant experience`, `Quoted evidence doesn't support the score`, `Score is too high`, `Score is too low`, `Other reason`). Submitting persists a badge on reload and writes an allowlisted PII-free `screening_disagreed` event. Erasing the candidate also removes their disagreements.
+
+**Failure paths to try**
+- Disagree with a bad/free-text reason → `422`; on a `failed` or `pending` result → `409`; as another pod or approver → `404`; as Delivery lead → `403`.
+- Open a guest review link in a private window → zero email, phone, or copy controls appear.
+
+**Console:** `screening_disagreed` `{run_id, candidate_id, reason}` (never free text).
+
+Walked over HTTP by `scripts/proof_17.sh` (30/30 checks). Browser checks (`H-17-003-1`, `H-17-005-1`, `H-17-006-1`): **UNVERIFIED** (pending Hoang's browser walkthrough).
+
+*Source: row 17. Proof 17.*
 
 ### 3.18 Tricky CVs (prompt injection and a hidden email)
 
@@ -581,6 +638,25 @@ What the 7 are: `fixtures/demo/README.md`.
 Walked over HTTP by `scripts/proof_16.sh` with `AI_SCORING=sim` (6 badges, 1 withheld, 6 calls). Checked in a browser by Hoang, Dec 10, 2026 (sim). **UNVERIFIED** with the stand-in.
 
 *Source: row 16. Proof 16.*
+
+### 3.19 First-look UX: Start here, Pool status, shortlist contacts, and Disagree with this score
+
+**Available on:** **full-app only**.
+
+1. **Start here (`/`):** Sign in as any non-approver persona. You land on **Start here** with 2–3 next tasks (live counts and links), followed by your RLS-filtered access scope. Every internal page has a plain one-line hint under its title.
+2. **Pool initial load, blank fields, and pipeline status:** Open **Pool** (`/pool`). The candidate table loads immediately (no synthetic `pool_search` event). Carbon Bank candidates whose board gave no seniority or availability show "**Not given by the board**" instead of blank cells; Silico's 40 engineers show their real values. Each row shows **Status** (`In pool`, `Submitted`, `Shortlisted`, `Offer in progress`, `Placed`, `Hired`) and a single **Next action** link (strictly pod-private under RLS; rolled-off Silico engineers return to `In pool`).
+3. **Shortlist contacts & one-click Share:** Click **Add to shortlist** → **Add here** → you land on the shortlist with the added candidate highlighted and their **email + phone + Copy** shown for your pod only (never on guest links). Click **Share with hiring manager** / **Share with client** for a one-time URL callout + **Copy link** on the same page.
+4. **Disagree with this score:** On any finished screening run, each scored or insufficient-evidence CV has a **Disagree with this score** control with fixed reasons (`Missed relevant experience`, `Quoted evidence doesn't support the score`, `Score is too high`, `Score is too low`, `Other reason`). Submitting persists a badge on reload and writes an allowlisted PII-free `screening_disagreed` event. Erasing the candidate also removes their disagreements.
+
+**Failure paths to try**
+- Disagree with a bad/free-text reason → `422`; on a `failed` or `pending` result → `409`; as another pod or approver → `404`; as Delivery lead → `403`.
+- Open a guest review link in a private window → zero email, phone, or copy controls appear.
+
+**Console:** `screening_disagreed` `{run_id, candidate_id, reason}` (never free text).
+
+Walked over HTTP by `scripts/proof_17.sh` (30/30 checks). Browser checks (`H-17-003-1`, `H-17-005-1`, `H-17-006-1`): **UNVERIFIED** (pending Hoang's browser walkthrough).
+
+*Source: row 17. Proof 17.*
 
 ## 4. Simulators (port 8001; any persona cookie)
 
@@ -624,11 +700,11 @@ Commands run from `/Users/cleon/Development/artifact10` with the stack up. A pro
 
 | Command | Takes | A pass looks like |
 | --- | --- | --- |
-| `scripts/run_proofs.sh` (all thirteen, one after another; `scripts/run_proofs.sh 07 09` for some) | **about 10 min** (Dec 10) | Twelve lines `PROOF-NN live checks: ALL PASS` and `PROOF-deploy: 40 PASS / 0 FAIL`, each followed by "(counted in its log: N PASS lines, 0 FAIL lines)". `deploy` swaps the dev stack for the hosted-demo override and back (1.6), so the dev stack restarts once; `16` recreates app and worker in sim mode and back |
-| `docker compose -p ats-fullapp exec app pytest` | **451 s (about 7.5 min)** | `1826 passed, 12 skipped, 1 warning in 451.15s` (Dec 11; 12 skipped = the dashboard tests held for B-43; the warning is a harmless OpenTelemetry deprecation) |
+| `scripts/run_proofs.sh` (all fourteen, one after another; `scripts/run_proofs.sh 07 09` for some) | **about 10 min** (Dec 11) | Thirteen lines `PROOF-NN live checks: ALL PASS` and `PROOF-deploy: 40 PASS / 0 FAIL`, each followed by "(counted in its log: N PASS lines, 0 FAIL lines)". `deploy` swaps the dev stack for the hosted-demo override and back (1.6), so the dev stack restarts once; `16` recreates app and worker in sim mode and back |
+| `docker compose -p ats-fullapp exec app pytest` | **335 s (about 6 min)** | `1858 passed, 12 skipped, 1 warning in 335.06s` (Dec 11, after merging row 17 into full-app; 12 skipped = the dashboard tests held for B-43; the warning is a harmless OpenTelemetry deprecation) |
 | `scripts/smoke_00.sh` | about 7 s | `PASS: AC-00-01` |
 
-PASS lines per proof: 01 → 61, 02 → 63, 03 → 129 (includes 02: don't add both), 05 → 27, 06 → 37, 07 → 78, 08 → 78, 09 → 141, 10 → 113, 14 → 62, 15 → 90, 16 → 63, deploy → 40. `proof_16.sh` switches app and worker to `AI_SCORING=sim` and `DEMO_INSPECTOR=1` and puts them back on your env on any exit (even Ctrl-C). **Proofs 01–15 and `run_proofs.sh` check the running app and worker first** and refuse with `REFUSED: Proofs need AI_SCORING=standin and DEMO_INSPECTOR=0 locally; you have AI_SCORING=… DEMO_INSPECTOR=… (app), worker AI_SCORING=…` (exit 3) if the stack runs the sim scorer or the inspector (a `.env` value or a shell variable), or says the stack isn't up. Run **`scripts/fullapp_mode.sh proof`** (recreates app and worker with `AI_SCORING=standin` and `DEMO_INSPECTOR=0` through environment overrides; `.env` is not edited; it prints `mode: proof (…)`), run the proofs, then **`scripts/fullapp_mode.sh demo`** (`sim` and `1`) to get the inspector and the fake model's faults back. A plain `scripts/fullapp_up.sh` goes back to your `.env` values, so switch after it; `16` and `deploy` don't check (they switch the environment themselves).
+PASS lines per proof: 01 → 61, 02 → 63, 03 → 129 (includes 02: don't add both), 05 → 27, 06 → 37, 07 → 78, 08 → 78, 09 → 141, 10 → 113, 14 → 62, 15 → 90, 17 → 30, 16 → 63, deploy → 40. `proof_16.sh` switches app and worker to `AI_SCORING=sim` and `DEMO_INSPECTOR=1` and puts them back on the previous mode on any exit (even Ctrl-C). **Proofs 01–15, 17 and `run_proofs.sh` check the running app and worker first** and refuse with `REFUSED: Proofs need AI_SCORING=standin and DEMO_INSPECTOR=0 locally; you have AI_SCORING=… DEMO_INSPECTOR=… (app), worker AI_SCORING=…` (exit 3) if the stack runs the sim scorer or the inspector (a `.env` value or a shell variable), or says the stack isn't up. Run **`scripts/fullapp_mode.sh proof`** (recreates app and worker with `AI_SCORING=standin` and `DEMO_INSPECTOR=0` through environment overrides; `.env` is not edited; it prints `mode: proof (…)`), run the proofs, then **`scripts/fullapp_mode.sh demo`** (`sim` and `1`) to get the inspector and the fake model's faults back. A plain `scripts/fullapp_up.sh` goes back to your `.env` values, so switch after it; `16` and `deploy` don't check (they switch the environment themselves).
 
 ### 5.2 Main (measured Dec 9, on the throwaway copy)
 
@@ -710,3 +786,4 @@ Story cases it leaves untouched for you: `ERP-ENG-111` (roll off, Đặng Thanh 
 13. Row 16: clicked through in a browser by Hoang on Dec 10 (H-16-004-1, H-16-006-1/2, H-16-007-1: PASS). The recording from `release/final` (6.1, 6.2): not walked yet.
 11. Per-proof PASS counts on main were not counted (`ALL PASS` was seen).
 12. The fake OpenRouter endpoint by hand.
+14. Row 17 browser checks (`H-17-003-1`, `H-17-005-1`, `H-17-006-1` in `docs/plan/PLAN-17.md`): Start here, Pool auto-load/status/next-action, shortlist Copy buttons, one-click Share, and Disagree with this score in a real browser (walked over HTTP by `scripts/proof_17.sh`, 30/30 PASS).

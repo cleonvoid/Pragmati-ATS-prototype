@@ -17,6 +17,7 @@ MARKER = re.compile(r"CEILING-SHORTCUT-(\d+)")
 NEEDS = {  # row -> the first migration its fallbacks stand in for
     "14": 18,  # 018_erasure.sql (fallbacks deleted at PROOF-14)
     "16": 21,  # 021_demo_controls.sql
+    "17": 24,  # 024_screening_disagreements.sql
 }
 
 

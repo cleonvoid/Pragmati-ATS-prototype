@@ -1,28 +1,70 @@
 {% extends "base.html" %}
 {% block content %}
   {# Comments are a reviewer's free text: autoescaped like everything else here, never |safe. #}
+  {# Contacts below are read through the sharer's tenant_tx RLS; guest templates never receive them (FR-17-07). #}
   <p><a href="/shortlists">All shortlists</a></p>
   <h1 data-shortlist-id="{{ view.shortlist_id }}">{{ view.title }}</h1>
+  <p class="muted" data-page-hint>Candidates in this shortlist, their contact details for your pod, and masked review links.</p>
   {% if refused %}<p class="error" data-refused="{{ refused }}">{{ refused_text }}</p>{% endif %}
   {% if error %}<p class="error" data-error>{{ error }}</p>{% endif %}
+
+  {% if new_link %}
+    <section class="callout" data-link-callout>
+      <p><strong>Link ready</strong> — shown once and works for {{ new_link.hours }} hours.</p>
+      <p>
+        <code data-guest-url="{{ new_link.url }}">{{ new_link.url }}</code>
+        <button type="button" class="btn" data-copy-value="{{ new_link.url }}">Copy link</button>
+      </p>
+    </section>
+  {% endif %}
 
   <h2>Candidates</h2>
   {% if view["items"] %}
     <ol>
       {% for item in view["items"] %}
-        <li data-item-id="{{ item.item_id }}">
+        <li data-item-id="{{ item.item_id }}"{% if added and added == item.item_id %} data-added-item="{{ item.item_id }}"{% endif %}>
           <a href="/candidates/{{ item.candidate_id }}">{{ item.full_name }}</a>
+          {% if added and added == item.item_id %}<span class="tag green">Added</span>{% endif %}
           <form method="post" action="/shortlists/{{ view.shortlist_id }}/items/{{ item.item_id }}/remove" class="inline">
             <button type="submit">Remove</button>
           </form>
+          <div class="muted">
+            {% if item.email %}
+              <span data-contact-email="{{ item.email }}">{{ item.email }}</span>
+              <button type="button" class="btn" data-copy-value="{{ item.email }}">Copy</button>
+            {% else %}
+              <span>No email on file</span>
+            {% endif %}
+            ·
+            {% if item.phone %}
+              <span data-contact-phone="{{ item.phone }}">{{ item.phone }}</span>
+              <button type="button" class="btn" data-copy-value="{{ item.phone }}">Copy</button>
+            {% else %}
+              <span>No phone on file</span>
+            {% endif %}
+          </div>
         </li>
       {% endfor %}
     </ol>
   {% else %}
-    <p class="muted">No candidates yet. Add one from a candidate's page ("Add to shortlist").</p>
+    <p class="muted">No candidates yet. <a href="/pool">Browse the pool</a> to add someone to this shortlist.</p>
   {% endif %}
 
   <h2>Review links</h2>
+  {% if view["items"] %}
+  <form method="post" action="/shortlists/{{ view.shortlist_id }}/links" data-form="share-shortlist">
+    <button type="submit" class="btn primary">{{ share.button }}</button>
+    <details>
+      <summary>Options (reviewer name, expiry)</summary>
+      <label>Reviewer <input name="reviewer_label" maxlength="60" placeholder="{{ share.default_label }}"></label>
+      <label><input type="radio" name="lifetime" value="24h"> 24 hours</label>
+      <label><input type="radio" name="lifetime" value="72h" checked> 72 hours</label>
+    </details>
+  </form>
+  {% else %}
+    <p class="muted">Add at least one candidate above before creating a masked review link.</p>
+  {% endif %}
+
   {% for link in view.links %}
     <section class="card" data-link-id="{{ link.link_id }}" data-link-state="{{ link.state }}">
       <h3>{{ link.reviewer_label }} <span class="muted">· {{ link.state }} · until {{ link.expires_at.strftime("%Y-%m-%d %H:%M") }}</span></h3>
@@ -47,14 +89,20 @@
       {% endfor %}
     </section>
   {% else %}
-    <p class="muted">No links yet.</p>
+    <p class="muted">No links yet. Use the button above to create a masked review link.</p>
   {% endfor %}
 
-  <h3>New link (one per reviewer)</h3>
-  <form method="post" action="/shortlists/{{ view.shortlist_id }}/links">
-    <label>Reviewer <input name="reviewer_label" maxlength="60" required></label>
-    <label><input type="radio" name="lifetime" value="24h"> 24 hours</label>
-    <label><input type="radio" name="lifetime" value="72h" checked> 72 hours</label>
-    <button type="submit" class="btn primary">Create link</button>
-  </form>
+  <script>
+    (function () {
+      document.addEventListener("click", function (ev) {
+        var btn = ev.target.closest("[data-copy-value]");
+        if (!btn || !navigator.clipboard) return;
+        navigator.clipboard.writeText(btn.getAttribute("data-copy-value")).then(function () {
+          var prev = btn.textContent;
+          btn.textContent = "Copied";
+          setTimeout(function () { btn.textContent = prev; }, 1200);
+        }).catch(function () {});
+      });
+    })();
+  </script>
 {% endblock %}
