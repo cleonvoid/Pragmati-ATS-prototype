@@ -66,6 +66,7 @@ larger is a ROADMAP row and goes to ROADMAP-02 *Parked* instead. Each item has i
 | 40 | [B-55](B-55.md) `tests/conftest.py` re-implements the DSN helpers of `app/settings.py` | S | sonnet | small change | Review Dec 11 (FIX-05) | P3 | queued |
 | 40 | [B-56](B-56.md) No cap on the number of chunks one CV can make | S | opus | small feature | FIX-05, Dec 11: up to ~88 calls (~$0.03) per CV; bounded by the $5 cap | P3; needs a SPEC-15 change | queued |
 | 41 | [B-57](B-57.md) Bench ERP `seat.closed` event for Silico requisitions | S | opus | small feature | Row 13 review, Dec 11: ATS close takes Silico ads down while Bench ERP seat stays open | P3; revisit once ERP emits `seat.closed` | queued |
+| 42 | [B-58](B-58.md) Inspector hint "3 calls fail one CV" is true only for a one-CV run | S | sonnet | small change | H-17-003-1 walkthrough, Dec 12: ×3 on 2 CVs failed none (calls interleave) | P3; demo wording | queued |
 
 <!-- Status: queued → pulled (named roadmap row or card) → done. Pulled only per WORKFLOW.md "The backlog". -->
 
