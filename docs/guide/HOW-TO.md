@@ -582,6 +582,21 @@ Walked over HTTP by `scripts/proof_16.sh` with `AI_SCORING=sim` (6 badges, 1 wit
 
 *Source: row 16. Proof 16.*
 
+### 3.19 Offers, counter-offers and dual sign-off (row 12)
+
+**Available on:** **full-app only** (from migration `024_offers.sql`).
+
+1. Sign in as **Carbon Bank · Recruiter** → **Offers** (or click **Draft offer** on a candidate page).
+2. Create an in-band offer from template `cb_g6_engineer` (35M–55M VND, e.g. `45000000` VND, branch `CB-HN-01`, start date). Status is **Waiting for approval**; Send is blocked until approved.
+3. Switch to **Carbon Bank · Branch manager** → **Offers** → open the offer (compensation and band status only; zero candidate PII). Click **Approve**. Because `v1` is in-band (CL-3), it becomes **Approved (ready to send)** without HQ/Risk.
+4. Switch back to **Carbon Bank · Recruiter** and click **Send offer to candidate**.
+5. Draft a counter-offer (`v2`, e.g. `62000000` VND, reason `Candidate counter-offer`). `v1` stays immutable in Postgres; the page shows a side-by-side **Compare versions (v1 vs v2)** table and classifies `v2` as **Out-of-band**, resetting approval so Send is refused until **both** Branch manager and HQ/Risk approve (in either order).
+6. Approve `v2` as **Branch manager** and **HQ/Risk approver**, send `v2` as **Recruiter**, then submit **Record accepted offer & hand off** with a 12-digit national ID. Exactly one hire is created through the existing hires core (`hires.record_offer`) and follows the PeopleCore payroll-lock hand-off on **Hires** (3.5).
+
+Walked over HTTP by `scripts/proof_12.sh`. Browser checks `H-12-005-1`..`H-12-005-3`: **UNVERIFIED** (pending Hoang).
+
+*Source: row 12. Proof 12.*
+
 ## 4. Simulators (port 8001; any persona cookie)
 
 ### 4.1 PeopleCore (Carbon Bank payroll): http://localhost:8001/sim/peoplecore

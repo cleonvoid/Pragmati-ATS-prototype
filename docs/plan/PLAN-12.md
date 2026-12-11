@@ -35,7 +35,7 @@
 | C-12-003 | `ApprovalPort.offer_steps`, `app/core/offers.py`, locks, events, erasure | AC-12-01..08 | `test_offers_core`, `test_approval_port`, `test_lock_order`, `test_no_core_branching`, `test_erasure` pass | done | opus |
 | C-12-004 | `app/web/offers.py`, approver gate widening, route classification | AC-12-01..08 | `test_approver_role`, `test_delivery_lead`, `test_async_routes`, `test_cv_text_paths` pass | done | opus |
 | C-12-005 | Offer templates (side-by-side compare, letter preview, PII-free approver), nav & candidate link | AC-12-01..07 | `test_offers_web`, `test_cv_text_paths`, `test_pages_at_each_migration` pass | done | sonnet |
-| C-12-006 | `proof_12.sh`, `run_proofs.sh`, `HOW-TO.md`, `CLAUDE.md`, `ROADMAP-03.md` | AC-12-09 | `bash -n` clean; docs match implementation | todo | sonnet |
+| C-12-006 | `proof_12.sh`, `run_proofs.sh`, `HOW-TO.md`, `CLAUDE.md`, `ROADMAP-03.md` | AC-12-09 | `bash -n` clean; docs match implementation | done | sonnet |
 | C-12-007 | Drop `MIGRATIONS_MAX`, reset stack, full pytest, all proofs, `PROOF-12.md` | AC-12-09 | pytest 0 failed, all proofs 0 FAIL (incl. `proof_02.sh`), logs clean, `PROOF-12.md` drafted | todo | opus |
 
 ## Trace check
