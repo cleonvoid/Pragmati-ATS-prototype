@@ -50,6 +50,7 @@ is in scope.
 - **Order: 15 → 14 → 11.** Rows 12 and 13 are **cut if not started by end of Dec 12** (ICT). **Dec 14 is a buffer day**
   (no new row starts on it).
 - **Dec 10 (Hoang): rows 11–13 cut; row 16 (demo controls) added**, Opus, full workflow, target end of Dec 11.
+- **Dec 11 (Hoang): row 12 restored on `feat/12-offers`** (independent branch off `docs/readme-refresh`; offers attach directly to candidates/requisitions without requiring Row 11's interview tables; migrations & lock ranks to be renumbered when merged in order).
 
 ## Cut list (if behind, in order)
 1. Row 13 (job posting).

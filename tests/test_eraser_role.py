@@ -63,7 +63,7 @@ COLUMN_GRANTS = {
     ("import_jobs", "SELECT"): {"id", "board"},
     ("import_row_status", "SELECT"): {"row_id"},
     ("tenants", "SELECT"): {"id"},  # 020 (C-14-007): the retention sweep lists every tenant
-    ("offers", "UPDATE"): {"updated_at"},  # 024 (row 12): FOR UPDATE lock at rank 1
+    ("offers", "UPDATE"): {"status", "closed_at", "updated_at"},  # 024/025 (row 12): rank-1 lock + withdraw open offers on erasure
     ("offer_versions", "UPDATE"): {"base_salary", "allowance", "clauses", "erased_at"},  # 024: scrub unhired comp terms
 }
 

@@ -119,3 +119,40 @@ def test_db_trigger_refuses_sending_out_of_band_offer_without_both_approvals(fre
         conn.execute("update offers set status = 'sent', sent_at = now() where id = %s", (oid,))
         conn.commit()
     assert admin_conn.execute("select status from offers where id = %s", (oid,)).fetchone()[0] == "sent"
+
+
+def test_approver_cannot_withdraw_or_decline_offer_via_sql(fresh_db, admin_conn):
+    """Migration 025: approvers may only move pending_approval -> approved | rejected."""
+    oid, _, _ = _seed_offer(admin_conn, base_salary=45_000_000, in_band=True)
+    for bad_status in ("withdrawn", "declined"):
+        with _approver_conn("cb_branch_manager") as conn:
+            with pytest.raises(errors.InsufficientPrivilege):
+                conn.execute("update offers set status = %s, closed_at = now() where id = %s", (bad_status, oid))
+            conn.rollback()
+    assert admin_conn.execute("select status from offers where id = %s", (oid,)).fetchone()[0] == "pending_approval"
+
+
+def test_erasure_withdraws_open_offers_and_blocks_post_erasure_actions(fresh_db, admin_conn):
+    """Migration 025 + erasure.py: erasing an unhired candidate withdraws open offers and scrubs offer_versions."""
+    from app.core import erasure, offers
+    from app.config import tenants as tenant_config
+
+    oid, vid, cid = _seed_offer(admin_conn, base_salary=45_000_000, in_band=True)
+    res = erasure.erase("carbon_bank", cid, actor_pod="cb-ta", actor_role="hr_exec", trigger="erase_button")
+    assert isinstance(res, dict)
+    assert res["rows"]["offers"] == 1
+    assert res["rows"]["offer_versions"] == 1
+
+    status, closed_at = admin_conn.execute("select status, closed_at from offers where id = %s", (oid,)).fetchone()
+    assert status == "withdrawn" and closed_at is not None
+    sal, allow, clauses, erased_at = admin_conn.execute(
+        "select base_salary, allowance, clauses, erased_at from offer_versions where id = %s", (vid,)
+    ).fetchone()
+    assert (sal, allow, clauses) == (0, 0, "") and erased_at is not None
+
+    # Approver can no longer decide on the withdrawn offer
+    with _approver_conn("cb_branch_manager") as conn:
+        with pytest.raises(offers.OfferRefused) as exc:
+            offers.decide(conn, tenant_config.adapter("carbon_bank", "approval"), oid,
+                          role="branch_manager", decision="approve")
+        assert exc.value.code == "not_pending"

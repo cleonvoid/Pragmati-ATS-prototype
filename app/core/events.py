@@ -72,7 +72,7 @@ SEAT_REF_PATTERN = re.compile(r"ERP-SEAT-\d{4,6}")
 # Row 15 (SPEC-15 FR-15-02, 05, 17, 21).
 ERASE_REFUSALS = {"hire_exists", "bench_managed", "screening_in_progress"}  # app/core/erasure.py REFUSAL_MESSAGES
 ERASED_TABLES = {"candidates", "candidate_sources", "pod_notes", "import_rows", "shortlist_decisions", "shortlist_items",
-                 "screening_results", "scoring_cache", "screening_runs", "hires", "offer_versions"}
+                 "screening_results", "scoring_cache", "screening_runs", "hires", "offers", "offer_versions"}
 # Row 12 (SPEC-12): offers, counter-offer versions, dual sign-off, and acceptance.
 OFFER_CHANGE_REASONS = {"initial", "candidate_counter", "band_adjustment", "start_date_change", "branch_change", "other"}
 OFFER_DECISIONS = {"approve", "reject"}

@@ -28,6 +28,11 @@ CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 ACTIVE_OFFER_INDEX = "offers_one_active_per_candidate"
 MAX_SALARY = 10_000_000_000  # 10B VND/USD sanity ceiling
 
+# Separation of duties note (mirrors KL-10-03 from Row 10): today requesters connect as `pragmati_app` while approvers
+# connect as separate login roles (`pragmati_branch_approver`, `pragmati_risk_approver`), so DB logins already guarantee
+# requester != approver; the trigger check matters once per-user DB identities exist.
+# Send-check cross-reference: `ApprovalPort.offer_steps(in_band)` and `024_offers.sql::offers_check_send_approval` both
+# enforce the CL-3 in-band fast path ('branch') vs out-of-band full steps; update both together if a tenant's rule changes.
 DB_REFUSALS = {
     "the requester cannot decide on their own offer": "requester_cannot_decide",
     "one actor cannot approve two steps of an offer": "same_actor_twice",

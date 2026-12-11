@@ -234,6 +234,8 @@ def _erase(conn, cid: str, trigger: str, actor_pod: str, actor_role: str) -> dic
     run("screening_runs", "update screening_runs set candidate_ids = array_remove(candidate_ids, %(c)s::uuid), "
         "candidates = greatest(candidates - 1, 0) where %(c)s::uuid = any(candidate_ids)", {"c": cid})
     run("hires", "update hires set national_id = null where candidate_id = %s", (cid,))
+    run("offers", "update offers set status = 'withdrawn', closed_at = clock_timestamp(), updated_at = now() "
+        "where id = any(%s::uuid[]) and status in ('pending_approval', 'approved', 'sent')", (offer_ids,))
     run("offer_versions", "update offer_versions set base_salary = 0, allowance = 0, clauses = '', erased_at = now() "
         "where offer_id = any(%s::uuid[]) and erased_at is null", (offer_ids,))
     run("candidates", "update candidates set full_name = '', email = null, phone = null, email_norm = null, "
