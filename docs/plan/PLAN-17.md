@@ -1,6 +1,6 @@
 # PLAN-17: First-look UX
 
-**Status:** Building (C-17-007) — next: remove ceiling, proofs (proof_17 + proof_16), HOW-TO, and full verification  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
+**Status:** Proof — next: Hoang browser checks (H-17-003-1, H-17-005-1, H-17-006-1) and PROOF approval  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
 **Spec:** [SPEC-17](../spec/SPEC-17.md) (approved Dec 11, all leans Q1–Q4) · **Branch:** `feat/17-first-look` (from `docs/readme-refresh`) · **Mode:** full workflow (model per card: Opus for personal data, RLS, DB, events and permissions; Sonnet for copy, templates, proofs and guide)
 **Constraint:** No visual restyle (design system arrives Dec 12). Keep every existing `data-*` hook.
 **Migration:** `db/migrations/024_screening_disagreements.sql`. `docker-compose.yml` sets `MIGRATIONS_MAX: "023"` from `C-17-002` until `C-17-007` (PROOF-17), which deletes the ceiling line together with `CEILING-SHORTCUT-17` (a helper treating a missing `screening_disagreements` table as no disagreements and hiding the disagree form on the un-migrated local demo DB). The test DB always runs `024`.
@@ -43,7 +43,7 @@
 | [C-17-004](cards/C-17-004.md) | `pool.py` pipeline status + next action (RLS-safe, `placement_locks_candidate`); `GET /pool` initial load (no `pool_search` event); *"Not given by the board"*; Candidate header **Add to shortlist** | `AC-17-02`, `AC-17-04`, `AC-17-05` | `test_first_look_ux.py` (status/pool), `test_shared_pool_web.py`, `test_placement_lock.py`, `test_delivery_lead.py`, `test_no_core_branching.py` pass | done | opus |
 | [C-17-005](cards/C-17-005.md) | Internal `shortlist.html` email/phone + Copy + `?added=<item_id>` highlight (0 guest leaks); one-click Share (`tenants.py` `share_ui`, optional label, inline `200` + `LINK_HEADERS` + `data-guest-url` + Copy) | `AC-17-06`, `AC-17-07`, `AC-17-12` | `test_shortlist_contacts.py`, `test_shortlists.py`, `test_guest_links.py`, `test_guest_role.py`, `test_cv_text_paths.py` pass | done | opus |
 | [C-17-006](cards/C-17-006.md) | Nav labels (`Start here`, `Board imports`, `Accepted offers`/`Placements`), `data-page-hint` on all internal pages, **Start here** (`/`) with persona tasks + preserved RLS scope block, actionable empty states | `AC-17-01`, `AC-17-03`, `AC-17-05` | `test_first_look_ux.py`, `test_foundation_web.py`, `test_handoff_web.py`, `test_inspector.py` pass | done | sonnet |
-| [C-17-007](cards/C-17-007.md) | Remove `MIGRATIONS_MAX` + `CEILING-SHORTCUT-17`, update `scripts/proof_16.sh`, add `scripts/proof_17.sh` to `scripts/run_proofs.sh`, update & HTTP-walk `docs/guide/HOW-TO.md` | `AC-17-13` | Full pytest (`0 failed`), `scripts/run_proofs.sh` (`0 FAIL` across all 14 proofs), `test_ceiling_shortcuts.py` pass | todo | sonnet |
+| [C-17-007](cards/C-17-007.md) | Remove `MIGRATIONS_MAX` + `CEILING-SHORTCUT-17`, update `scripts/proof_16.sh`, add `scripts/proof_17.sh` to `scripts/run_proofs.sh`, update & HTTP-walk `docs/guide/HOW-TO.md` | `AC-17-13` | Full pytest (`0 failed`), `scripts/run_proofs.sh` (`0 FAIL` across all 14 proofs), `test_ceiling_shortcuts.py` pass | done | sonnet |
 
 ## Trace check
 - [x] Every AC (`AC-17-01`–`13`) has at least one card.
@@ -66,21 +66,26 @@
   Result:
 
 ## PROOF log
+Dec 11, on `feat/17-first-look`, demo DB with migration `024_screening_disagreements.sql` applied (no ceiling, no `CEILING-SHORTCUT-17`).
+Full pytest suite: **`1857 passed, 12 skipped, 1 warning in 410.61s`** (`0 failed`).
+All 14 proof scripts (`scripts/run_proofs.sh`): **0 FAIL** — `01` (61), `02` (63), `03` (129, includes `02`), `05` (27), `06` (37), `07` (78), `08` (78), `09` (141), `10` (113), `14` (62), `15` (90), `17` (30), `16` (63), `deploy` (40).
+Open human checks: `H-17-003-1`, `H-17-005-1`, `H-17-006-1` (pending browser walkthrough by Hoang).
+
 | AC | Pass / fail | Evidence |
 | --- | --- | --- |
-| AC-17-01 | | |
-| AC-17-02 | | |
-| AC-17-03 | | |
-| AC-17-04 | | |
-| AC-17-05 | | |
-| AC-17-06 | | |
-| AC-17-07 | | |
-| AC-17-08 | | |
-| AC-17-09 | | |
-| AC-17-10 | | |
-| AC-17-11 | | |
-| AC-17-12 | | |
-| AC-17-13 | | |
+| AC-17-01 | pass (browser open: H-17-006-1) | `test_first_look_ux.py` (`test_nav_labels_*`), `test_carbon_bank_unchanged.py`, `proof_17.sh` section 1 |
+| AC-17-02 | pass (browser open: H-17-006-1) | `test_first_look_ux.py` (`test_pipeline_status_*`), `test_delivery_lead.py`, `proof_17.sh` sections 2–3 |
+| AC-17-03 | pass (browser open: H-17-006-1) | `test_first_look_ux.py` (`test_start_here_*`), `test_foundation_web.py`, `proof_17.sh` section 1 |
+| AC-17-04 | pass (browser open: H-17-006-1) | `test_first_look_ux.py` (`test_blank_seniority_*`), `proof_17.sh` section 2 |
+| AC-17-05 | pass (browser open: H-17-006-1) | `test_first_look_ux.py` (`test_pool_initial_load_*`, `test_empty_states_*`), `test_withdrawn_banner.py`, `proof_06.sh` (37/0), `proof_17.sh` section 2 |
+| AC-17-06 | pass (browser open: H-17-005-1) | `test_shortlist_contacts.py` (`test_shortlist_shows_contacts_*`), `proof_17.sh` section 3 |
+| AC-17-07 | pass (browser open: H-17-005-1) | `test_shortlist_contacts.py` (guest HTML, `pragmati_guest`, URL, events), `test_guest_role.py`, `test_cv_text_paths.py`, `proof_09.sh` (141/0), `proof_17.sh` sections 3 & 5 |
+| AC-17-08 | pass | `test_screening_disagree.py` (`test_screening_disagreements_table_rls_and_grants`), `test_tenant_guard.py`, `test_pod_guard.py`, `test_eraser_role.py`, `test_delivery_lead.py` |
+| AC-17-09 | pass (browser open: H-17-003-1) | `test_screening_disagree.py` (`test_disagree_happy_path_*`, `test_disagree_blocks_recruiter_*`, `test_screening_disagreed_event_allowlist`), `test_zz_no_pii_in_events.py`, `proof_17.sh` section 4 |
+| AC-17-10 | pass | `test_screening_disagree.py` (`test_erasure_deletes_and_counts_disagreements`, `test_disagree_and_erase_serialize_on_screening_result` with `pg_blocking_pids`), `proof_17.sh` section 4 |
+| AC-17-11 | pass (browser open: H-17-003-1) | `test_screening_disagree.py` (`test_plain_english_*`, `test_run_page_exposes_*`), `test_screening_pages.py`, `test_screening_worker.py`, `test_screening_retry.py`, `test_sim_faults.py`, `proof_16.sh` (63/0) |
+| AC-17-12 | pass (browser open: H-17-005-1) | `test_shortlist_contacts.py` (`test_one_click_share_*`), `test_shortlists.py`, `proof_09.sh` (141/0), `proof_17.sh` section 3 |
+| AC-17-13 | pass (browser checks open) | Full suite `0 failed / 1857 passed, 12 skipped`; all 14 proofs `0 FAIL`; `test_no_core_branching.py` & `test_ceiling_shortcuts.py` pass; `docs/guide/HOW-TO.md` updated and HTTP-walked by `proof_17.sh` |
 
 ## Done check
 - [ ] PROOF approved by the human.

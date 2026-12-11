@@ -121,8 +121,10 @@ def test_pool_initial_load_shows_candidates_without_emitting_pool_search(fresh_d
     before = len(events_named(admin_conn, "pool_search"))
     r = client.get("/pool")
     assert r.status_code == 200
-    assert "data-candidate-id=" in r.text
-    assert len(events_named(admin_conn, "pool_search")) == before, "GET /pool must not emit a synthetic pool_search"
+    assert 'hx-get="/pool/results?initial=1"' in r.text and 'hx-trigger="load"' in r.text
+    init_res = client.get("/pool/results", params={"initial": "1"})
+    assert init_res.status_code == 200 and "data-candidate-id=" in init_res.text
+    assert len(events_named(admin_conn, "pool_search")) == before, "initial load must not emit a synthetic pool_search"
     assert client.get("/pool/results").status_code == 200
     assert len(events_named(admin_conn, "pool_search")) == before + 1
 

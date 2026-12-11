@@ -26,5 +26,5 @@
     <label class="grow">Name contains <input name="q"></label>
     <button type="submit" class="primary">Search</button>
   </form>
-  <div id="pool-results" aria-live="polite">{% include "_pool_results.html" %}</div>
+  <div id="pool-results" aria-live="polite" hx-get="/pool/results?initial=1" hx-trigger="load"><p class="muted">Loading candidates…</p></div>
 {% endblock %}

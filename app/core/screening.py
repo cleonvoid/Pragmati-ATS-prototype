@@ -227,11 +227,6 @@ class NotFound(Exception):
 DISAGREEABLE = ("scored", "insufficient_evidence")
 
 
-def disagreements_installed(conn) -> bool:
-    """True once migration 024 has run (CEILING-SHORTCUT-17: deleted at PROOF-17 together with MIGRATIONS_MAX)."""
-    return conn.execute("select to_regclass('public.screening_disagreements') is not null").fetchone()[0]
-
-
 def disagree(conn, requisition_id: str, run_id: str, candidate_id: str, *, reason: str, actor_role: str) -> bool:
     """Record a fixed-reason disagreement on one visible screening result (FR-17-08).
 
@@ -240,8 +235,6 @@ def disagree(conn, requisition_id: str, run_id: str, candidate_id: str, *, reaso
     the result is not scored or insufficient_evidence."""
     if reason not in DISAGREE_REASONS:
         raise ValueError("bad_reason")
-    if not disagreements_installed(conn):
-        raise NotFound()
     row = conn.execute(
         """
         select sr.id::text, sr.status
@@ -446,27 +439,17 @@ def load_run(conn, requisition_id: str, run_id: str) -> dict | None:
     if row is None:
         return None
     run = dict(zip([c.name for c in cur.description], row))
-    has_disagree = disagreements_installed(conn)
-    if has_disagree:
-        cur = conn.execute(
-            """
-            select sr.candidate_id::text, sr.status, sr.reason_code, sr.band, sr.score, sr.per_criterion, sr.cache_hit,
-                   sr.cost_usd, sr.chunks, sr.flagged_lines, sr.model_code, d.reason as disagreed_reason
-              from screening_results sr
-              left join screening_disagreements d on d.run_id = sr.run_id and d.candidate_id = sr.candidate_id
-             where sr.run_id = %s
-             order by (sr.status <> 'scored'), sr.band, sr.score desc, sr.candidate_id
-            """, (run_id,))
-    else:
-        cur = conn.execute(
-            """
-            select candidate_id::text, status, reason_code, band, score, per_criterion, cache_hit, cost_usd, chunks,
-                   flagged_lines, model_code, null::text as disagreed_reason
-              from screening_results where run_id = %s
-             order by (status <> 'scored'), band, score desc, candidate_id
-            """, (run_id,))
+    cur = conn.execute(
+        """
+        select sr.candidate_id::text, sr.status, sr.reason_code, sr.band, sr.score, sr.per_criterion, sr.cache_hit,
+               sr.cost_usd, sr.chunks, sr.flagged_lines, sr.model_code, d.reason as disagreed_reason
+          from screening_results sr
+          left join screening_disagreements d on d.run_id = sr.run_id and d.candidate_id = sr.candidate_id
+         where sr.run_id = %s
+         order by (sr.status <> 'scored'), sr.band, sr.score desc, sr.candidate_id
+        """, (run_id,))
     run["results"] = [dict(zip([c.name for c in cur.description], r)) for r in cur.fetchall()]
-    run["can_disagree"] = has_disagree
+    run["can_disagree"] = True
     return run
 
 

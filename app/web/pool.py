@@ -49,16 +49,13 @@ def _results_ctx(persona: Persona, hits: list[pool.PoolHit]) -> dict:
 def pool_page(request: Request, persona: Annotated[Persona, Depends(current_persona)]):
     # Row 06: the withdrawn banner is rendered here, on page load. The window comes from tenant config only; this route
     # takes no parameter, so nothing in the request can change it (or the pod: that is the session's app.pod_id).
-    # Row 17 (FR-17-05): initial candidates render here without emitting a synthetic pool_search event.
+    # Row 17: #pool-results auto-loads via htmx (GET /pool/results?initial=1) so /pool itself keeps row 06's zero-id HTML.
     days = withdrawn_banner_days(persona.tenant_id)
-    locks = locks_candidate(persona.tenant_id)
     with tenant_tx(persona) as conn:
         recent_count, _rows, _capped = placements.withdrawn_for_my_pod(conn, days)
-        hits = pool.search(conn, persona.pod_id, placement_locks_candidate=locks)
     return templates.TemplateResponse(
         request, "pool.html",
-        {"persona": persona, "personas": PERSONAS, "withdrawn_count": recent_count, "withdrawn_days": days,
-         **_results_ctx(persona, hits)},
+        {"persona": persona, "personas": PERSONAS, "withdrawn_count": recent_count, "withdrawn_days": days},
     )
 
 
@@ -92,6 +89,7 @@ def pool_results(
     seniority: Annotated[str, Query()] = "",
     availability: Annotated[str, Query()] = "",
     q: Annotated[str, Query(description="Name contains")] = "",
+    initial: Annotated[str, Query()] = "",
 ):
     started = time.perf_counter()
     locks = locks_candidate(persona.tenant_id)
@@ -99,9 +97,10 @@ def pool_results(
         hits = pool.search(conn, persona.pod_id, skill, seniority, availability, q, placement_locks_candidate=locks)
         latency_ms = round((time.perf_counter() - started) * 1000)
         # pods_covered: how many pods the search spans (the tenant's pod list). Read here, in the web layer,
-        # so the core never looks at which client this is.
-        emit(conn, "pool_search", "search_form",
-             {"latency_ms": latency_ms, "pods_covered": len(TENANTS[persona.tenant_id]["pods"]), "results": len(hits)})
+        # so the core never looks at which client this is. Initial auto-load (initial=1) writes no synthetic search event.
+        if initial != "1":
+            emit(conn, "pool_search", "search_form",
+                 {"latency_ms": latency_ms, "pods_covered": len(TENANTS[persona.tenant_id]["pods"]), "results": len(hits)})
     return templates.TemplateResponse(request, "_pool_results.html", _results_ctx(persona, hits))
 
 

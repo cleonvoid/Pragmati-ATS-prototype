@@ -124,6 +124,9 @@ SPEC-09 (shortlists and guest links), SPEC-14 (erasure), SPEC-15/16 (AI screenin
 ## Decided by Hoang (Dec 11, at the SPEC STOP)
 - **Q1–Q4:** all leans accepted as drafted below.
 
+## Refined at C-17-007 (preserving row 06's zero-id `/pool` contract)
+- `FR-17-05` / `AC-17-05`: `#pool-results` auto-loads on page open via htmx (`hx-get="/pool/results?initial=1" hx-trigger="load"`), and `GET /pool/results?initial=1` skips `emit("pool_search", ...)`. This gives browsers an immediate candidate table with zero clicks while keeping row 06's `/pool` HTML zero-id / zero-name contract (`test_withdrawn_banner.py`, `proof_06.sh`) untouched.
+
 ## Open at the SPEC STOP (as drafted; the leans)
 - **Q1. Disagreement cardinality (FR-17-08).** **Lean:** One-shot per `(run_id, candidate_id)` (`UNIQUE` + `ON CONFLICT DO NOTHING`): immutable, zero update-race risk, no `UPDATE` grant needed. *Alt:* Append-only multiple rows (latest wins) so a recruiter can change their reason later.
 - **Q2. Silico rolled-off past `sent` hire (FR-17-02).** When Silico places an engineer (`hires.status = 'sent'`, `availability = 'placed'`) and Bench ERP later rolls them off (`availability = 'available'`), the old `sent` hire row stays in `hires`. **Lean:** For tenants with `placement_locks_candidate = True`, treat `availability = 'placed'` as the live placement state so a rolled-off engineer returns to `in_pool` instead of looking permanently `hired`. *Alt:* Show `hired` whenever any `sent` hire exists.
