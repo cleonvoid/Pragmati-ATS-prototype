@@ -63,10 +63,12 @@ TENANTS = {
         "ai_switch_label": "the HR exec",
         "handoff_system_name": "PeopleCore",  # what messages call the client's system; the core never names it
         "held_message": "Waiting for the payroll lock to lift",  # what a held hire says; the core holds no client word
+        "posting_channels": ["itviec", "topdev", "linkedin", "careers"],  # row 13: outbound board syndication channels
         "adapters": {
             "hcm_directory": "app.adapters.carbon_bank.PeopleCoreDirectory",
             "hiring_events": "app.adapters.carbon_bank.PeopleCoreHandoff",
             "approval": "app.adapters.carbon_bank.MatrixApproval",
+            "job_boards": "app.adapters.job_boards.SimJobBoards",
         },
     },
     "silico": {
@@ -102,10 +104,12 @@ TENANTS = {
         "ai_switch_label": "the Delivery lead",
         "handoff_system_name": "Bench ERP",
         "held_message": "Waiting for the Bench ERP to accept hand-offs again",
+        "posting_channels": ["linkedin", "careers"],  # row 13: Silico posts only to LinkedIn and Careers
         "adapters": {
             "hcm_directory": "app.adapters.silico.NoHcmDirectory",
             "hiring_events": "app.adapters.silico.BenchErpEvents",
             "approval": "app.adapters.silico.ClientErpApproval",
+            "job_boards": "app.adapters.job_boards.SimJobBoards",
         },
     },
 }
@@ -168,6 +172,11 @@ def hire_ui(tenant_id: str) -> dict:
 def requisition_ui(tenant_id: str) -> dict:
     """The requisition pages' words and fields for this tenant (row 10): {"create_in_app", "branch_field", "step_labels"}."""
     return dict(TENANTS[tenant_id]["requisition_ui"])
+
+
+def posting_channels(tenant_id: str) -> list[str]:
+    """The job board channels configured for this tenant (row 13, SPEC-13 FR-13-01)."""
+    return list(TENANTS[tenant_id]["posting_channels"])
 
 
 def masking_profile(tenant_id: str) -> dict:

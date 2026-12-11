@@ -19,6 +19,7 @@ class Delivery:
     latency_ms: int
     retryable: bool
     detail: str | None = None
+    external_id: str | None = None
 
 
 class HiringEventsPort(Protocol):
