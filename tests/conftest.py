@@ -92,6 +92,19 @@ def approver_dsn(persona: str) -> str:
     return _dsn(role, os.environ.get(env, ""))
 
 
+# Row 11: each panelist persona connects as its own login role (members of the group role pragmati_panelist).
+PANELIST_LOGINS = {
+    "cb_panelist_1": ("pragmati_panelist_1", "PANELIST_1_DB_PASSWORD"),
+    "cb_panelist_2": ("pragmati_panelist_2", "PANELIST_2_DB_PASSWORD"),
+}
+
+
+def panelist_dsn(persona: str) -> str:
+    """The DSN of a panelist persona's own login role."""
+    role, env = PANELIST_LOGINS[persona]
+    return _dsn(role, os.environ.get(env, ""))
+
+
 def set_persona(conn, tenant_id, pod_id, role):
     """Same settings the app's tenant_tx sets, for DB-level tests (inside a transaction)."""
     conn.execute("select set_config('app.tenant_id', %s, true)", (tenant_id,))

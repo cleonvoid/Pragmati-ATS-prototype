@@ -32,7 +32,7 @@
 ## Cards
 | Card | Job | ACs | Done-check | Status | Model |
 | --- | --- | --- | --- | --- | --- |
-| C-11-001 | Acceptance tests (fail first) + README htmx checksum | AC-11-01..09 | new tests fail for right reasons; `test_foundation_web.py` passes | todo | opus |
+| C-11-001 | Acceptance tests (fail first) + README htmx checksum | AC-11-01..09 | new tests fail for right reasons; `test_foundation_web.py` passes | done | opus |
 | C-11-002 | Migration 024, `btree_gist`, panelist roles, RLS, guard tests | AC-11-02, 03, 05..08 | `test_panelist_role`, `test_tenant_guard`, `test_pod_guard`, `test_guest_role`, `test_eraser_role` pass | todo | opus |
 | C-11-003 | Core interviews, locks, events, personas/session, erasure, PII scan | AC-11-01..04, 06, 09 | `test_interviews_core`, `test_lock_order`, `test_no_core_branching`, `test_erasure` pass | todo | opus |
 | C-11-004 | Internal & guest routes, gates, route classification | AC-11-01..09 | `test_interviews_web`, `test_cv_text_paths`, `test_delivery_lead` pass | todo | opus |

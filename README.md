@@ -110,7 +110,7 @@ scripts/run_proofs.sh                           # all 13 live proof scripts (abo
 
 - [`docs/guide/HOW-TO.md`](docs/guide/HOW-TO.md) — Step-by-step clicks, failure paths, simulator controls, proof details, and recording checklist.
 - [`docs/deploy/RUNBOOK.md`](docs/deploy/RUNBOOK.md) — VPS setup, Caddy HTTPS, `.env.prod`, logs, resets, updates, and `release/final` freeze steps.
-- [`CLAUDE.md`](CLAUDE.md) — Fixed stack, hexagonal port/adapter architecture, database role isolation, and hard rules.
+- [`CLAUDE.md`](CLAUDE.md) — Fixed stack, hexagonal port/adapter architecture, database role isolation, and hard rules. Vendored `htmx-4.0.2.min.js` SHA-256: `fd25ba3fe5e44768756f23862a6daa4f928192199a121e825e882e719bc8aabd`.
 
 `docs/` layout:
 
