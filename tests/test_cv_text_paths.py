@@ -67,6 +67,18 @@ ROUTE_CLASS = {
     ("GET", "/inspector/faults"): NONE, ("POST", "/inspector/faults"): NONE,  # row 16: a fault kind and a count
     ("POST", "/imports/sample/tricky"): NONE,  # row 16: the upload panel with the job's counts
     ("POST", "/requisitions/{requisition_id}/screenings/{run_id}/retry"): NONE,  # row 16: Retry failed CVs, ids only
+    # row 11: interviews carry no raw CV text (panelists see only non-PII skills/seniority; guest CV stays on GET /guest/items/{item_id})
+    ("GET", "/interviews"): NONE,
+    ("POST", "/interviews"): NONE,
+    ("GET", "/interviews/{interview_id}"): NONE,
+    ("POST", "/interviews/{interview_id}/slots"): NONE,
+    ("POST", "/interviews/{interview_id}/slots/{slot_id}/pick"): NONE,
+    ("POST", "/interviews/{interview_id}/reschedule"): NONE,
+    ("POST", "/interviews/{interview_id}/status"): NONE,
+    ("POST", "/interviews/{interview_id}/scorecards"): NONE,
+    ("POST", "/guest/items/{item_id}/slots/{slot_id}/pick"): NONE,
+    ("POST", "/guest/items/{item_id}/reschedule"): NONE,
+    ("POST", "/guest/items/{item_id}/feedback"): NONE,
 }
 # Crawled with a random candidate id (404), so the crawl never erases the planted candidate the later routes still read.
 ERASING = {("POST", "/candidates/{candidate_id}/erase"), ("DELETE", "/v1/candidates/{candidate_id}")}

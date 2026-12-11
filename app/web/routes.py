@@ -10,10 +10,10 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
 from app import settings
-from app.config.tenants import PERSONAS, TENANTS, approver_db_role
+from app.config.tenants import PERSONAS, TENANTS, approver_db_role, panelist_db_role
 from app.core import pool
 from app.core.events import redact_for_viewer
-from app.db.session import approver_tx, tenant_tx
+from app.db.session import approver_tx, panelist_tx, tenant_tx
 from app.web.auth import COOKIE_NAME, TOKEN_SECONDS, Persona, issue_token, read_token
 
 router = APIRouter()
@@ -24,8 +24,9 @@ templates.env.globals["hire_nav"] = lambda persona: (
     TENANTS[persona.tenant_id]["hire_ui"]["nav"] if persona and TENANTS[persona.tenant_id]["hire_handoff"] else None)
 
 
-# base.html: an approver persona sees only the Requisitions link (row 10, FR-10-13).
+# base.html: an approver persona sees only the Requisitions link (row 10, FR-10-13); a panelist sees only Interviews (row 11).
 templates.env.globals["is_approver"] = lambda persona: bool(persona and approver_db_role(persona.role))
+templates.env.globals["is_panelist"] = lambda persona: bool(persona and panelist_db_role(persona.role))
 
 
 # Row 14 (FR-14-16): a persona with no pod (the Delivery lead) may not take any pod action. Every write route is a pod
@@ -34,6 +35,9 @@ POD_FREE_WRITES = {
     ("POST", "/login"), ("POST", "/logout"),
     ("POST", "/v1/erp/events"),  # signed client-system events: no persona
     ("POST", "/v1/shortlists/{shortlist_id}/approve"),  # the guest cookie only
+    ("POST", "/guest/items/{item_id}/slots/{slot_id}/pick"),  # row 11: guest cookie only
+    ("POST", "/guest/items/{item_id}/reschedule"),            # row 11: guest cookie only
+    ("POST", "/guest/items/{item_id}/feedback"),              # row 11: guest cookie only
     ("DELETE", "/v1/candidates/{candidate_id}"), ("POST", "/candidates/{candidate_id}/erase"),  # erasure is tenant-wide
     ("POST", "/settings/ai-screening"),  # the AI switch is tenant-wide (row 16)
     ("POST", "/inspector/faults"),  # the sims fault plan is global, not a pod action (row 16)
@@ -65,6 +69,8 @@ def current_persona(request: Request) -> Persona:
         raise NotLoggedIn()
     if approver_db_role(persona.role) and not request.scope["route"].path.startswith("/requisitions"):
         raise HTTPException(403, "Approvers see only requisitions.")
+    if panelist_db_role(persona.role) and not request.scope["route"].path.startswith("/interviews"):
+        raise HTTPException(403, "Panelists see only interviews.")
     return persona
 
 
@@ -99,7 +105,9 @@ async def login(request: Request):
     key = form.get("persona", [""])[0]
     if key not in PERSONAS:
         return render_picker(request, 400, error="Unknown persona.")
-    response = RedirectResponse("/requisitions" if approver_db_role(PERSONAS[key]["role"]) else "/", status_code=303)
+    role = PERSONAS[key]["role"]
+    landing = "/requisitions" if approver_db_role(role) else "/interviews" if panelist_db_role(role) else "/"
+    response = RedirectResponse(landing, status_code=303)
     response.set_cookie(
         COOKIE_NAME,
         issue_token(key),
@@ -185,7 +193,7 @@ def recent_events(request: Request, all: str = ""):
     if persona is None:
         return HTMLResponse('<p class="muted">Signed out: pick a persona.</p>', status_code=401)
     show_all = all == "1"
-    tx = approver_tx if approver_db_role(persona.role) else tenant_tx  # an approver reads only requisition events (013)
+    tx = approver_tx if approver_db_role(persona.role) else panelist_tx if panelist_db_role(persona.role) else tenant_tx
     with tx(persona) as conn:  # RLS: this tenant's events only
         # `seed --reset-hires` writes a demo_reset event. By default the console starts at the latest one (it is shown
         # as the first line); "show all" lifts that. Nothing is ever deleted.

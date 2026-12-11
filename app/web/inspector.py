@@ -14,7 +14,7 @@ from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse
 
 from app import settings
-from app.config.tenants import approver_db_role
+from app.config.tenants import approver_db_role, panelist_db_role
 from app.core.events import FAULT_KINDS, emit
 from app.db.session import tenant_tx
 from app.web.auth import Persona
@@ -43,7 +43,7 @@ def scorer_label() -> str:
 
 def drawer(persona: Persona | None) -> dict | None:
     """What base.html's drawer shows; None = no drawer (flag off, signed out, or an approver: console only)."""
-    if not settings.demo_inspector() or persona is None or approver_db_role(persona.role):
+    if not settings.demo_inspector() or persona is None or approver_db_role(persona.role) or panelist_db_role(persona.role):
         return None
     with tenant_tx(persona) as conn:
         ai = switch_view(conn, persona)

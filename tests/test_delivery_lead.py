@@ -24,6 +24,9 @@ NOT_POD_ACTIONS = {  # writes a pod-less persona may reach (or that aren't perso
     ("POST", "/login"), ("POST", "/logout"),
     ("POST", "/v1/erp/events"),  # signed Bench ERP events, no persona
     ("POST", "/v1/shortlists/{shortlist_id}/approve"),  # guest token only
+    ("POST", "/guest/items/{item_id}/slots/{slot_id}/pick"),  # row 11: guest token only
+    ("POST", "/guest/items/{item_id}/reschedule"),            # row 11: guest token only
+    ("POST", "/guest/items/{item_id}/feedback"),              # row 11: guest token only
     ("DELETE", "/v1/candidates/{candidate_id}"), ("POST", "/candidates/{candidate_id}/erase"),  # row 14: erasure
     ("POST", "/settings/ai-screening"),  # row 16: the AI switch is tenant-wide; the delivery lead is Silico's switch role
     ("POST", "/inspector/faults"),  # row 16: the sims fault plan is global (Inspector drawer)
