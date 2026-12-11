@@ -302,7 +302,7 @@ def test_requisitions_web_approvers_reach_only_requisition_pages(fresh_db, clien
                        follow_redirects=False).status_code == 403, "an approver can't create"
     page = client.get("/requisitions")
     assert page.status_code == 200
-    assert set(re.findall(r'data-nav="([a-z_-]+)"', page.text)) == {"requisitions"}
+    assert set(re.findall(r'data-nav="([a-z_-]+)"', page.text)) == {"requisitions", "offers"}
 
 
 def test_requisitions_web_other_pod_or_tenant_gets_404(fresh_db, sims_server, client):

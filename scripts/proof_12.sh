@@ -91,7 +91,7 @@ check "approver cannot POST /offers: 403" 403 "$(code -b "$J/bm" -d "candidate_i
 check "approver still gets 403 on /pool and /hires" "403 403" "$(code -b "$J/bm" "$BASE/pool") $(code -b "$J/bm" "$BASE/hires")"
 check "pragmati_branch_approver switched to silico sees 0 offers" 0 "$(asql pragmati_branch_approver silico pod-a branch_manager "select count(*) from offers")"
 
-SC1=$(sql "select id from candidates where tenant_id = 'silico' and confidentiality_tier = 'standard' and id not in (select candidate_id from candidate_sources where board not in ('itviec','topdev','linkedin','seed')) order by id limit 1")
+SC1=$(sql "insert into candidates (tenant_id, full_name, email, email_norm, phone, phone_norm, cv_text) values ('silico', 'Proof Twelve Erase', 'test.proof12.erase@example.vn', 'test.proof12.erase@example.vn', '+84900001288', '+84900001288', 'CV text (proof 12)') returning id")
 SO1=$(curl -s -o /dev/null -D - -b "$J/pa" -d "candidate_id=$SC1" -d "template_code=si_contractor" -d "base_salary=4000" -d "start_date=2027-04-01" "$BASE/offers" | extract_id "/offers/")
 check "Silico offer opens approved immediately (0 steps)" "approved" "$(sql "select status from offers where id = '$SO1'")"
 check "Silico Pod B gets 404 on Pod A offer" 404 "$(code -b "$J/pb" "$BASE/offers/$SO1")"
