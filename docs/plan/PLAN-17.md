@@ -1,6 +1,6 @@
 # PLAN-17: First-look UX
 
-**Status:** Proof — next: Hoang browser checks (H-17-003-1, H-17-005-1, H-17-006-1) and PROOF approval  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
+**Status:** Proof — next: Hoang PROOF approval (browser checks H-17-003-1, H-17-005-1, H-17-006-1 PASS, Dec 12)  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
 **Spec:** [SPEC-17](../spec/SPEC-17.md) (approved Dec 11, all leans Q1–Q4) · **Branch:** `feat/17-first-look` (from `docs/readme-refresh`) · **Mode:** full workflow (model per card: Opus for personal data, RLS, DB, events and permissions; Sonnet for copy, templates, proofs and guide)
 **Constraint:** No visual restyle (design system arrives Dec 12). Keep every existing `data-*` hook.
 **Migration:** `db/migrations/024_screening_disagreements.sql`. `docker-compose.yml` sets `MIGRATIONS_MAX: "023"` from `C-17-002` until `C-17-007` (PROOF-17), which deletes the ceiling line together with `CEILING-SHORTCUT-17` (a helper treating a missing `screening_disagreements` table as no disagreements and hiding the disagree form on the un-migrated local demo DB). The test DB always runs `024`.
@@ -55,37 +55,37 @@
 ## Human checks
 ### C-17-003 Screening trust & plain failures (steps: `docs/plan/cards/C-17-003.md`, "Human checks")
 - **H-17-003-1** On a finished screening run, flag a scored CV with **Disagree with this score** (fixed reason) → badge persists after reload; timed-out CV reads *"The AI didn't answer in time. Use Retry failed CVs."* ACs: `AC-17-09`, `AC-17-11`.
-  Result:
+  Result: PASS (Hoang, Dec 12, on `full-app` @ `4ed1586`). Setup the steps lacked: open a Pod A seat in Bench ERP first; fault timeout ×6 for the 2-CV run (×3 is shared between CVs: B-58); one criterion starting with a word the CVs contain (`Go experience in production`), since the sim quotes on the first word.
 
 ### C-17-005 Shortlist contacts & one-click share (steps: `docs/plan/cards/C-17-005.md`, "Human checks")
 - **H-17-005-1** Shortlist a candidate as Carbon Bank Recruiter → highlighted row shows email & phone with working **Copy** button; click **Share with hiring manager** → one-time URL callout appears with working **Copy link** button; reload shortlist → URL gone; open link in private window → masked CV with 0 contact info. ACs: `AC-17-06`, `AC-17-07`, `AC-17-12`.
-  Result:
+  Result: PASS (Hoang, Dec 12, on `full-app` @ `4ed1586`). The contacts show on `/shortlists/<id>?added=…` after **Add to shortlist** → **Add here**, not in the Pool. The added row carries `data-added-item` but has no visible highlight (AC-17-06 asks only for the marker); a CSS highlight follows FIX-06 as a small change (Hoang, Dec 12).
 
 ### C-17-006 First-look navigation, Start here & Pool (steps: `docs/plan/cards/C-17-006.md`, "Human checks")
 - **H-17-006-1** Sign in as Carbon Bank Recruiter → **Start here** shows 3 plain tasks + scope summary; **Pool** loads immediately with Status, Next action, and *"Not given by the board"*; nav labels and page hints read clearly with no layout breaks. ACs: `AC-17-01`, `AC-17-02`, `AC-17-03`, `AC-17-04`, `AC-17-05`.
-  Result:
+  Result: PASS (Hoang, Dec 12, on `full-app` @ `4ed1586`): Carbon Bank Recruiter, Silico Pod A and Delivery lead.
 
 ## PROOF log
 Dec 11, on `feat/17-first-look`, demo DB with migration `024_screening_disagreements.sql` applied (no ceiling, no `CEILING-SHORTCUT-17`).
 Full pytest suite: **`1857 passed, 12 skipped, 1 warning in 410.61s`** (`0 failed`).
 All 14 proof scripts (`scripts/run_proofs.sh`): **0 FAIL** — `01` (61), `02` (63), `03` (129, includes `02`), `05` (27), `06` (37), `07` (78), `08` (78), `09` (141), `10` (113), `14` (62), `15` (90), `17` (30), `16` (63), `deploy` (40).
-Open human checks: `H-17-003-1`, `H-17-005-1`, `H-17-006-1` (pending browser walkthrough by Hoang).
+Human checks (Hoang, Dec 12, on `full-app` @ `4ed1586`, row 17 already merged): `H-17-003-1` PASS, `H-17-005-1` PASS (no visible highlight on the added row; CSS small change after FIX-06), `H-17-006-1` PASS. Details in "Human checks".
 
 | AC | Pass / fail | Evidence |
 | --- | --- | --- |
-| AC-17-01 | pass (browser open: H-17-006-1) | `test_first_look_ux.py` (`test_nav_labels_*`), `test_carbon_bank_unchanged.py`, `proof_17.sh` section 1 |
-| AC-17-02 | pass (browser open: H-17-006-1) | `test_first_look_ux.py` (`test_pipeline_status_*`), `test_delivery_lead.py`, `proof_17.sh` sections 2–3 |
-| AC-17-03 | pass (browser open: H-17-006-1) | `test_first_look_ux.py` (`test_start_here_*`), `test_foundation_web.py`, `proof_17.sh` section 1 |
-| AC-17-04 | pass (browser open: H-17-006-1) | `test_first_look_ux.py` (`test_blank_seniority_*`), `proof_17.sh` section 2 |
-| AC-17-05 | pass (browser open: H-17-006-1) | `test_first_look_ux.py` (`test_pool_initial_load_*`, `test_empty_states_*`), `test_withdrawn_banner.py`, `proof_06.sh` (37/0), `proof_17.sh` section 2 |
-| AC-17-06 | pass (browser open: H-17-005-1) | `test_shortlist_contacts.py` (`test_shortlist_shows_contacts_*`), `proof_17.sh` section 3 |
-| AC-17-07 | pass (browser open: H-17-005-1) | `test_shortlist_contacts.py` (guest HTML, `pragmati_guest`, URL, events), `test_guest_role.py`, `test_cv_text_paths.py`, `proof_09.sh` (141/0), `proof_17.sh` sections 3 & 5 |
+| AC-17-01 | pass (human checked: H-17-006-1, Dec 12) | `test_first_look_ux.py` (`test_nav_labels_*`), `test_carbon_bank_unchanged.py`, `proof_17.sh` section 1 |
+| AC-17-02 | pass (human checked: H-17-006-1, Dec 12) | `test_first_look_ux.py` (`test_pipeline_status_*`), `test_delivery_lead.py`, `proof_17.sh` sections 2–3 |
+| AC-17-03 | pass (human checked: H-17-006-1, Dec 12) | `test_first_look_ux.py` (`test_start_here_*`), `test_foundation_web.py`, `proof_17.sh` section 1 |
+| AC-17-04 | pass (human checked: H-17-006-1, Dec 12) | `test_first_look_ux.py` (`test_blank_seniority_*`), `proof_17.sh` section 2 |
+| AC-17-05 | pass (human checked: H-17-006-1, Dec 12) | `test_first_look_ux.py` (`test_pool_initial_load_*`, `test_empty_states_*`), `test_withdrawn_banner.py`, `proof_06.sh` (37/0), `proof_17.sh` section 2 |
+| AC-17-06 | pass (human checked: H-17-005-1, Dec 12) | `test_shortlist_contacts.py` (`test_shortlist_shows_contacts_*`), `proof_17.sh` section 3 |
+| AC-17-07 | pass (human checked: H-17-005-1, Dec 12) | `test_shortlist_contacts.py` (guest HTML, `pragmati_guest`, URL, events), `test_guest_role.py`, `test_cv_text_paths.py`, `proof_09.sh` (141/0), `proof_17.sh` sections 3 & 5 |
 | AC-17-08 | pass | `test_screening_disagree.py` (`test_screening_disagreements_table_rls_and_grants`), `test_tenant_guard.py`, `test_pod_guard.py`, `test_eraser_role.py`, `test_delivery_lead.py` |
-| AC-17-09 | pass (browser open: H-17-003-1) | `test_screening_disagree.py` (`test_disagree_happy_path_*`, `test_disagree_blocks_recruiter_*`, `test_screening_disagreed_event_allowlist`), `test_zz_no_pii_in_events.py`, `proof_17.sh` section 4 |
+| AC-17-09 | pass (human checked: H-17-003-1, Dec 12) | `test_screening_disagree.py` (`test_disagree_happy_path_*`, `test_disagree_blocks_recruiter_*`, `test_screening_disagreed_event_allowlist`), `test_zz_no_pii_in_events.py`, `proof_17.sh` section 4 |
 | AC-17-10 | pass | Migration `025_disagreement_fk_drop.sql` drops redundant `candidate_id` FK (eliminating AB-BA deadlock with erasure); `test_screening_disagree.py` (`test_erasure_deletes_and_counts_disagreements`, `test_disagree_and_erase_serialize_on_screening_result` with candidate-first lock + `pg_blocking_pids`, `test_disagree_does_not_deadlock_while_erasure_holds_candidate_lock`), `proof_17.sh` section 4 |
-| AC-17-11 | pass (browser open: H-17-003-1) | `test_screening_disagree.py` (`test_plain_english_*`, `test_run_page_exposes_*`), `test_screening_pages.py`, `test_screening_worker.py`, `test_screening_retry.py`, `test_sim_faults.py` (all against pinned `SPEC_FAILED_TEXT` in `conftest.py`), `proof_16.sh` (63/0) |
-| AC-17-12 | pass (browser open: H-17-005-1) | `test_shortlist_contacts.py` (`test_one_click_share_*`, incl. Share hidden on empty shortlist), `test_shortlists.py`, `proof_09.sh` (141/0), `proof_17.sh` section 3 |
-| AC-17-13 | pass (browser checks open; rerun `run_proofs.sh` before merge) | Full suite after review fixes: `0 failed / 1858 passed, 12 skipped` (Dec 11, with migration `025`); earlier full run of all 14 proofs `0 FAIL` (live proof rerun skipped per Hoang after review-fix template edits); `test_no_core_branching.py` & `test_ceiling_shortcuts.py` pass; `docs/guide/HOW-TO.md` updated and HTTP-walked by `proof_17.sh` |
+| AC-17-11 | pass (human checked: H-17-003-1, Dec 12) | `test_screening_disagree.py` (`test_plain_english_*`, `test_run_page_exposes_*`), `test_screening_pages.py`, `test_screening_worker.py`, `test_screening_retry.py`, `test_sim_faults.py` (all against pinned `SPEC_FAILED_TEXT` in `conftest.py`), `proof_16.sh` (63/0) |
+| AC-17-12 | pass (human checked: H-17-005-1, Dec 12) | `test_shortlist_contacts.py` (`test_one_click_share_*`, incl. Share hidden on empty shortlist), `test_shortlists.py`, `proof_09.sh` (141/0), `proof_17.sh` section 3 |
+| AC-17-13 | pass (human checks done Dec 12; proofs as recorded in merge `4ed1586`: all 14, 0 FAIL) | Full suite after review fixes: `0 failed / 1858 passed, 12 skipped` (Dec 11, with migration `025`); earlier full run of all 14 proofs `0 FAIL` (live proof rerun skipped per Hoang after review-fix template edits); `test_no_core_branching.py` & `test_ceiling_shortcuts.py` pass; `docs/guide/HOW-TO.md` updated and HTTP-walked by `proof_17.sh` |
 
 ## Done check
 - [ ] PROOF approved by the human.
