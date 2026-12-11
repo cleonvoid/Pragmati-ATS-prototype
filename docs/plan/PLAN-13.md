@@ -1,6 +1,6 @@
 # PLAN-13: Job posting to boards
 
-**Status:** Proof (Dec 11, awaiting Hoang's browser checks H-13-005-1..3)  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
+**Status:** Done (Dec 11, Hoang approved PROOF-13)  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
 **Spec:** [SPEC-13](../spec/SPEC-13.md) (approved Dec 11) · **Branch:** `feat/13-job-posting` (off `docs/readme-refresh`) · **Mode:** full workflow (Opus for DB/RLS/triggers/sims/ports/outbox/locks/core; Sonnet for web templates/proofs/docs)
 **Migration:** `db/migrations/024_job_postings.sql`. `docker-compose.yml` sets `MIGRATIONS_MAX: "023"` during build (C-13-002..C-13-006) and drops it at C-13-007 (PROOF-13).
 
@@ -48,11 +48,11 @@
 ## Human checks
 ### C-13-005 Job posting & careers UI (steps: `docs/plan/cards/C-13-005.md`, "Human checks")
 - **H-13-005-1** Publish to boards & careers page: as `cb_recruiter`, open an approved (`open`) requisition and publish to all 4 channels (`itviec`, `topdev`, `linkedin`, `careers`); verify `/sim/boards` shows 4 live ads and logged-out `GET /careers/carbon_bank` shows the live role with zero PII or pod names. ACs: AC-13-02, AC-13-07.
-  Result:
+  Result: PASS, Dec 11, 2026 (Hoang, browser)
 - **H-13-005-2** Close requisition & automatic takedown: as `cb_recruiter`, click **Close requisition** on `/requisitions/{id}`; verify status becomes `Closed`, `/sim/boards` marks all 4 ads `removed`, and the role disappears from `GET /careers/carbon_bank`. ACs: AC-13-04.
-  Result:
+  Result: PASS, Dec 11, 2026 (Hoang, browser)
 - **H-13-005-3** Source tag attribution on import: download the sample tagged export from `/sim/boards` (or select a posting's `source_tag` on `/imports`), upload it, and verify the imported candidate's Sources tab shows the `source_tag` badge (`data-source-tag`). ACs: AC-13-06.
-  Result:
+  Result: PASS, Dec 11, 2026 (Hoang, browser)
 
 ## PROOF log
 Dec 11, on `feat/13-job-posting` (off `docs/readme-refresh`), `ats-fullapp` with migration `024_job_postings.sql` applied (no `MIGRATIONS_MAX`). Full suite: **1855 passed, 12 skipped, 0 failed**. All 14 live proofs **0 FAIL** (`proof_01` 61, `proof_02` 63, `proof_03` 129, `proof_05` 27, `proof_06` 37, `proof_07` 78, `proof_08` 78, `proof_09` 141, `proof_10` 113, `proof_13` 39, `proof_14` 62, `proof_15` 90, `proof_16` 63, `proof_deploy` 40). Logs: `scan_logs.py` 0 found / 0 API key prefixes; `status=500` count `0`. Detailed report: [PROOF-13.md](../proof/PROOF-13.md).
@@ -66,8 +66,8 @@ Dec 11, on `feat/13-job-posting` (off `docs/readme-refresh`), `ats-fullapp` with
 | AC-13-06 | pass | `test_postings_import.py`, `test_shared_pool_import.py`; `proof_13.sh` §5 (row-level & job-level `source_tag` → `candidate_sources` + `data-source-tag`; fixtures keep `42/21/2`). |
 | AC-13-07 | pass | `test_postings_web.py`, `test_approver_role.py`, `test_delivery_lead.py`; `proof_13.sh` §2–§3 (approvers `403`/0 grants, Delivery lead `403`, other pod `404`, public `/careers/carbon_bank` 0 PII/pod IDs). |
 | AC-13-08 | pass | All 11 guard test files pass in full suite; `proof_13.sh` §7 `pii_scan` = `0`. |
-| AC-13-09 | pass (browser pending) | `proof_13.sh` (39/0), all 14 live proofs 0 FAIL, pytest 1855/12/0, `HOW-TO.md` §3.19 updated; H-13-005-1..3 awaiting Hoang. |
+| AC-13-09 | pass | `proof_13.sh` (39/0), all 14 live proofs 0 FAIL, pytest 1855/12/0, `HOW-TO.md` §3.19 updated; human browser checks H-13-005-1..3 PASS (Dec 11, Hoang). |
 
 ## Done check
-- [ ] PROOF approved by the human.
-- [ ] `docs/guide/HOW-TO.md` updated for this row: section added or edited, new steps walked over HTTP, steps not walked marked UNVERIFIED.
+- [x] PROOF approved by the human (Dec 11, Hoang).
+- [x] `docs/guide/HOW-TO.md` updated for this row: section added or edited, new steps walked over HTTP, steps not walked marked UNVERIFIED.

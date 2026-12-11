@@ -45,12 +45,12 @@
 | AC-13-06 | pass | `test_postings_import.py`, `test_shared_pool_import.py`; `proof_13.sh` §5: row-level `source_tag` (sample export from `/sim/boards`) and job-level `source_tag` (`POST /v1/candidates/import`) both write `(source_tag, posting_id)` to `candidate_sources` and render `data-source-tag` on `/candidates/{id}?tab=sources`; existing 3 fixtures keep exact `42 / 21 / 2` counts. |
 | AC-13-07 | pass | `test_postings_web.py`, `test_approver_role.py`, `test_delivery_lead.py`; `proof_13.sh` §2–§3: approvers `403` + 0 DB grants on `job_postings`; `silico_delivery_lead` `403`; other pod `404`; logged-out `GET /careers/carbon_bank` `200` with 0 pod IDs & 0 emails; unknown tenant `404`. |
 | AC-13-08 | pass | All guard tests pass in full suite (`test_tenant_guard`, `test_pod_guard`, `test_approver_role`, `test_delivery_lead`, `test_lock_order`, `test_adapters_no_db`, `test_no_core_branching`, `test_cv_text_paths`, `test_zz_no_pii_in_events`, `test_foundation_web`, `test_sims_landing`); `proof_13.sh` §7 `pii_scan` = `0`. |
-| AC-13-09 | pass (browser checks pending Hoang) | `proof_13.sh` (`39 PASS / 0 FAIL`), all 14 live proofs `0 FAIL`, full pytest `1855 passed, 12 skipped, 0 failed`, `scan_logs.py` `0 found`, `0` 500s, `docs/guide/HOW-TO.md` updated with §3.19. |
+| AC-13-09 | pass | `proof_13.sh` (`39 PASS / 0 FAIL`), all 14 live proofs `0 FAIL`, full pytest `1855 passed, 12 skipped, 0 failed`, `scan_logs.py` `0 found`, `0` 500s, `docs/guide/HOW-TO.md` updated with §3.19; H-13-005-1..3 PASS (Dec 11, Hoang). |
 
-## Human browser checks (for Hoang)
+## Human browser checks (Hoang, Dec 11, 2026)
 - **H-13-005-1** Publish to boards & careers page (`cb_recruiter` publishes open req to all 4 channels → `/sim/boards` shows 4 live ads; logged-out `/careers/carbon_bank` shows live role with 0 PII / 0 pod names):
-  Result:
+  Result: PASS, Dec 11, 2026 (Hoang, browser)
 - **H-13-005-2** Close requisition & automatic takedown (`cb_recruiter` clicks Close requisition → status `Closed`, `/sim/boards` marks all 4 `removed`, role disappears from `/careers/carbon_bank`):
-  Result:
+  Result: PASS, Dec 11, 2026 (Hoang, browser)
 - **H-13-005-3** Source tag attribution on import (download sample export from `/sim/boards` or select `source_tag` on `/imports`, upload → candidate Sources tab shows `data-source-tag`):
-  Result:
+  Result: PASS, Dec 11, 2026 (Hoang, browser)
