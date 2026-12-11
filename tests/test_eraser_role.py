@@ -42,6 +42,9 @@ TABLE_GRANTS = {
     "shortlists": {"SELECT"},
     "events": {"INSERT"},
     "import_row_status": {"DELETE"},  # 019: a fix_queued row's poll status goes with it (C-14-004)
+    # 024 (row 12): scrub unhired candidates' offer compensation terms
+    "offers": {"SELECT"},
+    "offer_versions": {"SELECT"},
 }
 # (table, privilege) -> the only columns granted (018). shortlists/screening_results.updated_at: FOR UPDATE needs an UPDATE grant on some
 # column (as 012 gives the app); events.id: emit() inserts with RETURNING id.
@@ -60,6 +63,8 @@ COLUMN_GRANTS = {
     ("import_jobs", "SELECT"): {"id", "board"},
     ("import_row_status", "SELECT"): {"row_id"},
     ("tenants", "SELECT"): {"id"},  # 020 (C-14-007): the retention sweep lists every tenant
+    ("offers", "UPDATE"): {"updated_at"},  # 024 (row 12): FOR UPDATE lock at rank 1
+    ("offer_versions", "UPDATE"): {"base_salary", "allowance", "clauses", "erased_at"},  # 024: scrub unhired comp terms
 }
 
 

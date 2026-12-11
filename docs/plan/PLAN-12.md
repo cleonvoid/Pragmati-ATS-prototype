@@ -31,7 +31,7 @@
 | Card | Job | ACs | Done-check | Status | Model |
 | --- | --- | --- | --- | --- | --- |
 | C-12-001 | Acceptance tests (fail first) + README htmx checksum | AC-12-01..08 | new tests fail for right reasons; `test_foundation_web.py` passes | done | opus |
-| C-12-002 | Migration 024, immutability & send-approval triggers, RLS, guard tests | AC-12-02..04, 07, 08 | `test_offer_audit`, `test_approver_role`, `test_tenant_guard`, `test_pod_guard`, `test_eraser_role` pass | todo | opus |
+| C-12-002 | Migration 024, immutability & send-approval triggers, RLS, guard tests | AC-12-02..04, 07, 08 | `test_offer_audit`, `test_approver_role`, `test_tenant_guard`, `test_pod_guard`, `test_eraser_role` pass | done | opus |
 | C-12-003 | `ApprovalPort.offer_steps`, `app/core/offers.py`, locks, events, erasure | AC-12-01..08 | `test_offers_core`, `test_approval_port`, `test_lock_order`, `test_no_core_branching`, `test_erasure` pass | todo | opus |
 | C-12-004 | `app/web/offers.py`, approver gate widening, route classification | AC-12-01..08 | `test_approver_role`, `test_delivery_lead`, `test_async_routes`, `test_cv_text_paths` pass | todo | opus |
 | C-12-005 | Offer templates (side-by-side compare, letter preview, PII-free approver), nav & candidate link | AC-12-01..07 | `test_offers_web`, `test_cv_text_paths`, `test_pages_at_each_migration` pass | todo | sonnet |

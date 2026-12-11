@@ -18,7 +18,8 @@ from conftest import PERSONAS, approver_dsn, set_persona
 
 GROUP = "pragmati_approver"
 LOGINS = {"cb_branch_manager": "pragmati_branch_approver", "cb_risk_approver": "pragmati_risk_approver"}
-ALLOWED_TABLES = {"requisitions", "requisition_decisions", "approval_steps", "events"}
+ALLOWED_TABLES = {"requisitions", "requisition_decisions", "approval_steps", "events",
+                  "offer_templates", "offers", "offer_versions", "offer_decisions"}
 FORBIDDEN = ["candidates", "candidate_sources", "hires", "submittals", "pod_notes", "import_jobs", "import_rows",
              "shortlists", "shortlist_items", "shortlist_decisions", "guest_links", "outbox", "branches",
              "sim_peoplecore_workers", "sim_bench_engineers", "sim_webhook_log", "sim_settings"]
@@ -62,13 +63,16 @@ def test_approver_role_grants_are_exactly_these(admin_conn):
         "select table_name, privilege_type from information_schema.role_table_grants where grantee = %s order by 1, 2",
         (GROUP,)).fetchall()
     assert tables == [("approval_steps", "SELECT"), ("events", "INSERT"), ("events", "SELECT"),
+                      ("offer_decisions", "INSERT"), ("offer_decisions", "SELECT"),
+                      ("offer_templates", "SELECT"), ("offer_versions", "SELECT"), ("offers", "SELECT"),
                       ("requisition_decisions", "INSERT"), ("requisition_decisions", "SELECT"),
                       ("requisitions", "SELECT")]
     columns = admin_conn.execute(
         "select table_name, column_name, privilege_type from information_schema.column_privileges where grantee = %s "
         "and (table_name, privilege_type) not in (select table_name, privilege_type from "
         "information_schema.role_table_grants where grantee = %s) order by 1, 2, 3", (GROUP, GROUP)).fetchall()
-    assert columns == [("requisitions", "closed_at", "UPDATE"), ("requisitions", "opened_at", "UPDATE"),
+    assert columns == [("offers", "closed_at", "UPDATE"), ("offers", "status", "UPDATE"), ("offers", "updated_at", "UPDATE"),
+                       ("requisitions", "closed_at", "UPDATE"), ("requisitions", "opened_at", "UPDATE"),
                        ("requisitions", "status", "UPDATE")]
     for login in LOGINS.values():
         assert admin_conn.execute("select count(*) from information_schema.role_table_grants where grantee = %s",
@@ -101,10 +105,11 @@ def test_approver_role_reads_only_its_tables_in_the_catalog(admin_conn):
 def test_approver_role_sees_only_requisition_events(fresh_db, admin_conn):
     admin_conn.execute("insert into events (tenant_id, event_name, ui_trigger, tenant_context, properties) values "
                        "('carbon_bank', 'pool_search', 'pytest', '{}', '{}'), "
-                       "('carbon_bank', 'requisition_created', 'pytest', '{}', '{}')")
+                       "('carbon_bank', 'requisition_created', 'pytest', '{}', '{}'), "
+                       "('carbon_bank', 'offer_created', 'pytest', '{}', '{}')")
     with connect("cb_branch_manager") as conn:
         names = {n for (n,) in conn.execute("select event_name from events")}
-    assert names == {"requisition_created"}, names
+    assert names == {"requisition_created", "offer_created"}, names
 
 
 # AC-10-16 -------------------------------------------------------------------------------------------------------------

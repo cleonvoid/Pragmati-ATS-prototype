@@ -29,7 +29,8 @@ NOT_POD_ACTIONS = {  # writes a pod-less persona may reach (or that aren't perso
     ("POST", "/inspector/faults"),  # row 16: the sims fault plan is global (Inspector drawer)
 }
 POD_TABLES = ["pod_notes", "shortlists", "shortlist_items", "guest_links", "shortlist_decisions", "hires",
-              "requisitions", "requisition_decisions", "screening_runs", "screening_results", "import_row_status"]
+              "requisitions", "requisition_decisions", "screening_runs", "screening_results", "import_row_status",
+              "offers", "offer_versions", "offer_decisions"]
 
 
 def write_routes() -> list[tuple[str, str]]:
