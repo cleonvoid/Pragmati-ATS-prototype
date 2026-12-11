@@ -34,6 +34,49 @@
     </form>
   {% endif %}
 
+  {% if can_post %}
+  <h2>Job postings</h2>
+  <p class="muted">Public careers page: <a href="/careers/{{ persona.tenant_id }}">/careers/{{ persona.tenant_id }}</a></p>
+  <div data-postings>
+    {% if postings %}
+      <table>
+        <tr><th>Channel</th><th>Status</th><th>Source tag</th><th>Action</th></tr>
+        {% for p in postings %}
+          <tr data-posting-channel="{{ p.channel }}" data-posting-status="{{ p.status }}">
+            <td>{{ p.channel }}</td>
+            <td>{{ p.status }}{% if p.last_error %} ({{ p.last_error }}){% endif %}</td>
+            <td><code data-source-tag="{{ p.source_tag }}">{{ p.source_tag }}</code></td>
+            <td>
+              {% if p.status == "failed" %}
+                <form method="post" action="/requisitions/{{ r.id }}/postings/{{ p.id }}/retry" style="display:inline;">
+                  <button type="submit" class="btn" data-action="retry-posting">Retry</button>
+                </form>
+              {% else %}–{% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+      </table>
+    {% else %}
+      <p class="muted">Not posted to any board yet.</p>
+    {% endif %}
+  </div>
+  {% if r.status == "open" %}
+    {% if unposted_channels %}
+      <form method="post" action="/requisitions/{{ r.id }}/postings" data-form="publish-postings">
+        <p>Publish to:
+          {% for ch in unposted_channels %}
+            <label style="margin-right:0.75rem;"><input type="checkbox" name="channels" value="{{ ch }}" checked> {{ ch }}</label>
+          {% endfor %}
+        </p>
+        <button type="submit" class="btn primary" data-action="publish-postings">Publish to boards</button>
+      </form>
+    {% endif %}
+    <form method="post" action="/requisitions/{{ r.id }}/close" data-form="close-requisition" style="margin-top:0.75rem;">
+      <button type="submit" class="btn" data-action="close-requisition">{{ ui.close_label }}</button>
+    </form>
+  {% endif %}
+  {% endif %}
+
   {% if can_screen %}
   <h2>Screening</h2>
   {# htmx 4: hx-* on the form that fires. A refusal (422) is swapped into the target; a save answers HX-Redirect. #}

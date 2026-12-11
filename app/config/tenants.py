@@ -59,7 +59,8 @@ TENANTS = {
         "requisition_ui": {"create_in_app": True, "branch_field": True,
                            "step_labels": {"branch": "Branch manager", "hq_risk": "HQ / Risk"},
                            "hint": "Open roles waiting for parallel Branch manager and HQ / Risk approval, or ready for AI screening.",
-                           "empty_hint": "Create a new requisition below to start approvals."},
+                           "empty_hint": "Create a new requisition below to start approvals.",
+                           "close_label": "Close requisition & remove ads"},
         "interview_ui": {"default_timezone": "Asia/Ho_Chi_Minh", "has_internal_panelists": True},
         "offer_ui": {"branch_field": True, "step_labels": {"branch": "Branch manager", "hq_risk": "HQ / Risk"}},
         "erasure_roles": ["hr_exec"],  # row 14 (FR-14-06): tenant-wide roles that may erase a candidate
@@ -70,10 +71,12 @@ TENANTS = {
         "share_ui": {"button": "Share with hiring manager", "default_label": "Hiring manager"},
         "handoff_system_name": "PeopleCore",  # what messages call the client's system; the core never names it
         "held_message": "Waiting for the payroll lock to lift",  # what a held hire says; the core holds no client word
+        "posting_channels": ["itviec", "topdev", "linkedin", "careers"],  # row 13: outbound board syndication channels
         "adapters": {
             "hcm_directory": "app.adapters.carbon_bank.PeopleCoreDirectory",
             "hiring_events": "app.adapters.carbon_bank.PeopleCoreHandoff",
             "approval": "app.adapters.carbon_bank.MatrixApproval",
+            "job_boards": "app.adapters.job_boards.SimJobBoards",
         },
     },
     "silico": {
@@ -106,7 +109,8 @@ TENANTS = {
         "masking": {"salary": False, "employers": True},
         "requisition_ui": {"create_in_app": False, "branch_field": False, "step_labels": {},
                            "hint": "Client seats opened by Bench ERP for your pod, ready for AI screening.",
-                           "empty_hint": "Seats arrive automatically when a client opens one in Bench ERP."},  # seats come from the ERP
+                           "empty_hint": "Seats arrive automatically when a client opens one in Bench ERP.",
+                           "close_label": "Close in ATS (the Bench ERP seat stays open)"},  # seats come from the ERP
         "interview_ui": {"default_timezone": "America/New_York", "has_internal_panelists": False},
         "offer_ui": {"branch_field": False, "step_labels": {}},
         "erasure_roles": ["delivery_lead"],  # the pod-less persona (FR-14-16, C-14-006)
@@ -115,10 +119,12 @@ TENANTS = {
         "share_ui": {"button": "Share with client", "default_label": "Client reviewer"},
         "handoff_system_name": "Bench ERP",
         "held_message": "Waiting for the Bench ERP to accept hand-offs again",
+        "posting_channels": ["linkedin", "careers"],  # row 13: Silico posts only to LinkedIn and Careers
         "adapters": {
             "hcm_directory": "app.adapters.silico.NoHcmDirectory",
             "hiring_events": "app.adapters.silico.BenchErpEvents",
             "approval": "app.adapters.silico.ClientErpApproval",
+            "job_boards": "app.adapters.job_boards.SimJobBoards",
         },
     },
 }
@@ -203,6 +209,11 @@ def requisition_ui(tenant_id: str) -> dict:
 def offer_ui(tenant_id: str) -> dict:
     """The offer pages' fields and step labels for this tenant (row 12)."""
     return dict(TENANTS[tenant_id]["offer_ui"])
+
+
+def posting_channels(tenant_id: str) -> list[str]:
+    """The job board channels configured for this tenant (row 13, SPEC-13 FR-13-01)."""
+    return list(TENANTS[tenant_id]["posting_channels"])
 
 
 def masking_profile(tenant_id: str) -> dict:

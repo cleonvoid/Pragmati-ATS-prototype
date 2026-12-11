@@ -168,6 +168,14 @@ POD_TABLES = {
         "insert into offer_decisions (tenant_id, pod_id, offer_id, version_id, step, decision) "
         "select %s, %s, offer_id, id, 'branch', 'approve' from offer_versions where role_title = 'guard parent offer' and pod_id = 'pod-a'",
     ),
+    # row 13 (024): pod-private job postings; parent requisition is open in silico pod-a.
+    "job_postings": (
+        "pod_id",
+        "with r as (insert into requisitions (tenant_id, pod_id, title, headcount, source, status) "
+        "           values ('silico', 'pod-a', 'post guard', 1, 'app', 'open') returning id) "
+        "insert into job_postings (tenant_id, pod_id, requisition_id, channel, source_tag) "
+        "select %s, %s, r.id, 'linkedin', 'req-grd00002-linkedin' from r",
+    ),
 }
 
 

@@ -29,8 +29,8 @@ HELPER_FILE, HELPER = APP / "core" / "locks.py", "lock_for_update"
 ROW_LOCK = re.compile(r"\bfor\s+(update|no\s+key\s+update|share|key\s+share)\b", re.IGNORECASE)
 LOCK_ONLY = re.compile(r"^\s*for\s+(update|no\s+key\s+update|share|key\s+share)\b[\s\w]*$", re.IGNORECASE)
 # import_rows: SPEC-05, Dec 5. shortlists and guest_links: row 09 (Hoang, PLAN-09 STOP: their locks go through the helper too).
-# interviews: row 11 (rank 13); offers: row 12 (rank 1, before candidate/hire).
-LOCKED_TABLES = re.compile(r"\b(candidates|hires|import_rows|shortlists|guest_links|interviews|offers)\b", re.IGNORECASE)
+# interviews: row 11 (rank 14); offers: row 12 (rank 1, before candidate/hire); job_postings: row 13 (rank 5).
+LOCKED_TABLES = re.compile(r"\b(candidates|hires|import_rows|shortlists|guest_links|interviews|offers|job_postings)\b", re.IGNORECASE)
 
 
 # 1. Structural ------------------------------------------------------------------------------------------------------

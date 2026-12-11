@@ -231,7 +231,7 @@ def disagree(conn, requisition_id: str, run_id: str, candidate_id: str, *, reaso
     """Record a fixed-reason disagreement on one visible screening result (FR-17-08).
 
     Returns True if newly recorded, False on an idempotent repeat. Raises ValueError for an invalid reason, NotFound if
-    missing/hidden (RLS) or erased while waiting on the rank-8 screening_results lock, Refused('not_disagreeable') if
+    missing/hidden (RLS) or erased while waiting on the rank-10 screening_results lock, Refused('not_disagreeable') if
     the result is not scored or insufficient_evidence."""
     if reason not in DISAGREE_REASONS:
         raise ValueError("bad_reason")
@@ -455,7 +455,7 @@ def load_run(conn, requisition_id: str, run_id: str) -> dict | None:
 
 # The worker: one result row (FR-15-05) ---------------------------------------------------------------------------------
 # Transactions are short and separate; none is open during a model call. Any transaction that touches the result row and
-# spend takes the result row first (lock ranks 8 → 9 → 10): store → cache insert → settle; on error, the row → release.
+# spend takes the result row first (lock ranks 10 → 11 → 12): store → cache insert → settle; on error, the row → release.
 
 
 def _note_result(conn, run_id: str, candidate_id: str) -> None:
@@ -689,7 +689,7 @@ def score(tx, payload: dict, scorer, profile: dict, outbox_id: str | None = None
                   "citations_dropped": sum(r.citations_dropped for r in results),
                   "citations_bad_length": sum(r.citations_bad_length for r in results),
                   "citations_flagged": sum(r.citations_flagged for r in results), "flagged_lines": len(flag_lines(text))}
-        with tx() as conn:  # 3. store the result → cache insert → settle (ranks 8 → 9 → 10)
+        with tx() as conn:  # 3. store the result → cache insert → settle (ranks 10 → 11 → 12)
             stored = _store_fields(conn, run_id, cid, scorer, fields, False, cost)
             if cacheable:
                 conn.execute(

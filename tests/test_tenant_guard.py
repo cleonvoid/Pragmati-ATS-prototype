@@ -150,6 +150,13 @@ INSERTS = {
         "insert into offer_decisions (tenant_id, pod_id, offer_id, version_id, step, decision) "
         "select %s, 'cb-ta', offer_id, id, 'branch', 'approve' from offer_versions where role_title = 'guard parent offer' and tenant_id = 'carbon_bank'"
     ),
+    # row 13 (024): pod-private job postings; parent requisition is open in carbon_bank so only tenant_id is wrong.
+    "job_postings": (
+        "with r as (insert into requisitions (tenant_id, pod_id, title, headcount, source, status) "
+        "           values ('carbon_bank', 'cb-ta', 'post guard', 1, 'app', 'open') returning id) "
+        "insert into job_postings (tenant_id, pod_id, requisition_id, channel, source_tag) "
+        "select %s, 'cb-ta', r.id, 'itviec', 'req-grd00001-itviec' from r"
+    ),
 }
 
 

@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>{{ tenant_name }} Careers</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <main style="max-width: 780px; margin: 2rem auto; padding: 0 1rem;">
+    <h1>{{ tenant_name }} · Open Roles</h1>
+    {% if unavailable %}
+      <p class="error" data-careers-unavailable>Careers listings are temporarily unavailable. Please try again shortly.</p>
+    {% elif jobs %}
+      <ul data-careers-list>
+        {% for j in jobs %}
+          <li data-careers-job="{{ j.source_tag }}">
+            <strong>{{ j.title }}</strong>
+            · Headcount {{ j.headcount }}{% if j.branch_code %} · Branch {{ j.branch_code }}{% endif %}
+            · Ref <code>{{ j.source_tag }}</code>
+            {% if j.posted_at %}<span class="muted"> · Posted {{ j.posted_at }} ICT</span>{% endif %}
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="muted" data-careers-list>No open roles posted right now.</p>
+    {% endif %}
+  </main>
+</body>
+</html>

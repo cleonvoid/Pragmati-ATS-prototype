@@ -25,10 +25,11 @@ Both clients run on one shared, client-neutral core (`app/core/`). Every client 
 - **First-look UX** (`full-app`) — "Start here" landing page with persona tasks, pipeline status and next action on Pool and Candidate, "Not given by the board" for blank fields, contacts with Copy on internal shortlists (never on guest pages), one-click "Share with client" link, plain-English screening failures, and "Disagree with this score" with fixed reasons.
 - **Interviews** (`full-app`) — Offer-and-pick interview slots (never auto-booked), panelist double-booking refused by Postgres, reschedule and no-show history kept, times stored in UTC and shown in each party's zone, DB-enforced blind scorecards for two Carbon Bank panelist logins, and pod-private client feedback through the existing guest link.
 - **Offers** (`full-app`) — Offers from grade templates with immutable, side-by-side comparable versions; in-band offers need Branch manager sign-off, out-of-band need Branch and HQ/Risk (enforced by a database trigger, even in SQL); accepting a sent offer creates exactly one hire through the existing PeopleCore hand-off.
+- **Job posting** (`full-app`) — Publish an open requisition to ITviec, TopDev, LinkedIn (local simulators) and a public read-only careers page through the outbox (one ad per board however often the worker runs); closing the requisition takes the ads down; each posting's source tag flows back into imports.
 
 ## Architecture and database roles
 
-One shared, client-neutral domain core (`app/core/`) serves both clients without naming any tenant or client system (enforced by automated tests). Client behavior plugs in through four hexagonal ports (`app/ports/`) selected by `app/config/tenants.py`: `HcmDirectoryPort` (`PeopleCoreDirectory` / `NoHcmDirectory`), `HiringEventsPort` (`PeopleCoreHandoff` / `BenchErpEvents`), `ApprovalPort` (`MatrixApproval` / `ClientErpApproval`), and client-neutral `ScoringPort` (`StandInScorer`, `SimScorer`, or opt-in `OpenRouterScorer`).
+One shared, client-neutral domain core (`app/core/`) serves both clients without naming any tenant or client system (enforced by automated tests). Client behavior plugs in through five hexagonal ports (`app/ports/`) selected by `app/config/tenants.py`: `HcmDirectoryPort` (`PeopleCoreDirectory` / `NoHcmDirectory`), `HiringEventsPort` (`PeopleCoreHandoff` / `BenchErpEvents`), `ApprovalPort` (`MatrixApproval` / `ClientErpApproval`), `JobBoardPort` (`SimJobBoards` for both), and client-neutral `ScoringPort` (`StandInScorer`, `SimScorer`, or opt-in `OpenRouterScorer`).
 
 Tenant and pod isolation is enforced in PostgreSQL (`FORCE ROW LEVEL SECURITY` on every tenant table). Each caller connects as its own non-owner role with no role membership in any other caller:
 
@@ -38,6 +39,7 @@ Tenant and pod isolation is enforced in PostgreSQL (`FORCE ROW LEVEL SECURITY` o
 - `pragmati_guest` — Expiring guest review links, restricted to one shortlist with zero raw CV or contact access.
 - `pragmati_masker` — Short connection used by `mask(purpose="guest")` through a security-definer function for valid links only.
 - `pragmati_branch_approver` / `pragmati_risk_approver` (`pragmati_approver`) — Requisitions, append-only decisions, and requisition events only; zero access to candidates or hires.
+- `pragmati_panelist_1` / `pragmati_panelist_2` (`pragmati_panelist`) — Carbon Bank interview panelists: assigned interviews and blind scorecards only; no candidate contacts or CV text.
 - `pragmati_eraser` — Tenant-wide erasure of unhired personal rows while leaving append-only `events` untouched.
 - `sim_role` — Local simulator tables (`sim_*`) only.
 
@@ -114,7 +116,7 @@ Run from the repo root with the `ats-fullapp` stack up. Tests use a separate `pr
 docker compose -p ats-fullapp exec app pytest   # full test suite (about 7.5 min)
 scripts/smoke_00.sh                             # quick health, worker heartbeat, and seed check (about 7 s)
 scripts/fullapp_mode.sh proof                   # required if .env sets DEMO_INSPECTOR=1 or AI_SCORING=sim
-scripts/run_proofs.sh                           # all 16 live proof scripts (about 12 min); pass numbers for a subset, e.g. 07 09
+scripts/run_proofs.sh                           # all 17 live proof scripts (about 13 min); pass numbers for a subset, e.g. 07 09
 scripts/fullapp_mode.sh demo                    # switch back to sim scorer + inspector afterwards
 ```
 
@@ -122,8 +124,8 @@ scripts/fullapp_mode.sh demo                    # switch back to sim scorer + in
 
 | Suite | Result | Source |
 | --- | --- | --- |
-| Full pytest suite (`full-app`) | **2023 passed, 12 skipped, 0 failed** (12 skipped = deferred dashboard tests) | `docs/guide/HOW-TO.md` |
-| All 16 proof scripts (`full-app`) | **0 FAIL** across all 16 — PASS lines: `01` (61), `02` (63), `03` (129, includes `02`), `05` (27), `06` (37), `07` (78), `08` (78), `09` (144), `10` (113), `11` (47), `12` (41), `14` (62), `15` (90), `17` (30), `16` (63), `deploy` (40) | `docs/guide/HOW-TO.md`, `docs/fix/FIX-05.md` |
+| Full pytest suite (`full-app`) | **2053 passed, 12 skipped, 0 failed** (12 skipped = deferred dashboard tests) | `docs/guide/HOW-TO.md` |
+| All 17 proof scripts (`full-app`) | **0 FAIL** across all 17 — PASS lines: `01` (61), `02` (63), `03` (129, includes `02`), `05` (27), `06` (37), `07` (78), `08` (78), `09` (144), `10` (113), `11` (47), `12` (41), `13` (39), `14` (62), `15` (90), `17` (30), `16` (63), `deploy` (40) | `docs/guide/HOW-TO.md`, `docs/fix/FIX-05.md` |
 | Frozen `main` (`week3-submission`) | **768 passed** in 124 s; proofs `01`, `03` (includes `02`), `05`, `06`, `07` all PASS | `docs/guide/HOW-TO.md` |
 
 ## Where to read more

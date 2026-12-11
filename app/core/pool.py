@@ -52,6 +52,8 @@ class ImportJob:
     id: str
     board: str
     uploaded_by_role: str
+    uploaded_by_pod: str | None = None
+    source_tag: str | None = None
 
 
 @dataclass(frozen=True)
@@ -192,12 +194,26 @@ def _known_contacts(conn, candidate_id) -> tuple[set[str], set[str]]:
 
 
 def _add_source(conn, job, candidate_id, row, email_norm, phone_norm) -> None:
+    raw_tag = row.get("source_tag") or job.source_tag
+    tag = None
+    posting_id = None
+    if raw_tag and job.uploaded_by_pod:
+        # Scope lookup to the uploading pod; drop the tag completely if no posting in this pod matches
+        # so another pod's requisition prefix never lands on this pod's candidate_sources row.
+        found = conn.execute(
+            "select id::text from job_postings where source_tag = %s and pod_id = %s",
+            (raw_tag, job.uploaded_by_pod),
+        ).fetchone()
+        if found is not None:
+            tag, posting_id = raw_tag, found[0]
     conn.execute(
         """
-        insert into candidate_sources (tenant_id, candidate_id, board, external_ref, email, phone, email_norm, phone_norm)
-        values (nullif(current_setting('app.tenant_id', true), ''), %s, %s, %s, %s, %s, %s, %s)
+        insert into candidate_sources
+            (tenant_id, candidate_id, board, external_ref, email, phone, email_norm, phone_norm, source_tag, posting_id)
+        values (nullif(current_setting('app.tenant_id', true), ''), %s, %s, %s, %s, %s, %s, %s, %s, %s)
         """,
-        (candidate_id, job.board, row["external_ref"], row["email"] or None, row["phone"] or None, email_norm, phone_norm),
+        (candidate_id, job.board, row["external_ref"], row["email"] or None, row["phone"] or None,
+         email_norm, phone_norm, tag, posting_id),
     )
 
 
@@ -384,9 +400,11 @@ def get_profile(conn: psycopg.Connection, candidate_id: str, my_pod_id: str, *,
     stage = _pipeline_status(has_sent, has_in_prog, base[6], primary_sl is not None, base[11],
                              placement_locks_candidate=placement_locks_candidate, podless=not my_pod_id)
     sources = [
-        {"board": board, "seen_at": seen_at, "email": email, "phone": phone}
-        for board, seen_at, email, phone in conn.execute(
-            "select board, to_char(seen_at at time zone 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD'), email, phone"
+        {"board": board, "seen_at": seen_at, "email": email, "phone": phone,
+         "source_tag": source_tag, "posting_id": posting_id}
+        for board, seen_at, email, phone, source_tag, posting_id in conn.execute(
+            "select board, to_char(seen_at at time zone 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD'), email, phone,"
+            "       source_tag, posting_id::text"
             "  from candidate_sources where candidate_id = %s order by candidate_sources.seen_at, id",
             (candidate_id,),
         )

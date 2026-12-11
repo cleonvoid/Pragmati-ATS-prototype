@@ -32,7 +32,7 @@ NOT_POD_ACTIONS = {  # writes a pod-less persona may reach (or that aren't perso
     ("POST", "/inspector/faults"),  # row 16: the sims fault plan is global (Inspector drawer)
 }
 POD_TABLES = ["pod_notes", "shortlists", "shortlist_items", "guest_links", "shortlist_decisions", "hires",
-              "requisitions", "requisition_decisions", "screening_runs", "screening_results",
+              "requisitions", "requisition_decisions", "job_postings", "screening_runs", "screening_results",
               "screening_disagreements", "import_row_status",
               "interviews", "interview_panelists", "interview_slots", "panelist_bookings",
               "interview_scorecards", "interview_client_feedback",

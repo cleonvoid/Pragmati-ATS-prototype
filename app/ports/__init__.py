@@ -18,7 +18,8 @@ Method signatures may be refined by each row's SPEC before its adapter is built.
 from app.ports.approval import ApprovalPort
 from app.ports.hcm_directory import DirectoryUnavailable, HcmDirectoryPort, HireCheck
 from app.ports.hiring_events import Delivery, HiringEventsPort
+from app.ports.job_boards import BoardUnavailable, JobBoardPort
 from app.ports.scoring import RawScore, ScoringError, ScoringPort, Usage
 
-__all__ = ["ApprovalPort", "Delivery", "DirectoryUnavailable", "HcmDirectoryPort", "HireCheck", "HiringEventsPort",
-           "RawScore", "ScoringError", "ScoringPort", "Usage"]
+__all__ = ["ApprovalPort", "BoardUnavailable", "Delivery", "DirectoryUnavailable", "HcmDirectoryPort", "HireCheck",
+           "HiringEventsPort", "JobBoardPort", "RawScore", "ScoringError", "ScoringPort", "Usage"]

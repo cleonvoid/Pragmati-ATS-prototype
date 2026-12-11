@@ -172,7 +172,7 @@ def create_interview(
     item_id = _uuid(shortlist_item_id)
     req_id = _uuid(requisition_id)
 
-    # Validate shortlist item (lock shortlist at rank 1 before candidate at rank 5).
+    # Validate shortlist item (lock shortlist at rank 2 before candidate at rank 7).
     if item_id is not None:
         sl_row = conn.execute(
             "select shortlist_id::text, candidate_id::text from shortlist_items where id = %s and removed_at is null",

@@ -55,6 +55,8 @@ def create_job(
     data: bytes,
     idempotency_key: str,
     ui_trigger: str,
+    *,
+    source_tag: str | None = None,
 ) -> Job:
     """Store the file and queue it. A repeated key with the same file returns the earlier job and writes nothing.
     A repeated key with a different file raises KeyConflict. The key is unique per tenant (RLS limits the lookup to ours)."""
@@ -62,13 +64,13 @@ def create_job(
     row = conn.execute(
         """
         insert into import_jobs (tenant_id, uploaded_by_pod, uploaded_by_role, idempotency_key,
-                                 board, file_name, file_sha256, file_bytes)
+                                 board, file_name, file_sha256, file_bytes, source_tag)
         values (nullif(current_setting('app.tenant_id', true), ''), current_setting('app.pod_id', true),
-                current_setting('app.role', true), %s, %s, %s, %s, %s)
+                current_setting('app.role', true), %s, %s, %s, %s, %s, %s)
         on conflict (tenant_id, idempotency_key) do nothing
         returning id, status
         """,
-        (idempotency_key, board, file_name, sha256, data),
+        (idempotency_key, board, file_name, sha256, data, source_tag or None),
     ).fetchone()
 
     if row is None:
