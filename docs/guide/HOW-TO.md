@@ -582,6 +582,29 @@ Walked over HTTP by `scripts/proof_16.sh` with `AI_SCORING=sim` (6 badges, 1 wit
 
 *Source: row 16. Proof 16.*
 
+### 3.19 Interview scheduling, blind scorecards, and guest timezone feedback (row 11)
+
+**Available on:** **full-app only** (from migration `024_interviews.sql`).
+
+**Carbon Bank panel + DB-enforced blind scorecards**
+1. Sign in as **Carbon Bank · Recruiter** → **Interviews** (or click **Schedule interview** on a candidate page).
+2. Create an interview assigning **Branch interviewer** (`panelist_1`) and **Technical interviewer** (`panelist_2`).
+3. Offer 2+ time slots (offer-and-pick only; no panelist is booked until confirmed). Click **Confirm slot** on one slot.
+4. Create a second interview assigning **Branch interviewer** with an overlapping slot and click **Confirm slot** → refused (`409`, *"Panelist already booked during that time."*), enforced by Postgres `EXCLUDE USING gist`.
+5. Click **Reschedule** (or **Mark no-show**) with a reason code → the prior slot stays in history and the freed window is immediately bookable again.
+6. Switch to **Carbon Bank · Technical interviewer** (`cb_panelist_2`) → lands on **Interviews** (all other pages return `403`). Open the interview and submit a scorecard.
+7. Switch to **Carbon Bank · Branch interviewer** (`cb_panelist_1`) → open the same interview. Before submitting, the page says *"Submit your scorecard to view the rest of the panel."* (PostgreSQL RLS returns 0 peer rows even on direct SQL). Submit your scorecard → both scorecards appear immediately.
+
+**Silico 3-party timezone scheduling + pod-private client feedback**
+1. Sign in as **Silico · Pod A** → create a shortlist, add a candidate, create a guest review link, then click **Schedule interview** on that shortlist item and offer slots in ICT (`Asia/Ho_Chi_Minh`).
+2. Open the guest link in a private window → open the candidate → switch **Your timezone** to `America/New_York` or `Europe/Berlin` (UTC stored in DB, DST-safe `zoneinfo` display).
+3. Click **Pick this slot**, optionally click **Request reschedule**, and submit **Client interview feedback** (scores, recommendation, optional comment). The guest never reads the comment back.
+4. Back as **Silico · Pod A**, open **Interviews** → open the interview to read the client feedback comment. Switch to **Silico · Pod B** → `404` (pod-private).
+
+Walked over HTTP by `scripts/proof_11.sh`. Browser checks `H-11-005-1`..`H-11-005-3`: **UNVERIFIED** (pending Hoang).
+
+*Source: row 11. Proof 11.*
+
 ## 4. Simulators (port 8001; any persona cookie)
 
 ### 4.1 PeopleCore (Carbon Bank payroll): http://localhost:8001/sim/peoplecore
