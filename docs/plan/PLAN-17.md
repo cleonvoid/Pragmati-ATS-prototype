@@ -1,6 +1,6 @@
 # PLAN-17: First-look UX
 
-**Status:** Proof — next: Hoang PROOF approval (browser checks H-17-003-1, H-17-005-1, H-17-006-1 PASS, Dec 12)  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
+**Status:** Done  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
 **Spec:** [SPEC-17](../spec/SPEC-17.md) (approved Dec 11, all leans Q1–Q4) · **Branch:** `feat/17-first-look` (from `docs/readme-refresh`) · **Mode:** full workflow (model per card: Opus for personal data, RLS, DB, events and permissions; Sonnet for copy, templates, proofs and guide)
 **Constraint:** No visual restyle (design system arrives Dec 12). Keep every existing `data-*` hook.
 **Migration:** `db/migrations/024_screening_disagreements.sql`. `docker-compose.yml` sets `MIGRATIONS_MAX: "023"` from `C-17-002` until `C-17-007` (PROOF-17), which deletes the ceiling line together with `CEILING-SHORTCUT-17` (a helper treating a missing `screening_disagreements` table as no disagreements and hiding the disagree form on the un-migrated local demo DB). The test DB always runs `024`.
@@ -88,5 +88,5 @@ Human checks (Hoang, Dec 12, on `full-app` @ `4ed1586`, row 17 already merged): 
 | AC-17-13 | pass (human checks done Dec 12; proofs as recorded in merge `4ed1586`: all 14, 0 FAIL) | Full suite after review fixes: `0 failed / 1858 passed, 12 skipped` (Dec 11, with migration `025`); earlier full run of all 14 proofs `0 FAIL` (live proof rerun skipped per Hoang after review-fix template edits); `test_no_core_branching.py` & `test_ceiling_shortcuts.py` pass; `docs/guide/HOW-TO.md` updated and HTTP-walked by `proof_17.sh` |
 
 ## Done check
-- [ ] PROOF approved by the human.
-- [ ] `docs/guide/HOW-TO.md` updated for this row: section added or edited, new steps walked over HTTP, steps not walked marked UNVERIFIED, known issue added to the recording runbook box if the row adds one.
+- [x] PROOF approved by the human (Hoang, Dec 12).
+- [x] `docs/guide/HOW-TO.md` updated for this row: section added or edited, new steps walked over HTTP, steps not walked marked UNVERIFIED, known issue added to the recording runbook box if the row adds one.
