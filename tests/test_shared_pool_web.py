@@ -474,7 +474,11 @@ def test_contacted_flag_says_your_pod_or_another_pod_and_log_contact_from_pod_c_
     assert not re.search(r"contacted this week by pod", block, re.IGNORECASE), "the flag names no pod"
 
     login(client, "silico_pod_c")
-    r = client.post(f"/candidates/{cid}/contact", follow_redirects=False)
+    r = client.post(
+        f"/candidates/{cid}/contact",
+        data={"acknowledge": "yes", "ack_reason": "Pod C client asked for an extra .NET engineer on a separate brief."},
+        follow_redirects=False,
+    )
     assert r.status_code == 303 and r.headers["location"].endswith(f"/candidates/{cid}")
     status, fresh = admin_conn.execute(
         "select status, contacted_at > now() - interval '1 minute' from submittals where candidate_id = %s and pod_id = 'pod-c'",
@@ -651,7 +655,11 @@ def test_ui_never_shows_another_pods_name(fresh_db, client, admin_conn):
     job_id = upload_ok(client, "topdev", topdev_csv(make_people(2)), "from_pod_a.csv")  # a job Pod A uploaded
     assert client.post(f"/candidates/{cid}/notes", data={"body": "Pod A only"}, follow_redirects=False).status_code == 303
     login(client, "silico_pod_c")
-    assert client.post(f"/candidates/{cid}/contact", follow_redirects=False).status_code == 303  # Pod C contacts too
+    assert client.post(
+        f"/candidates/{cid}/contact",
+        data={"acknowledge": "yes", "ack_reason": "Pod C client asked for an extra .NET engineer on a separate brief."},
+        follow_redirects=False,
+    ).status_code == 303  # Pod C contacts too
 
     login(client, "silico_pod_b")
     pages = {

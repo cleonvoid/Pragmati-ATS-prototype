@@ -446,7 +446,8 @@ CONTACT_MISSING = "missing"
 CONTACT_BLOCKED = "blocked"
 
 
-def log_contact(conn: psycopg.Connection, candidate_id: str) -> str:
+def log_contact(conn: psycopg.Connection, candidate_id: str, *, acknowledge: str | None = None,
+                reason: str | None = None) -> str:
     """Record that the viewer's pod contacted this person: set contacted_at = now() on the pod's active submittal, creating
     one if there isn't one (SPEC FR-01-08). Returns CONTACT_LOGGED, or CONTACT_MISSING when the viewer can't see the
     candidate (RLS: a hidden one is the same as a missing one).
@@ -454,13 +455,18 @@ def log_contact(conn: psycopg.Connection, candidate_id: str) -> str:
     Row 03 (FR-03-07): the candidate's row is locked first (locks.lock_for_update, the one lock order), and a `placed` candidate
     is refused: CONTACT_BLOCKED, no submittal, a `submittal_collision_blocked` event. Because a placement holds the same
     lock, a submit and a placement at the same moment can't leave an active submittal beside a placed one. Data-driven:
-    a tenant whose candidates are never `placed` is never blocked."""
+    a tenant whose candidates are never `placed` is never blocked.
+
+    Row 18 (FR-18-02): after the placed check and still under the candidate lock, `placements.soft_lock` checks for an
+    active submittal in another pod and raises `NeedsAcknowledgement` unless skipped or validly acknowledged."""
     candidate = lock_for_update(conn, candidate_id)
     if candidate is None:
         return CONTACT_MISSING
     if placements.is_placed(candidate.availability):
         placements.block(conn, candidate_id, "log_contact_button")
         return CONTACT_BLOCKED
+    placements.soft_lock(conn, candidate_id, "log_contact", acknowledge=acknowledge, reason=reason,
+                         ui_trigger="log_contact_button")
     row = conn.execute(
         """
         insert into submittals (tenant_id, candidate_id, pod_id, status, contacted_at)

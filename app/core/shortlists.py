@@ -74,13 +74,17 @@ def _refuse(conn, sid: str, code: str, ui_trigger: str):
     raise Refused(code)
 
 
-def add_item(conn, shortlist_id, candidate_id, *, profile: dict, ui_trigger: str = "shortlist_add_item") -> str:
-    """Add a candidate the sharer can see, if it is standard tier, not placed, not already on, the shortlist isn't full and
-    its CV masks safely (FR-09-01). Returns the new item id; Refused(code) writes shortlist_item_refused first."""
+def add_item(conn, shortlist_id, candidate_id, *, profile: dict, ui_trigger: str = "shortlist_add_item",
+             acknowledge: str | None = None, reason: str | None = None) -> str:
+    """Add a candidate the sharer can see, if it is standard tier, not placed, not already on, the shortlist isn't full,
+    its CV masks safely (FR-09-01), and any cross-pod soft lock is satisfied (FR-18-03). Locks shortlist (rank 2) then
+    candidate (rank 8). Returns the new item id; Refused(code) writes shortlist_item_refused first."""
     sid = _uuid(shortlist_id)
     lock_for_update(conn, shortlist_id=sid)
     _visible(conn, sid)
     cid = _uuid(candidate_id)
+    if lock_for_update(conn, candidate_id=cid) is None:
+        raise NotFound()
     row = conn.execute("select confidentiality_tier, availability from candidates where id = %s", (cid,)).fetchone()
     if row is None:
         raise NotFound()
@@ -99,6 +103,7 @@ def add_item(conn, shortlist_id, candidate_id, *, profile: dict, ui_trigger: str
         _refuse(conn, sid, "full", ui_trigger)
     if isinstance(masking.mask(conn, cid, purpose="preview", profile=profile), masking.Withheld):
         _refuse(conn, sid, "withheld", ui_trigger)
+    placements.soft_lock(conn, cid, "shortlist_add", acknowledge=acknowledge, reason=reason, ui_trigger=ui_trigger)
     item_id = conn.execute(
         "insert into shortlist_items (tenant_id, pod_id, shortlist_id, candidate_id, position) "
         "select s.tenant_id, s.pod_id, s.id, %s, coalesce((select max(position) from shortlist_items where shortlist_id = s.id), 0) + 1 "

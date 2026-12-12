@@ -25,6 +25,97 @@ from app.core.locks import note_locks
 PLACED = "placed"
 MY_POD = "nullif(current_setting('app.pod_id', true), '')"
 WITHDRAWN_LIST_LIMIT = 200  # /pool/withdrawn shows at most this many rows, newest first (SPEC-06 AC-06-11)
+ACK_REASON_MIN, ACK_REASON_MAX = 20, 500  # SPEC-18 FR-18-04
+
+
+class NeedsAcknowledgement(Exception):
+    """Row 18 (SPEC-18 FR-18-01..04): another pod holds an active submittal and this pod has not acknowledged it."""
+
+    def __init__(self, problem: str, age_days: int):
+        super().__init__(problem)
+        self.problem = problem
+        self.age_days = age_days
+
+
+def age_phrase(age_days: int) -> str:
+    """Whole days since the newest other-pod active submittal's created_at (SPEC-18 FR-18-07, Q4)."""
+    if age_days <= 0:
+        return "today"
+    if age_days == 1:
+        return "1 day ago"
+    return f"{age_days} days ago"
+
+
+def collision_info(conn, candidate_id: str) -> tuple[int, int | None, bool]:
+    """Cross-pod active submittal status for the caller's pod: (other_pods, age_days, needs_acknowledgement).
+
+    Returns (0, None, False) for pod-less personas, when no other pod holds an active submittal, or before migration 036.
+    When this pod already holds its own active submittal (AC-18-13) or already acknowledged a submittal at least as new
+    as the newest other-pod active submittal (Q2), `needs_acknowledgement` is False while other_pods and age_days stay set
+    so pages can show the warning as information only."""
+    (pod_id,) = conn.execute(f"select {MY_POD}").fetchone()
+    if not pod_id:
+        return 0, None, False
+    if conn.execute("select to_regclass('submittal_acknowledgements')").fetchone()[0] is None:  # CEILING-SHORTCUT-18
+        return 0, None, False
+    other_pods, newest_other, age_days, has_own = conn.execute(
+        f"""
+        select count(distinct pod_id),
+               max(created_at),
+               greatest(0, floor(extract(epoch from now() - max(created_at)) / 86400)::int),
+               exists (
+                   select 1 from submittals
+                    where candidate_id = %(c)s and status = 'active' and pod_id = {MY_POD}
+               )
+          from submittals
+         where candidate_id = %(c)s and status = 'active' and pod_id <> {MY_POD}
+        """,
+        {"c": candidate_id},
+    ).fetchone()
+    if not other_pods:
+        return 0, None, False
+    if has_own:
+        return int(other_pods), int(age_days), False
+    (covered,) = conn.execute(
+        "select exists (select 1 from submittal_acknowledgements where candidate_id = %s and created_at >= %s)",
+        (candidate_id, newest_other),
+    ).fetchone()
+    return int(other_pods), int(age_days), not covered
+
+
+def soft_lock(conn, candidate_id: str, action: str, *, acknowledge: str | None = None,
+              reason: str | None = None, ui_trigger: str = "") -> None:
+    """Row 18 (SPEC-18 FR-18-01..05): server-side cross-pod double-pitch check, called under the candidate lock after
+    the placed check. Returns at once if no acknowledgement is needed; otherwise validates acknowledge=='yes' and trimmed
+    reason 20..500, raising NeedsAcknowledgement on failure (caller rolls back), or inserts one pod-private
+    submittal_acknowledgements row and emits submittal_collision_acknowledged (never the reason)."""
+    other_pods, age_days, needs_ack = collision_info(conn, candidate_id)
+    if not needs_ack:
+        return
+    trimmed = (reason or "").strip()
+    if acknowledge != "yes":
+        if len(trimmed) < ACK_REASON_MIN:
+            raise NeedsAcknowledgement("Tick the box to confirm and give a reason of at least 20 characters.", age_days)
+        raise NeedsAcknowledgement("Tick the box to confirm.", age_days)
+    if len(trimmed) < ACK_REASON_MIN:
+        raise NeedsAcknowledgement("Give a reason of at least 20 characters.", age_days)
+    if len(trimmed) > ACK_REASON_MAX:
+        raise NeedsAcknowledgement("Give a reason of at most 500 characters.", age_days)
+    (pod_id,) = conn.execute(f"select {MY_POD}").fetchone()
+    conn.execute(
+        f"""
+        insert into submittal_acknowledgements (tenant_id, pod_id, candidate_id, action, reason, other_pods, created_at)
+        values (nullif(current_setting('app.tenant_id', true), ''), {MY_POD}, %s, %s, %s, %s, clock_timestamp())
+        """,
+        (candidate_id, action, trimmed, other_pods),
+    )
+    trigger = ui_trigger or ("log_contact_button" if action == "log_contact" else "shortlist_add_item")
+    emit(
+        conn,
+        "submittal_collision_acknowledged",
+        trigger,
+        {"candidate_id": candidate_id, "pod_id": pod_id, "action": action, "other_pods": other_pods},
+    )
 
 
 def is_placed(availability: str | None) -> bool:
