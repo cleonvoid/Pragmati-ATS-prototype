@@ -22,5 +22,18 @@ if [ "$proof_app_scoring" != standin ] || [ "$proof_app_inspector" != 0 ] || [ "
   echo "Run scripts/fullapp_mode.sh proof (it recreates app and worker; .env is not edited), then run this again. scripts/fullapp_mode.sh demo switches back." >&2
   exit 3
 fi
+# The demo cases pack (row 20) adds candidates the proofs' seed counts don't expect.
+proof_pack_rows=$(docker compose exec -T db psql -U postgres -d pragmati -tAc \
+  "select count(*) from candidate_sources where external_ref like 'demo-pack:%'" 2>/dev/null | tr -d '\r\n ')
+if ! [ "$proof_pack_rows" -ge 0 ] 2>/dev/null; then
+  echo "REFUSED: can't count the demo pack's rows in the database. Is the stack up? Start it with scripts/fullapp_up.sh." >&2
+  exit 3
+fi
+if [ "$proof_pack_rows" -gt 0 ]; then
+  echo "REFUSED: the demo pack is loaded ($proof_pack_rows rows); proofs need the plain seed." >&2
+  echo "Run docker compose -p ats-fullapp exec app python -m app.seed --reset (it wipes the dev data), then run this again." >&2
+  exit 3
+fi
+unset proof_pack_rows
 unset proof_app_scoring proof_app_inspector proof_worker_scoring proof_app_status proof_inspector_status proof_worker_status
 unset -f proof_env_read

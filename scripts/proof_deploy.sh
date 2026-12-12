@@ -65,6 +65,7 @@ check "the throwaway dev-mode stack answers" 200 "$(curl -s -o /dev/null -w '%{h
 
 echo "== 1a. demo_activity.sh on the dev-mode throwaway stack, from the host"
 "${DEV[@]}" exec -T app python -m app.seed --reset | tail -1  # the throwaway DB, reset as demo_reset.sh does in 1b
+"${DEV[@]}" exec -T app python -m app.seed --demo-pack --start-runs | tail -1  # and the pack + runs, as it does too
 DEMO_PROJECT="$DP" scripts/demo_activity.sh > "$T/dev.txt" 2>&1
 grep -v '^  ' "$T/dev.txt" | tail -3  # why, if it stopped early (codes and counts only)
 check "demo_activity (dev) finished" 1 "$(grep -c '^demo_activity: done' "$T/dev.txt")"
@@ -78,6 +79,13 @@ check "the app answers through Caddy" 200 "$(c -u "demo:$PW" $A/login)"
 echo "== 1b. demo_reset.sh --with-activity (demo_activity.sh inside the compose network)"
 DEMO_PROJECT="$DP" scripts/demo_reset.sh --with-activity > "$T/prod.txt" 2>&1
 check "demo_reset reseeded" 1 "$(grep -c "^seed loaded: {'candidates': 56" "$T/prod.txt")"
+check "demo_reset loaded the pack" 1 "$(grep -c '^demo pack: loaded 11 candidates' "$T/prod.txt")"
+check "demo_reset started both runs" 2 "$(grep -c '^demo pack: [a-z_]* run started' "$T/prod.txt")"
+for _ in $(seq 1 60); do
+  [ "$("${PROD[@]}" exec -T db psql -U postgres -d pragmati -tAc "select count(*) from screening_runs where finished_at is null")" == 0 ] && break
+  sleep 1
+done
+check "both pack runs finished within 60 s" "2 0" "$("${PROD[@]}" exec -T db psql -U postgres -d pragmati -tAc "select count(*), count(*) filter (where finished_at is null) from screening_runs" | tr '|' ' ')"
 check "demo_activity (in network) finished" 1 "$(grep -c '^demo_activity: done' "$T/prod.txt")"
 check "/impact: same tiles both ways (lines that differ)" 0 "$(diff <(tiles "$T/dev.txt") <(tiles "$T/prod.txt") | grep -c '^[<>]')"
 diff <(tiles "$T/dev.txt") <(tiles "$T/prod.txt") | grep '^[<>]' | head -8  # figures only: what differs, if anything
@@ -102,7 +110,7 @@ check "Bench ERP page, password + persona" 200 "$(c -u "demo:$PW" -b "$P" $SM/si
 
 echo "== 4. Guests"
 SL=$(curl -s "${R[@]}" -u "demo:$PW" -b "$P" -o /dev/null -w '%{redirect_url}' -d title=proof-deploy $A/shortlists)
-CID=$("${PROD[@]}" exec -T db psql -U postgres -d pragmati -tAc "select id from candidates where tenant_id = 'carbon_bank' and confidentiality_tier = 'standard' order by id limit 1")
+CID=$("${PROD[@]}" exec -T db psql -U postgres -d pragmati -tAc "select id from candidates where tenant_id = 'carbon_bank' and confidentiality_tier = 'standard' and id not in (select candidate_id from candidate_sources where external_ref like 'demo-pack:%') order by id limit 1")  # a pack candidate may be screened low or held back: 409
 check "recruiter adds a candidate" 303 "$(c -u "demo:$PW" -b "$P" -d "candidate_id=$CID" "$SL/items")"
 LINK=$(curl -s "${R[@]}" -u "demo:$PW" -b "$P" -d reviewer_label=proof -d lifetime=24h "$SL/links" | grep -o 'https://prats.uspark.space/g/[A-Za-z0-9._-]*' | head -1)
 check "guest link is https on the app's name" 1 "$(echo "$LINK" | grep -c '^https://prats.uspark.space/g/')"
