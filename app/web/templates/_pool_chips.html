@@ -9,6 +9,7 @@
        hx-target="#pool-results"
        hx-swap="innerHTML"
        hx-push-url="{{ chip.page_url }}"
+       hx-include="#pool-search [name=q]"
        {% if chip.active %}aria-current="true"{% endif %}>{{ chip.label }}</a>
   {% endfor %}
 </div>

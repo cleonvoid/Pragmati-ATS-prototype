@@ -561,9 +561,16 @@ span.cap { display: inline-block; }
 .topbar-wide .brand-name { font-size: 14px; }
 .topbar-wide .topbar-right { gap: 6px; }
 .topbar-wide .spend-pill, .topbar-wide .guardrails-pill { padding: 2px 8px; font-size: 11.5px; }
-.topbar-nav { display: flex; align-items: center; gap: 0; flex: 1; min-width: 0; margin-right: 4px; overflow-x: auto; scrollbar-width: none; }
-.topbar-nav::-webkit-scrollbar { display: none; }
+.topbar-nav { display: flex; align-items: center; gap: 0; flex: 1; min-width: 0; margin-right: 4px; }
 .topbar-nav a { display: inline-flex; align-items: center; height: 32px; padding: 0 8px; white-space: nowrap; font-size: 13px; flex-shrink: 0; }
+/* Board imports and Interviews fold into "More" when the full nav doesn't fit (measured: it needs about 1460 px); Impact stays. */
+.nav-tail { display: contents; }
+.topbar-nav .nav-more { display: none; }  /* beats .topbar-menu's inline-flex further down */
+.nav-more > summary { display: inline-flex; align-items: center; height: 32px; padding: 0 8px; font-size: 13px; white-space: nowrap; }
+.nav-more > summary::after { content: "▾"; margin-left: 4px; font-size: 10px; }
+.nav-more.is-current > summary { font-weight: 600; }
+.topbar-popover.nav-more-panel { left: 0; right: auto; width: auto; min-width: 170px; padding: 6px; display: flex; flex-direction: column; }
+@media (max-width: 1535px) { .topbar-nav .nav-tail { display: none; } .topbar-nav .nav-more { display: inline-flex; } }
 @media (max-width: 1439px) { .topbar-wide .brand-name small, .topbar-wide .chip-scope { display: none; } }
 @media (max-width: 1365px) { .topbar-nav a { padding: 0 7px; } .topbar-wide { gap: 10px; } }
 @media (max-width: 1279px) { .topbar-wide .brand-name { display: none; } }

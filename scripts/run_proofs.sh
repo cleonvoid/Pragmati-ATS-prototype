@@ -5,7 +5,7 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 source scripts/fullapp_env.sh
-LOGS=$(mktemp -d); STATUS=0
+LOGS=${PROOF_LOG_DIR:-$(mktemp -d)}; mkdir -p "$LOGS"; STATUS=0  # PROOF_LOG_DIR keeps the per-proof logs (docs/proof-logs/, gitignored)
 # One check up front, so a stack on the wrong env fails here and not 10 minutes in. 16, 20 and deploy switch the env themselves.
 for n in ${@:-01 02 03 05 06 07 08 09 10 11 12 13 14 15 17 18 19 21 16 20 deploy}; do
   case $n in 16|20|deploy) ;; *) source scripts/require_proof_env.sh; break ;; esac

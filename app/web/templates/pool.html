@@ -26,7 +26,7 @@
         <option value="assigned"{% if filters and filters.availability == "assigned" %} selected{% endif %}>Assigned</option>
       </select>
     </label>
-    <label class="grow">Name contains <input name="q" value="{{ filters.q if filters else '' }}"></label>
+    <label class="grow">Name contains <input name="q"></label>
     <button type="submit" class="primary">Search</button>
   </form>
   {% set oob = false %}{% include "_pool_chips.html" %}

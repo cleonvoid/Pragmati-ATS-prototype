@@ -51,7 +51,7 @@ def test_inspector_off_page_chrome_unchanged(seeded_db, client, monkeypatch, per
             "data-security-chip", "data-system-banners", "data-banner",
             "data-spend-pill", "data-spent-usd", "data-reserved-usd", "data-cap-usd",
             "data-guardrails-switch", "data-guardrails-status", "data-ai-screening",
-            "data-ai-confirm", "data-action", "data-close-popover",
+            "data-ai-confirm", "data-action", "data-close-popover", "data-nav-more",
         }
         assert set(re.findall(r"\b(data-[a-z-]+)", outside)) <= allowed_chrome, (path, "a data-* the chrome didn't have")
         assert '<details class="console" open>' in outside, path

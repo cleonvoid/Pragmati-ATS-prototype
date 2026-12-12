@@ -55,7 +55,8 @@
     </table>
   </section>
   <div class="run-right">
-  <div id="evidence-panel-slot" class="evidence-panel-slot" aria-live="polite"></div>
+  {# hx-preserve: the 2 s poll and chip swaps replace #screening-results; htmx keeps the open panel by id. #}
+  <div id="evidence-panel-slot" class="evidence-panel-slot" aria-live="polite" hx-preserve></div>
   <ol class="evidence-list">
     {% for r in run.results %}
     {% set fallback_name = "Candidate " ~ loop.index %}

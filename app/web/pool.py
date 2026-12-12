@@ -47,7 +47,8 @@ def _pool_filters(skill: str = "", seniority: str = "", availability: str = "", 
 
 
 def _pool_query(filters: dict[str, str], *, initial: bool = False) -> str:
-    params = [(k, v) for k, v in filters.items() if v]
+    # q is a name fragment: personal data never goes into a URL the server builds (address bar, history, chip links).
+    params = [(k, v) for k, v in filters.items() if v and k != "q"]
     if initial:
         params.append(("initial", "1"))
     return urlencode(params)
@@ -112,13 +113,12 @@ def pool_page(
     skill: Annotated[str, Query()] = "",
     seniority: Annotated[str, Query()] = "",
     availability: Annotated[str, Query()] = "",
-    q: Annotated[str, Query(description="Name contains")] = "",
 ):
     # Row 06: the withdrawn banner is rendered here, on page load. The window comes from tenant config only; this route
     # takes no parameter, so nothing in the request can change it (or the pod: that is the session's app.pod_id).
     # Row 17 + Row 21: #pool-results auto-loads via htmx (GET /pool/results?initial=1&...) so /pool keeps row 06's
     # zero-id HTML while preserving URL filters on reload or shared links.
-    filters = _pool_filters(skill, seniority, availability, q)
+    filters = _pool_filters(skill, seniority, availability)
     days = withdrawn_banner_days(persona.tenant_id)
     with tenant_tx(persona) as conn:
         recent_count, _rows, _capped = placements.withdrawn_for_my_pod(conn, days)

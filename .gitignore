@@ -10,3 +10,4 @@ __pycache__/
 .live_spend.json
 docs/clinic/
 docs/design-compare/
+docs/proof-logs/

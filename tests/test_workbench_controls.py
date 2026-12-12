@@ -73,22 +73,13 @@ def _screening_run(client, persona="cb_recruiter", tenant="carbon_bank"):
 
 
 def test_spend_pill_visibility_matrix_inspector_off(fresh_db, client, admin_conn, monkeypatch):
-    """AC-21-01 (DEMO_INSPECTOR=0): admin roles see exact ledger values; recruiters, approvers, panelists, guests do not."""
+    """AC-21-01 (DEMO_INSPECTOR=0): the ledger is platform-wide (all clients), so NO persona sees the top-bar pill."""
     monkeypatch.delenv("DEMO_INSPECTOR", raising=False)
     admin_conn.execute("update scoring_ledger set spent_usd = 1.250000, reserved_usd = 0.250000 where id = 1")
 
-    # Admin roles (cb_hr_exec, silico_delivery_lead) ALWAYS see the spend pill with real ledger values
-    for persona in ("cb_hr_exec", "silico_delivery_lead"):
-        login(client, persona)
-        page = client.get("/pool").text
-        assert "data-spend-pill" in page, f"{persona} must see top-bar spend pill"
-        assert 'data-spent-usd="1.25"' in page
-        assert 'data-reserved-usd="0.25"' in page
-        assert 'data-cap-usd="5.00"' in page
-        assert "$1.25" in page and "$5.00" in page
-
-    # Non-admin roles NEVER see spend pill when DEMO_INSPECTOR=0
     for persona, path in (
+        ("cb_hr_exec", "/pool"),
+        ("silico_delivery_lead", "/pool"),
         ("cb_recruiter", "/pool"),
         ("silico_pod_a", "/pool"),
         ("silico_pod_b", "/pool"),
@@ -116,6 +107,7 @@ def test_spend_pill_visibility_and_inspector_cost_view_when_inspector_on(fresh_d
         login(client, persona)
         page = client.get("/pool").text
         assert "data-spend-pill" in page, f"{persona} must see spend pill in FDE mode"
+        assert "Platform AI spend (all clients)" in page and "Platform cap" in page  # label fixed by Hoang, Dec 13
         assert 'data-spent-usd="2.50"' in page
         assert "data-spend-ledger" in page
         assert 'id="inspector-spend"' in page
@@ -383,3 +375,45 @@ def test_panel_route_renders_evidence_card_and_enforces_rls_l9_and_finops(fresh_
 
     # Zero model calls across all Silico panel requests
     assert live.count() == calls_before_si
+
+
+# Review fixes (C-21-007) ---------------------------------------------------------------------------------------------
+
+URL_ATTRS = re.compile(r'(?:href|src|action|hx-get|hx-post|hx-push-url|poll_url)="([^"]*)"')
+
+
+def test_pool_chips_no_candidate_name_in_any_url(fresh_db, client, admin_conn):
+    """CLAUDE.md: no personal data in URLs. A name search (q) never reaches a server-built URL: not HX-Push-Url,
+    not chip links, not the page's initial results URL; no seeded candidate name appears in any URL on the pages."""
+    names = [n for (n,) in admin_conn.execute("select full_name from candidates where tenant_id = 'silico'")]
+    term = names[0].split()[-1]
+    login(client, "silico_pod_a")
+    frag = client.get("/pool/results", params={"q": term, "availability": "available"}, headers={"HX-Request": "true"})
+    assert frag.status_code == 200
+    assert frag.headers.get("hx-push-url") == "/pool?availability=available"
+    page = client.get("/pool", params={"q": term, "seniority": "senior"}).text
+    assert 'data-filter-chip="seniority:senior"' in page
+    for body in (frag.text, page, client.get("/pool/results", params={"q": term}).text):
+        urls = URL_ATTRS.findall(body)
+        assert urls, "the page has links to check"
+        for url in urls:
+            assert "q=" not in url, url
+            assert not any(n in url or n.replace(" ", "+") in url or n.replace(" ", "%20") in url for n in names), url
+    # the chips still send the typed name with the request (from the form at click time), never in their URLs
+    assert 'hx-include="#pool-search [name=q]"' in page
+
+
+def test_panel_evidence_slot_survives_running_poll(fresh_db, client):
+    """Review fix: an open evidence panel survives the 2 s poll of a running screening (and chip swaps): every
+    #screening-results render carries the slot with hx-preserve, which the vendored htmx 4.0.2 honours by id."""
+    rid = new_requisition(client, persona="cb_recruiter")
+    with psycopg.connect(admin_dsn(), autocommit=True) as admin:
+        add_candidates(admin, "carbon_bank", 2, lines=CVS_BY_BAND["A"])
+    run_id = start_run(client, rid)  # no worker: the run stays in progress, so the fragment keeps polling
+    full = run_page(client, rid, run_id).text
+    poll = client.get(f"/requisitions/{rid}/screenings/{run_id}", headers={"HX-Request": "true"}).text
+    assert 'hx-trigger="every 2s"' in poll, "the run must still be polling for this test to mean anything"
+    for body in (full, poll):
+        assert re.search(r'<div id="evidence-panel-slot"[^>]*\bhx-preserve\b', body), "slot must carry hx-preserve"
+    with open("app/web/static/htmx-4.0.2.min.js", encoding="utf-8") as f:
+        assert "[hx-preserve]" in f.read(), "vendored htmx must implement hx-preserve"

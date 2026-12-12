@@ -210,14 +210,14 @@ def panelist_db_role(role: str) -> str | None:
 
 
 def can_see_spend_pill(tenant_id: str, role: str, inspector_on: bool) -> bool:
-    """Row 21 (FR-21-01): top-bar spend pill is shown to tenant admin roles always, and to recruiters ONLY when
-    DEMO_INSPECTOR=1 AND the tenant allows recruiter cost display (Silico recruiters always return False)."""
+    """Row 21 (FR-21-01): the ledger is one platform-wide row (all clients), so the top-bar pill is FDE Inspector only:
+    DEMO_INSPECTOR=1 and an admin role, or a recruiter of a tenant that allows recruiter cost (never Silico recruiters)."""
     cfg = TENANTS.get(tenant_id)
-    if not cfg:
+    if not cfg or not inspector_on:
         return False
     if role in cfg.get("spend_pill_roles", ()):
         return True
-    return bool(inspector_on and cfg["ui_theme"].get("show_recruiter_cost") and role == "recruiter")
+    return bool(cfg["ui_theme"].get("show_recruiter_cost") and role == "recruiter")
 
 
 def ui_theme(tenant_id: str | None) -> dict:

@@ -186,3 +186,9 @@ html[data-tenant="silico"] .evidence-panel {
   border-radius: var(--prg-radius-lg);
   box-shadow: var(--prg-shadow-sm);
 }
+
+/* Row 21 review: the nav "More" panel is a light popover, so its links use body colours, not the dark-bar ones. */
+html[data-tenant="silico"] .nav-more-panel a { color: var(--prg-text-primary); }
+html[data-tenant="silico"] .nav-more-panel a:hover { background: var(--prg-surface-muted); color: var(--prg-text-primary); }
+html[data-tenant="silico"] .nav-more > summary { color: #A1A1AA; }
+html[data-tenant="silico"] .nav-more.is-current > summary, html[data-tenant="silico"] .nav-more > summary:hover { color: #FFFFFF; }

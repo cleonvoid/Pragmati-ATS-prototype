@@ -15,6 +15,11 @@
 {% set wb = workbench_bar(persona) %}
 {% set banners = wb.banners %}
 {% set insp = inspector_drawer(persona) %}
+{# Less-used links fold into the top nav's "More" menu at narrow widths (CSS); the rail shows them in place. #}
+{% macro nav_fold_links() %}
+  <a href="/imports" data-nav="imports" {% if path.startswith("/imports") %}aria-current="page"{% endif %}>Board imports</a>
+  <a href="/interviews" data-nav="interviews" {% if path.startswith("/interviews") %}aria-current="page"{% endif %}>Interviews</a>
+{% endmacro %}
 {% macro nav_links() %}
   {% if is_panelist(persona) %}
   <a href="/interviews" data-nav="interviews" {% if path.startswith("/interviews") %}aria-current="page"{% endif %}>Interviews</a>
@@ -22,12 +27,12 @@
   <a href="/" data-nav="home" {% if path == "/" %}aria-current="page"{% endif %}>Start here</a>
   <a href="/pool" data-nav="pool" {% if path.startswith("/pool") or path.startswith("/candidates") %}aria-current="page"{% endif %}>{{ theme.terms.bench }}</a>
   {% if persona.pod_id %}{# row 14: a pod-less persona has no pod pages #}
-  <a href="/imports" data-nav="imports" {% if path.startswith("/imports") %}aria-current="page"{% endif %}>Board imports</a>
+  <span class="nav-tail"><a href="/imports" data-nav="imports" {% if path.startswith("/imports") %}aria-current="page"{% endif %}>Board imports</a></span>
   <a href="/requisitions" data-nav="requisitions" {% if path.startswith("/requisitions") %}aria-current="page"{% endif %}>{{ theme.terms.requisitions }}</a>
   <a href="/shortlists" data-nav="shortlists" {% if path.startswith("/shortlists") %}aria-current="page"{% endif %}>Shortlists</a>
   {% set nav = hire_nav(persona) %}
   {% if nav %}<a href="/hires" data-nav="hires" {% if path.startswith("/hires") %}aria-current="page"{% endif %}>{{ nav }}</a>{% endif %}
-  <a href="/interviews" data-nav="interviews" {% if path.startswith("/interviews") %}aria-current="page"{% endif %}>Interviews</a>
+  <span class="nav-tail"><a href="/interviews" data-nav="interviews" {% if path.startswith("/interviews") %}aria-current="page"{% endif %}>Interviews</a></span>
   <a href="/offers" data-nav="offers" {% if path.startswith("/offers") %}aria-current="page"{% endif %}>Offers</a>
   {% endif %}
   <a href="/impact" data-nav="impact" {% if path.startswith("/impact") %}aria-current="page"{% endif %}>Impact</a>
@@ -50,19 +55,9 @@
 {% endmacro %}
 {% macro rls_chip() %}<span class="security-chip" data-security-chip><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4"/></svg><span class="chip-scope">Pod-scoped · </span>RLS active</span>{% endmacro %}
 {% macro spend_pill() %}
-  {% if wb.spend %}
-    {% if insp %}
-      <button type="button" class="spend-pill spend-{{ wb.spend.tone }} prg-tabular" data-spend-pill data-spent-usd="{{ wb.spend.spent_usd }}" data-reserved-usd="{{ wb.spend.reserved_usd }}" data-cap-usd="{{ wb.spend.cap_usd }}" data-open-inspector-spend title="Open FDE Inspector cost view"><span class="pill-dot" aria-hidden="true"></span>AI Spend: ${{ wb.spend.spent_usd }} / ${{ wb.spend.cap_usd }} ({{ wb.spend.pct }}%)</button>
-    {% else %}
-      <details class="topbar-menu">
-        <summary class="spend-pill spend-{{ wb.spend.tone }} prg-tabular" data-spend-pill data-spent-usd="{{ wb.spend.spent_usd }}" data-reserved-usd="{{ wb.spend.reserved_usd }}" data-cap-usd="{{ wb.spend.cap_usd }}"><span class="pill-dot" aria-hidden="true"></span>AI Spend: ${{ wb.spend.spent_usd }} / ${{ wb.spend.cap_usd }} ({{ wb.spend.pct }}%)</summary>
-        <div class="topbar-popover prg-tabular">
-          <p class="popover-title">AI Spend Ledger</p>
-          <p>Spent: <strong>${{ wb.spend.spent_usd }}</strong> / ${{ wb.spend.cap_usd }} ({{ wb.spend.pct }}%)</p>
-          <p class="muted">Reserved: ${{ wb.spend.reserved_usd }} · Remaining: ${{ wb.spend.remaining_usd }}</p>
-        </div>
-      </details>
-    {% endif %}
+  {# The ledger is one platform-wide row (all clients): shown only with the FDE Inspector on (tenants.can_see_spend_pill). #}
+  {% if wb.spend and insp %}
+    <button type="button" class="spend-pill spend-{{ wb.spend.tone }} prg-tabular" data-spend-pill data-spent-usd="{{ wb.spend.spent_usd }}" data-reserved-usd="{{ wb.spend.reserved_usd }}" data-cap-usd="{{ wb.spend.cap_usd }}" data-open-inspector-spend title="Open FDE Inspector cost view"><span class="pill-dot" aria-hidden="true"></span>Platform AI spend (all clients): ${{ wb.spend.spent_usd }} / ${{ wb.spend.cap_usd }} ({{ wb.spend.pct }}%)</button>
   {% endif %}
 {% endmacro %}
 {% macro guardrails_ctrl() %}
@@ -89,7 +84,10 @@
 {% if top_nav %}
 <header class="topbar topbar-wide" data-topbar>
   <a href="/" class="topbar-brand"><span class="brand-mark" aria-hidden="true">{{ theme.brand_name[0] }}</span><span class="brand-name">{{ theme.brand_name }}<small>{{ theme.brand_tagline }}</small></span></a>
-  {% if persona %}<nav class="topbar-nav">{{ nav_links() }}</nav>{% else %}<span class="topbar-nav"></span>{% endif %}
+  {% if persona %}<nav class="topbar-nav">{{ nav_links() }}
+    {% if persona.pod_id and not is_panelist(persona) and not is_approver(persona) %}
+    <details class="topbar-menu nav-more{% if path.startswith(('/imports', '/interviews')) %} is-current{% endif %}" data-nav-more><summary>More</summary><div class="topbar-popover nav-more-panel">{{ nav_fold_links() }}</div></details>
+    {% endif %}</nav>{% else %}<span class="topbar-nav"></span>{% endif %}
   <div class="topbar-right">
     {{ guardrails_ctrl() }}
     {{ spend_pill() }}

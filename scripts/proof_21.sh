@@ -24,7 +24,7 @@ echo "== 0. Fresh seed; sign in as Carbon Bank and Silico personas"
 reset
 for p in "cb cb_recruiter" "hr cb_hr_exec" "ap cb_approver" "pn cb_panelist" "pa silico_pod_a" "pb silico_pod_b" "dl silico_delivery_lead"; do login $p; done
 
-echo "== 1. Top-bar AI spend pill (AC-21-01, AC-21-02)"
+echo "== 1. Top-bar AI spend pill: FDE Inspector only, so proof mode shows none (AC-21-01, AC-21-02; drawer side: tests + proof_16)"
 sql "update scoring_ledger set spent_usd = 1.250000, reserved_usd = 0.250000 where id = 1" > /dev/null
 curl -s -b "$J/hr" "$BASE/pool" > "$J/hr_pool"
 curl -s -b "$J/dl" "$BASE/pool" > "$J/dl_pool"
@@ -32,12 +32,10 @@ curl -s -b "$J/cb" "$BASE/pool" > "$J/cb_pool"
 curl -s -b "$J/pa" "$BASE/pool" > "$J/pa_pool"
 curl -s -b "$J/ap" "$BASE/requisitions" > "$J/ap_req"
 curl -s -b "$J/pn" "$BASE/interviews" > "$J/pn_int"
-check "HR exec sees spend pill with exact ledger values (1.25 / 0.25 / 5.00)" "1 1 1 1" \
-  "$(has 'data-spend-pill' "$J/hr_pool") $(has 'data-spent-usd="1.25"' "$J/hr_pool") $(has 'data-reserved-usd="0.25"' "$J/hr_pool") $(has 'data-cap-usd="5.00"' "$J/hr_pool")"
-check "Silico delivery lead sees spend pill with exact ledger values" "1 1 1" \
-  "$(has 'data-spend-pill' "$J/dl_pool") $(has 'data-spent-usd="1.25"' "$J/dl_pool") $(has 'data-cap-usd="5.00"' "$J/dl_pool")"
-check "cb_recruiter (proof mode), silico_pod_a, approver, panelist see 0 spend pills" "0 0 0 0" \
-  "$(grep -c 'data-spend-pill' "$J/cb_pool") $(grep -c 'data-spend-pill' "$J/pa_pool") $(grep -c 'data-spend-pill' "$J/ap_req") $(grep -c 'data-spend-pill' "$J/pn_int")"
+check "DEMO_INSPECTOR=0: HR exec, delivery lead, recruiter, Pod A, approver, panelist see 0 spend pills" "0 0 0 0 0 0" \
+  "$(grep -c 'data-spend-pill' "$J/hr_pool") $(grep -c 'data-spend-pill' "$J/dl_pool") $(grep -c 'data-spend-pill' "$J/cb_pool") $(grep -c 'data-spend-pill' "$J/pa_pool") $(grep -c 'data-spend-pill' "$J/ap_req") $(grep -c 'data-spend-pill' "$J/pn_int")"
+check "DEMO_INSPECTOR=0: no platform spend figure anywhere on those pages" 0 \
+  "$(cat "$J/hr_pool" "$J/dl_pool" "$J/cb_pool" "$J/pa_pool" | grep -c 'Platform AI spend')"
 sql "update scoring_ledger set spent_usd = 0, reserved_usd = 0 where id = 1" > /dev/null
 
 echo "== 2. Top-bar Guardrails switch, confirm step, read-only chip, safe next (AC-21-03, AC-21-04)"
@@ -75,6 +73,11 @@ curl -s -b "$J/pa" "$BASE/pool?availability=available" > "$J/pool_reload"
 check "Reloading /pool?availability=available keeps active chip" 1 \
   "$(grep -c 'data-filter-chip="availability:available"' "$J/pool_reload")"
 
+NAME_TERM=$(sql "select split_part(full_name, ' ', 1) from candidates where tenant_id = 'silico' limit 1")
+curl -s -D "$J/pool_q_hdr" -b "$J/pa" -H 'HX-Request: true' -G --data-urlencode "q=$NAME_TERM" --data-urlencode 'availability=available' "$BASE/pool/results" > "$J/pool_q_body"
+check "Name search: HX-Push-Url drops q; no q= in any link of the fragment" "/pool?availability=available 0" \
+  "$(tr -d '\r' < "$J/pool_q_hdr" | grep -i '^hx-push-url:' | sed 's/^[^:]*: //') $(grep -oE '(href|hx-get|hx-push-url)="[^"]*q=' "$J/pool_q_body" | wc -l | tr -d ' ')"
+
 echo "== 4. Screening filter chips & stored band= filter (AC-21-06, AC-21-06b)"
 CB_REQ=$(sql "insert into requisitions (tenant_id, pod_id, title, headcount, source, status) values ('carbon_bank', 'cb-ta', 'Proof 21 Req', 1, 'app', 'open') returning id")
 check "CB criteria saved: 303" 303 "$(code -b "$J/hr" -d 'lines=React production experience' -d 'lines=Leads code reviews' -d 'lines=Vietnamese and English' "$BASE/requisitions/$CB_REQ/criteria")"
@@ -109,8 +112,8 @@ curl -s -b "$J/cb" "$BASE$RUN_URL?band=A" > "$J/band_a_full"
 check "Reloading ?band=A restores filtered view on full page" "1 1" "$(has '<html' "$J/band_a_full") $(grep -c 'data-result=' "$J/band_a_full")"
 
 echo "== 5. Evidence side panel route, RLS/L9 404, FinOps silence, no-JS fallback (AC-21-07, AC-21-08)"
-check "Run page rows have data-row-candidate, #ev- no-JS link, hx-get panel, slot" "1 1 1 1" \
-  "$(has "data-row-candidate=\"$CID_A\"" "$J/cb_run") $(has "href=\"#ev-$CID_A\"" "$J/cb_run") $(has "hx-get=\"$RUN_URL/results/$CID_A\"" "$J/cb_run") $(has 'id="evidence-panel-slot"' "$J/cb_run")"
+check "Run page rows have data-row-candidate, #ev- no-JS link, hx-get panel, slot kept across polls (hx-preserve)" "1 1 1 1" \
+  "$(has "data-row-candidate=\"$CID_A\"" "$J/cb_run") $(has "href=\"#ev-$CID_A\"" "$J/cb_run") $(has "hx-get=\"$RUN_URL/results/$CID_A\"" "$J/cb_run") $(has 'id="evidence-panel-slot"[^>]*hx-preserve' "$J/cb_run")"
 
 P_CB_CODE=$(curl -s -b "$J/cb" -o "$J/panel_cb" -w '%{http_code}' "$BASE$RUN_URL/results/$CID_A")
 check "CB panel fragment: 200, no <html, data-evidence-panel, close, band label, cost" "200 0 1 1 1 1" \
