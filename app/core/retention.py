@@ -13,7 +13,8 @@ from app.core import erasure
 
 RETENTION_DAYS_NO_CONSENT = 365
 RETENTION_DAYS_CONSENT = 730
-_SKIPPED = {"hire_exists": "skipped_hire", "bench_managed": "skipped_bench", "screening_in_progress": "skipped_screening"}
+_SKIPPED = {"hire_exists": "skipped_hire", "bench_managed": "skipped_bench", "screening_in_progress": "skipped_screening",
+            "import_in_progress": "skipped_import"}  # FIX-08: every Refused code needs a count here
 
 
 def due(tenant_id: str, now: datetime) -> list[str]:
@@ -22,11 +23,11 @@ def due(tenant_id: str, now: datetime) -> list[str]:
 
 def sweep(now: datetime, *, dry_run: bool = False) -> dict:
     """One sweep of every tenant at `now`. Returns {tenant_id: {"erased", "skipped_hire", "skipped_bench",
-    "skipped_screening", "failed"}}. dry_run: the due count as "erased", nothing written (refusals aren't known without trying)."""
+    "skipped_screening", "skipped_import", "failed"}}. dry_run: the due count as "erased", nothing written (refusals aren't known without trying)."""
     result = {}
     for tenant_id in erasure.tenant_ids():
         started = time.monotonic()
-        counts = {"erased": 0, "skipped_hire": 0, "skipped_bench": 0, "skipped_screening": 0, "failed": 0}
+        counts = {"erased": 0, "skipped_hire": 0, "skipped_bench": 0, "skipped_screening": 0, "skipped_import": 0, "failed": 0}
         ids = due(tenant_id, now)
         if dry_run:
             counts["erased"] = len(ids)

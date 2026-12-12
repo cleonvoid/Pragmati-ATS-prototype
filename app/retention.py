@@ -21,7 +21,7 @@ def main() -> None:
     label = "due (dry run, nothing erased)" if args.dry_run else "erased"
     for tenant_id, c in counts.items():
         print(f"{tenant_id}: {label} {c['erased']}, skipped hire {c['skipped_hire']}, bench {c['skipped_bench']}, "
-              f"screening {c['skipped_screening']}, failed {c['failed']}")
+              f"screening {c['skipped_screening']}, import {c['skipped_import']}, failed {c['failed']}")
 
 
 if __name__ == "__main__":
