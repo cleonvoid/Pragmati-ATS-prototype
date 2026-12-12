@@ -181,7 +181,7 @@ def test_tokens_vendored_woff2_fonts_and_ofl_licences():
     woffs = [p.name.lower() for p in FONTS_DIR.glob("*.woff2")]
     for family in ("inter", "be-vietnam-pro", "jetbrains-mono", "plus-jakarta-sans"):
         assert any(family in name for name in woffs), f"missing vendored .woff2 for {family} in {FONTS_DIR}"
-    licences = [p.name.lower() for p in FONTS_DIR.glob("*ofl*")] + [p.name.lower() for p in FONTS_DIR.glob("*license*")]
+    licences = [p.name for p in FONTS_DIR.iterdir() if "ofl" in p.name.lower() or "license" in p.name.lower()]
     assert licences, "OFL licence file(s) missing under app/web/static/fonts/"
 
 

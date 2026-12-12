@@ -2,12 +2,15 @@
 
 import json
 import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import parse_qs
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
+from markupsafe import Markup
 
 from app import settings
 from app.config.tenants import PERSONAS, TENANTS, approver_db_role, locks_candidate, panelist_db_role
@@ -27,6 +30,24 @@ templates.env.globals["hire_nav"] = lambda persona: (
 # base.html: an approver persona sees only the Requisitions link (row 10, FR-10-13); a panelist sees only Interviews (row 11).
 templates.env.globals["is_approver"] = lambda persona: bool(persona and approver_db_role(persona.role))
 templates.env.globals["is_panelist"] = lambda persona: bool(persona and panelist_db_role(persona.role))
+
+ICT_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
+
+
+def ict_time(dt: datetime | None) -> Markup | str:
+    """Render a timestamp as 'DD MMM YYYY, HH:mm ICT' with ISO-8601 UTC on hover (SPEC-19 FR-19-02)."""
+    if dt is None:
+        return ""
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    utc_dt = dt.astimezone(timezone.utc)
+    ict_dt = dt.astimezone(ICT_TZ)
+    iso_utc = utc_dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+    label = ict_dt.strftime("%d %b %Y, %H:%M ICT")
+    return Markup(f'<time class="prg-tabular" datetime="{iso_utc}" title="{iso_utc}">{label}</time>')
+
+
+templates.env.filters["ict_time"] = ict_time
 
 
 # Row 14 (FR-14-16): a persona with no pod (the Delivery lead) may not take any pod action. Every write route is a pod

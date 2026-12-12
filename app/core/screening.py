@@ -435,7 +435,7 @@ def list_runs(conn, requisition_id: str) -> list[dict]:
 def load_run(conn, requisition_id: str, run_id: str) -> dict | None:
     """A run and its results as the caller may see them (RLS: another pod's or tenant's run is None; an L9 result only
     for hr_exec). Order: scored by band A→D then score, then the rest."""
-    cur = conn.execute("select id::text, criteria, candidates, finished_at, halted_reason, model_code from screening_runs "
+    cur = conn.execute("select id::text, criteria, candidates, created_at, finished_at, halted_reason, model_code from screening_runs "
                        "where id = %s and requisition_id = %s", (run_id, requisition_id))
     row = cur.fetchone()
     if row is None:

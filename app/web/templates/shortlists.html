@@ -25,7 +25,7 @@
             <tr data-shortlist-id="{{ sid }}">
               <td><a href="/shortlists/{{ sid }}">{{ title }}</a></td>
               <td>{{ n }}</td>
-              <td>{{ updated_at.strftime("%Y-%m-%d %H:%M") }}</td>
+              <td>{{ updated_at | ict_time }}</td>
               <td><button type="submit" formaction="/shortlists/{{ sid }}/items" class="btn" data-action="add-here">Add here</button></td>
             </tr>
           {% endfor %}
@@ -40,7 +40,7 @@
           <tr data-shortlist-id="{{ sid }}">
             <td><a href="/shortlists/{{ sid }}">{{ title }}</a></td>
             <td>{{ n }}</td>
-            <td>{{ updated_at.strftime("%Y-%m-%d %H:%M") }}</td>
+            <td>{{ updated_at | ict_time }}</td>
           </tr>
         {% endfor %}
       </tbody>
