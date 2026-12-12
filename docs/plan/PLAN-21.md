@@ -1,6 +1,6 @@
 # PLAN-21: Workbench controls
 
-**Status:** Building (C-21-001) — next: Write acceptance tests for SPEC-21 (fail first)  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
+**Status:** Building (C-21-002) — next: Top-bar AI spend pill, Inspector cost view & Guardrails switch  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
 **Spec:** [SPEC-21](../spec/SPEC-21.md) (approved Dec 13, Hoang) · **Branch:** `feat/21-workbench` (from `full-app`) · **Mode:** fast lane (PLAN and PROOF keep their own STOPs; STOP after each card)
 **Migrations:** None. Zero schema changes, zero new DB roles/grants, zero new event types.
 **Cut order (if late, from ROADMAP-03):** Cut `C-21-005` (evidence side panel) → `C-21-004`/`C-21-003` (filter chips). **Never cut `C-21-002`** (AI spend pill + Guardrails switch).
@@ -37,7 +37,7 @@
 ## Cards
 | Card | Job | ACs | Done-check | Status | Model |
 | --- | --- | --- | --- | --- | --- |
-| [C-21-001](cards/C-21-001.md) | Acceptance tests from SPEC-21 (fail first), incl. `AC-21-06b` (`band=`) | all | `tests/test_workbench_controls.py` runs and fails for the right reasons; existing suite untouched | todo | opus |
+| [C-21-001](cards/C-21-001.md) | Acceptance tests from SPEC-21 (fail first), incl. `AC-21-06b` (`band=`) | all | `tests/test_workbench_controls.py` runs and fails for the right reasons; existing suite untouched | done | opus |
 | [C-21-002](cards/C-21-002.md) | Top-bar AI spend pill + FDE Inspector `#inspector-spend` + Guardrails switch w/ confirm + read-only chip + safe `next` redirect | AC-21-01..04 | `test_workbench_controls.py -k "spend or guardrails"` + `test_ai_switch.py`, `test_inspector.py`, `test_design_system.py` pass | todo | opus |
 | [C-21-003](cards/C-21-003.md) | Pool filter chips (htmx partial + `HX-Push-Url` + OOB `#pool-chips` + `/pool` query reload) | AC-21-05 | `test_workbench_controls.py -k pool_chips` + `test_shared_pool_web.py`, `test_first_look_ux.py` pass | todo | sonnet |
 | [C-21-004](cards/C-21-004.md) | Screening filter chips + stored `band=` filter (`A`/`B`/`C`/`D`/`held`, locked labels, htmx partial + URL sync) | AC-21-06, 06b | `test_workbench_controls.py -k screening_chips` + `test_screening_pages.py` pass | todo | sonnet |
