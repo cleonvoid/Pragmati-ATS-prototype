@@ -1,6 +1,6 @@
 # PLAN-18: Cross-pod soft lock (double-pitch warning)
 
-**Status:** Building (C-18-006)  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
+**Status:** Proof  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
 **Spec:** [SPEC-18](../spec/SPEC-18.md) (approved Dec 12, leans Q1–Q4; own-submittal skip and AC-18-13 added at this STOP) · **Branch:** `feat/18-soft-lock` (from `full-app`) · **Mode:** fast lane (PLAN and PROOF keep their STOPs)
 **Migration:** `db/migrations/036_submittal_acknowledgements.sql`. `docker-compose.yml` sets `MIGRATIONS_MAX: "035"` from C-18-002 until C-18-006 (PROOF-18), which deletes the line together with `CEILING-SHORTCUT-18` (no table → no soft-lock check, no warning). The test DB always runs `036`.
 **Timebox:** done today (Dec 12). If late, C-18-005 (`/impact` tile) is cut first (ROADMAP-03 cut order, item 2).
@@ -42,7 +42,7 @@
 | [C-18-003](cards/C-18-003.md) | `soft_lock` (+ own-submittal skip, Q2 cover, shortcut) wired into Log contact and shortlist add; candidate lock in `add_item`; form fields, 409 fragment, OpenAPI | AC-18-01–05, 11, 12, 13 | `test_soft_lock.py` (action ACs), `test_shortlists.py`, `test_placement_lock.py`, `test_lock_order.py`, `test_shared_pool_web.py`, `test_no_core_branching.py` pass; full suite (locks) | done | opus |
 | [C-18-004](cards/C-18-004.md) | `submitted_elsewhere` status; profile collision fields; `_collision_warning.html` on the candidate page and the shortlist picker (ask / info) | AC-18-06, 08, 13 | `test_soft_lock.py` (page ACs), `test_first_look_ux.py`, `test_shared_pool_web.py`, `test_delivery_lead.py` pass | done | opus |
 | [C-18-005](cards/C-18-005.md) | `/impact` "pitch" tile, Silico only | AC-18-09 | `test_soft_lock.py` (impact), `test_impact_panel.py` pass | done | sonnet |
-| [C-18-006](cards/C-18-006.md) | Remove ceiling + `CEILING-SHORTCUT-18`; `proof_18.sh` + `run_proofs.sh`; HOW-TO walked over HTTP | AC-18-11 + all (PROOF) | Full pytest `0 failed`; `scripts/run_proofs.sh` 0 FAIL; `test_ceiling_shortcuts.py` pass | todo | sonnet |
+| [C-18-006](cards/C-18-006.md) | Remove ceiling + `CEILING-SHORTCUT-18`; `proof_18.sh` + `run_proofs.sh`; HOW-TO walked over HTTP | AC-18-11 + all (PROOF) | Full pytest `0 failed`; `scripts/run_proofs.sh` 0 FAIL; `test_ceiling_shortcuts.py` pass | done | sonnet |
 
 ## Trace check
 - [x] Every AC (AC-18-01–13) has at least one card.
@@ -59,22 +59,24 @@
   Result:
 
 ## PROOF log
+Full suite: `2156 passed, 12 skipped, 1 warning in 556.80s (0:09:16)` (`0 failed`). `scripts/run_proofs.sh`: all 18 proofs `0 FAIL` (`PROOF-18: 30 PASS / 0 FAIL`, `PROOF-deploy: 41 PASS / 0 FAIL`). Logs and DB clean under `pii_scan` and `tests/scan_logs.py`.
+
 | AC | Pass / fail | Evidence |
 | --- | --- | --- |
-| AC-18-01 | | |
-| AC-18-02 | | |
-| AC-18-03 | | |
-| AC-18-04 | | |
-| AC-18-05 | | |
-| AC-18-06 | | |
-| AC-18-07 | | |
-| AC-18-08 | | |
-| AC-18-09 | | |
-| AC-18-10 | | |
-| AC-18-11 | | |
-| AC-18-12 | | |
-| AC-18-13 | | |
+| AC-18-01 | pass (HTTP / pytest; H-18-004-1 open) | `test_action_log_contact_without_acknowledgement_is_409`; `proof_18.sh` step 1 (409, 0 submittals, 0 ack rows) |
+| AC-18-02 | pass | `test_action_log_contact_bad_acknowledgement_is_409_and_never_echoes_reason` (6 cases); `proof_18.sh` step 1 (409, reason absent) |
+| AC-18-03 | pass (HTTP / pytest; H-18-004-1 open) | `test_action_log_contact_valid_acknowledgement_commits_submittal_row_and_event`; `proof_18.sh` step 1 (303, 1 ack row, 1 allowlisted event) |
+| AC-18-04 | pass | `test_action_shortlist_add_soft_lock_refuses_and_accepts`; `test_action_q2_acknowledgement_covers_until_newer_other_pod_submittal`; `proof_18.sh` step 3 |
+| AC-18-05 | pass | `test_action_placed_wins_even_with_valid_acknowledgement`; `proof_18.sh` step 4 (409 placed, 0 new ack rows) |
+| AC-18-06 | pass (HTTP / pytest; H-18-004-1 open) | `test_page_anonymity_never_reveals_other_pod_id_or_name`; `proof_18.sh` step 6 (0 `pod-a`/`Pod A` across profile, pool, 409s, picker, console) |
+| AC-18-07 | pass | `test_rls_acknowledgements_pod_private_and_role_grants`; `test_tenant_guard.py`, `test_pod_guard.py`, `test_eraser_role.py`, `test_delivery_lead.py`; `proof_18.sh` step 7 |
+| AC-18-08 | pass (HTTP / pytest; H-18-004-1 open) | `test_page_status_submitted_elsewhere_and_warning_ui`; `proof_18.sh` step 1 (`submitted_elsewhere` → `submitted`) |
+| AC-18-09 | pass | `test_impact_pitch_tile_matches_sql_since_demo_reset_silico_only`; `test_impact_panel.py`; `proof_07.sh` (78 PASS), `proof_18.sh` step 8 |
+| AC-18-10 | pass | `test_erasure_deletes_acknowledgements_and_pii_scan_covers_reason`; `test_zz_no_pii_in_events.py`; `proof_18.sh` step 9 (`pii_scan` 0 hits, logs clean) |
+| AC-18-11 | pass | `test_action_carbon_bank_never_answers_needs_acknowledgement`; `proof_01.sh` (61 PASS), `proof_02.sh` (63 PASS), `proof_18.sh` step 5 |
+| AC-18-12 | pass | `test_race_pod_b_plain_post_after_pod_a_contact_gets_409`; `test_race_concurrent_contact_waits_on_candidate_lock_and_gets_409`; `test_race_concurrent_shortlist_add_waits_on_candidate_lock_and_gets_409` (`pg_blocking_pids`) |
+| AC-18-13 | pass (HTTP / pytest; H-18-004-2 open) | `test_action_and_page_own_submittal_skips_ask_and_shows_info_warning`; `proof_18.sh` step 2 (info-only, no inputs, 303 with 0 Pod A ack rows) |
 
 ## Done check
 - [ ] PROOF approved by the human.
-- [ ] `docs/guide/HOW-TO.md` updated for this row: section added or edited, new steps walked over HTTP, steps not walked marked UNVERIFIED, known issue added to the recording runbook box if the row adds one.
+- [x] `docs/guide/HOW-TO.md` updated for this row: section added or edited, new steps walked over HTTP, steps not walked marked UNVERIFIED, known issue added to the recording runbook box if the row adds one.

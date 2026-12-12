@@ -259,8 +259,7 @@ def _erase(conn, cid: str, trigger: str, actor_pod: str, actor_role: str) -> dic
         {"keep": Jsonb({board: sorted(keys) for board, keys in IMPORT_KEEP_KEYS.items()}), "ids": import_rows})
     run("candidate_sources", "delete from candidate_sources where candidate_id = %s", (cid,))
     run("pod_notes", "delete from pod_notes where candidate_id = %s", (cid,))
-    if conn.execute("select to_regclass('submittal_acknowledgements')").fetchone()[0] is not None:  # CEILING-SHORTCUT-18
-        run("submittal_acknowledgements", "delete from submittal_acknowledgements where candidate_id = %s", (cid,))
+    run("submittal_acknowledgements", "delete from submittal_acknowledgements where candidate_id = %s", (cid,))
     run("interview_client_feedback", "delete from interview_client_feedback where interview_id = any(%s::uuid[])", (interview_ids,))
     run("interview_scorecards", "delete from interview_scorecards where interview_id = any(%s::uuid[])", (interview_ids,))
     run("panelist_bookings", "delete from panelist_bookings where interview_id = any(%s::uuid[])", (interview_ids,))

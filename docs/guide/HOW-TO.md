@@ -377,7 +377,7 @@ send "${BODY/137/138}"       # {"error":"bad_signature"} 401   (one byte changed
 
 1. Fresh seed: every Carbon Bank tile says "**no events yet**" (never 0).
 2. Run `scripts/demo_activity.sh` (section 6; about 10 s) or do 3.1, 3.5, 3.6, 3.7 by hand. Reload.
-3. **Carbon Bank:** *Imports*, *Hand-off to PeopleCore*, *Personal data in events* ("Contacts and national IDs found in the event log: 0 (scanned N values you can read)"). **Silico:** *Imports* ("no events yet … No Silico board import in this data"), *Roll-offs and placements*, *Personal data in events*.
+3. **Carbon Bank:** *Imports*, *Hand-off to PeopleCore*, *Personal data in events* ("Contacts and national IDs found in the event log: 0 (scanned N values you can read)"). **Silico:** *Imports* ("no events yet … No Silico board import in this data"), *Roll-offs and placements*, *Double-pitch guard* (warnings acknowledged and double-pitches blocked since the latest reset), *Personal data in events*.
 4. The header says how many events the figures come from and since when. A p95 appears only from 20 values; below that you see the median and max "too few for a p95".
 
 Read-only: no button changes anything. Signed out → 401.
@@ -656,6 +656,27 @@ Known limits (row 13):
 
 *Source: row 13. Proof 13.*
 
+### 3.23 Cross-pod soft lock (double-pitch warning; Silico, full-app only)
+
+**Available on:** **full-app only** (Silico; Carbon Bank has one pod so it never collides).
+
+1. Start from a fresh seed (`--reset`) or pick a Silico engineer with no active submittals. Sign in as **Silico · Pod A**, open the engineer's profile, and click **Log contact**. Their status becomes **Submitted**.
+2. Switch to **Silico · Pod B** and open **Pool** (or that engineer's profile):
+   - In the Pool table and on the profile header, the status badge reads **Submitted in another pod** (`data-status="submitted_elsewhere"`).
+   - Above the actions, an amber warning reads *"Already submitted by another pod today. Pitching twice risks a double-pitch to clients."* with a confirmation checkbox and a private reason box (20–500 characters). Pod A's name or id appears nowhere.
+3. **Failure path:** press **Log contact** without ticking the box or with fewer than 20 characters → `409`, the warning stays in place naming the problem (*"Tick the box to confirm…"* / *"Give a reason of at least 20 characters."*), nothing is logged, and the submitted text is never echoed in the error.
+4. Tick the confirmation box, enter a 20+ character reason (e.g. client requested backup coverage), and press **Log contact** → redirects to the profile, Pod B's submittal is active, the status reads **Submitted**, and the reason stays private to Pod B (enforced by FORCE RLS; erased if the candidate is erased).
+5. The same check applies on **Add to shortlist** (`/shortlists?add=<id>`): the picker shows the warning and checkbox/reason box before you click **Add here**. Once a pod acknowledges, it is covered for later actions on that candidate until another pod submits a newer active submittal.
+6. Switch back to **Silico · Pod A** and open the same engineer: because Pod A already holds its own active submittal, the warning is shown as **information only** (no checkbox or reason box), status reads **Submitted**, and **Log contact** / **Add to shortlist** go through at once without creating a new acknowledgement.
+7. **Placement still wins:** if Pod A records a placement, Pod B is blocked (`409 Placed by another pod`) even with a valid acknowledgement.
+8. **Console and `/impact`:** the console shows `submittal_collision_acknowledged` with `{candidate_id, pod_id, action, other_pods}` only (never the reason, never another pod's id). Silico's `/impact` shows **Double-pitch warnings acknowledged** and **Double-pitches blocked** since the latest reset.
+
+Known limit (`KL-18-01`, by design): a pod sees *that* and *how long ago* another pod submitted, never which pod or client (client confidentiality).
+
+Walked over HTTP by `scripts/proof_18.sh`. Browser checks `H-18-004-1` and `H-18-004-2`: **UNVERIFIED** (pending Hoang).
+
+*Source: row 18. Proof 18.*
+
 ## 4. Simulators (port 8001; any persona cookie)
 
 ### 4.1 PeopleCore (Carbon Bank payroll): http://localhost:8001/sim/peoplecore
@@ -702,7 +723,7 @@ Commands run from `/Users/cleon/Development/artifact10` with the stack up. A pro
 | `docker compose -p ats-fullapp exec app pytest` | **452 s (about 8 min)** | `2053 passed, 12 skipped, 1 warning in 452.28s` (Dec 11, after merging row 13 into full-app; 12 skipped = the dashboard tests held for B-43; the warning is a harmless OpenTelemetry deprecation) |
 | `scripts/smoke_00.sh` | about 7 s | `PASS: AC-00-01` |
 
-PASS lines per proof: 01 → 61, 02 → 63, 03 → 129 (includes 02: don't add both), 05 → 27, 06 → 37, 07 → 78, 08 → 78, 09 → 144, 10 → 113, 11 → 47, 12 → 41, 13 → 39, 14 → 62, 15 → 90, 17 → 30, 16 → 63, deploy → 41. `proof_16.sh` switches app and worker to `AI_SCORING=sim` and `DEMO_INSPECTOR=1` and puts them back on the previous mode on any exit (even Ctrl-C). **Proofs 01–15, 17 and `run_proofs.sh` check the running app and worker first** and refuse with `REFUSED: Proofs need AI_SCORING=standin and DEMO_INSPECTOR=0 locally; you have AI_SCORING=… DEMO_INSPECTOR=… (app), worker AI_SCORING=…` (exit 3) if the stack runs the sim scorer or the inspector (a `.env` value or a shell variable), or says the stack isn't up. Run **`scripts/fullapp_mode.sh proof`** (recreates app and worker with `AI_SCORING=standin` and `DEMO_INSPECTOR=0` through environment overrides; `.env` is not edited; it prints `mode: proof (…)`), run the proofs, then **`scripts/fullapp_mode.sh demo`** (`sim` and `1`) to get the inspector and the fake model's faults back. A plain `scripts/fullapp_up.sh` goes back to your `.env` values, so switch after it; `16` and `deploy` don't check (they switch the environment themselves).
+PASS lines per proof: 01 → 61, 02 → 63, 03 → 129 (includes 02: don't add both), 05 → 27, 06 → 37, 07 → 78, 08 → 78, 09 → 144, 10 → 113, 11 → 47, 12 → 41, 13 → 39, 14 → 62, 15 → 90, 17 → 30, 18 → 30, 16 → 63, deploy → 41. `proof_16.sh` switches app and worker to `AI_SCORING=sim` and `DEMO_INSPECTOR=1` and puts them back on the previous mode on any exit (even Ctrl-C). **Proofs 01–15, 17 and `run_proofs.sh` check the running app and worker first** and refuse with `REFUSED: Proofs need AI_SCORING=standin and DEMO_INSPECTOR=0 locally; you have AI_SCORING=… DEMO_INSPECTOR=… (app), worker AI_SCORING=…` (exit 3) if the stack runs the sim scorer or the inspector (a `.env` value or a shell variable), or says the stack isn't up. Run **`scripts/fullapp_mode.sh proof`** (recreates app and worker with `AI_SCORING=standin` and `DEMO_INSPECTOR=0` through environment overrides; `.env` is not edited; it prints `mode: proof (…)`), run the proofs, then **`scripts/fullapp_mode.sh demo`** (`sim` and `1`) to get the inspector and the fake model's faults back. A plain `scripts/fullapp_up.sh` goes back to your `.env` values, so switch after it; `16` and `deploy` don't check (they switch the environment themselves).
 
 ### 5.2 Main (measured Dec 9, on the throwaway copy)
 
@@ -784,3 +805,4 @@ Story cases it leaves untouched for you: `ERP-ENG-111` (roll off, Đặng Thanh 
 11. Row 16: clicked through in a browser by Hoang on Dec 10 (H-16-004-1, H-16-006-1/2, H-16-007-1: PASS). The recording from `release/final` (6.1, 6.2): not walked yet.
 12. Per-proof PASS counts on main were not counted (`ALL PASS` was seen).
 13. The fake OpenRouter endpoint by hand.
+14. Row 18 browser checks `H-18-004-1` and `H-18-004-2` (double-pitch warning and info-only mode in the browser; HTTP steps walked by `scripts/proof_18.sh`).

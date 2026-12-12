@@ -56,8 +56,6 @@ def collision_info(conn, candidate_id: str) -> tuple[int, int | None, bool]:
     (pod_id,) = conn.execute(f"select {MY_POD}").fetchone()
     if not pod_id:
         return 0, None, False
-    if conn.execute("select to_regclass('submittal_acknowledgements')").fetchone()[0] is None:  # CEILING-SHORTCUT-18
-        return 0, None, False
     other_pods, newest_other, age_days, has_own = conn.execute(
         f"""
         select count(distinct pod_id),

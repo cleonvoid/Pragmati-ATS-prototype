@@ -87,7 +87,7 @@ PLACED=$(sql "select candidate_id from candidate_sources where external_ref = 'E
 check "Pod A records a placement (as proof_06): 303" 303 "$(code -b "$J/pa" -d start_date=2027-01-04 "$BASE/candidates/$PLACED/hires")"
 shortlist pb "Proof Pod B"; PB_SL=$SL
 check "Pod B adds the placed engineer: 409 placed" "409 placed" "$(refused pb "$PB_SL" "$PLACED")"
-SIC=($(sql "select id from candidates where tenant_id = 'silico' and confidentiality_tier = 'standard' and availability is distinct from 'placed' and coalesce(email_norm, '') not like 'test.cvpii.%' order by full_name limit 21"))
+SIC=($(sql "select id from candidates where tenant_id = 'silico' and confidentiality_tier = 'standard' and availability is distinct from 'placed' and coalesce(email_norm, '') not like 'test.cvpii.%' and not exists (select 1 from submittals s where s.candidate_id = candidates.id and s.status = 'active' and s.pod_id <> 'pod-a') order by full_name limit 21"))
 OK=0; for c in "${SIC[@]:0:20}"; do [ "$(add pa "$PA_SL" "$c")" == 303 ] && OK=$((OK+1)); done
 check "Pod A adds 20 candidates: 303 each" 20 "$OK"
 check "the 21st: 409 full" "409 full" "$(refused pa "$PA_SL" "${SIC[20]}")"
