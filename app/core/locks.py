@@ -1,7 +1,7 @@
 """The one place that locks shortlist, guest link, import, candidate and hire rows (CLAUDE.md Rules: one lock order for rows).
 
-Order, everywhere: requisition row (row 10) → shortlist row → guest link row → outbox row → import row → candidate row → hire row → submittals
-→ screening result → scoring reservation → scoring ledger (row 15) → screening run (FIX-05). A transaction takes only the rows it
+Order, everywhere: requisition row (row 10) → offer → shortlist row → guest link row → outbox row → job posting → import job (FIX-09) → import row → candidate row → hire row → submittals
+→ screening result → scoring reservation → scoring ledger (row 15) → screening run (FIX-05) → interview. A transaction takes only the rows it
 needs, in that order, and never goes back to an earlier one. `lock_for_update` makes the middle of that order
 structural: it always locks the import row first, then the candidate, then the hire (each only if asked). Every
 `select … for update` on `import_rows`, `candidates` or `hires` in the app is in this function; tests/test_lock_order.py
@@ -37,11 +37,13 @@ before_locking = None
 # Row 15 (Hoang, C-15-004 STOP): screening result (C-15-006's claim), scoring reservation, scoring ledger, after the rest;
 # reported through note_locks by app/core/screening.py and app/core/spend.py. A screening path locks no import row,
 # candidate or hire (mask() only reads), so outbox row → screening result holds.
-# FIX-05: the screening run row (11) is last: finish_run_if_done locks it after the result (and any settle) of its
+# FIX-05: the screening run row (14) comes after the result: finish_run_if_done locks it after the result (and any settle) of its
 # transaction, as every other path that writes the run already did (store → finish, _halt, retry_run).
-RANKS = {"requisition": 0, "offer": 1, "shortlist": 2, "guest link": 3, "outbox row": 4, "job posting": 5, "import row": 6, "candidate": 7,
-         "hire": 8, "submittals": 9, "screening result": 10, "scoring reservation": 11, "scoring ledger": 12, "screening run": 13,
-         "interview": 14}
+# FIX-09 (Hoang, Dec 12): the import job row (6) after the outbox row and before the import rows: the worker's import.parse
+# holds its outbox row, then its job, then rows and candidates; an erasure locks the stale jobs it may cancel before its rows.
+RANKS = {"requisition": 0, "offer": 1, "shortlist": 2, "guest link": 3, "outbox row": 4, "job posting": 5, "import job": 6,
+         "import row": 7, "candidate": 8, "hire": 9, "submittals": 10, "screening result": 11, "scoring reservation": 12,
+         "scoring ledger": 13, "screening run": 14, "interview": 15}
 _taken = weakref.WeakKeyDictionary()  # connection -> (transaction id, (highest rank, its kind), {(kind, row id) held})
 
 
@@ -131,6 +133,6 @@ def lock_for_update(
             if hire_id is not None:
                 conn.execute("select 1 from hires where id = %s and candidate_id = %s for update", (str(hire_id), row[0]))
             locked_candidate = LockedCandidate(*row)
-    if interview_id is not None:  # row 11: rank 14, after everything else
+    if interview_id is not None:  # row 11: rank 15, after everything else
         conn.execute("select 1 from interviews where id = %s for update", (str(interview_id),))
     return locked_candidate

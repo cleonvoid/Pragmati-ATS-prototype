@@ -12,6 +12,8 @@
   {% endif %}
   {% if job.status == "failed" %}
     <p class="error">Nothing was imported ({{ job.error_code }}). Check the board and the file, then upload again.</p>
+  {% elif job.status == "cancelled" %}
+    <p class="error" data-job-cancelled>Cancelled: the import was stuck and a candidate was erased meanwhile, so this file was not read. Uploading it again re-creates everyone in it, the erased person included.</p>
   {% endif %}
   {% if job.mine %}
     {% if fixed %}<p>Fixed later: {{ fixed.imported }} ({{ fixed.held }} held for HR review)</p>{% endif %}

@@ -642,7 +642,7 @@ def score(tx, payload: dict, scorer, profile: dict, outbox_id: str | None = None
             worst = spend.usd_up(spend.worst(len(body), scorer.price_prompt, scorer.price_completion, scorer.max_tokens))
             reservation = None
             if n or live:
-                with tx() as conn:  # the result row (8), then the reservation and the ledger (9, 10)
+                with tx() as conn:  # the result row (11), then the reservation and the ledger (12, 13)
                     if n and not _refresh_claim(conn, run_id, cid):
                         return outbox.Done()  # no longer ours: stop before paying for another call
                     reservation = spend.reserve(conn, worst) if live else None
@@ -690,7 +690,7 @@ def score(tx, payload: dict, scorer, profile: dict, outbox_id: str | None = None
                   "citations_dropped": sum(r.citations_dropped for r in results),
                   "citations_bad_length": sum(r.citations_bad_length for r in results),
                   "citations_flagged": sum(r.citations_flagged for r in results), "flagged_lines": len(flag_lines(text))}
-        with tx() as conn:  # 3. store the result → cache insert → settle (ranks 10 → 11 → 12)
+        with tx() as conn:  # 3. store the result → cache insert → settle (ranks 11 → 12 → 13)
             stored = _store_fields(conn, run_id, cid, scorer, fields, False, cost)
             if cacheable:
                 conn.execute(

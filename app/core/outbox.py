@@ -195,19 +195,21 @@ def finish(conn: psycopg.Connection, outbox_id: str) -> None:
 
 def record_failure(conn: psycopg.Connection, outbox_id: str, error_code: str, give_up: bool = False) -> str:
     """Step 3. Keep the error code (a class name, never a message). The row goes dead after MAX_ATTEMPTS,
-    or at once with give_up. The wait for the next try starts now (FIX-07: a slow try must not use it up). Returns the row's status afterwards: 'pending' (will retry) or 'dead'."""
-    return conn.execute(
+    or at once with give_up. The wait for the next try starts now (FIX-07: a slow try must not use it up). Returns the row's status afterwards: 'pending' (will retry) or 'dead', or 'skipped' if the row was no longer pending or held
+    (FIX-09: another worker finished it, or marked it dead, while this try ran)."""
+    row = conn.execute(
         """
         update outbox
            set last_error = %s,
                status = case when %s or attempts >= %s then 'dead' else status end,
                next_try_at = now() + coalesce((%s::int[])[attempts], %s) * interval '1 second',
                updated_at = now()
-         where id = %s
+         where id = %s and status in ('pending', 'held')
         returning status
         """,
         (error_code, give_up, MAX_ATTEMPTS, list(BACKOFF), BACKOFF[-1], outbox_id),
-    ).fetchone()[0]
+    ).fetchone()
+    return row[0] if row else "skipped"
 
 
 def receive_once(conn: psycopg.Connection, kind: str, idempotency_key: str, payload: dict) -> tuple[str, str | None]:

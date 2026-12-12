@@ -304,7 +304,8 @@ def fail(conn: psycopg.Connection, tenant_id: str, row: outbox.Claimed, handler,
                     call(handler.on_dead, conn, row)
             except Exception as exc:
                 log(f"{row.kind} {row.id} on_dead failed ({type(exc).__name__})")
-    log(f"{row.kind} {row.id} {'dead' if status == 'dead' else 'failed, will retry'} "
+    outcome = {"dead": "dead", "skipped": "failed, already finished elsewhere"}.get(status, "failed, will retry")
+    log(f"{row.kind} {row.id} {outcome} "
         f"(attempt {attempt}, {error_code}{timing(latency_ms)})")
 
 

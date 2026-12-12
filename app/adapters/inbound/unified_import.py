@@ -15,6 +15,7 @@ import psycopg
 
 from app.adapters.inbound import boards
 from app.core import pool
+from app.core.locks import note_locks
 from app.core.events import emit
 
 UI_TRIGGER = "import_worker"
@@ -31,7 +32,8 @@ def start(conn: psycopg.Connection, payload: dict) -> None:
 
 def run_job(conn: psycopg.Connection, payload: dict) -> None:
     job_id = payload["job_id"]
-    # The outbox row is locked already; this lock keeps the job's own row ours while we count.
+    # The outbox row is locked already; this lock keeps the job's own row ours while we count (rank 6, after the outbox's 4).
+    note_locks(conn, ("import job", job_id))
     job = conn.execute(
         "select board, uploaded_by_pod, uploaded_by_role, status, file_bytes, source_tag "
         "from import_jobs where id = %s for update",
@@ -40,8 +42,8 @@ def run_job(conn: psycopg.Connection, payload: dict) -> None:
     if job is None:
         raise LookupError("import job not found")  # no such job in this tenant; the outbox retries, then on_dead
     board, uploaded_by_pod, uploaded_by_role, status, file_bytes, job_source_tag = job
-    if status in ("done", "failed"):
-        return  # finished already: running the same job twice changes nothing. (`queued` or `running`: go on.)
+    if status not in ("queued", "running"):
+        return  # done, failed, or cancelled by an erasure (FIX-09): never read again; the outbox row is closed as done
 
     started = time.perf_counter()
     try:

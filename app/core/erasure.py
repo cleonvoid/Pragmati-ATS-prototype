@@ -2,8 +2,9 @@
 
 Who may erase is decided by the web layer (tenants.py `erasure_roles`); this module never sees a role it must trust.
 
-Locks, in the one order (.claude/rules/core.md): the shortlists holding the candidate (1) → their guest links (2) → its
-import rows (4) → the candidate (5) → its hires (6) → its screening results (8, note_locks). Then the refusals are
+Locks, in the one order (.claude/rules/core.md, ranks in app/core/locks.py): its offers (1) → the shortlists holding it (2)
+→ their guest links (3) → stale import jobs (6, FIX-09) → its import rows (7) → the candidate (8) → its hires (9) → its
+screening results (11) → the runs listing it (14) → its interviews (15). Then the refusals are
 checked, before anything changes. Contact values are matched in SQL only: no personal value is read into Python.
 A guest request locks its own link row (and a decision holds it through its foreign key), so a guest decision and an
 erasure queue up on that row: the later one finds what the first committed (the erasure deletes the decision; the guest
@@ -49,8 +50,9 @@ REFUSAL_MESSAGES = {
 BUSY_MESSAGE = "Busy: this candidate changed while erasing. Try again in a minute."
 TRIGGERS = {"erase_button", "erase_api", "retention"}
 MAX_TRIES = 3
-# An import takes seconds; one still `running` after this was left by a worker whose on_dead failed, and would otherwise
-# block every erasure in the tenant for good. `queued` always blocks: the worker has not read its file yet.
+# An import takes seconds; one still `running` after this was left by a worker that died (or whose on_dead failed), and
+# would otherwise block every erasure in the tenant for good. An erasure that goes ahead cancels it (FIX-09), so a
+# worker coming back never reads it. `queued` always blocks: the worker has not read its file yet.
 IMPORT_STALE_MINUTES = 15
 
 # identity.normalize_phone in SQL, for the text in %(t)s's place (kept equal by test_erasure.py).
@@ -181,6 +183,17 @@ def _erase(conn, cid: str, trigger: str, actor_pod: str, actor_role: str) -> dic
         lock_for_update(conn, shortlist_id=shortlist_id)
     for link_id in links:
         lock_for_update(conn, link_id=link_id)
+    # FIX-09: an import still running IMPORT_STALE_MINUTES after it started is cancelled below if this erasure goes ahead.
+    # Locked here, before the import rows and the candidate, as the worker does (outbox → job → rows → candidate). The
+    # WHERE is checked again once the lock is ours: a job the worker resumed meanwhile (fresh started_at) is not taken,
+    # and the import_in_progress refusal below sees it.
+    stale = [r[0] for r in conn.execute(
+        "select id::text from import_jobs where status = 'running' and started_at <= now() - %s * interval '1 minute' "
+        "order by id", (IMPORT_STALE_MINUTES,))]
+    note_locks(conn, *[("import job", job_id) for job_id in stale])
+    stale_jobs = [r[0] for r in conn.execute(
+        "select id::text from import_jobs where id = any(%s::uuid[]) and status = 'running' "
+        "and started_at <= now() - %s * interval '1 minute' order by id for update", (stale, IMPORT_STALE_MINUTES))]
     for row_id in import_rows:
         lock_for_update(conn, import_row_id=row_id)
     if lock_for_update(conn, candidate_id=cid) is None:
@@ -197,6 +210,11 @@ def _erase(conn, cid: str, trigger: str, actor_pod: str, actor_role: str) -> dic
     note_locks(conn, *[("screening result", f"{run}:{cid}") for run in runs])
     statuses = {r[0] for r in conn.execute(
         "select status from screening_results where candidate_id = %s for update", (cid,))}
+    # FIX-09: the runs listing this candidate (rank 14) are updated below; lock them here, before the interviews (15).
+    run_ids = [r[0] for r in conn.execute(
+        "select id::text from screening_runs where %s::uuid = any(candidate_ids) order by id", (cid,))]
+    note_locks(conn, *[("screening run", run_id) for run_id in run_ids])
+    conn.execute("select 1 from screening_runs where id = any(%s::uuid[]) order by id for update", (run_ids,))
     interview_ids = [r[0] for r in conn.execute(
         "select id::text from interviews where candidate_id = %s order by id", (cid,))]
     for iv_id in interview_ids:
@@ -221,6 +239,9 @@ def _erase(conn, cid: str, trigger: str, actor_pod: str, actor_role: str) -> dic
         events.emit(conn, "candidate_erase_refused", trigger, {"candidate_id": cid, "reason": code})
         return code
 
+    if stale_jobs:  # FIX-09: never read again, so the person is not created again (the worker runs queued/running only)
+        conn.execute("update import_jobs set status = 'cancelled', error_code = 'cancelled_by_erasure', file_bytes = null, "
+                     "finished_at = now() where id = any(%s::uuid[])", (stale_jobs,))
     rows = {}
 
     def run(table: str, sql: str, params) -> None:

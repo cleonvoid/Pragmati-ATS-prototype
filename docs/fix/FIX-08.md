@@ -29,7 +29,7 @@ FIX-06 added a fourth refusal code to erasure, but `_SKIPPED` in `app/core/reten
 ## Result
 - Before the fix: `KeyError: 'import_in_progress'` at `app/core/retention.py:40`; the CLI printed no import count. 2 failed.
 - After: `tests/test_fix08_retention_import.py` 4 passed; full suite `2108 passed, 12 skipped` (0 failed).
-- Not changed: an import blocks erasure for the whole tenant (FIX-06, by design). The case where `on_dead` itself fails (the job stays `running`) is bounded by the follow-up: 15 minutes.
+- Not changed: an import blocks erasure for the whole tenant (FIX-06, by design). The case where `on_dead` itself fails (the job stays `running`) is bounded by the follow-up: 15 minutes. A worker that comes back after those 15 minutes would still re-run the job and re-create a person erased meanwhile: FIX-09 item 3 cancels the job when the erasure goes ahead.
 
 ## Known limit
 - **KL-FIX08-01: no worker running.** A queued import blocks erasure in its tenant until a worker runs, with no time bound (the job has not been read, so its file may still hold the person). The retention sweep runs in the worker, so it is not affected; only the Erase button and `DELETE /v1/candidates/{id}` answer `409 import_in_progress` until then. No change (Hoang, Dec 12).
