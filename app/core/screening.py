@@ -450,7 +450,7 @@ def load_run(conn, requisition_id: str, run_id: str) -> dict | None:
         """
         select sr.candidate_id::text, sr.status, sr.reason_code, sr.band, sr.score, sr.per_criterion, sr.cache_hit,
                sr.cost_usd, sr.chunks, sr.flagged_lines, sr.model_code, d.reason as disagreed_reason,
-               coalesce(char_length(c.cv_text), 0) as cv_chars
+               coalesce(char_length(c.cv_text), 0) as cv_chars, c.full_name, c.seniority, c.skills
           from screening_results sr
           left join candidates c on c.id = sr.candidate_id
           left join screening_disagreements d on d.run_id = sr.run_id and d.candidate_id = sr.candidate_id
