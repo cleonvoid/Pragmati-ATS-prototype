@@ -22,6 +22,9 @@ is in scope.
 | 8 | 15 | **AI screening**: rank candidates against a requisition through `ScoringPort`, in the worker, on masked text only; a deterministic stand-in scorer for tests and an OpenRouter adapter behind an explicit flag (rules in ADR-2026-002) | feature (personal data + outside service) | CB-F4, SI-F4 · ROADMAP-02 Parked CL-5 (trust in review) | 08, 10 | With the flag off no network call is made; tests use only the stand-in; the spend cap refuses a call that could pass it; a repeat document is a cache hit costing 0; every call emits `token_cost_usd` and `cache_hit`; outgoing request bodies contain no seeded PII; a hidden (`exec_band_L9`) candidate is never scored for a recruiter | – | done (PROOF approved Dec 9: suite 0 failed / 1517 passed, every proof 0 FAIL, H-15-007-1…3 and H-15-009-1, 2 pass; merged into `full-app`; backlog B-38, B-39 from it) |
 | 9 | 16 | **Demo controls**: per-tenant AI kill-switch in the DB (flips live, the other tenant unaffected); failures injectable on cue through the fake model with plain per-CV states and Retry; an FDE Inspector drawer (event console + controls, `DEMO_INSPECTOR=1`); "try to break it" CVs on the demo stack; B-44 and the persona-page wording | feature (tenant isolation + AI) | showcase brief · B-44 | 15 | Switch off mid-run: 0 further model requests for that tenant, the rest "Not screened: AI paused", 0 open reservations, the other tenant's run completes; only the designated role flips it (DB-enforced); every injected fault ends in a plain final state with no 500; Retry recovers the failed CVs; injection badge and Withheld result shown live; new events allowlisted and PII-free | – | done (PROOF approved Dec 10: suite 0 failed / 1789 passed, 12 skipped; every proof 0 FAIL, proof_16 63; H-16-004-1, H-16-006-1/2, H-16-007-1 pass; merged into `full-app`; H-16-009-1 open until the freeze and deploy) |
 | 10 | 17 | **First-look UX**: clearer nav labels and page hints; pipeline status + next action on Pool and Candidate; "Start here" landing page and actionable empty states; "Not given by the board" for blank seniority/availability; contact details (with copy) after shortlisting for authorised internal recruiters; "Disagree with this score" (fixed reasons, PII-free event); plain screening failure wording; shorter "Share with client" link flow. No visual restyle | feature (personal data + events + UX) | Session 7 live test, Class 1 test | 01, 09, 15, 16 | Every nav/page hint, status/next-action, Start here, empty state, and plain failure message works with all existing `data-*` hooks intact; internal shortlist shows contacts under RLS with 0 leaks to guests/URLs/logs/events; screening disagreement records fixed reason codes only with allowlisted PII-free event and pod/role enforcement; full suite, all proofs, and HOW-TO pass | – | done (PROOF approved Dec 12: suite 0 failed / 1858 passed, 12 skipped; all 14 proofs 0 FAIL, proof_17 30; H-17-003-1, H-17-005-1, H-17-006-1 pass, Dec 12, on `full-app` @ `4ed1586`; merged into `full-app` before the checks; backlog B-58 from it) |
+| 11 | 18 | **Cross-pod soft lock (double-pitch warning)**: a pod that logs contact or shortlists an engineer another pod has an active submittal for must acknowledge a warning with a reason (≥ 20 chars, kept in its own pod); "Submitted in another pod" status; a PII-free `submittal_collision_acknowledged` event; `/impact` warnings vs blocked. The other pod stays anonymous (client confidentiality). Placement hard lock unchanged | feature (access + stored free text + events) | SI-F6 (soft part) · ROADMAP-02 Parked "soft locks" | 01, 03, 09, 17 | No acknowledged-less action on a collided engineer (server 409); other pod's name/id in no page, fragment or event; placed still 409; reason pod-private (FORCE RLS), never in events, erased with the candidate; pool/shortlist/placement proofs pass; HOW-TO updated | – | building (INTENT + SPEC approved Dec 12, fast lane, all leans Q1–Q4) |
+| 12 | 19 | **Design system + Silico theme** (placeholder, Hoang Dec 12: no INTENT yet) | – | – | 17 | – | – | todo |
+| 13 | 20 | **Data Room reseed** (placeholder, Hoang Dec 12: no INTENT yet) | – | – | – | – | – | todo |
 
 <!-- Row status: todo → building → done (done = its PROOF approved and docs/guide/HOW-TO.md updated for the row; the guide covers rows 00–10 and 15 as of Dec 9) -->
 
@@ -54,7 +57,16 @@ is in scope.
 - **Dec 11 (Hoang): row 17 (First-look UX) added**, full workflow (Opus for personal data, events, permissions or DB changes; Sonnet for pages and copy), no visual restyle (design system arrives Dec 12).
 - **Dec 11 (Hoang): row 11 restored on `feat/11-interviews`** (independent branch off `docs/readme-refresh`, to be renumbered & merged in order once confirmed).
 - **Dec 11 (Hoang): row 12 restored on `feat/12-offers`** (independent branch off `docs/readme-refresh`; offers attach directly to candidates/requisitions without requiring Row 11's interview tables; migrations & lock ranks to be renumbered when merged in order).
+- **Dec 12 (Hoang): row 18 (cross-pod soft lock) added**, fast lane, Opus; the planned design system + Silico theme becomes row 19 and the Data Room reseed row 20 (both placeholders until their INTENT).
 - **Dec 11 (Hoang): row 13 restored on `feat/13-job-posting`** (independent branch off `docs/readme-refresh`, to be renumbered & merged in order once confirmed).
+
+## Timebox and cut order for rows 18–20 (Hoang, Dec 12)
+- **Timebox:** row 18 is done today (Dec 12). Row 19 starts on Dec 13 in the morning at the latest.
+- **If late, cut in this order:**
+  1. Row 20 shrinks to a seed chore with only 3 demo cases: a Carbon Bank 4-page CV; a Silico 6-page CV with a footer phone and a GitHub URL; a Go/K8s engineer submitted in two pods.
+  2. Row 18's `/impact` tile (FR-18-10, AC-18-09).
+  3. Row 19 items, per row 19's own cut list.
+- **Never cut** row 19's tokens, evidence card and band labels.
 
 ## Cut list (if behind, in order)
 1. Row 13 (job posting).
@@ -66,7 +78,7 @@ is in scope.
   (also needs a new dependency, so ask first), real auth (would replace the JWT stub), hosting, the guest apply portal
   (`POST /v1/applications`).
 - **Carried from ROADMAP-02 *Parked*, unchanged:** CL-7 "Possibly the same person", CL-4 internal transfers, soft locks
-  and interview holds (the full SI-F6 state machine), and the items waiting on a decision-maker (CL-10, CL-12, CL-9,
+  and interview holds (the full SI-F6 state machine; the soft part, the double-pitch warning, is row 18), and the items waiting on a decision-maker (CL-10, CL-12, CL-9,
   restoring other pods' submittals after a Cancel). Now covered by rows: CL-14 → 08, CL-1 and CL-2 → 11, CL-3 → 12,
   CL-5 (trust part) → 15.
 - **Backlog not pulled:** B-01, B-03 to B-10, B-12 stay queued in `docs/backlog/BACKLOG.md`.
