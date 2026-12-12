@@ -1,6 +1,6 @@
 # PLAN-18: Cross-pod soft lock (double-pitch warning)
 
-**Status:** Building (C-18-002)  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
+**Status:** Building (C-18-003)  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
 **Spec:** [SPEC-18](../spec/SPEC-18.md) (approved Dec 12, leans Q1–Q4; own-submittal skip and AC-18-13 added at this STOP) · **Branch:** `feat/18-soft-lock` (from `full-app`) · **Mode:** fast lane (PLAN and PROOF keep their STOPs)
 **Migration:** `db/migrations/036_submittal_acknowledgements.sql`. `docker-compose.yml` sets `MIGRATIONS_MAX: "035"` from C-18-002 until C-18-006 (PROOF-18), which deletes the line together with `CEILING-SHORTCUT-18` (no table → no soft-lock check, no warning). The test DB always runs `036`.
 **Timebox:** done today (Dec 12). If late, C-18-005 (`/impact` tile) is cut first (ROADMAP-03 cut order, item 2).
@@ -38,7 +38,7 @@
 | Card | Job | ACs | Done-check | Status | Model |
 | --- | --- | --- | --- | --- | --- |
 | [C-18-001](cards/C-18-001.md) | Acceptance tests from SPEC-18 (fail first), incl. AC-18-13 own-submittal skip and the race | all | `tests/test_soft_lock.py` runs and fails for the right reason (missing table / 303 instead of 409 / missing attributes); existing suite untouched | done | opus |
-| [C-18-002](cards/C-18-002.md) | Migration 036 (FORCE RLS, grants), ceiling 035, events allowlist, erasure delete + count, PII scan, guard tests | AC-18-07, AC-18-10 | DB / RLS / eraser / guard tests pass; full suite `0 failed` | todo | opus |
+| [C-18-002](cards/C-18-002.md) | Migration 036 (FORCE RLS, grants), ceiling 035, events allowlist, erasure delete + count, PII scan, guard tests | AC-18-07, AC-18-10 | DB / RLS / eraser / guard tests pass; full suite `0 failed` | done | opus |
 | [C-18-003](cards/C-18-003.md) | `soft_lock` (+ own-submittal skip, Q2 cover, shortcut) wired into Log contact and shortlist add; candidate lock in `add_item`; form fields, 409 fragment, OpenAPI | AC-18-01–05, 11, 12, 13 | `test_soft_lock.py` (action ACs), `test_shortlists.py`, `test_placement_lock.py`, `test_lock_order.py`, `test_shared_pool_web.py`, `test_no_core_branching.py` pass; full suite (locks) | todo | opus |
 | [C-18-004](cards/C-18-004.md) | `submitted_elsewhere` status; profile collision fields; `_collision_warning.html` on the candidate page and the shortlist picker (ask / info) | AC-18-06, 08, 13 | `test_soft_lock.py` (page ACs), `test_first_look_ux.py`, `test_shared_pool_web.py`, `test_delivery_lead.py` pass | todo | opus |
 | [C-18-005](cards/C-18-005.md) | `/impact` "pitch" tile, Silico only | AC-18-09 | `test_soft_lock.py` (impact), `test_impact_panel.py` pass | todo | sonnet |

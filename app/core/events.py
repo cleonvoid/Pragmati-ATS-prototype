@@ -71,7 +71,8 @@ REQUISITION_REFUSALS = {
 SEAT_REF_PATTERN = re.compile(r"ERP-SEAT-\d{4,6}")
 # Row 15 (SPEC-15 FR-15-02, 05, 17, 21).
 ERASE_REFUSALS = {"hire_exists", "bench_managed", "screening_in_progress", "import_in_progress"}  # app/core/erasure.py REFUSAL_MESSAGES
-ERASED_TABLES = {"candidates", "candidate_sources", "pod_notes", "import_rows", "shortlist_decisions", "shortlist_items",
+ERASED_TABLES = {"candidates", "candidate_sources", "pod_notes", "submittal_acknowledgements", "import_rows",
+                 "shortlist_decisions", "shortlist_items",
                  "screening_disagreements", "screening_results", "scoring_cache", "screening_runs", "hires", "offers", "offer_versions",
                  "interviews", "interview_panelists", "interview_slots", "panelist_bookings",
                  "interview_scorecards", "interview_client_feedback"}
@@ -214,6 +215,10 @@ ALLOWED = {
     "webhook_alert": {"hire_id": ID, "outbox_id": ID, "attempts": COUNT, "reason": REASON},
     "submittal_withdrawn": {"submittal_id": ID, "candidate_id": ID, "pod_id": POD},
     "submittal_collision_blocked": {"candidate_id": ID, "pod_id": POD},
+    # Row 18 (SPEC-18 FR-18-09): cross-pod soft-lock acknowledgement (never the reason, never another pod's id).
+    "submittal_collision_acknowledged": {
+        "candidate_id": ID, "pod_id": POD, "action": _code({"log_contact", "shortlist_add"}), "other_pods": COUNT,
+    },
     # Row 08: one per masking call. Ids, codes and counts only; the masked text is never stored.
     "cv_masked": {
         "candidate_id": ID, "purpose": _code(MASK_PURPOSES), "rules_version": _code(MASK_RULES_VERSIONS),
