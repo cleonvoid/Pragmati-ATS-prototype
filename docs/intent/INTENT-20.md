@@ -5,7 +5,7 @@
 **Size & mode:** Feature (personal data + seed), **fast lane** (INTENT + SPEC in one STOP; PLAN and PROOF keep their own STOPs). **Opus** for the loader, the run-page query and the PII checks; Sonnet for the CV texts and the HOW-TO. **Branch:** `feat/20-demo-pack` from `full-app`.
 
 ## Problem
-- **PRB-20-01 (the seed doesn't look like real hiring):** every seeded CV is the same generated template ("Test Co. No. 42", "Internal project no. 16", about 1.5–2k characters). On camera, screening those CVs shows nothing the Data Room asks a squad to prove: no long CV that needs several chunks and quotes from page 4, no criterion a candidate clearly misses (so "Missing signals" stays empty), no footer phone or GitHub URL for the masker to catch. The jury sees placeholder data, not a recruiter's day.
+- **PRB-20-01 (the seed doesn't look like real hiring):** every seeded CV is the same generated template ("Test Co. No. 42", "Internal project no. 16", about 1.5–2k characters). On camera, screening those CVs shows nothing the Data Room asks a squad to prove: no long CV read in full with quotes from past its first 4,096 characters (page 3 or later), no criterion a candidate clearly misses (so "Missing signals" stays empty), no footer phone or GitHub URL for the masker to catch. The jury sees placeholder data, not a recruiter's day.
 - **PRB-20-02 (the run page hides who was screened):** the screening run page labels every result "Candidate 1", "Candidate 2"…. A recruiter who may already read those names on Pool and Candidate has to click through each card to learn who it is. Nothing requires this: masking applies to what goes to the model, not to the recruiter's own page.
 
 ## Who it's for
@@ -17,7 +17,7 @@
 - **OUT-20-02 (← PRB-20-02):** the run page names each result's candidate for viewers whose RLS already lets them read that candidate. The model still sees masked text only.
 
 ## What "better" looks like
-- After `scripts/fullapp_mode.sh demo`, starting a run over the pack shows a Carbon Bank result reading about 11,000 characters (several chunks) with quotes from late pages, Missing signals on at least one card, one "Not screened: personal data left…" and one "possible instructions in CV" badge, each card headed by a Vietnamese name.
+- After `scripts/fullapp_mode.sh demo`, starting a run over the pack shows the Carbon Bank Credit Director CV (about 11,000 characters) read in full, its ingest badge showing the full character count and a cited quote starting after character 4,096 (page 3 or later), the same for the Silico Java Architect CV (about 14,000), Missing signals on at least one card, one "Not screened: personal data left…" and one "possible instructions in CV" badge, each card headed by a Vietnamese name.
 - The plain seed, the proofs and their counts are unchanged: 57 / 58 visible, 42 / 21 / 2, every proof 0 FAIL.
 - Seeded names appear on the run page and in **0** model requests, events or logs (tests).
 
