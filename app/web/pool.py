@@ -3,6 +3,7 @@ C-01-002: every route was a 501 stub. C-01-009 built search, 010 the profile and
 
 import time
 from typing import Annotated
+from urllib.parse import urlencode
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request
@@ -30,7 +31,63 @@ STATUS_LABELS = {
 }
 
 
-def _results_ctx(persona: Persona, hits: list[pool.PoolHit]) -> dict:
+POOL_SENIORITIES = ("junior", "mid", "senior")
+POOL_AVAILABILITIES = ("available", "assigned")
+
+
+def _pool_filters(skill: str = "", seniority: str = "", availability: str = "", q: str = "") -> dict[str, str]:
+    s_norm = seniority.strip().lower()
+    a_norm = availability.strip().lower()
+    return {
+        "skill": skill.strip(),
+        "seniority": s_norm if s_norm in POOL_SENIORITIES else "",
+        "availability": a_norm if a_norm in POOL_AVAILABILITIES else "",
+        "q": q.strip(),
+    }
+
+
+def _pool_query(filters: dict[str, str], *, initial: bool = False) -> str:
+    params = [(k, v) for k, v in filters.items() if v]
+    if initial:
+        params.append(("initial", "1"))
+    return urlencode(params)
+
+
+def _pool_url(base: str, filters: dict[str, str], *, initial: bool = False) -> str:
+    qs = _pool_query(filters, initial=initial)
+    return f"{base}?{qs}" if qs else base
+
+
+def _pool_chips(filters: dict[str, str]) -> list[dict]:
+    """Quick filter chips strictly for server-supported Pool filters (row 21, FR-21-05)."""
+    specs = [
+        ("all", "All", None, None),
+        ("availability:available", "Available", "availability", "available"),
+        ("availability:assigned", "Assigned", "availability", "assigned"),
+        ("seniority:senior", "Senior", "seniority", "senior"),
+        ("seniority:mid", "Mid", "seniority", "mid"),
+        ("seniority:junior", "Junior", "seniority", "junior"),
+    ]
+    chips: list[dict] = []
+    for key, label, field, value in specs:
+        if field is None:
+            active = not any(filters.values())
+            next_filters = _pool_filters()
+        else:
+            active = filters.get(field) == value
+            next_filters = {**filters, field: "" if active else value}
+        chips.append({
+            "key": key,
+            "label": label,
+            "active": active,
+            "page_url": _pool_url("/pool", next_filters),
+            "results_url": _pool_url("/pool/results", next_filters),
+        })
+    return chips
+
+
+def _results_ctx(persona: Persona, hits: list[pool.PoolHit], *, chips: list[dict] | None = None,
+                 oob_chips: bool = False) -> dict:
     locks = locks_candidate(persona.tenant_id)
     return {
         "hits": hits,
@@ -38,6 +95,8 @@ def _results_ctx(persona: Persona, hits: list[pool.PoolHit]) -> dict:
         "podless": not persona.pod_id,
         "status_labels": STATUS_LABELS,
         "view_offer_label": "View placement" if locks else "View offer",
+        "chips": chips or [],
+        "oob_chips": oob_chips,
     }
 
 
@@ -47,16 +106,33 @@ def _results_ctx(persona: Persona, hits: list[pool.PoolHit]) -> dict:
     summary="Search form: skill, seniority, availability, name contains",
     responses={200: {"description": "Page"}, **UNAUTH},
 )
-def pool_page(request: Request, persona: Annotated[Persona, Depends(current_persona)]):
+def pool_page(
+    request: Request,
+    persona: Annotated[Persona, Depends(current_persona)],
+    skill: Annotated[str, Query()] = "",
+    seniority: Annotated[str, Query()] = "",
+    availability: Annotated[str, Query()] = "",
+    q: Annotated[str, Query(description="Name contains")] = "",
+):
     # Row 06: the withdrawn banner is rendered here, on page load. The window comes from tenant config only; this route
     # takes no parameter, so nothing in the request can change it (or the pod: that is the session's app.pod_id).
-    # Row 17: #pool-results auto-loads via htmx (GET /pool/results?initial=1) so /pool itself keeps row 06's zero-id HTML.
+    # Row 17 + Row 21: #pool-results auto-loads via htmx (GET /pool/results?initial=1&...) so /pool keeps row 06's
+    # zero-id HTML while preserving URL filters on reload or shared links.
+    filters = _pool_filters(skill, seniority, availability, q)
     days = withdrawn_banner_days(persona.tenant_id)
     with tenant_tx(persona) as conn:
         recent_count, _rows, _capped = placements.withdrawn_for_my_pod(conn, days)
     return templates.TemplateResponse(
         request, "pool.html",
-        {"persona": persona, "personas": PERSONAS, "withdrawn_count": recent_count, "withdrawn_days": days},
+        {
+            "persona": persona,
+            "personas": PERSONAS,
+            "withdrawn_count": recent_count,
+            "withdrawn_days": days,
+            "filters": filters,
+            "chips": _pool_chips(filters),
+            "initial_results_url": _pool_url("/pool/results", filters, initial=True),
+        },
     )
 
 
@@ -102,7 +178,16 @@ def pool_results(
         if initial != "1":
             emit(conn, "pool_search", "search_form",
                  {"latency_ms": latency_ms, "pods_covered": len(TENANTS[persona.tenant_id]["pods"]), "results": len(hits)})
-    return templates.TemplateResponse(request, "_pool_results.html", _results_ctx(persona, hits))
+    filters = _pool_filters(skill, seniority, availability, q)
+    is_hx_filter = "HX-Request" in request.headers and initial != "1"
+    response = templates.TemplateResponse(
+        request,
+        "_pool_results.html",
+        _results_ctx(persona, hits, chips=_pool_chips(filters) if is_hx_filter else None, oob_chips=is_hx_filter),
+    )
+    if is_hx_filter:
+        response.headers["HX-Push-Url"] = _pool_url("/pool", filters)
+    return response
 
 
 def as_uuid(text: str) -> str | None:

@@ -178,3 +178,7 @@ html[data-tenant="silico"] .spend-pill.spend-red {
   color: #FECACA;
   border-color: rgba(239, 68, 68, 0.45);
 }
+html[data-tenant="silico"] .prg-chip {
+  min-height: 28px;
+  padding: 2px 11px;
+}
