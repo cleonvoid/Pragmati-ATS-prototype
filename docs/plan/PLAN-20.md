@@ -1,6 +1,6 @@
 # PLAN-20: Demo cases pack + names on the run page
 
-**Status:** Building (C-20-007) — next: C-20-002 (pack file)  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
+**Status:** Building (C-20-002) — next: C-20-003 (loader)  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
 **Spec:** [SPEC-20](../spec/SPEC-20.md) (approved Dec 12 with SPEC STOP changes 1 and 4; PLAN STOP proposes changes A and B below) · **Branch:** `feat/20-demo-pack` (from `full-app`) · **Mode:** fast lane (PLAN and PROOF keep their STOPs)
 **Migration:** none. **Timebox:** Dec 13. If late, cut to the 3 cases (ROADMAP-03 cut order, item 1): C-20-002 writes only the Credit Director, the Java Architect and the Go/K8s engineer; FR-20-07 stays.
 
