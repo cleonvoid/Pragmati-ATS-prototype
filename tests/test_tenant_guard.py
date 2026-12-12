@@ -163,6 +163,16 @@ INSERTS = {
         "select %s, 'pod-a', id, 'log_contact', 'Guard test acknowledgement reason of twenty plus chars.', 1 "
         "from candidates where tenant_id = 'silico' limit 1"
     ),
+    # row 19 (037): pod-private Band C/D HITL advance justifications.
+    "screening_advances": (
+        "with r as (insert into screening_runs (tenant_id, pod_id, requisition_id, candidate_ids, criteria, criteria_sha256, model_code, prompt_version, candidates, started_by_role) "
+        "           select 'carbon_bank', 'cb-ta', id, array[gen_random_uuid()], array['crit'], 's', 'm', 'p', 1, 'recruiter' "
+        "           from requisitions where title = 'guard parent' and tenant_id = 'carbon_bank' returning id), "
+        "     sl as (insert into shortlists (tenant_id, pod_id, title) values ('carbon_bank', 'cb-ta', 'guard sl') returning id) "
+        "insert into screening_advances (tenant_id, pod_id, run_id, candidate_id, shortlist_id, band, reason, actor_role) "
+        "select %s, 'cb-ta', r.id, c.id, sl.id, 'D', 'Guard test advance justification over twenty characters.', 'recruiter' "
+        "from r, sl, (select id from candidates where tenant_id = 'carbon_bank' limit 1) c"
+    ),
 }
 
 

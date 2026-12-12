@@ -310,7 +310,7 @@ def test_evidence_card_bands_quotes_missing_signals_and_cv_badge(fresh_db, clien
 def test_hitl_band_a_and_b_advance_without_justification(fresh_db, client, admin_conn):
     """AC-19-07: Band A and Band B candidates advance to shortlist with no reason, 0 screening_advances rows."""
     rid, run_id, ids = _screening_run_with_bands(client, "cb_recruiter", "carbon_bank")
-    sid = make_shortlist(admin_conn, "carbon_bank", "cb-ta", [], title="Band AB Shortlist")
+    sid = make_shortlist(admin_conn, "carbon_bank", "cb-ta", [], title="Band AB Shortlist")["shortlist_id"]
 
     for key in ("A", "B"):
         cid = ids[key]
@@ -333,7 +333,7 @@ def test_hitl_band_a_and_b_advance_without_justification(fresh_db, client, admin
 def test_hitl_band_d_refused_409_from_run_and_never_echoes_reason(fresh_db, client, admin_conn, band_reason, secret):
     """AC-19-08: Band D without valid 20..500 char reason -> 409 band_justification_required, nothing written, no echo."""
     rid, run_id, ids = _screening_run_with_bands(client, "cb_recruiter", "carbon_bank")
-    sid = make_shortlist(admin_conn, "carbon_bank", "cb-ta", [], title="Band D Shortlist")
+    sid = make_shortlist(admin_conn, "carbon_bank", "cb-ta", [], title="Band D Shortlist")["shortlist_id"]
     cid = ids["D"]
 
     form = {"candidate_id": cid, "run_id": run_id}
@@ -351,7 +351,7 @@ def test_hitl_band_d_refused_409_from_run_and_never_echoes_reason(fresh_db, clie
 def test_hitl_no_bypass_from_pool_without_run_id(fresh_db, client, admin_conn):
     """AC-19-08b: Adding a Band D candidate via Pool -> /shortlists?add=<cid> -> POST without run_id still returns 409."""
     rid, run_id, ids = _screening_run_with_bands(client, "cb_recruiter", "carbon_bank")
-    sid = make_shortlist(admin_conn, "carbon_bank", "cb-ta", [], title="Pool Bypass Shortlist")
+    sid = make_shortlist(admin_conn, "carbon_bank", "cb-ta", [], title="Pool Bypass Shortlist")["shortlist_id"]
     cid = ids["D"]
 
     # Picker page shows justification box up front even without run_id query param
@@ -406,7 +406,7 @@ def test_hitl_combined_soft_lock_and_band_d_single_submit(fresh_db, client, admi
     run_id = start_run(client, rid)
     run_worker()
 
-    sid = make_shortlist(admin_conn, "silico", "pod-b", [], title="Combined Check Shortlist")
+    sid = make_shortlist(admin_conn, "silico", "pod-b", [], title="Combined Check Shortlist")["shortlist_id"]
 
     # Picker shows BOTH forms' inputs in one form
     picker = client.get(f"/shortlists?add={cid}&run_id={run_id}")
@@ -453,10 +453,58 @@ def test_hitl_combined_soft_lock_and_band_d_single_submit(fresh_db, client, admi
 # AC-19-09: screening_advances FORCE RLS, grants, erasure, PII scan -----------------------------------------------
 
 
+def test_rls_screening_advances_db_direct(fresh_db, client, admin_conn):
+    """AC-19-09 (DB-level, passes at C-19-002): FORCE RLS, pod isolation, append-only app role, guest/masker denied,
+    and allowlisted PII-free screening_candidate_advanced event."""
+    from app.core import events
+
+    rid, run_id, ids = _screening_run_with_bands(client, "silico_pod_b", "silico")
+    sid = make_shortlist(admin_conn, "silico", "pod-b", [], title="Pod B Direct RLS")["shortlist_id"]
+    cid = ids["D"]
+
+    forced = admin_conn.execute(
+        "select relforcerowsecurity from pg_class where relname = 'screening_advances'"
+    ).fetchone()[0]
+    assert forced is True
+
+    with psycopg.connect(app_dsn()) as conn:
+        with conn.transaction():
+            set_persona(conn, "silico", "pod-b", "recruiter")
+            conn.execute(
+                "insert into screening_advances (tenant_id, pod_id, run_id, candidate_id, shortlist_id, band, reason, actor_role) "
+                "values ('silico', 'pod-b', %s, %s, %s, 'D', %s, 'recruiter')",
+                (run_id, cid, sid, VALID_BAND_REASON),
+            )
+            events.emit(
+                conn,
+                "screening_candidate_advanced",
+                "shortlist_add",
+                {"candidate_id": cid, "pod_id": "pod-b", "run_id": run_id, "shortlist_id": sid, "band": "D"},
+            )
+        with conn.transaction(force_rollback=True):
+            set_persona(conn, "silico", "pod-b", "recruiter")
+            assert conn.execute("select count(*) from screening_advances where candidate_id = %s", (cid,)).fetchone()[0] == 1
+            set_persona(conn, "silico", "pod-c", "recruiter")
+            assert conn.execute("select count(*) from screening_advances where candidate_id = %s", (cid,)).fetchone()[0] == 0
+            set_persona(conn, "", "", "recruiter")
+            assert conn.execute("select count(*) from screening_advances").fetchone()[0] == 0
+
+        with pytest.raises(errors.InsufficientPrivilege):
+            with conn.transaction(force_rollback=True):
+                set_persona(conn, "silico", "pod-b", "recruiter")
+                conn.execute("delete from screening_advances where candidate_id = %s", (cid,))
+
+    for dsn_fn in (guest_dsn, masker_dsn):
+        with psycopg.connect(dsn_fn()) as conn:
+            with pytest.raises(errors.InsufficientPrivilege):
+                with conn.transaction(force_rollback=True):
+                    conn.execute("select 1 from screening_advances limit 1")
+
+
 def test_rls_screening_advances_pod_private_and_append_only(fresh_db, client, admin_conn):
     """AC-19-09: screening_advances has FORCE RLS (Pod C sees 0 of Pod B's rows; no tenant -> 0; guest/masker denied; app append-only)."""
     rid, run_id, ids = _screening_run_with_bands(client, "silico_pod_b", "silico")
-    sid = make_shortlist(admin_conn, "silico", "pod-b", [], title="Pod B Advance RLS")
+    sid = make_shortlist(admin_conn, "silico", "pod-b", [], title="Pod B Advance RLS")["shortlist_id"]
     cid = ids["D"]
     ok = client.post(f"/shortlists/{sid}/items", data={"candidate_id": cid, "run_id": run_id, "band_reason": VALID_BAND_REASON})
     assert ok.status_code == 303
@@ -492,7 +540,7 @@ def test_rls_screening_advances_pod_private_and_append_only(fresh_db, client, ad
 def test_erasure_deletes_and_counts_screening_advances_and_pii_scan_covers_reason(fresh_db, client, admin_conn):
     """AC-19-09: erasure deletes + counts rows.screening_advances; pii_scan covers screening_advances.reason."""
     rid, run_id, ids = _screening_run_with_bands(client, "cb_recruiter", "carbon_bank")
-    sid = make_shortlist(admin_conn, "carbon_bank", "cb-ta", [], title="Erasure Advance")
+    sid = make_shortlist(admin_conn, "carbon_bank", "cb-ta", [], title="Erasure Advance")["shortlist_id"]
     cid = ids["D"]
     secret_marker = "UniqueReasonMarker-99421-PersonalDetail"
     ok = client.post(f"/shortlists/{sid}/items", data={"candidate_id": cid, "run_id": run_id, "band_reason": secret_marker})
@@ -605,7 +653,7 @@ def test_guest_compliance_strip_sticky_bar_and_white_label_boundary(fresh_db, ad
         assert "data-guest-compliance" in body
         assert "pragmati" not in body.lower(), "Silico guest page must have zero Pragmati chrome"
         assert "carbon bank" not in body.lower() and "carbon_bank" not in body.lower()
-        assert "pod-a" not in body.lower() and si_sl not in body
+        assert "pod-a" not in body.lower() and si_sl["shortlist_id"] not in body
 
         ref = re.search(r'data-item-ref="([^"]+)"', body).group(1)
         r_item = gc.get(f"/guest/items/{ref}")

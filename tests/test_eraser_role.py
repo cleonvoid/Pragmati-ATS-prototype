@@ -32,6 +32,7 @@ TABLE_GRANTS = {
     "candidate_sources": {"SELECT", "DELETE"},
     "pod_notes": {"SELECT", "DELETE"},
     "submittal_acknowledgements": {"SELECT", "DELETE"},
+    "screening_advances": {"SELECT", "DELETE"},
     "shortlist_decisions": {"SELECT", "DELETE"},
     "shortlist_items": {"SELECT", "DELETE"},
     "screening_disagreements": {"SELECT", "DELETE"},
@@ -108,7 +109,7 @@ def test_eraser_grants_are_exactly_the_listed_set(seeded_db):
 def test_app_and_worker_have_no_delete_on_personal_tables(seeded_db, role):
     with psycopg.connect(admin_dsn(), autocommit=True) as conn:
         tables, _ = _grants(conn, role)
-    for table in ("candidates", "candidate_sources", "pod_notes", "submittal_acknowledgements", "import_rows"):
+    for table in ("candidates", "candidate_sources", "pod_notes", "submittal_acknowledgements", "screening_advances", "import_rows"):
         assert "DELETE" not in tables.get(table, set()), f"{role} may delete from {table}"
 
 

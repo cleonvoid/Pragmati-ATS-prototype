@@ -183,6 +183,17 @@ POD_TABLES = {
         "select %s, %s, id, 'log_contact', 'Guard test acknowledgement reason of twenty plus chars.', 1 "
         "from candidates where tenant_id = 'silico' limit 1",
     ),
+    # row 19 (037): pod-private Band C/D HITL advance justifications.
+    "screening_advances": (
+        "pod_id",
+        "with r as (insert into screening_runs (tenant_id, pod_id, requisition_id, candidate_ids, criteria, criteria_sha256, model_code, prompt_version, candidates, started_by_role) "
+        "           select 'silico', 'pod-a', id, array[gen_random_uuid()], array['crit'], 's', 'm', 'p', 1, 'recruiter' "
+        "           from requisitions where title = 'guard parent' and pod_id = 'pod-a' returning id), "
+        "     sl as (insert into shortlists (tenant_id, pod_id, title) values ('silico', 'pod-a', 'guard sl') returning id) "
+        "insert into screening_advances (tenant_id, pod_id, run_id, candidate_id, shortlist_id, band, reason, actor_role) "
+        "select %s, %s, r.id, c.id, sl.id, 'D', 'Guard test advance justification over twenty characters.', 'recruiter' "
+        "from r, sl, (select id from candidates where tenant_id = 'silico' limit 1) c",
+    ),
 }
 
 
