@@ -296,3 +296,25 @@ span.cap { display: inline-block; }
 }
 .ai-card-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
 .ai-card-actions form.inline { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
+
+/* ---------- Guest review zero-nav shell, compliance strip & sticky action bar (row 19, FR-19-07) ---------- */
+.guest-body { background: var(--prg-bg); }
+.guest-header {
+  background: var(--prg-surface); border-bottom: 1px solid var(--prg-border);
+  padding: 12px 24px; display: flex; align-items: center; justify-content: space-between;
+}
+.guest-brand { font-family: var(--prg-font-display); font-weight: 700; font-size: 16px; color: var(--prg-text-primary); }
+.guest-compliance {
+  min-height: 40px; padding: 8px 24px; background: var(--prg-surface-muted);
+  border-bottom: 1px solid var(--prg-border); font-size: 12.5px; color: var(--prg-text-secondary);
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+}
+main.guest {
+  max-width: 820px; margin: 24px auto 64px; padding: 28px 32px;
+  background: var(--prg-surface); border: 1px solid var(--prg-border); border-radius: var(--prg-radius-lg);
+}
+.guest-action-bar {
+  position: sticky; bottom: 0; margin: 20px -32px -28px; padding: 12px 32px;
+  background: var(--prg-surface); border-top: 1px solid var(--prg-border);
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+}

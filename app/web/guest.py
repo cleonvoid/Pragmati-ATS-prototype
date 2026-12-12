@@ -18,7 +18,7 @@ from starlette.concurrency import run_in_threadpool
 
 
 from app import settings
-from app.config.tenants import interview_ui, masking_profile
+from app.config.tenants import interview_ui, masking_profile, ui_theme
 from app.core import interviews, masking, shortlists
 from app.core.events import DECISION_REASONS, INTERVIEW_RECOMMENDATIONS
 from app.db.session import guest_tx
@@ -61,10 +61,32 @@ def add_guest_headers(app: FastAPI) -> None:
 
 
 def _error(request: Request, status: int) -> Response:
-    response = templates.TemplateResponse(request, "guest_error.html", {"message": ERRORS[status]}, status_code=status)
+    response = templates.TemplateResponse(
+        request, "guest_error.html", {"message": ERRORS[status], "theme": ui_theme(None)}, status_code=status
+    )
     if status == 410:
         response.delete_cookie(GUEST_COOKIE, path="/")
     return response
+
+
+def _guest_chrome(conn, tenant_id: str) -> dict:
+    """Tenant-driven white-label theme and SQL-computed compliance strip metadata (row 19, FR-19-07, 08, 09)."""
+    theme = ui_theme(tenant_id)
+    meta = shortlists.guest_link_meta(conn)
+    profile = masking_profile(tenant_id)
+    masked = ["Legal Name", "Email", "Phone"]
+    if profile.get("salary"):
+        masked.append("Compensation")
+    if profile.get("employers"):
+        masked.append("Employers")
+    masked_summary = ", ".join(masked[:-1]) + f" & {masked[-1]} Masked"
+    return {
+        "theme": theme,
+        "compliance": {
+            "expiry": f"Expires in {meta['hours']}h {meta['minutes']}m",
+            "masked_summary": masked_summary,
+        },
+    }
 
 
 def _bearer(request: Request) -> str | None:
@@ -110,8 +132,13 @@ def open_link(request: Request, token: str):
 
 @router.get("/guest", include_in_schema=False)
 def guest_list(request: Request):
-    return _as_guest(request, request.cookies.get(GUEST_COOKIE), lambda conn, tenant_id, link_id: templates.TemplateResponse(
-        request, "guest_list.html", {"items": _items(conn, link_id)}))
+    return _as_guest(
+        request,
+        request.cookies.get(GUEST_COOKIE),
+        lambda conn, tenant_id, link_id: templates.TemplateResponse(
+            request, "guest_list.html", {"items": _items(conn, link_id), **_guest_chrome(conn, tenant_id)}
+        ),
+    )
 
 
 @router.get("/guest/items/{item_id}", include_in_schema=False)
@@ -131,7 +158,7 @@ def guest_item(request: Request, item_id: str, tz: str = ""):  # item_id is the 
             "result": result, "masked": isinstance(result, masking.Masked), "item_ref": item_id, "number": item["number"],
             "shortlist_ref": guest_auth.ref(link_id, shortlists.guest_shortlist_id(conn)), "reasons": DECISION_REASONS,
             "interviews": item_interviews, "tz": chosen_tz, "timezones": interviews.COMMON_TIMEZONES,
-            "recommendations": interviews.RECOMMENDATION_LABELS})
+            "recommendations": interviews.RECOMMENDATION_LABELS, **_guest_chrome(conn, tenant_id)})
 
     return _as_guest(request, request.cookies.get(GUEST_COOKIE), work)
 

@@ -782,7 +782,9 @@ def test_two_links_to_one_candidate_share_no_identifier(fresh_db, admin_conn):
              "control": make_link(admin_conn, make_shortlist(admin_conn, "silico", "pod-c", [other]))}
     walks = {k: guest_walk(link["token"]) for k, link in links.items()}
     internal = [cid, other, *(v for l in links.values() for v in (l["shortlist_id"], l["link_id"], *l["item_ids"]))]
-    named = ["carbon_bank", "carbon bank", "carbon-bank", "silico", "pod-a", "pod-b", "pod-c", "pod a", "pod b", "pod c",
+    # Row 19 white-label exception: Silico guest pages carry Silico branding with zero Pragmati chrome,
+    # while Carbon Bank, Pragmati, pod names/IDs, internal IDs, and downstream system names stay strictly forbidden.
+    named = ["pragmati", "carbon_bank", "carbon bank", "carbon-bank", "pod-a", "pod-b", "pod-c", "pod a", "pod b", "pod c",
              "cb-ta", "peoplecore", "bench erp", "vn-paysync"]
     found = [(k, v) for k, walk in walks.items() for s in walk for v in internal if v in s]
     found += [(k, v) for k, walk in walks.items() for s in walk for v in named if v in s.lower()]

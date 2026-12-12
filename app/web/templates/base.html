@@ -7,7 +7,7 @@
   <title>{% block title %}{{ theme.brand_name }}{% endblock %}</title>
   <link rel="stylesheet" href="/static/tokens.css">
   <link rel="stylesheet" href="/static/app.css">
-  <link rel="stylesheet" href="/static/silico-theme.css">
+  {% if theme.theme_css %}<link rel="stylesheet" href="{{ theme.theme_css }}">{% endif %}
   <script src="/static/htmx-4.0.2.min.js"></script>
 </head>
 <body>

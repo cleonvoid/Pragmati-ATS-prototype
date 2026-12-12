@@ -347,6 +347,14 @@ def guest_shortlist_id(conn) -> str:
     return _shortlist_and_link(conn)[0]
 
 
+def guest_link_meta(conn) -> dict:
+    """Remaining lifetime of the active guest link by the database clock (row 19, FR-19-07)."""
+    (seconds,) = conn.execute(
+        f"select greatest(0, floor(extract(epoch from expires_at - now())))::int from guest_links where id = {LINK_ID}"
+    ).fetchone()
+    return {"remaining_seconds": seconds, "hours": seconds // 3600, "minutes": (seconds % 3600) // 60}
+
+
 def check_decision(decision, reason, comment) -> str | None:
     """The decision body's rules (FR-09-07, 09), checked before any database work: returns the comment to store (None if
     empty); a decision, reason or comment outside them is a ValueError (the route's 422)."""

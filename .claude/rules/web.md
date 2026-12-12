@@ -35,7 +35,7 @@ paths:
 ## Guests (row 09)
 - Guest JWT (`GUEST_JWT_SECRET`, HS256, claims `typ, tid, lid, n, iat, exp`), only its SHA-256 stored, 24 h or 72 h, revocable, one link per reviewer. Guest requests run as `pragmati_guest`.
 - A guest route never reads `cv_text` except through `mask(purpose="guest")`.
-- Guest pages and URLs show no internal id, pod, tenant or client name: items and the shortlist are named by `guest_auth.ref(link_id, id)`. "Latest decision" is `ORDER BY decided_at, id`.
+- Guest pages and URLs show no internal id, pod, tenant or client name: items and the shortlist are named by `guest_auth.ref(link_id, id)`. **White-label exception (row 19, SPEC-19):** tenants configured with a white-label `guest_brand` (Silico) display their own brand (`Silico`) with zero Pragmati chrome; Carbon Bank, internal IDs, pod names/IDs, and client names remain strictly forbidden on all guest pages. "Latest decision" is `ORDER BY decided_at, id`.
 
 ## Templates and CSS
 - Tests and proof scripts find elements by `data-*` attributes or ids, never by page text, classes or layout (a message the SPEC fixes, e.g. "Held for HR review", may be checked as text).

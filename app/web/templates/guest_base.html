@@ -1,16 +1,29 @@
 <!doctype html>
-<html lang="en">
-{# Row 09: the guest's own base. No persona picker, no event console, no htmx, no link to an internal page. #}
+<html lang="en"{% if theme and theme.data_tenant %} data-tenant="{{ theme.data_tenant }}"{% endif %}>
+{# Row 09 + Row 19: zero-nav guest shell. No persona picker, no event console, no htmx, no link to an internal page. #}
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <meta name="referrer" content="no-referrer">
-  <title>{% block title %}Candidate review{% endblock %}</title>
+  <title>{% block title %}{{ theme.guest_brand if theme else 'Candidate review' }}{% endblock %}</title>
   <link rel="stylesheet" href="/static/tokens.css">
   <link rel="stylesheet" href="/static/app.css">
+  {% if theme and theme.theme_css %}<link rel="stylesheet" href="{{ theme.theme_css }}">{% endif %}
 </head>
-<body>
+<body class="guest-body">
+  <header class="guest-header">
+    <span class="guest-brand">{{ theme.guest_brand if theme else 'Candidate review' }}</span>
+  </header>
+  {% if compliance %}
+  <div class="guest-compliance prg-tabular" data-guest-compliance>
+    <span>Read-only review</span>
+    <span>·</span>
+    <span>{{ compliance.expiry }}</span>
+    <span>·</span>
+    <span>{{ compliance.masked_summary }}</span>
+  </div>
+  {% endif %}
   <main class="guest">
     {% block content %}{% endblock %}
   </main>

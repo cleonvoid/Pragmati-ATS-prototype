@@ -70,6 +70,7 @@ TENANTS = {
         "payroll_lock_banner": True,  # row 19 (FR-19-04): DB-only banner when a held hire exists
         "ui_theme": {
             "data_tenant": "",
+            "theme_css": None,
             "brand_name": "Pragmati ATS",
             "guest_brand": "Candidate review",
             "shell_layout": "left_rail",
@@ -138,6 +139,7 @@ TENANTS = {
         "payroll_lock_banner": False,
         "ui_theme": {
             "data_tenant": "silico",
+            "theme_css": "/static/silico-theme.css",
             "brand_name": "Silico Talent Platform",
             "guest_brand": "Silico",
             "shell_layout": "top_nav",
