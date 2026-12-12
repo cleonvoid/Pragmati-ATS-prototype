@@ -19,6 +19,7 @@ FAKE_DOCKER = """#!/usr/bin/env bash
 # Answers: docker compose ... exec -T <service> printenv <VAR>. FAKE_DOWN=1: the stack is not running. Anything else (ps): nothing.
 [ "$1" = ps ] && exit 0
 [ "${FAKE_DOWN:-}" = 1 ] && exit 1
+case " $* " in *" psql "*) printf '%s\n' "${FAKE_PACK_ROWS:-0}"; exit 0 ;; esac  # row 20: demo-pack rows
 var="${@: -1}"; service="${@: -3:1}"; name="FAKE_${service}_${var}"
 [ -n "${!name+x}" ] || exit 1
 printf '%s\n' "${!name}"
