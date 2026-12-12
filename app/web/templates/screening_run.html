@@ -7,8 +7,10 @@
   </div>
   <div class="page-head-actions"><a href="/requisitions/{{ requisition_id }}" class="btn">Back to the requisition</a></div>
 </header>
-{# Filter and sort read the stored results only: a plain GET, no model call. #}
-<form method="get" data-form="run-filter">
+{# Filter and sort read the stored results only: htmx partial swap with URL sync; plain GET fallback without JS. #}
+<form method="get" action="/requisitions/{{ requisition_id }}/screenings/{{ run.id }}" data-form="run-filter"
+      hx-get="/requisitions/{{ requisition_id }}/screenings/{{ run.id }}" hx-target="#screening-results" hx-swap="outerHTML" hx-push-url="true">
+  {% if shown.band %}<input type="hidden" name="band" value="{{ shown.band }}">{% endif %}
   <label>Criterion
     <select name="criterion">
       <option value="">All</option>

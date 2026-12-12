@@ -229,10 +229,133 @@ def _criterion_score(result: dict, n: int) -> int | None:
     return shown[n - 1]["score"] if shown[n - 1]["quotes"] else 0
 
 
+BAND_FILTERS = ("A", "B", "C", "D", "held")
+
+
+def _norm_band(value: str | None) -> str | None:
+    if not value:
+        return None
+    v = value.strip()
+    if v.upper() in ("A", "B", "C", "D"):
+        return v.upper()
+    if v.lower() == "held":
+        return "held"
+    return None
+
+
+def _matches_band(r: dict, band: str) -> bool:
+    if band in ("A", "B", "C"):
+        return r["status"] == "scored" and r["band"] == band
+    if band == "D":
+        return (r["status"] == "scored" and r["band"] == "D") or r["status"] == "insufficient_evidence"
+    if band == "held":
+        return r["status"] == "not_screened"
+    return True
+
+
+def _decorate_result(r: dict, criteria: list[str]) -> dict:
+    r["text"] = status_text(r)
+    r["held_label"] = held_label(r)
+    if r["status"] == "scored" and r["band"]:
+        r["band_key"] = r["band"]
+        r["band_label"] = BAND_LABELS.get(r["band"], "")
+    elif r["status"] == "insufficient_evidence":
+        r["band_key"] = "D"
+        r["band_label"] = BAND_LABELS["insufficient_evidence"]
+    else:
+        r["band_key"] = None
+        r["band_label"] = None
+    if r["per_criterion"]:
+        r["missing_criteria"] = [
+            criteria[idx]
+            for idx, c in enumerate(r["per_criterion"])
+            if not c.get("quotes") and idx < len(criteria)
+        ]
+    else:
+        r["missing_criteria"] = []
+    return r
+
+
+def _run_url(base_url: str, *, band: str | None = None, criterion: int | None = None,
+             min_score: int | None = None, sort: str | None = None) -> str:
+    params = {}
+    if band:
+        params["band"] = band
+    if criterion is not None:
+        params["criterion"] = criterion
+        if min_score is not None:
+            params["min"] = min_score
+        if sort:
+            params["sort"] = sort
+    qs = urlencode(params)
+    return f"{base_url}?{qs}" if qs else base_url
+
+
+def _screening_chips(base_url: str, criteria: list[str], all_results: list[dict], shown: dict) -> tuple[list[dict], list[dict]]:
+    band_specs = [
+        ("A", f"Band A · {BAND_LABELS['A']}"),
+        ("B", f"Band B · {BAND_LABELS['B']}"),
+        ("C", f"Band C · {BAND_LABELS['C']}"),
+        ("D", f"Band D · {BAND_LABELS['D']}"),
+        ("held", "Held"),
+    ]
+    cur_band = shown["band"]
+    cur_crit = shown["criterion"]
+    cur_min = shown["min"]
+    cur_sort = shown["sort"]
+    band_chips = [{
+        "key": "band:all",
+        "label": "All",
+        "count": len(all_results),
+        "active": cur_band is None and cur_crit is None,
+        "url": base_url,
+    }]
+    for code, label in band_specs:
+        active = cur_band == code
+        next_band = None if active else code
+        band_chips.append({
+            "key": f"band:{code}",
+            "label": label,
+            "count": sum(1 for r in all_results if _matches_band(r, code)),
+            "active": active,
+            "url": _run_url(base_url, band=next_band, criterion=cur_crit, min_score=cur_min, sort=cur_sort),
+        })
+    criterion_chips = []
+    for idx, text in enumerate(criteria, 1):
+        active = cur_crit == idx
+        criterion_chips.append({
+            "key": f"criterion:{idx}",
+            "label": f"{idx}. {text}",
+            "active": active,
+            "url": _run_url(
+                base_url,
+                band=cur_band,
+                criterion=None if active else idx,
+                min_score=None if active else cur_min,
+                sort=None if active else "criterion",
+            ),
+        })
+    if cur_crit is not None:
+        min_active = cur_min == 50
+        criterion_chips.append({
+            "key": "min:50",
+            "label": "Score ≥ 50",
+            "active": min_active,
+            "url": _run_url(
+                base_url,
+                band=cur_band,
+                criterion=cur_crit,
+                min_score=None if min_active else 50,
+                sort=cur_sort or "criterion",
+            ),
+        })
+    return band_chips, criterion_chips
+
+
 @router.get("/requisitions/{requisition_id}/screenings/{run_id}",
-            summary="A run's results (masked quotes only), ?criterion=N&min=M filters, sort=criterion sorts; 404 for another pod's run")
+            summary="A run's results (masked quotes only), ?band=A|B|C|D|held&criterion=N&min=M filters, sort=criterion sorts; 404 for another pod's run")
 def run_page(request: Request, requisition_id: str, run_id: str, persona: Viewer, criterion: str | None = None,
-             min: str | None = None, sort: str | None = None):
+             min: str | None = None, sort: str | None = None, band: str | None = None):
     ids = _ids(requisition_id, run_id)
     if ids is None or persona.role not in SCREENERS:
         return _not_found(request, persona)
@@ -241,48 +364,37 @@ def run_page(request: Request, requisition_id: str, run_id: str, persona: Viewer
         retrying = run is not None and screening.retry_pending(conn, ids[1])
     if run is None:
         return _not_found(request, persona)
-    for r in run["results"]:
-        r["text"] = status_text(r)
-        r["held_label"] = held_label(r)
-        if r["status"] == "scored" and r["band"]:
-            r["band_key"] = r["band"]
-            r["band_label"] = BAND_LABELS.get(r["band"], "")
-        elif r["status"] == "insufficient_evidence":
-            r["band_key"] = "D"
-            r["band_label"] = BAND_LABELS["insufficient_evidence"]
-        else:
-            r["band_key"] = None
-            r["band_label"] = None
-        if r["per_criterion"]:
-            r["missing_criteria"] = [
-                run["criteria"][idx]
-                for idx, c in enumerate(r["per_criterion"])
-                if not c.get("quotes") and idx < len(run["criteria"])
-            ]
-        else:
-            r["missing_criteria"] = []
+    all_results = [_decorate_result(r, run["criteria"]) for r in run["results"]]
     show_cost = tenant_config.ui_theme(persona.tenant_id)["show_recruiter_cost"]
     can_retry = (run["finished_at"] is not None and not retrying and run["halted_reason"] not in screening.HALT_CODES
                  # before the filter: any failed or paused row of the run
                  and any(r["status"] == "failed" or (r["status"], r["reason_code"]) == ("not_screened", "ai_paused")
-                         for r in run["results"]))
-    total = len(run["results"])
-    done = sum(r["status"] not in ("pending", "running") for r in run["results"])
+                         for r in all_results))
+    total = len(all_results)
+    done = sum(r["status"] not in ("pending", "running") for r in all_results)
+    chosen_band = _norm_band(band)
     n, low = _int(criterion, 1, len(run["criteria"])), _int(min, 0, 100)
     by_score = n is not None and sort == "criterion"
-    if n is not None and low is not None:  # stored rows only: no model call
-        run["results"] = [r for r in run["results"] if (_criterion_score(r, n) is not None and _criterion_score(r, n) >= low)]
+    filtered = list(all_results)
+    if chosen_band is not None:  # stored rows only: no model call
+        filtered = [r for r in filtered if _matches_band(r, chosen_band)]
+    if n is not None and low is not None:
+        filtered = [r for r in filtered if (_criterion_score(r, n) is not None and _criterion_score(r, n) >= low)]
     if by_score:  # stable: ties and results without per-criterion data keep the band order
-        run["results"].sort(key=lambda r: (_criterion_score(r, n) is None, -(_criterion_score(r, n) or 0)))
-    shown = {"criterion": n, "min": low if n is not None else None, "sort": "criterion" if by_score else None}
+        filtered.sort(key=lambda r: (_criterion_score(r, n) is None, -(_criterion_score(r, n) or 0)))
+    run["results"] = filtered
+    shown = {"band": chosen_band, "criterion": n, "min": low if n is not None else None,
+             "sort": "criterion" if by_score else None}
+    base_url = f"/requisitions/{ids[0]}/screenings/{ids[1]}"
     query = urlencode({k: v for k, v in shown.items() if v is not None})
+    band_chips, criterion_chips = _screening_chips(base_url, run["criteria"], all_results, shown)
     context = {"requisition_id": ids[0], "run": run, "halt_text": HALT_TEXT.get(run["halted_reason"]), "total": total,
                "done": done, "shown": shown, "can_retry": can_retry, "retrying": retrying,
                "disagree_reasons": DISAGREE_REASONS, "disagree_labels": DISAGREE_LABELS,
-               "show_cost": show_cost,
+               "show_cost": show_cost, "band_chips": band_chips, "criterion_chips": criterion_chips,
                "needs_criterion": n is None and (low is not None or sort == "criterion"),  # else ignored without a word
-               "poll_url": f"/requisitions/{ids[0]}/screenings/{ids[1]}" + (f"?{query}" if query else "")}
-    if "HX-Request" in request.headers:  # a poll: only the part that changes
+               "poll_url": base_url + (f"?{query}" if query else "")}
+    if "HX-Request" in request.headers:  # a poll or chip filter: only the part that changes
         return templates.TemplateResponse(request, "_screening_results.html", context)
     return _render(request, persona, "screening_run.html", **context)
 

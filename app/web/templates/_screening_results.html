@@ -2,7 +2,33 @@
    inheritance), and so does one whose Retry the worker hasn't picked up yet; a finished one has no hx-trigger, so the
    polling stops. The URL keeps the filter and sort. #}
 <div id="screening-results"{% if retrying or (not run.finished_at and not halt_text) %} hx-get="{{ poll_url }}" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
-  <p class="prg-tabular" data-run="{{ run.id }}" data-finished="{{ 'yes' if run.finished_at else 'no' }}" data-done="{{ done }}">{{ done }} of {{ total }} candidates done · {{ 'finished' if run.finished_at else 'in progress' }}{% if shown.criterion %} · showing {{ run.results|length }} (criterion {{ shown.criterion }}){% endif %}</p>
+  <div class="chip-bar" data-filter-chips="screening">
+    <span class="chip-bar-label">Filter results:</span>
+    {% for chip in band_chips %}
+      <a href="{{ chip.url }}"
+         class="prg-chip{% if chip.active %} active{% endif %}"
+         data-filter-chip="{{ chip.key }}"
+         hx-get="{{ chip.url }}"
+         hx-target="#screening-results"
+         hx-swap="outerHTML"
+         hx-push-url="true"
+         {% if chip.active %}aria-current="true"{% endif %}>{{ chip.label }} <span class="chip-count">({{ chip.count }})</span></a>
+    {% endfor %}
+    {% if criterion_chips %}
+      <span class="chip-bar-sep" aria-hidden="true"></span>
+      {% for chip in criterion_chips %}
+        <a href="{{ chip.url }}"
+           class="prg-chip{% if chip.active %} active{% endif %}"
+           data-filter-chip="{{ chip.key }}"
+           hx-get="{{ chip.url }}"
+           hx-target="#screening-results"
+           hx-swap="outerHTML"
+           hx-push-url="true"
+           {% if chip.active %}aria-current="true"{% endif %}>{{ chip.label }}</a>
+      {% endfor %}
+    {% endif %}
+  </div>
+  <p class="prg-tabular" data-run="{{ run.id }}" data-finished="{{ 'yes' if run.finished_at else 'no' }}" data-done="{{ done }}">{{ done }} of {{ total }} candidates done · {{ 'finished' if run.finished_at else 'in progress' }}{% if shown.band %} · band {{ shown.band }}{% endif %}{% if shown.criterion %} · showing {{ run.results|length }} (criterion {{ shown.criterion }}){% elif shown.band %} · showing {{ run.results|length }}{% endif %}</p>
   {% if halt_text %}<p data-halted="{{ run.halted_reason }}" role="alert">{{ halt_text }} Nothing more is sent for this run.</p>{% endif %}
   {% if can_retry %}
   <form method="post" action="/requisitions/{{ requisition_id }}/screenings/{{ run.id }}/retry" data-form="retry-failed">
