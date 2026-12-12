@@ -83,9 +83,11 @@ def test_worker_live_scores_with_quotes_and_counts_the_cost(client, live):
         results = run_results(a, run_id)
         spent, reserved = ledger(a)
     for r in results.values():
-        assert (r["status"], r["band"], r["score"], r["model_code"]) == ("scored", "B", 53, PINNED_MODEL)
+        # row 20: scores follow the word overlap (50, 66, 100), and "Leads code reviews" finds "Led code reviews…" (2 of 3 words)
+        assert (r["status"], r["band"], r["score"], r["model_code"]) == ("scored", "B", 72, PINNED_MODEL)
         assert [c["quotes"] for c in r["per_criterion"]] == [
-            ["Experience: Built React dashboards for a logistics company."], [], ["Languages: Vietnamese and English."]]
+            ["Experience: Built React dashboards for a logistics company."], ["Led code reviews for a team of four engineers."],
+            ["Languages: Vietnamese and English."]]
         assert r["cost_usd"] > 0 and r["cache_hit"] is False and r["chunks"] == 1
     assert spent == sum(r["cost_usd"] for r in results.values()) and reserved == 0
 

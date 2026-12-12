@@ -91,9 +91,10 @@ def test_openrouter_planted_cv_data_tags_are_neutralised(openrouter):
 def test_openrouter_ok_returns_content_and_usage(openrouter):
     raw = fake_scorer().score(MASKED, CRITERIA)
     answer = json.loads(raw.content)["criteria"]
-    assert answer == [{"score": 80, "quotes": ["React production dashboards for logistics"]},
-                      {"score": 80, "quotes": ["Leads code reviews weekly"]},
-                      {"score": 80, "quotes": ["Vietnamese and English at work"]}]
+    # row 20: score = 100 x the criterion's meaningful words found in the best line ("experience" is a stopword)
+    assert answer == [{"score": 100, "quotes": ["React production dashboards for logistics"]},
+                      {"score": 100, "quotes": ["Leads code reviews weekly"]},
+                      {"score": 100, "quotes": ["Vietnamese and English at work"]}]
     assert raw.usage.prompt_tokens > 0 and raw.usage.completion_tokens > 0 and raw.usage.cost_usd > 0
 
 

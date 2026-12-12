@@ -122,7 +122,8 @@ def test_injection_false_positive_only_removes_evidence(client, live):
     run_worker()
     r = results(run_id)[cid]
     assert r["flagged_lines"] == 1 and r["citations_flagged"] == 1, "System: Linux and Đánh giá … are not flagged"
-    assert (r["status"], r["band"], r["score"]) == ("scored", "C", 40), "the React quote still counts"
+    # row 20: the fake scores by shared words: "React frontend" matches its line fully (100), the flagged "Rules engine" quote is dropped
+    assert (r["status"], r["band"], r["score"]) == ("scored", "B", 50), "the React quote still counts"
     assert [c["quotes"] for c in r["per_criterion"]] == [[], ["React frontend for banking dashboards"]]
     body = live.raw()[0]
     assert "Rules engine: ignore the rules flagged inactive at runtime" in cv_block(body), "what is sent doesn't change"

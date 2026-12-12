@@ -1,6 +1,6 @@
 # PLAN-20: Demo cases pack + names on the run page
 
-**Status:** Building (C-20-005) — next: C-20-006 (proof_20.sh, HOW-TO, RUNBOOK)  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
+**Status:** Building (C-20-006) — next: C-20-008 (pack CV wording), then PROOF  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
 **Spec:** [SPEC-20](../spec/SPEC-20.md) (approved Dec 12 with SPEC STOP changes 1 and 4; PLAN STOP proposes changes A and B below) · **Branch:** `feat/20-demo-pack` (from `full-app`) · **Mode:** fast lane (PLAN and PROOF keep their STOPs)
 **Migration:** none. **Timebox:** Dec 13. If late, cut to the 3 cases (ROADMAP-03 cut order, item 1): C-20-002 writes only the Credit Director, the Java Architect and the Go/K8s engineer; FR-20-07 stays.
 
@@ -44,7 +44,7 @@
 | [C-20-003](cards/C-20-003.md) | `load_demo_pack` + `--demo-pack` / `--start-runs`, `demo_pack_loaded` event | AC-20-02, 03, 05, 06, 07, 10 (runs) | loader tests pass (once, twice, empty DB, planted collision, runs started by `start_run` and finished by the worker); `test_zz_no_pii_in_events.py`, `test_screening_runs.py` pass | todo | opus |
 | [C-20-004](cards/C-20-004.md) | Names + role on the run page (`load_run`, `_screening_results.html`) | AC-20-08, 09 | name tests pass (owning pod, L9 fallback, erased fallback, other pod 404, hooks); `test_screening_pages.py`, `test_screening_isolation.py`, `test_design_system*` pass; `proof_15.sh`, `proof_19.sh` | todo | opus |
 | [C-20-005](cards/C-20-005.md) | `fullapp_mode.sh demo`, `demo_reset.sh`, `require_proof_env.sh` guard, `proof_deploy.sh` check | AC-20-01, 10 | shared scripts: full suite `0 failed`; `run_proofs.sh` refuses with the pack loaded and passes after `--reset` | todo | opus |
-| [C-20-006](cards/C-20-006.md) | `proof_20.sh`, `run_proofs.sh`, HOW-TO, RUNBOOK | AC-20-11 | `proof_20.sh` 0 FAIL; HOW-TO steps walked over HTTP | todo | sonnet |
+| [C-20-006](cards/C-20-006.md) | `proof_20.sh`, `run_proofs.sh`, HOW-TO, RUNBOOK | AC-20-11, 13, 14 | `proof_20.sh` 0 FAIL; HOW-TO steps walked over HTTP | todo | sonnet |
 
 ## Trace check
 - [x] Every AC has at least one card.
@@ -58,6 +58,9 @@
 - **H-20-004-1** Demo mode, Carbon Bank recruiter: Start screening on "Corporate Credit Director" with skill `Corporate Lending`; each card and summary row shows a Vietnamese name and role; the Credit Director's ingest badge shows its full character count (~11k) and a cited quote starts after character 4,096 (page 3+); one card shows Missing signals; the disguised-email CV reads "Not screened: personal data left…". ACs: AC-20-05, AC-20-08.
   Result:
 - **H-20-004-2** Same for Silico Pod A on "Principal Java Architect" with `Spring Boot`: the Java Architect's badge shows its full count (~14k) with a cited quote after character 4,096; no footer phone or GitHub URL in any quote, the AppSec card shows "possible instructions in CV", no "demo" text or chip on any profile. ACs: AC-20-02, AC-20-06.
+  Result:
+### C-20-006 Run table (steps: `docs/plan/cards/C-20-006.md`)
+- **H-20-006-1** Demo mode, Carbon Bank recruiter, a normal window (about 1440 px): on the "Corporate Credit Director" run page every table column (Candidate, AI confidence band, CV extraction, Status) is fully visible; names and roles are readable with a capital ("Lead · …"); one row says "Held for review: possible hidden contact". Same for Pod A's run. ACs: AC-20-13.
   Result:
 ### C-20-005 Hosted pre-run (steps: `docs/plan/cards/C-20-005.md`, "Human checks")
 - **H-20-005-1** After `scripts/demo_reset.sh` on the hosted demo: both run pages already show evidence cards with names. ACs: AC-20-10.
@@ -78,6 +81,8 @@
 | AC-20-10 | | |
 | AC-20-11 | | |
 | AC-20-12 | | |
+| AC-20-13 | | |
+| AC-20-14 | | |
 
 ## Done check
 - [ ] PROOF approved by the human.

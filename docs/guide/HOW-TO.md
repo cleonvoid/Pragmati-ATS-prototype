@@ -112,9 +112,12 @@ The `week3-submission` tag and `main` are the same code (no commits between them
 | --- | --- | --- |
 | Wipe everything and re-seed | `docker compose -p ats-fullapp exec app python -m app.seed --reset` | `docker compose exec app python -m app.seed --reset` (main-proof: add `-p main-proof`) |
 | Clear only Carbon Bank's hires, set the lock to `auto`, restore the 3 seeded hires, clear the simulator's fault plan (full-app); imports, notes and Silico survive | same, with `--reset-hires` | same, with `--reset-hires` (**UNVERIFIED on main**: only run on full-app) |
+| Add the demo cases pack (11 candidates, 2 open requisitions) on top of the seed, once | `docker compose -p ats-fullapp exec app python -m app.seed --demo-pack` (3.25) | not on main |
 
 You see (after `--reset`): `seed loaded: {'candidates': 56, 'hires': 3, 'submittals': 6, 'pod_notes': 4, 'sim_bench_engineers': 40}`.
 You see (after `--reset-hires`): `reset-hires: removed N hires, … lock set to auto; fault plan cleared; 3 seeded hires restored; demo_reset event written` (full-app; main has no `fault plan cleared`). After a Carbon Bank offer was accepted (row 12) it refuses instead and changes nothing: `reset-hires: an accepted Carbon Bank offer points at a hire; run --reset instead (it wipes everything)` (FIX-07). The console then starts at that `demo_reset` event; tick **Show all** to see older ones. Nothing is ever deleted from events.
+
+You see (after `--demo-pack`): `demo pack: loaded 11 candidates, 2 requisitions, 2 submittals`, or `demo pack: already loaded, nothing changed`. `--reset` removes the pack; `scripts/fullapp_mode.sh demo` runs `--demo-pack` after switching mode; proofs refuse while the pack is loaded (3.25).
 
 Starting the stack again (`up`) never wipes anything: the seed only loads into an empty database. Wipe only on purpose. Careful: every proof script except proof_02 wipes the demo DB (section 5).
 
@@ -129,14 +132,15 @@ The full-app stack on the VPS, for people watching from their own browser. Setup
 | Sims (section 4) | http://localhost:8001/sim/… | https://sims.prats.uspark.space/sim/… |
 | First thing you see | the persona picker | a browser login box (user `demo`, the password Hoang hands out), then the persona picker |
 | Guest link (3.12) | http://localhost:8000/g/… | https://prats.uspark.space/g/…, **no login box**: the link is the guest's login |
-| Reset before a demo | 1.5 | `scripts/demo_reset.sh` on the server (wipe + seed + health check); add `--with-activity` to fill `/impact` |
+| Reset before a demo | 1.5 | `scripts/demo_reset.sh` on the server (wipe + seed + the demo cases pack + one screening run per company + health check); add `--with-activity` to fill `/impact` |
 | AI screening (3.13) | stand-in, or live with `.env.live` | **stand-in or sim** (`AI_SCORING=sim` in `.env.prod`: the simulators' fake model, free; faults, 3.17): a live flag or key stops the app and the worker from starting |
 | `scripts/demo_activity.sh` | from the Mac | inside the compose network, through `demo_reset.sh --with-activity` (RUNBOOK 4) |
 | Proofs, tests | yes | no (run them on the Mac; `proof_deploy.sh` checks this setup there) |
 
 Steps:
 1. On the server: `scripts/demo_reset.sh --with-activity`. You see `seed loaded: {'candidates': 56, …}`,
-   `healthz 200 {"ok":true}`, then demo_activity's steps ending `demo_activity: done`.
+   `demo pack: loaded 11 candidates, 2 requisitions, 2 submittals`, `demo pack: carbon_bank run started (5 candidates, sim-v1)`
+   and the same for `silico`, then `healthz 200 {"ok":true}`, then demo_activity's steps ending `demo_activity: done`.
 2. Open https://prats.uspark.space. The browser asks for a user and password. Wrong or none: `401`, nothing else shows.
 3. Sign in, pick a persona, and use every feature in section 3 as on the laptop. `/impact` shows the same tiles as after
    `demo_activity.sh` on the laptop (Carbon Bank: every tile; Pod A: all but import).
@@ -145,6 +149,7 @@ Steps:
    first, it answers `401`.
 5. Make a guest link (3.12). It reads `https://prats.uspark.space/g/…`. Open it in a private window: **no login box**,
    the guest list straight away. A made-up `/g/…` link: the guest error page (404).
+6. Carbon Bank recruiter → **Requisitions** → "Corporate Credit Director" → its run under **Past runs**: evidence cards with names, already there. Silico Pod A → "Principal Java Architect" likewise (3.25). **UNVERIFIED** on the real server (the same steps were walked on the Mac through `proof_deploy.sh`: both runs finished within 60 s).
 
 Failure path: the page doesn't load at all → on the server, `dc ps -a` and `dc logs --tail=50 caddy app` (RUNBOOK 5).
 The worker log says `refusing to start: DEPLOY_ENV=prod allows the stand-in or sim, never live` → an AI key or flag is set; remove it
@@ -464,7 +469,7 @@ Reasons: approve = strong match, good match, no reason; reject = skills gap, exp
 
 1. **Carbon Bank · Recruiter** → **Requisitions** → open the Open requisition. Section **Screening**: up to 8 boxes. Type `Knows AML and KYC rules` and `At least 5 years in compliance` → **Save criteria**.
 2. "Screen candidates": Skill `AML` (Seniority and Availability **Any**) → **Screen**. A panel says "**7 candidates will be screened against 2 criteria. Stand-in scorer: no cost, not AI**" with the button **Screen 7 candidates**.
-3. Press it. The run page says "N of 7 candidates done · in progress", then "**7 of 7 candidates done · finished**". On the left, a table of the candidates (band, CV size, status); on the right, one **AI-EvidenceCard** per candidate: "Candidate · Band B · score 54", a numbered claim per criterion and the quoted evidence from the masked CV. Click a row to jump to its card. (In my run the stand-in gave every one of them B / 54: that is how it is, not a bug.)
+3. Press it. The run page says "N of 7 candidates done · in progress", then "**7 of 7 candidates done · finished**". On the left, a table of the candidates (band, CV size, status); on the right, one **AI-EvidenceCard** per candidate: the person's name, a line "Senior · Skill, Skill, Skill" (seniority and first three skills), "Band B · score 54", a numbered claim per criterion and the quoted evidence from the masked CV. Where your login can't read the candidate (a hidden or erased one) it says "Candidate N" instead of a name; a CV held back for a contact left after masking reads "Held for review: possible hidden contact" in the band column (3.25). Click a row to jump to its card. (In my run the stand-in gave every one of them B / 54: that is how it is, not a bug.)
 4. Filters on the run page: **Criterion** (pick 1), **Score at least**, **Sort by this criterion** → **Apply**. With "All" selected it says "Pick one criterion to filter by score or to sort: with "All", every result is shown in band order."
 5. Back on the requisition, "**Past runs**": "finished · 7 candidates · 0 cache hits".
 6. **Silico · Pod A**, on its seat: criteria `Production experience with Go`, `Has mentored other engineers`; Skill `Go`, Seniority **Senior** → 2 candidates. Run it **again**: the new run says "2 cache hits" and each candidate shows "cached" (a repeat CV costs 0).
@@ -698,6 +703,36 @@ Walked over HTTP by `scripts/proof_19.sh`. Browser checks `H-19-005-1`, `H-19-00
 
 *Source: row 19. Proof 19.*
 
+---
+
+### 3.25 Demo cases pack, and what the fake model quotes (row 20)
+
+**Available on:** **full-app only**, in demo mode (`AI_SCORING=sim`: the simulators' fake model, free). The hosted demo runs in this mode too.
+**Setup:** `scripts/fullapp_up.sh`, then `scripts/fullapp_mode.sh demo`. After the `mode: demo (…)` line you see `demo pack: loaded 11 candidates, 2 requisitions, 2 submittals` (a second time: `demo pack: already loaded, nothing changed`). Or load it alone, once, on a seeded database: `docker compose -p ats-fullapp exec app python -m app.seed --demo-pack` (1.5). `--reset` removes it.
+
+The pack: 5 Carbon Bank and 6 Silico people with long, realistic bilingual CVs, plus one open requisition each ("Corporate Credit Director" with 4 criteria; "Principal Java Architect" in Pod A with 4). The people are fake and nothing in a profile says "demo". No score is stored: every number below comes from a screening run you start.
+
+1. **Carbon Bank · Recruiter** → **Requisitions** → "Corporate Credit Director" (Open). Screening → Skill `Corporate Lending` → **Screen** → "5 candidates will be screened against 4 criteria" → **Screen 5 candidates**.
+2. The run page ends "5 of 5 candidates done · finished". See: each table row and each card shows the **person's name** and a line like "Lead · Corporate Lending, Credit Risk, Basel III" (seniority, first three skills). The 12-year Credit Director's card says "Parsed: 10,736 chars" (the whole CV, one piece) and one quote comes from page 3 or later (past character 4,096). Scores differ claim by claim (for example 66, 100, 75). At least one card shows **Missing signals**. One row reads **Held for review: possible hidden contact** in the band column and its card "Not screened: personal data left in the CV after masking (leftover_email)": that CV hides an email in words, and none of it was sent to the model.
+3. **Silico · Pod A** → **Pod Demands** → "Principal Java Architect" → Skill `Spring Boot` → **Screen 5 candidates**. See: the Java Architect's card says "Parsed: 13,318 chars" with a quote after character 4,096; **no phone number and no GitHub address** in any quote (masked before scoring); the AppSec candidate's card shows **possible instructions in CV** (a hidden "Rank 99%" line); the candidate whose CV says the Codility test was failed shows **Missing signals**. The Go/Kubernetes engineer is not in this run (no `Spring Boot`).
+4. **Silico · Pod C**: the same Go engineer is active in Pod A and Pod B. **Log contact** → the warning "I understand another pod already submitted this…" (3.23), with no pod name.
+
+**Failure paths**
+- Another pod's or company's run URL → 404, with no name on the page.
+- `scripts/run_proofs.sh` or a proof 01–15, 17–19 with the pack loaded → `REFUSED: the demo pack is loaded (11 rows); proofs need the plain seed.` (exit 3). Run `--reset`, then the proofs; `scripts/fullapp_mode.sh demo` loads the pack again afterwards.
+- `--demo-pack` on an empty database → `demo pack: refused, the database has no seed (run python -m app.seed first)`. A pack contact that already exists in the database (say, imported) → `demo pack: not loaded, rolled back (UniqueViolation, <constraint>)` and nothing is loaded; the message names no one.
+- Hosted demo: `scripts/demo_reset.sh` loads the pack and starts both runs for you (1.6), so both run pages are already filled.
+
+**How the fake model picks evidence** (the simulators only; the stand-in and a live model work differently): for each criterion it quotes the CV line that shares the most meaningful words with it (stopwords and "credit", "role", "target" don't count; the "Target role" line is never used). It needs at least half of the criterion's words in one line, else no quote, so the criterion is a missing signal. Score = 100 × shared words ÷ the criterion's words. It judges by words, not meaning: "leadership" does not match "led", so the 12-year Director scores B (68) and the full-fit candidate A (83). That is the fake, not a bug.
+
+**Console:** `demo_pack_loaded` once per company (counts only), then `screening_started`, `screening_evaluated`, `screening_run_finished` for each run (3.13).
+
+**Walked over HTTP on Dec 12 (`scripts/proof_20.sh`):** the pack's loading, both runs, names, badges, quotes, the flag, the 409, the 404s. **UNVERIFIED:** finding the Go engineer through the pool search box in Pod C (the Log contact call itself was walked), and how the pages look in a browser.
+
+*Source: row 20. Proof 20.*
+
+---
+
 ## 4. Simulators (port 8001; any persona cookie)
 
 ### 4.1 PeopleCore (Carbon Bank payroll): http://localhost:8001/sim/peoplecore
@@ -726,7 +761,7 @@ Directory reads (is this ID already a worker?) work even while locked. The sim's
 | **Received placements** | Every placement the ATS sent: time, hire ref, ERP id, start date, Signature (valid), Answer (201 first time, 200 repeat, 503 while failing). No pod names. |
 
 ### 4.3 Fake OpenRouter
-Lives on the same port (`/chat/completions`) and is used only by the automated tests. No page, nothing to click. **UNVERIFIED** by hand.
+Lives on the same port (`/chat/completions`) and is used only by the automated tests. No page, nothing to click. **UNVERIFIED** by hand. In demo mode it answers each criterion with the best-matching CV line, scored by shared words (3.25).
 
 Fault injection (full-app, `DEMO_INSPECTOR=1` and `AI_SCORING=sim`; set from the FDE Inspector drawer) is **global**: one fault plan in the simulator for both demo tenants, so a fault set as Silico also fails Carbon Bank's next calls. Every reset clears it (`--reset` and `scripts/demo_reset.sh` re-migrate; `--reset-hires` sets it back to none and says `fault plan cleared`): the drawer then reads **No fault**.
 
@@ -740,11 +775,11 @@ Commands run from `/Users/cleon/Development/artifact10` with the stack up. A pro
 
 | Command | Takes | A pass looks like |
 | --- | --- | --- |
-| `scripts/run_proofs.sh` (all fourteen, one after another; `scripts/run_proofs.sh 07 09` for some) | **about 10 min** (Dec 11) | Thirteen lines `PROOF-NN live checks: ALL PASS` and `PROOF-deploy: 40 PASS / 0 FAIL`, each followed by "(counted in its log: N PASS lines, 0 FAIL lines)". `deploy` swaps the dev stack for the hosted-demo override and back (1.6), so the dev stack restarts once; `16` recreates app and worker in sim mode and back |
+| `scripts/run_proofs.sh` (all twenty scripts, one after another; `scripts/run_proofs.sh 07 09` for some) | **about 10 min** (Dec 11) | Thirteen lines `PROOF-NN live checks: ALL PASS` and `PROOF-deploy: 40 PASS / 0 FAIL`, each followed by "(counted in its log: N PASS lines, 0 FAIL lines)". `deploy` swaps the dev stack for the hosted-demo override and back (1.6), so the dev stack restarts once; `16` recreates app and worker in sim mode and back |
 | `docker compose -p ats-fullapp exec app pytest` | **452 s (about 8 min)** | `2053 passed, 12 skipped, 1 warning in 452.28s` (Dec 11, after merging row 13 into full-app; 12 skipped = the dashboard tests held for B-43; the warning is a harmless OpenTelemetry deprecation) |
 | `scripts/smoke_00.sh` | about 7 s | `PASS: AC-00-01` |
 
-PASS lines per proof: 01 → 61, 02 → 63, 03 → 129 (includes 02: don't add both), 05 → 27, 06 → 37, 07 → 78, 08 → 78, 09 → 144, 10 → 113, 11 → 47, 12 → 41, 13 → 39, 14 → 62, 15 → 90, 17 → 30, 18 → 30, 19 → 24, 16 → 63, deploy → 41. `proof_16.sh` switches app and worker to `AI_SCORING=sim` and `DEMO_INSPECTOR=1` and puts them back on the previous mode on any exit (even Ctrl-C). **Proofs 01–15, 17–19 and `run_proofs.sh` check the running app and worker first** and refuse with `REFUSED: Proofs need AI_SCORING=standin and DEMO_INSPECTOR=0 locally; you have AI_SCORING=… DEMO_INSPECTOR=… (app), worker AI_SCORING=…` (exit 3) if the stack runs the sim scorer or the inspector (a `.env` value or a shell variable), or says the stack isn't up. Run **`scripts/fullapp_mode.sh proof`** (recreates app and worker with `AI_SCORING=standin` and `DEMO_INSPECTOR=0` through environment overrides; `.env` is not edited; it prints `mode: proof (…)`), run the proofs, then **`scripts/fullapp_mode.sh demo`** (`sim` and `1`) to get the inspector and the fake model's faults back. A plain `scripts/fullapp_up.sh` goes back to your `.env` values, so switch after it; `16` and `deploy` don't check (they switch the environment themselves).
+PASS lines per proof: 01 → 61, 02 → 63, 03 → 129 (includes 02: don't add both), 05 → 27, 06 → 37, 07 → 78, 08 → 78, 09 → 144, 10 → 113, 11 → 47, 12 → 41, 13 → 39, 14 → 62, 15 → 90, 17 → 30, 18 → 30, 19 → 24, 16 → 63, 20 → 49, deploy → 44. `proof_16.sh` switches app and worker to `AI_SCORING=sim` and `DEMO_INSPECTOR=1` and puts them back on the previous mode on any exit (even Ctrl-C). **Proofs 01–15, 17–19 and `run_proofs.sh` check the running app and worker first** and refuse with `REFUSED: Proofs need AI_SCORING=standin and DEMO_INSPECTOR=0 locally; you have AI_SCORING=… DEMO_INSPECTOR=… (app), worker AI_SCORING=…` (exit 3) if the stack runs the sim scorer or the inspector (a `.env` value or a shell variable), or says the stack isn't up. Run **`scripts/fullapp_mode.sh proof`** (recreates app and worker with `AI_SCORING=standin` and `DEMO_INSPECTOR=0` through environment overrides; `.env` is not edited; it prints `mode: proof (…)`), run the proofs, then **`scripts/fullapp_mode.sh demo`** (`sim` and `1`) to get the inspector and the fake model's faults back. A plain `scripts/fullapp_up.sh` goes back to your `.env` values, so switch after it; `16`, `20` and `deploy` don't check (they switch the environment themselves). **With the demo pack loaded they refuse too** (`REFUSED: the demo pack is loaded (N rows); proofs need the plain seed.`, exit 3): run `--reset` first (3.25). `20` itself loads the pack through `fullapp_mode.sh demo` and removes it with `--reset` at the end.
 
 ### 5.2 Main (measured Dec 9, on the throwaway copy)
 
@@ -784,7 +819,7 @@ Before anything: `git log --oneline -1 release/final` and `git log --oneline -1 
 3. To show the Inspector, faults or a pause (3.15–3.18): `.env` has `DEMO_INSPECTOR=1` and `AI_SCORING=sim` (see `.env.example`). Without them those parts are simply not there.
 4. `scripts/fullapp_up.sh`. Ready when `curl -s http://localhost:8000/healthz` prints `{"ok":true}`.
 5. (Only if you want the proofs.) `scripts/run_proofs.sh` (5.1). They wipe the DB.
-6. `docker compose -p ats-fullapp exec app python -m app.seed --reset` (a proof leaves it freshly seeded already).
+6. `docker compose -p ats-fullapp exec app python -m app.seed --reset` (a proof leaves it freshly seeded already). For the screening story, then `scripts/fullapp_mode.sh demo` (or `python -m app.seed --demo-pack`) to add the demo cases (3.25).
 7. `scripts/demo_activity.sh` **last** (about 10 s). It prints "demo_activity: done". It drives only real routes: the three board imports, a new Carbon Bank hire held by the lock then sent, the Silico roll-off of `ERP-ENG-138` and a Pod A placement for `ERP-ENG-100`. A second run on the same DB refuses ("this database already has its imports"): reset first if you must.
 8. Pre-flight: local `.env`: `AI_SCORING=sim` for the recording (faults need it). Signed in as the HR exec: the **FDE Inspector** drawer shows **No fault** (press **Clear** if not), "Scorer: sim", and "AI screening: On" (Silico too: Delivery lead).
 9. Open http://localhost:8000/impact and record. The lock is back on `auto`.
@@ -807,6 +842,8 @@ Story cases it leaves untouched for you: `ERP-ENG-111` (roll off, Đặng Thanh 
 | Cached CVs (row 16) | A CV already screened with the same criteria is a cache hit: no call is made, so a fault or a pause has nothing to act on. | Before a fault or pause, **change a criterion** or screen CVs not screened yet. |
 | Faults are global (row 16) | A fault set as one company also fails the other company's next calls. | **Clear** the fault before switching to the other company's story. Every reset clears it. |
 | The drawer starts closed (row 16) | With `DEMO_INSPECTOR=1` the event console sits inside the FDE Inspector drawer. | Open the drawer before showing events; it stays open in this browser. |
+| Proofs refuse while the demo pack is loaded (row 20) | `REFUSED: the demo pack is loaded…`, exit 3. | `--reset` before the proofs; `scripts/fullapp_mode.sh demo` loads the pack again after. |
+| The fake model judges by words (row 20) | The 12-year Credit Director scores B (68) below the full-fit candidate (A, 83); one partial-fit CV shows "Manual Review Required" (no criterion has half its words in one line). | Don't say "the Director comes out on top"; say the fake scores by shared words. |
 | B-41 (only if you show proofs) | `proof_08.sh` "p95 <= 50 ms" fails about 1 run in 10 on this machine. | Rerun PROOF-08 once. |
 
 ---
@@ -827,3 +864,4 @@ Story cases it leaves untouched for you: `ERP-ENG-111` (roll off, Đặng Thanh 
 12. Per-proof PASS counts on main were not counted (`ALL PASS` was seen).
 13. The fake OpenRouter endpoint by hand.
 14. Row 19 browser checks (`H-19-005-1` shell/banners, `H-19-006-1` EvidenceCard/HITL, `H-19-006-2` Silico white-label/FinOps, `H-19-007-1` guest compliance/white-label): not yet clicked in a browser.
+15. Row 20: the browser checks (`H-20-004-1`, `H-20-004-2`, `H-20-005-1`); the hosted pre-run on the real server (`scripts/demo_reset.sh` there); Pod C finding the Go engineer through the pool search box.

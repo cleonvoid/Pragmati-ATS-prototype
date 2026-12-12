@@ -517,3 +517,53 @@ def test_demo_pack_detector_leaves_rank_achievements_alone():
 def test_demo_pack_detector_rules_version_d3():
     from app.core import screening
     assert screening.INJECTION_RULES_VERSION == "d3" and "d3" in screening.PROMPT_VERSION
+
+
+# Row 20 extras (Hoang, C-20-006 STOP): the run table, and the fake model's evidence -------------------------------------
+
+
+def test_demo_pack_run_table_capitalises_role_and_labels_held_back_cv(pack, client, admin):
+    rid, run_id = cb_run(client, admin)
+    people = pack_people()
+    page = run_page(client, rid, run_id).text
+    for c in CB_CASES:
+        assert f"{people[c]['seniority'].capitalize()} · " in card(page, case_id(admin, c)), f"{c}: seniority not capitalised"
+    held = re.findall(r"data-held-label>([^<]*)<", page)
+    assert held == ["Held for review: possible hidden contact"], "only the disguised-email CV is held, in the band column"
+    assert re.search(r"data-held-label>[^<]*<", page.split('class="evidence-list"')[0]), "the label is in the table, not only the card"
+
+
+def test_demo_pack_fake_model_quotes_share_words_with_their_claim(pack, client, admin, live):
+    from app.sims.openrouter import ROLE_LINE_CUES, _words
+
+    scores = set()
+    missing = 0
+    for runner in (cb_run, si_run):
+        _, run_id = runner(client, admin)
+        criteria = admin.execute("select criteria from screening_runs where id = %s", (run_id,)).fetchone()[0]
+        for cid, result in run_results(admin, run_id).items():
+            for claim, entry in zip(criteria, result["per_criterion"] or []):
+                scores.add(entry["score"])
+                missing += not entry["quotes"]
+                for quote in entry["quotes"]:
+                    assert len(_words(claim) & _words(quote)) >= 2, f"{claim!r} cited a line with under 2 words in common"
+                    assert not any(cue in quote.lower() for cue in ROLE_LINE_CUES), "the target-role line was cited"
+    assert len(scores) >= 3 and scores != {0, 80}, f"scores should vary with the overlap: {sorted(scores)}"
+    assert missing >= 1, "a criterion with no evidence line shows as a missing signal"
+
+
+def test_demo_pack_fake_model_evidence_rules():
+    from app.sims.openrouter import _evidence
+
+    cv = ["Vị trí mong muốn / Target role: Syndicated lending arrangement", "Skills: lending, syndicated",
+          "Led syndicated lending arrangement for six banks", "Syndicated lending arrangement again", "Hobbies: chess"]
+    claim = "Syndicated lending arrangement"
+    got = _evidence(claim, cv)
+    assert got == {"score": 100, "quotes": ["Led syndicated lending arrangement for six banks"]}, "best overlap, never the role line"
+    assert got == _evidence(claim, cv), "deterministic"
+    assert _evidence(claim, cv[1:2] + cv[4:]) == {"score": 66, "quotes": ["Skills: lending, syndicated"]}, "score follows the overlap"
+    assert _evidence(claim, cv[2:4])["quotes"] == [cv[2]], "a tie goes to the earliest line"
+    assert _evidence("Syndicated lending arrangement", ["Hobbies: chess", "Arranged lending"]) == {"score": 0, "quotes": []}, \
+        "one shared word of three is below half"
+    assert _evidence("Python", ["Wrote Python services daily"]) == {"score": 100, "quotes": ["Wrote Python services daily"]}
+    assert _evidence("Credit role target", ["Credit role target everywhere"]) == {"score": 0, "quotes": []}, "only generic words"
