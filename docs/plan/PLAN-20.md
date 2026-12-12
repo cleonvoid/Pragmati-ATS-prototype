@@ -1,6 +1,6 @@
 # PLAN-20: Demo cases pack + names on the run page
 
-**Status:** Proof — next: full suite + every proof once, merge into full-app --no-ff, push  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
+**Status:** Done (PROOF Dec 13; merged into full-app on Hoang's instruction; browser checks H-20-004-1, H-20-004-2, H-20-005-1, H-20-006-1 still open)  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
 **Spec:** [SPEC-20](../spec/SPEC-20.md) (approved Dec 12 with SPEC STOP changes 1 and 4; PLAN STOP proposes changes A and B below) · **Branch:** `feat/20-demo-pack` (from `full-app`) · **Mode:** fast lane (PLAN and PROOF keep their STOPs)
 **Migration:** none. **Timebox:** Dec 13. If late, cut to the 3 cases (ROADMAP-03 cut order, item 1): C-20-002 writes only the Credit Director, the Java Architect and the Go/K8s engineer; FR-20-07 stays.
 
@@ -70,21 +70,21 @@
 ## PROOF log
 | AC | Pass / fail | Evidence |
 | --- | --- | --- |
-| AC-20-01 | | |
-| AC-20-02 | | |
-| AC-20-03 | | |
-| AC-20-04 | | |
-| AC-20-05 | | |
-| AC-20-06 | | |
-| AC-20-07 | | |
-| AC-20-08 | | |
-| AC-20-09 | | |
-| AC-20-10 | | |
-| AC-20-11 | | |
-| AC-20-12 | | |
-| AC-20-13 | | |
-| AC-20-14 | | |
+| AC-20-01 | pass | test_demo_pack_plain_seed_has_none, _plain_seed_never_loads_it, _proof_guard_*; proof_20 §0 (plain seed: 0 pack rows, 0 runs); run_proofs 0 FAIL |
+| AC-20-02 | pass | test_demo_pack_loads_once_with_no_runs, _second_load_changes_nothing; proof_20 §1 (5 + 6 candidates, 2 open requisitions, 0 runs, event per tenant) |
+| AC-20-03 | pass | test_demo_pack_refuses_an_empty_database, _collision_rolls_back_and_names_no_one |
+| AC-20-04 | pass | test_demo_pack_holds_no_score_band_or_quote |
+| AC-20-05 | pass | test_demo_pack_carbon_bank_run_reads_long_cv_in_full; proof_20 §2 (badge = full count, quote past 4,096, Missing signals, leftover_email, 4 model requests) |
+| AC-20-06 | pass | test_demo_pack_silico_run_masks_flags_and_misses; proof_20 §3 (badge, quote past 4,096, one instructions flag, no phone/GitHub/name in any model request) |
+| AC-20-07 | pass | test_demo_pack_go_engineer_soft_lock; proof_20 §5 (409 needs_acknowledgement, no pod name) |
+| AC-20-08 | pass | test_demo_pack_run_page_names_and_roles, _other_pod_and_tenant_404, _l9_name_only_for_hr_exec, _erased_candidate_unnamed; proof_20 §2–4 |
+| AC-20-09 | pass | test_demo_pack_names_reach_no_model_event_outbox_or_log; proof_20 §6 (events, outbox 0; scan_logs 0 found) |
+| AC-20-10 | pass | test_demo_pack_start_runs_uses_the_normal_start_path, _scripts_load_it_where_the_spec_says; proof_deploy 44 PASS (demo_reset loads the pack, both runs finish within 60 s); hosted run on the real server: H-20-005-1 open |
+| AC-20-11 | pass | Dec 13: full suite 2215 passed, 12 skipped, 0 failed; run_proofs.sh (all 20 scripts) exit 0, every proof 0 FAIL (proof_20 49, proof_deploy 44); HOW-TO 3.25 new, 1.5, 1.6, 3.13, 4.3, 5.1, known issues and Unverified updated; RUNBOOK 4 |
+| AC-20-12 | pass | test_demo_pack_detector_flags_rank_instructions, _leaves_rank_achievements_alone, _rules_version_d3; proof_15 and proof_16 injection checks 0 FAIL |
+| AC-20-13 | pass | test_demo_pack_run_table_capitalises_role_and_labels_held_back_cv; proof_20 §2; screenshots docs/design-compare/20-cb-run.png, 20-si-run.png (gitignored) at 1440 px: every table column visible; browser check H-20-006-1 open |
+| AC-20-14 | pass | test_demo_pack_fake_model_quotes_share_words_with_their_claim, _fake_model_evidence_rules, _demo_story_outcomes (C-20-008); test_openrouter_adapter, test_screening_worker, test_prompt_injection updated to the new scores |
 
 ## Done check
-- [ ] PROOF approved by the human.
-- [ ] `docs/guide/HOW-TO.md` updated for this row: section added or edited, new steps walked over HTTP, steps not walked marked UNVERIFIED, known issue added to the recording runbook box if the row adds one.
+- [x] PROOF approved by the human (Hoang, Dec 13: ordered the merge after the suite and proofs; the four browser Human checks above are still open, with blank results).
+- [x] `docs/guide/HOW-TO.md` updated for this row: section added or edited, new steps walked over HTTP, steps not walked marked UNVERIFIED, known issue added to the recording runbook box if the row adds one.
