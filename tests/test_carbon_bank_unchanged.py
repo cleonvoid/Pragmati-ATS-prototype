@@ -91,5 +91,6 @@ def test_cb_unchanged_offer_form_and_nav_are_as_before(client, admin_conn):
     (cid,) = free_cb_candidates(admin_conn, 1)
     login(client, "cb_recruiter")
     page = client.get(f"/candidates/{cid}").text
-    assert 'data-nav="hires"' in page and ">Accepted offers<" in page and "Record accepted offer" in page
-    assert 'name="national_id"' in page and 'name="branch_code"' in page and 'name="start_date"' in page
+    assert 'data-nav="hires"' in page and ">Accepted offers<" in page
+    # FIX-10 (Hoang, Dec 12): on full-app the hire starts from an approved offer; the direct form is gone from the page.
+    assert "data-hire-via-offer" in page and 'name="national_id"' not in page

@@ -274,32 +274,34 @@ Never shown anywhere: another pod's name. Carbon Bank has one pod, so this only 
 
 ### 3.5 Hire → payroll hand-off, including the lock (Carbon Bank)
 
-**Available on:** main and full-app (identical).
+**Available on:** full-app starts the hire from an approved offer (below). Main keeps the older direct **Hire** tab form ("Record accepted offer"); full-app hides it because Carbon Bank offers need approval (FIX-10). **Known limit (KL-F10-01):** the direct `POST /candidates/{id}/hires` is still accepted on full-app; planned fix: a server-side refusal (B-61).
 **Setup:** the three imports of 3.1 (the candidate is in them). PeopleCore lock on **auto** (default). Candidate: **Bùi Hải Phong**. Fake IDs from `fixtures/clinic_task2_ids.md`: valid `999705132188`, typo `99970532188` (a digit dropped).
 
-1. Pick **Carbon Bank · Recruiter** → **Pool** → Name contains `Phong` → open **Bùi Hải Phong** (first of 3).
-2. Tab **Hire** → "Record accepted offer": National ID, Branch (choose `CB-HN-01`), Start date (e.g. 2027-01-15) → **Record offer**, with the **typo** ID.
-3. You see the form again with "**National ID must be 12 digits**" (the number is not echoed). Sidebar → **Hires**: Phong is `rejected`.
-4. Open http://localhost:8001/sim/peoplecore. You see "Payroll lock … Not locked: hand-offs are accepted · Mode: auto" and the next real window (the 23rd 00:00 for 48 h, Vietnam time). Press **on**. You see "Payroll lock LOCKED: hand-off writes are refused (423), directory reads still work · Mode: on".
-5. Back on Phong's **Hire** tab type the **valid** ID, branch, date → **Record offer**. You land on **Hires**.
-6. After a couple of seconds Phong shows `held` and "**Waiting for the payroll lock to lift**". Not failed, just waiting.
-7. In the sim press **off**. Within 5 seconds Phong turns `sent` (ID shown as `•••••••••188`). In the sim, **Received hires** lists it: masked ID, `CB-HN-01`, time.
-8. Press **auto** to put the lock back.
+1. Pick **Carbon Bank · Recruiter** → **Pool** → Name contains `Phong` → open **Bùi Hải Phong** (first of 3). Tab **Hire** says "A hire here starts from an approved offer" with a **Draft offer** link (no form).
+2. **Draft offer** → template `cb_g6_engineer`, base salary `45000000`, branch `CB-HN-01`, start date (e.g. 2027-01-15) → create. Status **Waiting for approval**.
+3. Switch to **Carbon Bank · Branch manager** → **Offers** → open it → **Approve** (in-band: no HQ/Risk needed, 3.21). Switch back to **Recruiter** → **Send offer to candidate**.
+4. On the offer, **Record accepted offer & hand off** with the **typo** ID. The offer page comes back with "**National ID must be 12 digits**" (the number is not echoed); the offer stays **Sent**. Sidebar → **Hires**: Phong is `rejected`.
+5. Open http://localhost:8001/sim/peoplecore. You see "Payroll lock … Not locked: hand-offs are accepted · Mode: auto" and the next real window (the 23rd 00:00 for 48 h, Vietnam time). Press **on**. You see "Payroll lock LOCKED: hand-off writes are refused (423), directory reads still work · Mode: on".
+6. Back on the offer, **Record accepted offer & hand off** with the **valid** ID. The offer turns **Accepted**; the same hire is corrected (no second one).
+7. **Hires**: after a couple of seconds Phong shows `held` and "**Waiting for the payroll lock to lift**". Not failed, just waiting.
+8. In the sim press **off**. Within 5 seconds Phong turns `sent` (ID shown as `•••••••••188`). In the sim, **Received hires** lists it: masked ID, `CB-HN-01`, time.
+9. Press **auto** to put the lock back.
 
 Also on **Hires** (fresh seed): three seeded hires waiting with a **Confirm** form: Hồ Văn Trang (valid ID `999292724925`), Hồ Ngọc Quân (11-digit ID: the bad one) and Lê Thanh Khánh (the payroll-lock demo; ID `999913941750`). Type the ID, pick a branch and a date → **Confirm**. Trang goes validated → queued → sent.
 
 **Failure paths to try**
-- Typo ID (step 3). Empty ID on Confirm: "National ID is required". Quân's 11 digits: "National ID must be 12 digits".
+- Typo ID (step 4). Empty ID on Confirm: "National ID is required". Quân's 11 digits: "National ID must be 12 digits".
 - The same valid ID for a second candidate after the first was sent: rejected with "… already on a PeopleCore worker" (or already queued).
-- Lock on, then record: held (step 6). A hold never counts as a failed try.
+- Lock on, then accept: held (step 7). A hold never counts as a failed try.
+- Accept before the offer is sent: "Send the approved offer to the candidate before recording acceptance or decline." (409).
 - **Retry** and **Cancel hire** appear on a *failed* hire. **UNVERIFIED:** a Carbon Bank hire was never made to fail, so I did not press them (Silico's failed hire: 3.7).
 - `GET /v1/hires/<hire id>` (signed in) gives status, reason, outbox status, attempts; no name or ID. Held: `{"status":"held","reason":"system_locked","outbox_status":"held","attempts":0}`; later `sent`, `done`, `attempts: 1`.
 
-**Console (newest first):** `hire_rejected`, `hire_validated`, `handoff_held`, `handoff_released`, `handoff_sent`. **/impact:** tile *Hand-off to PeopleCore*: "Hires held: 1 · released: 1 · still held now, in your pod: 0 · Hires sent more than once: 0 (must be 0) · Tries used by held hires: 1 try × 1 hire."
+**Console (newest first):** `offer_created`, `offer_decision_recorded`, `offer_approved`, `offer_sent`, `hire_rejected`, `hire_validated`, `offer_accepted`, `handoff_held`, `handoff_released`, `handoff_sent`. **/impact:** tile *Hand-off to PeopleCore*: "Hires held: 1 · released: 1 · still held now, in your pod: 0 · Hires sent more than once: 0 (must be 0) · Tries used by held hires: 1 try × 1 hire."
 
 **Warning:** on the real 23rd and 24th of a month **auto** is locked for real (until the 25th 00:00 Vietnam time). **UNVERIFIED:** not tried on those dates.
 
-*Source: row 02. Proof 02 (inside 03). Clinic task 2.*
+*Source: row 02; FIX-10 (offer start). Proof 02 (inside 03), proof 12. Clinic task 2.*
 
 ### 3.6 Bench ERP roll-off (Silico)
 

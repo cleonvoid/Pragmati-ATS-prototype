@@ -69,6 +69,7 @@ larger is a ROADMAP row and goes to ROADMAP-02 *Parked* instead. Each item has i
 | 42 | [B-58](B-58.md) Inspector hint "3 calls fail one CV" is true only for a one-CV run | S | sonnet | small change | H-17-003-1 walkthrough, Dec 12: ×3 on 2 CVs failed none (calls interleave) | P3; demo wording | queued |
 | 43 | [B-59](B-59.md) Persona token signed asymmetrically (sims get the public key only) | M | opus | feature | FIX-06 KL-F06-01, Dec 12: the sims hold DEV_JWT_SECRET, so they can mint persona cookies | P3; needs an ADR (HS256 only today) | queued |
 | 44 | [B-60](B-60.md) Re-import after erasure: skip rows matching an erased person's contacts (salted hash in the tombstone) | M | opus | feature | SPEC-14 KL-14-01, FIX-09 (Dec 12): a manual re-upload re-creates an erased person | P2; needs a SPEC-14 change and an ADR line | queued |
+| 45 | [B-61](B-61.md) Refuse the direct hire POST for tenants whose offers need approval | M | opus | feature | FIX-10 KL-F10-01 (Dec 12): the form is hidden, the POST still hands a hire to PeopleCore with no approved offer | P2; ~3–4 h (tests helper, demo_activity) | queued |
 
 <!-- Status: queued → pulled (named roadmap row or card) → done. Pulled only per WORKFLOW.md "The backlog". -->
 

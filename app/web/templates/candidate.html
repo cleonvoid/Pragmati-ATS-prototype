@@ -120,7 +120,9 @@
   {% if offer %}
     <section id="tab-hire" {% if tab != "hire" %}hidden{% endif %}>
       {% if journey %}{% include "_journey.html" %}{% endif %}
-      {% if not offer.placed %}{% include "_offer_form.html" %}{% endif %}
+      {% if offer.via_offer %}
+        <p class="note" data-hire-via-offer>A hire here starts from an approved offer: <a href="/offers?candidate_id={{ offer.candidate_id }}">Draft offer</a>, get it approved and sent, then record the acceptance on the offer.</p>
+      {% elif not offer.placed %}{% include "_offer_form.html" %}{% endif %}
     </section>
   {% endif %}
 {% endblock %}
