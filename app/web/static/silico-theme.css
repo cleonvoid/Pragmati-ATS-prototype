@@ -155,3 +155,26 @@ html[data-tenant="silico"] .guest-compliance {
 html[data-tenant="silico"] .guest-compliance .ico {
   color: var(--prg-brand);
 }
+
+/* Row 21: Dark top-bar pill adjustments on Silico Deep Graphite chrome */
+html[data-tenant="silico"] .guardrails-pill.guardrails-on {
+  background: #27272A;
+  color: #F4F4F5;
+  border-color: #3F3F46;
+}
+html[data-tenant="silico"] .spend-pill.spend-green {
+  background: rgba(5, 150, 105, 0.22);
+  color: #A7F3D0;
+  border-color: rgba(16, 185, 129, 0.45);
+}
+html[data-tenant="silico"] .spend-pill.spend-amber,
+html[data-tenant="silico"] .guardrails-pill.guardrails-paused {
+  background: rgba(217, 119, 6, 0.24);
+  color: #FDE68A;
+  border-color: rgba(245, 158, 11, 0.45);
+}
+html[data-tenant="silico"] .spend-pill.spend-red {
+  background: rgba(220, 38, 38, 0.24);
+  color: #FECACA;
+  border-color: rgba(239, 68, 68, 0.45);
+}

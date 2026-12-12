@@ -5,6 +5,7 @@ Only the tenant's switch role (tenants.ai_switch_role) gets past the 403 here; t
 """
 
 import html
+import re
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Form, Request
@@ -20,6 +21,14 @@ from app.web.screening import _go
 
 router = APIRouter(tags=["settings"])
 Viewer = Annotated[Persona, Depends(current_persona)]
+SAFE_NEXT = re.compile(r"^/[a-zA-Z0-9/_-]*$")
+
+
+def _safe_next(raw: str) -> str:
+    """Allow only a relative internal path with no query string or protocol-relative // (FR-21-04)."""
+    if raw and SAFE_NEXT.fullmatch(raw) and "//" not in raw:
+        return raw
+    return "/requisitions"
 
 
 def _refused(code: str, text: str, status_code: int) -> HTMLResponse:
@@ -27,8 +36,9 @@ def _refused(code: str, text: str, status_code: int) -> HTMLResponse:
 
 
 @router.post("/settings/ai-screening",
-             summary="Pause (enabled=0) or resume (enabled=1) AI screening for your company: 303 to /requisitions; 403 unless your role is the switch role")
-def switch(request: Request, persona: Viewer, enabled: Annotated[str, Form()] = ""):
+             summary="Pause (enabled=0) or resume (enabled=1) AI screening for your company: 303 to safe next or /requisitions; 403 unless your role is the switch role")
+def switch(request: Request, persona: Viewer, enabled: Annotated[str, Form()] = "",
+           next: Annotated[str, Form()] = ""):
     if persona.role != tenant_config.ai_switch_role(persona.tenant_id):
         who = tenant_config.ai_switch_label(persona.tenant_id)
         return _refused("not_switch_role", f"Only {who} can pause or resume AI screening.", 403)
@@ -39,4 +49,4 @@ def switch(request: Request, persona: Viewer, enabled: Annotated[str, Form()] = 
         ai = switch_view(conn, persona)
     if "HX-Request" in request.headers:  # the Inspector drawer swaps its switch line in place
         return templates.TemplateResponse(request, "_inspector_ai.html", {"ai": ai})
-    return _go(request, "/requisitions")
+    return _go(request, _safe_next(next))

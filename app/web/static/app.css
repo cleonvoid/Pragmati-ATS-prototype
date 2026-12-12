@@ -720,3 +720,44 @@ main.guest .cv::before { content: "--- Masked CV (PII redacted) ---"; display: b
 }
 .guest-action-buttons { display: flex; gap: 8px; }
 main.guest section[data-testid="guest-interviews"] { margin-top: 16px; }
+
+/* ---------- Row 21: Top-bar AI spend pill, Guardrails switch & Inspector cost view ---------- */
+.topbar-menu { position: relative; display: inline-flex; }
+.topbar-menu > summary { list-style: none; cursor: pointer; }
+.topbar-menu > summary::-webkit-details-marker { display: none; }
+.topbar-popover {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 40; width: 290px;
+  background: var(--prg-surface); color: var(--prg-text-primary);
+  border: 1px solid var(--prg-border-strong); border-radius: var(--prg-radius-md);
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.12); padding: 12px 14px; font-size: 12.5px; line-height: 1.45;
+}
+.topbar-popover p { margin: 0 0 8px; }
+.topbar-popover p:last-child { margin-bottom: 0; }
+.popover-title { font-weight: 600; color: var(--prg-text-primary); font-size: 13px; }
+.popover-actions { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
+.btn.danger, button.danger { background: var(--prg-band-d-text); border-color: var(--prg-band-d-text); color: #ffffff; }
+.btn.danger:hover, button.danger:hover { background: #7f1d1d; border-color: #7f1d1d; color: #ffffff; }
+
+.spend-pill, .guardrails-pill {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 26px; padding: 2px 9px;
+  border-radius: var(--prg-radius-sm); font-size: 12px; font-weight: 600; line-height: 1.45;
+  border: 1px solid var(--prg-border-strong); white-space: nowrap;
+}
+.spend-pill { cursor: pointer; background: var(--prg-band-a-bg); color: var(--prg-band-a-text); border-color: var(--prg-band-a-border); }
+.spend-pill.spend-green { background: var(--prg-band-a-bg); color: var(--prg-band-a-text); border-color: var(--prg-band-a-border); }
+.spend-pill.spend-amber { background: var(--prg-band-b-bg); color: var(--prg-band-b-text); border-color: var(--prg-band-b-border); }
+.spend-pill.spend-red { background: var(--prg-band-d-bg); color: var(--prg-band-d-text); border-color: var(--prg-band-d-border); }
+.spend-pill .pill-dot, .guardrails-pill .pill-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
+
+.guardrails-pill.guardrails-on { background: var(--prg-surface-muted); color: var(--prg-text-secondary); border-color: var(--prg-border-strong); }
+.guardrails-pill.guardrails-on .pill-dot { background: #059669; }
+.guardrails-pill.guardrails-paused { background: var(--prg-band-b-bg); color: var(--prg-band-b-text); border-color: var(--prg-band-b-border); }
+.guardrails-pill.guardrails-paused .pill-dot { background: #D97706; }
+
+.inspector-spend {
+  margin: 8px 0; padding: 8px 10px; border-radius: var(--prg-radius-sm);
+  background: var(--prg-bg); border: 1px solid var(--prg-border); font-size: 12px; line-height: 1.45;
+  transition: border-color var(--prg-motion), background-color var(--prg-motion);
+}
+.inspector-spend.is-highlighted { border-color: var(--prg-brand); background: var(--prg-brand-soft); }
+.inspector-spend-title { font-weight: 600; color: var(--prg-text-primary); margin-bottom: 2px; }

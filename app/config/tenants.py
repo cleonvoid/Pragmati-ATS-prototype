@@ -67,6 +67,7 @@ TENANTS = {
         # Row 16 (FR-16-06): who may pause AI screening, and how messages name them. Migration 021 seeds the same role.
         "ai_switch_role": "hr_exec",
         "ai_switch_label": "the HR exec",
+        "spend_pill_roles": ["hr_exec"],  # row 21 (FR-21-01): admin roles always see the top-bar spend pill
         "payroll_lock_banner": True,  # row 19 (FR-19-04): DB-only banner when a held hire exists
         "ui_theme": {
             "data_tenant": "",
@@ -138,6 +139,7 @@ TENANTS = {
         "erasure_roles": ["delivery_lead"],  # the pod-less persona (FR-14-16, C-14-006)
         "ai_switch_role": "delivery_lead",
         "ai_switch_label": "the Delivery lead",
+        "spend_pill_roles": ["delivery_lead"],
         "payroll_lock_banner": False,
         "ui_theme": {
             "data_tenant": "silico",
@@ -205,6 +207,17 @@ PANELIST_DB_ROLES = {"panelist_1": "pragmati_panelist_1", "panelist_2": "pragmat
 def panelist_db_role(role: str) -> str | None:
     """The login role a panelist persona connects as, or None for a role that isn't a panelist."""
     return PANELIST_DB_ROLES.get(role)
+
+
+def can_see_spend_pill(tenant_id: str, role: str, inspector_on: bool) -> bool:
+    """Row 21 (FR-21-01): top-bar spend pill is shown to tenant admin roles always, and to recruiters ONLY when
+    DEMO_INSPECTOR=1 AND the tenant allows recruiter cost display (Silico recruiters always return False)."""
+    cfg = TENANTS.get(tenant_id)
+    if not cfg:
+        return False
+    if role in cfg.get("spend_pill_roles", ()):
+        return True
+    return bool(inspector_on and cfg["ui_theme"].get("show_recruiter_cost") and role == "recruiter")
 
 
 def ui_theme(tenant_id: str | None) -> dict:
