@@ -8,3 +8,4 @@ __pycache__/
 .env.live
 .env.prod
 .live_spend.json
+docs/clinic/
