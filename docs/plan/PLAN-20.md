@@ -1,6 +1,6 @@
 # PLAN-20: Demo cases pack + names on the run page
 
-**Status:** Building (C-20-006) — next: C-20-008 (pack CV wording), then PROOF  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
+**Status:** Proof — next: full suite + every proof once, merge into full-app --no-ff, push  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
 **Spec:** [SPEC-20](../spec/SPEC-20.md) (approved Dec 12 with SPEC STOP changes 1 and 4; PLAN STOP proposes changes A and B below) · **Branch:** `feat/20-demo-pack` (from `full-app`) · **Mode:** fast lane (PLAN and PROOF keep their STOPs)
 **Migration:** none. **Timebox:** Dec 13. If late, cut to the 3 cases (ROADMAP-03 cut order, item 1): C-20-002 writes only the Credit Director, the Java Architect and the Go/K8s engineer; FR-20-07 stays.
 
@@ -39,6 +39,7 @@
 | Card | Job | ACs | Done-check | Status | Model |
 | --- | --- | --- | --- | --- | --- |
 | [C-20-001](cards/C-20-001.md) | Acceptance tests from SPEC-20 (fail first), with the DB reset finalizer | all | `tests/test_demo_pack.py` runs and fails for the right reason (no pack file / no `load_demo_pack` / "Candidate 1" instead of a name); later tests' counts unchanged | todo | opus |
+| [C-20-008](cards/C-20-008.md) | **Added at the C-20-006 STOP (Hoang):** pack CV wording only, so the outcomes tell the demo story: cb-01 top Band A, the partial fits (cb-03, si-05) Band B with visible missing signals, none "Manual Review Required" | AC-20-05, 06, 13 | `test_demo_pack.py` outcome test (fake model), `proof_20.sh` 0 FAIL; no scorer change | done | sonnet |
 | [C-20-007](cards/C-20-007.md) | **Built second**, before C-20-002: injection detector catches rank/percentile phrasing (B-65), rules version d3 | AC-20-12 | detector tests fail first, then pass; `test_screening_validate.py`, `test_screening_worker.py`, `test_leftover_check.py`, `test_masking.py` pass; `proof_15.sh`, `proof_16.sh` 0 FAIL (injection proofs) | todo | opus |
 | [C-20-002](cards/C-20-002.md) | `build_demo_pack.py` + `demo_pack.json` (5 + 6 cases, 2 requisitions' criteria), README, `demo_pack_pii()` | AC-20-01, 04, 05, 06, 09 | file tests pass: no score keys, contacts unique vs seed + tricky, selection skills absent from the seed, masker + leftover check over every pack CV (only `cb-05` held), AppSec line flagged | todo | opus |
 | [C-20-003](cards/C-20-003.md) | `load_demo_pack` + `--demo-pack` / `--start-runs`, `demo_pack_loaded` event | AC-20-02, 03, 05, 06, 07, 10 (runs) | loader tests pass (once, twice, empty DB, planted collision, runs started by `start_run` and finished by the worker); `test_zz_no_pii_in_events.py`, `test_screening_runs.py` pass | todo | opus |

@@ -567,3 +567,25 @@ def test_demo_pack_fake_model_evidence_rules():
         "one shared word of three is below half"
     assert _evidence("Python", ["Wrote Python services daily"]) == {"score": 100, "quotes": ["Wrote Python services daily"]}
     assert _evidence("Credit role target", ["Credit role target everywhere"]) == {"score": 0, "quotes": []}, "only generic words"
+
+
+def test_demo_pack_demo_story_outcomes(pack, client, admin, live):
+    """C-20-008: the fake model's outcomes tell the story: the Director on top, the partial fits Band B with gaps, no Manual Review."""
+    rid_c, run_c = cb_run(client, admin)
+    rid_s, run_s = si_run(client, admin)
+    cb, si = run_results(admin, run_c), run_results(admin, run_s)
+    ids = {c: case_id(admin, c) for c in CB_CASES + SI_CASES}
+
+    def gaps(result):
+        return sum(1 for c in result["per_criterion"] if not c["quotes"])
+
+    director = cb[ids["cb-01"]]
+    scored = [r for r in cb.values() if r["status"] == "scored"]
+    assert (director["status"], director["band"]) == ("scored", "A")
+    assert director["score"] == max(r["score"] for r in scored), "the Credit Director has the top score"
+    for case, results in (("cb-03", cb), ("si-05", si)):
+        r = results[ids[case]]
+        assert (r["status"], r["band"]) == ("scored", "B") and gaps(r) >= 1, f"{case}: a partial fit is Band B with missing signals"
+    held = {r["reason_code"] for r in list(cb.values()) + list(si.values()) if r["status"] == "not_screened"}
+    assert held == {"leftover_email"}, "only the disguised-email CV is held back"
+    assert not [r for r in list(cb.values()) + list(si.values()) if r["status"] == "insufficient_evidence"], "no Manual Review Required"

@@ -7,8 +7,11 @@ seed, the proofs or the tests' default database.
 Every person here is invented: names, @example.vn emails, phones 0912000301…311, employers and schools. The pack holds no
 score, band or quote: every result comes from the scorer the stack runs (FR-20-06).
 
-What the criteria are built for (both scorers: the stand-in quotes the first line holding any criterion word of 3+
-letters; the sims' fake model quotes the first line holding the criterion's first word):
+What the criteria are built for. The stand-in quotes the first line holding any criterion word of 3+ letters; the sims'
+fake model (mode ok, FR-20-10) quotes the line sharing the most words with the criterion, needs half of its words in that
+one line, and scores 100 x shared / words. So the story is written into the CV lines (C-20-008): cb-01 has one line with
+all the words of each criterion (Band A, the top score); cb-02 and cb-03 miss criterion 2 (and cb-03 criterion 3) and land
+in Band B with Missing signals; cb-05 is held back; si-05 lands in Band B and misses the Codility criterion.
 - Carbon Bank criterion 2 ("Syndicated facilities arrangement"): its words appear in cb-01 only after page 2 (past
   character 4,096), and never in cb-02 or cb-03, so those two show Missing signals.
 - Silico criterion 2 ("Kafka streaming platforms"): "kafka" appears in si-01 only after page 2. Criterion 3 ("Passed
@@ -71,7 +74,7 @@ CB_01_PAGES = [
         "- Quản lý danh mục tín dụng doanh nghiệp 18.000 tỷ đồng, 140 nhóm khách hàng, tỷ lệ nợ xấu dưới 1,1% trong ba năm liền.",
         "- Managed a corporate credit portfolio of 18 trillion dong across 140 client groups, with NPLs below 1.1% for three years.",
         "- Dẫn dắt 22 chuyên viên thẩm định tại bốn trung tâm vùng; chuẩn hoá mẫu tờ trình và bộ chỉ tiêu cảnh báo sớm.",
-        "- Led 22 credit analysts in four regional hubs; standardised the credit memo template and the early-warning indicators.",
+        "- Provided corporate credit portfolio leadership: led 22 credit analysts in four regional hubs; standardised the credit memo template and the early-warning indicators.",
         "- Rút ngắn thời gian phê duyệt hồ sơ trung bình từ 21 ngày xuống 12 ngày nhờ phân cấp thẩm quyền theo mức rủi ro.",
         "- Cut the average approval time from 21 to 12 days by delegating authority according to risk grade.",
         "- Chủ trì hội đồng tín dụng cấp vùng hằng tuần, trình bày phương án cho Tổng Giám đốc với các khoản trên 500 tỷ đồng.",
@@ -121,7 +124,7 @@ CB_01_PAGES = [
         "- Đầu mối thu xếp khoản vay hợp vốn 3.200 tỷ đồng cho nhà máy điện gió ven biển, sáu ngân hàng cùng tham gia.",
         "- Led the arrangement of a 3.2 trillion dong syndicated loan for a coastal wind farm, with six banks taking part.",
         "- Thu xếp hạn mức tín dụng hợp vốn cho tập đoàn bán lẻ với cơ chế chia sẻ tài sản bảo đảm giữa các bên cho vay.",
-        "- Arranged syndicated credit facilities for a retail group, with a security-sharing agreement among the lenders.",
+        "- Led the arrangement of syndicated credit facilities for a retail group, with a security-sharing agreement among the lenders.",
         "- Đàm phán bộ điều kiện tài chính (covenants) và lịch trả nợ theo dòng tiền dự án cho ba khoản tài trợ cảng biển.",
         "- Negotiated the financial covenants and cash-flow based repayment schedules for three port financings.",
         "- Cấu trúc lại khoản vay 900 tỷ đồng cho doanh nghiệp dệt may gặp khó khăn, thu hồi đủ gốc sau 30 tháng.",
@@ -131,7 +134,7 @@ CB_01_PAGES = [
         "",
         "Quản trị rủi ro / Risk governance",
         "- Đề xuất khẩu vị rủi ro tín dụng theo ngành cho Hội đồng Quản trị, giới hạn tập trung cho năm ngành trọng điểm.",
-        "- Proposed the sector credit risk appetite to the Board, with concentration limits for five key sectors.",
+        "- Proposed the sector credit risk appetite to the Board as part of risk governance, with concentration limits for five key sectors.",
         "- Chủ trì rà soát danh mục hằng quý theo Basel III, báo cáo vốn tự có và mức độ tập trung khách hàng lớn.",
         "- Ran the quarterly portfolio review under Basel III, reporting capital use and large-exposure concentration.",
         "- Phối hợp triển khai IFRS 9: phân nhóm giai đoạn, xác định suy giảm đáng kể và mô hình tổn thất dự kiến.",
@@ -150,7 +153,7 @@ CB_01_PAGES = [
     [  # page 4: reporting, languages, references
         "Báo cáo và ngôn ngữ / Reporting and languages",
         "- Soạn báo cáo tín dụng song ngữ Việt – Anh hằng tháng cho cổ đông chiến lược nước ngoài và đoàn kiểm toán độc lập.",
-        "- Wrote the monthly bilingual Vietnamese English credit report for the foreign strategic shareholder and external auditors.",
+        "- Wrote the monthly bilingual Vietnamese English reporting on credit quality for the foreign strategic shareholder and external auditors.",
         "- Thuyết trình bằng tiếng Anh tại hội nghị ngân hàng khu vực về quản trị danh mục cho vay năng lượng tái tạo.",
         "- Presented in English at a regional banking conference on managing renewable-energy loan books.",
         "- Tiếng Anh: IELTS 7.5; đọc và soạn hợp đồng tín dụng bằng tiếng Anh thành thạo.",
@@ -222,7 +225,7 @@ CB_03_PAGES = [
         "Kinh nghiệm / Experience",
         "Ngân hàng TMCP Hồ Tây (2020 – nay) / West Lake Commercial Bank (2020 – present), RM cao cấp / Senior RM",
         "- Phát triển danh mục cho vay doanh nghiệp từ 600 lên 1.500 tỷ đồng trong ba năm.",
-        "- Grew a corporate loan book from 600 to 1,500 billion dong in three years.",
+        "- Grew a corporate loan portfolio from 600 to 1,500 billion dong in three years and took over day-to-day portfolio leadership of a team of three.",
         "- Phối hợp phòng thẩm định chuẩn bị hồ sơ tín dụng, theo dõi điều kiện giải ngân.",
         "- Worked with the credit team on loan files and tracked disbursement conditions.",
     ],
@@ -232,6 +235,8 @@ CB_03_PAGES = [
         "- Looked after 40 small business clients in consumer goods distribution.",
         "- Đạt 130% chỉ tiêu huy động vốn năm 2019.",
         "- Reached 130% of the 2019 deposit target.",
+        "- Soạn gói báo cáo song ngữ Việt – Anh cho khách hàng có vốn đầu tư nước ngoài và đoàn kiểm toán của họ.",
+        "- Prepared bilingual Vietnamese English reporting packs for foreign-invested clients and their auditors.",
         "",
         "Học vấn / Education: Cử nhân Quản trị Kinh doanh (2018) / BA Business Administration (2018)",
         "Ngoại ngữ / Languages: Tiếng Anh giao tiếp, đọc hiểu tài liệu / Conversational English, reads documents",
@@ -539,8 +544,10 @@ SI_05_PAGES = _si_pages(
      "",
      "Kinh nghiệm / Experience",
      "- Xây dựng các consumer Kafka theo dõi trạng thái 50.000 kiện hàng mỗi ngày.",
-     "- Built Kafka consumers tracking the status of 50,000 parcels a day."],
-    ["- Đóng gói dịch vụ Spring Boot bằng Docker và chuẩn hoá cấu hình theo môi trường.",
+     "- Built Kafka consumers on shared streaming platforms, tracking the status of 50,000 parcels a day."],
+    ["- Tách dịch vụ theo dõi bưu kiện Java thành microservices.",
+     "- Split the Java parcel-tracking service into microservices.",
+     "- Đóng gói dịch vụ Spring Boot bằng Docker và chuẩn hoá cấu hình theo môi trường.",
      "- Packaged Spring Boot services with Docker and standardised per-environment configuration.",
      "Học vấn / Education: Cử nhân Công nghệ Thông tin (2018) / BSc Information Technology (2018)"],
 )
