@@ -590,21 +590,22 @@ def test_action_and_page_own_submittal_skips_ask_and_shows_info_warning(fresh_db
     assert len(_ack_rows(admin_conn, cid)) == 1
     assert len(events_named(admin_conn, "submittal_collision_acknowledged", candidate_id=cid)) == 1
 
-    # Pod A holds its own active submittal: Log contact and shortlist add succeed with no ack, no Pod A row, no new event
+    # Pod A holds its own active submittal: page shows info-only warning (no inputs) and status Submitted
     login(client, "silico_pod_a")
+    prof_a = main_of(client.get(f"/candidates/{cid}").text)
+    assert 'data-collision-warning="info"' in prof_a
+    assert 'name="ack_reason"' not in prof_a
+    assert 'name="acknowledge"' not in prof_a
+    assert 'data-status="submitted"' in prof_a
+
+    # Pod A's Log contact and shortlist add succeed with no ack, no Pod A row, no new event
     assert log_contact(client, cid).status_code == 303
     assert client.post(
         f"/shortlists/{sl_a['shortlist_id']}/items", data={"candidate_id": cid}, follow_redirects=False
     ).status_code == 303
     assert [r["pod_id"] for r in _ack_rows(admin_conn, cid)] == ["pod-b"]
     assert len(events_named(admin_conn, "submittal_collision_acknowledged", candidate_id=cid)) == 1
-
-    # Pod A's candidate page shows warning as info-only (no inputs) and status Submitted
-    prof_a = main_of(client.get(f"/candidates/{cid}").text)
-    assert 'data-collision-warning="info"' in prof_a
-    assert 'name="ack_reason"' not in prof_a
-    assert 'name="acknowledge"' not in prof_a
-    assert 'data-status="submitted"' in prof_a
+    assert 'data-status="shortlisted"' in main_of(client.get(f"/candidates/{cid}").text)
 
     # Pod B's later Log contact and shortlist add also go through without an acknowledgement or new event
     login(client, "silico_pod_b")

@@ -11,7 +11,7 @@
   {% for h in hits %}
     <tr data-candidate-id="{{ h.id }}" data-availability="{{ h.availability or '' }}" data-available-from="{{ h.available_from.isoformat() if h.available_from else '' }}">
       <td><a href="/candidates/{{ h.id }}">{{ h.full_name }}</a><br><span class="muted{% if h.seniority %} cap{% endif %}">{{ h.seniority or "Not given by the board" }}</span></td>
-      <td><span class="tag" data-pipeline-status="{{ h.pipeline_status }}">{{ status_labels[h.pipeline_status] }}</span></td>
+      <td><span class="tag{% if h.pipeline_status == 'submitted_elsewhere' %} amber{% endif %}" data-pipeline-status="{{ h.pipeline_status }}" data-status="{{ h.pipeline_status }}">{{ status_labels[h.pipeline_status] }}</span></td>
       <td>
         {% if h.availability == "available" and h.available_from %}<span class="tag green">Available from {{ h.available_from.isoformat() }}</span>
         {% elif h.availability == "available" %}<span class="tag green">Available</span>
@@ -29,7 +29,7 @@
       <td>
         {% if podless or h.restricted %}
           <a href="/candidates/{{ h.id }}" data-next-action="view-profile">View profile</a>
-        {% elif h.pipeline_status in ("in_pool", "submitted") %}
+        {% elif h.pipeline_status in ("in_pool", "submitted", "submitted_elsewhere") %}
           <a href="/shortlists?add={{ h.id }}" data-next-action="shortlist">Add to shortlist</a>
         {% elif h.pipeline_status == "shortlisted" and h.primary_shortlist_id %}
           <a href="/shortlists/{{ h.primary_shortlist_id }}" data-next-action="view-shortlist">View shortlist</a>

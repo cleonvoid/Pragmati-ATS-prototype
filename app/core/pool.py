@@ -247,8 +247,8 @@ _HIRE_IN_PROGRESS = hires.HIRE_IN_PROGRESS
 
 def _pipeline_status(has_sent_hire: bool, has_in_progress_hire: bool, availability: str | None,
                      has_shortlist: bool, active_in_my_pod: bool, *, placement_locks_candidate: bool,
-                     podless: bool) -> str:
-    """Single highest stage for this candidate in the caller's pod (SPEC-17 FR-17-02).
+                     podless: bool, active_in_other_pods: int = 0) -> str:
+    """Single highest stage for this candidate in the caller's pod (SPEC-17 FR-17-02, SPEC-18 FR-18-08).
 
     When `placement_locks_candidate` is True, a past `sent` hire does not outlive a roll-off: live placement comes from
     `availability == 'placed'`, so a rolled-off candidate returns to `in_pool` (Q2)."""
@@ -264,6 +264,8 @@ def _pipeline_status(has_sent_hire: bool, has_in_progress_hire: bool, availabili
         return "shortlisted"
     if active_in_my_pod:
         return "submitted"
+    if active_in_other_pods:
+        return "submitted_elsewhere"
     return "in_pool"
 
 
@@ -284,6 +286,8 @@ class PoolHit:
     pipeline_status: str = "in_pool"
     primary_shortlist_id: str | None = None
     restricted: bool = False
+    collision_age_days: int | None = None
+    needs_acknowledgement: bool = False
 
 
 def search(conn: psycopg.Connection, my_pod_id: str, skill: str = "", seniority: str = "",
@@ -325,7 +329,8 @@ def search(conn: psycopg.Connection, my_pod_id: str, skill: str = "", seniority:
     for r in rows:
         base, restricted, has_sent, has_in_prog, primary_sl = r[:10], r[10], r[11], r[12], r[13]
         stage = _pipeline_status(has_sent, has_in_prog, base[4], primary_sl is not None, base[6],
-                                 placement_locks_candidate=placement_locks_candidate, podless=podless)
+                                 placement_locks_candidate=placement_locks_candidate, podless=podless,
+                                 active_in_other_pods=base[7])
         out.append(PoolHit(str(base[0]), *base[1:], pipeline_status=stage, primary_shortlist_id=primary_sl,
                            restricted=bool(restricted)))
     return out
@@ -362,6 +367,8 @@ class Profile:
     pipeline_status: str = "in_pool"
     primary_shortlist_id: str | None = None
     restricted: bool = False
+    collision_age_days: int | None = None
+    needs_acknowledgement: bool = False
 
 
 def get_profile(conn: psycopg.Connection, candidate_id: str, my_pod_id: str, *,
@@ -398,7 +405,12 @@ def get_profile(conn: psycopg.Connection, candidate_id: str, my_pod_id: str, *,
         return None
     base, restricted, has_sent, has_in_prog, primary_sl = row[:17], row[17], row[18], row[19], row[20]
     stage = _pipeline_status(has_sent, has_in_prog, base[6], primary_sl is not None, base[11],
-                             placement_locks_candidate=placement_locks_candidate, podless=not my_pod_id)
+                             placement_locks_candidate=placement_locks_candidate, podless=not my_pod_id,
+                             active_in_other_pods=base[12])
+    if my_pod_id and not placements.is_placed(base[6]):
+        _other_pods, collision_age_days, needs_ack = placements.collision_info(conn, candidate_id)
+    else:
+        collision_age_days, needs_ack = None, False
     sources = [
         {"board": board, "seen_at": seen_at, "email": email, "phone": phone,
          "source_tag": source_tag, "posting_id": posting_id}
@@ -418,7 +430,8 @@ def get_profile(conn: psycopg.Connection, candidate_id: str, my_pod_id: str, *,
         )
     ]
     return Profile(str(base[0]), *base[1:], sources, notes, pipeline_status=stage, primary_shortlist_id=primary_sl,
-                   restricted=bool(restricted))
+                   restricted=bool(restricted), collision_age_days=collision_age_days,
+                   needs_acknowledgement=needs_ack)
 
 
 def add_note(conn: psycopg.Connection, candidate_id: str, body: str) -> bool:

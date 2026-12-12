@@ -64,6 +64,17 @@ def _list(request: Request, persona: Persona, status_code: int = 200, add: str |
         rows = conn.execute("select s.id::text, s.title, s.updated_at, (select count(*) from shortlist_items i "
                             "where i.shortlist_id = s.id and i.removed_at is null) from shortlists s "
                             "order by s.updated_at desc").fetchall()
+        if add and collision is None:
+            cand = conn.execute("select availability from candidates where id = %s", (add,)).fetchone()
+            if cand is not None and not placements.is_placed(cand[0]):
+                other_pods, age_days, needs_ack = placements.collision_info(conn, add)
+                if other_pods:
+                    collision = {
+                        "age": placements.age_phrase(age_days),
+                        "mode": "ask" if needs_ack else "info",
+                        "is_409": False,
+                        "problem": None,
+                    }
     return _render(request, persona, "shortlists.html", status_code, shortlists=rows, add=add, error=error,
                    collision=collision)
 

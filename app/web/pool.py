@@ -25,6 +25,7 @@ STATUS_LABELS = {
     "placed": "Placed",
     "shortlisted": "Shortlisted",
     "submitted": "Submitted",
+    "submitted_elsewhere": "Submitted in another pod",
     "in_pool": "In pool",
 }
 
@@ -153,6 +154,7 @@ def profile_page(request: Request, candidate_id: str, persona: Annotated[Persona
         request, "candidate.html",
         {"persona": persona, "personas": PERSONAS, "p": found, "offer": offer, "journey": journey, "tab": tab,
          "multi_pod": len(TENANTS[persona.tenant_id]["pods"]) > 1, "status_labels": STATUS_LABELS,
+         "collision_age": placements.age_phrase(found.collision_age_days) if found.collision_age_days is not None else None,
          # row 14: the button only for an erasing role, and never on a client system's own record (always refused)
          "can_erase": persona.role in erasure_roles(persona.tenant_id)
                       and all(s["board"] in erasure.ERASABLE_SOURCES for s in found.sources)},
