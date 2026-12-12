@@ -53,7 +53,7 @@
 
 ## Human checks
 ### C-18-004 Warning, status and acknowledged pitch (steps: `docs/plan/cards/C-18-004.md`, "Human checks")
-- **H-18-004-1** As Pod A, Log contact on a Silico engineer. As Pod B, open that engineer: the warning ("Already submitted by another pod today…") with a reason box and the status "Submitted in another pod"; Log contact without a reason → the warning stays, nothing logged; tick and give a 20+ character reason → back on the profile, status "Submitted"; Pod A's name or id appears nowhere. ACs: AC-18-01, 03, 06, 08.
+- **H-18-004-1** As Pod A, Log contact on a Silico engineer. As Pod B, open that engineer: the warning ("Already submitted by another pod today…") with a reason box and the status "Submitted in another pod"; Log contact without a reason → the warning stays, nothing logged; tick and give a 20+ character reason → back on the profile, status "Submitted"; Pod A's name or id appears nowhere. Then as the Carbon Bank recruiter, Log contact on any candidate → lands back on the profile (the button now posts through htmx; success is `HX-Redirect`). ACs: AC-18-01, 03, 06, 08, 11.
   Result:
 - **H-18-004-2** Back as Pod A: the engineer shows the warning as information (no reason box), status "Submitted"; Log contact goes through at once. ACs: AC-18-13.
   Result:

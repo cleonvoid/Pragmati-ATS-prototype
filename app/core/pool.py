@@ -286,8 +286,6 @@ class PoolHit:
     pipeline_status: str = "in_pool"
     primary_shortlist_id: str | None = None
     restricted: bool = False
-    collision_age_days: int | None = None
-    needs_acknowledgement: bool = False
 
 
 def search(conn: psycopg.Connection, my_pod_id: str, skill: str = "", seniority: str = "",

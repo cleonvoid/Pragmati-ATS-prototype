@@ -46,7 +46,7 @@
 ## Edge cases
 | Case | now / later / n/a | Behaviour |
 | --- | --- | --- |
-| Bad input | now | Reason < 20 or > 500 after trim, whitespace only, missing `acknowledge`: `409 needs_acknowledgement` naming the problem, reason not echoed, form re-shown with the reason kept (POST body only) |
+| Bad input | now | Reason < 20 or > 500 after trim, whitespace only, missing `acknowledge`: `409 needs_acknowledgement` naming the problem, reason not echoed: the form is re-shown with an empty reason box (AC-18-02 wins: the reason is never in a response) |
 | Duplicates | now | Log contact again by the same pod: Q2 (lean: one acknowledgement covers that pod until another pod submits again) |
 | Two people at once | now | Pod A submits while Pod B's page is open: Pod B's un-acknowledged POST gets 409 (checked at POST time, not page time). Pod A places while Pod B acknowledges: placed wins (candidate lock, as today) |
 | Failure and retry | now | The acknowledgement row, the action and the event commit together or not at all |
