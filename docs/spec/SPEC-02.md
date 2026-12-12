@@ -129,6 +129,12 @@ SPEC-03 FR-03-05 turns Silico's `hire_handoff` on (its adapters, `NoHcmDirectory
   `tests/test_placement_lock.py::test_elsewhere_placements_nav_and_form_for_silico`). Carbon Bank's form is unchanged.
 The rows below keep their original text; this note says what changed.
 
+**Change note (Dec 12, 2026, full-app only): FR-02-07 amended by FIX-10.** Carbon Bank's offers need approval (row 12), so
+its profile no longer shows the "Record accepted offer" form: the Hire tab points to the offer flow, and the hire is
+created when an approved, sent offer is accepted (`offers.accept` → `hires.record_offer`). Decided by the tenant's
+ApprovalPort having offer steps, not by its name; Silico keeps "Record placement". Known limit KL-F10-01: the
+`POST /candidates/{id}/hires` route still accepts a Carbon Bank hire (planned fix B-61). Main is unchanged.
+
 ## Requirements
 | FR | Requirement | ← OUT |
 | --- | --- | --- |

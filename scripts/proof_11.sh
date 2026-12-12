@@ -27,7 +27,8 @@ reset
 for p in "cb cb_recruiter" "hr cb_hr_exec" "p1 cb_panelist_1" "p2 cb_panelist_2" "bm cb_branch_manager" "pa silico_pod_a" "pb silico_pod_b" "dl silico_delivery_lead"; do login $p; done
 
 echo "== 1. Offer-and-pick scheduling + double-booking prevention (AC-11-01, AC-11-02)"
-C1=$(sql "select id from candidates where tenant_id = 'carbon_bank' and confidentiality_tier = 'standard' order by id limit 1")
+# Never someone with a hire: ids are random per reset, and erasing a hired candidate is refused (409 hire_exists) by design.
+C1=$(sql "select id from candidates c where tenant_id = 'carbon_bank' and confidentiality_tier = 'standard' and not exists (select 1 from hires h where h.candidate_id = c.id) order by id limit 1")
 C2=$(sql "select id from candidates where tenant_id = 'carbon_bank' and confidentiality_tier = 'standard' order by id offset 1 limit 1")
 C3=$(sql "select id from candidates where tenant_id = 'carbon_bank' and confidentiality_tier = 'standard' order by id offset 2 limit 1")
 I1=$(curl -s -o /dev/null -D - -b "$J/cb" -d "candidate_id=$C1" -d "title=Proof Panel 1" -d "panelist_keys=panelist_1" -d "panelist_keys=panelist_2" "$BASE/interviews" | extract_id "/interviews/")

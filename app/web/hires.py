@@ -271,6 +271,9 @@ def offer_context(conn, persona: Persona, candidate_id: str, typed: dict | None 
         "blocked": blocked,
         "ui": tenant_config.hire_ui(persona.tenant_id),
         "placed": availability is not None and availability[0] == "placed",
+        # FIX-10: offers need approval here (the tenant's ApprovalPort has offer steps), so the hire comes from an approved
+        # offer and the page shows no direct form. shortcut: the POST route still accepts it (KL-F10-01); B-61 refuses it.
+        "via_offer": bool(tenant_config.adapter(persona.tenant_id, "approval").offer_steps(True)),
     }
 
 
