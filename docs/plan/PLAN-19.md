@@ -1,6 +1,6 @@
 # PLAN-19: Design system + Silico white-label
 
-**Status:** Approved (Dec 12, Hoang; combined soft-lock + Band C/D check added to C-19-003)  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
+**Status:** Building (C-19-002) — next: Migration 037 screening_advances, ceiling 036, events, erasure, guards  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
 **Spec:** [SPEC-19](../spec/SPEC-19.md) (approved Dec 12, Hoang) · **Branch:** `feat/19-design-system` (from `full-app`) · **Mode:** full workflow (STOP after PLAN, every card, and PROOF)
 **Migration:** `db/migrations/037_screening_advances.sql`. `docker-compose.yml` sets `MIGRATIONS_MAX: "036"` from C-19-002 until C-19-008 (PROOF-19), which deletes the line together with `CEILING-SHORTCUT-19`. The test DB always runs `037`.
 **Cut order (if late):** C-19-007 (guest polish) → FinOps cost rule (part of C-19-006) → payroll-lock banner (part of C-19-005). **Never cut:** C-19-004 (tokens), C-19-006 (`AI-EvidenceCard` + Silico white-label + zero-template-branching guard), C-19-002/003 (Band C/D HITL guardrail).
@@ -40,7 +40,7 @@
 ## Cards
 | Card | Job | ACs | Done-check | Status | Model |
 | --- | --- | --- | --- | --- | --- |
-| [C-19-001](cards/C-19-001.md) | Acceptance tests from SPEC-19 (fail first), incl. Pool→Shortlist bypass test & zero-template-branching test | all | `tests/test_design_system.py` runs and fails for the right reasons; existing suite untouched | todo | opus |
+| [C-19-001](cards/C-19-001.md) | Acceptance tests from SPEC-19 (fail first), incl. Pool→Shortlist bypass test & zero-template-branching test | all | `tests/test_design_system.py` runs and fails for the right reasons; existing suite untouched | done | opus |
 | [C-19-002](cards/C-19-002.md) | Migration 037 (`screening_advances`, FORCE RLS, grants), ceiling 036, events allowlist, erasure, PII scan, guard tests | AC-19-09 | DB / RLS / eraser / guard tests & `test_zz_no_pii_in_events.py` pass; full suite `0 failed` apart from unbuilt ACs | todo | opus |
 | [C-19-003](cards/C-19-003.md) | Bypass-proof Band C/D HITL check in `shortlists.add_item` + `screening.py` + `app/web/shortlists.py` + `_band_justification.html` | AC-19-07, 08, 08b | Band advance ACs + Pool bypass AC + `test_shortlists.py`, `test_soft_lock.py`, `test_lock_order.py`, `test_no_core_branching.py` pass | todo | opus |
 | [C-19-004](cards/C-19-004.md) | `tokens.css` (`--prg-*`, 14 var map), vendored `.woff2` + OFL licences, zero CDN/blur/uppercase, `tabular-nums`, `ict_time` filter | AC-19-01, 02 | `test_design_system.py` (tokens/fonts/time) passes; existing web tests pass | todo | sonnet |
