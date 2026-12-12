@@ -86,7 +86,7 @@ def test_fix05_retention_counts_a_failed_erasure_in_the_event(fresh_db, admin_co
 def test_fix05_retention_cli_prints_the_failed_count(monkeypatch, capsys):
     from app import retention as cli
 
-    counts = {"erased": 0, "skipped_hire": 0, "skipped_bench": 0, "skipped_screening": 0, "failed": 2}
+    counts = {"erased": 0, "skipped_hire": 0, "skipped_bench": 0, "skipped_screening": 0, "skipped_import": 0, "failed": 2}
     monkeypatch.setattr(cli.retention, "sweep", lambda now, dry_run=False: {"silico": counts})
     monkeypatch.setattr(sys, "argv", ["app.retention"])
     cli.main()

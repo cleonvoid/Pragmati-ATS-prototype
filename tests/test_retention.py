@@ -3,7 +3,7 @@
 The contract these tests pin for C-14-007:
 - `app.core.retention.RETENTION_DAYS_NO_CONSENT == 365`, `RETENTION_DAYS_CONSENT == 730`.
 - `app.core.retention.sweep(now: datetime, *, dry_run: bool = False) -> dict` → {tenant_id: {"erased",
-  "skipped_hire", "skipped_bench", "skipped_screening"}}: every tenant, as `system`; each due candidate through
+  "skipped_hire", "skipped_bench", "skipped_screening", "skipped_import"}}: every tenant, as `system`; each due candidate through
   `erasure.erase(trigger="retention")`. Without dry_run: one `retention_sweep` event per tenant with those counts and
   `latency_ms`. dry_run: the same counts, nothing written.
 - `python -m app.retention [--now YYYY-MM-DD] [--dry-run]` prints counts only; `python -m app.worker --now …` is refused.
@@ -98,7 +98,8 @@ def test_refused_candidates_are_skipped_and_counted(fresh_db, admin_conn):
                                "and tenant_id = 'silico' order by id desc limit 1").fetchone()
     assert event, "one retention_sweep event per tenant"
     props, trigger = event
-    assert set(props) == {"erased", "skipped_hire", "skipped_bench", "skipped_screening", "failed", "latency_ms"}  # failed: FIX-05
+    assert set(props) == {"erased", "skipped_hire", "skipped_bench", "skipped_screening", "skipped_import", "failed",
+                          "latency_ms"}  # failed: FIX-05, skipped_import: FIX-08
     assert (props["skipped_hire"], props["skipped_bench"], props["skipped_screening"]) == (1, 1, 1)
     assert trigger == "retention"
 
