@@ -2,40 +2,64 @@
    inheritance), and so does one whose Retry the worker hasn't picked up yet; a finished one has no hx-trigger, so the
    polling stops. The URL keeps the filter and sort. #}
 <div id="screening-results"{% if retrying or (not run.finished_at and not halt_text) %} hx-get="{{ poll_url }}" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
-  <p data-run="{{ run.id }}" data-finished="{{ 'yes' if run.finished_at else 'no' }}" data-done="{{ done }}">{{ done }} of {{ total }} candidates done · {{ 'finished' if run.finished_at else 'in progress' }}{% if shown.criterion %} · showing {{ run.results|length }} (criterion {{ shown.criterion }}){% endif %}</p>
+  <p class="prg-tabular" data-run="{{ run.id }}" data-finished="{{ 'yes' if run.finished_at else 'no' }}" data-done="{{ done }}">{{ done }} of {{ total }} candidates done · {{ 'finished' if run.finished_at else 'in progress' }}{% if shown.criterion %} · showing {{ run.results|length }} (criterion {{ shown.criterion }}){% endif %}</p>
   {% if halt_text %}<p data-halted="{{ run.halted_reason }}" role="alert">{{ halt_text }} Nothing more is sent for this run.</p>{% endif %}
   {% if can_retry %}
   <form method="post" action="/requisitions/{{ requisition_id }}/screenings/{{ run.id }}/retry" data-form="retry-failed">
     <button type="submit">Retry failed CVs</button>
   </form>
   {% endif %}
-  <ol>
+  <ol class="evidence-list">
     {% for r in run.results %}
-    <li data-result="{{ r.candidate_id }}" data-status="{{ r.status }}" data-reason-code="{{ r.reason_code or '' }}" data-chunks="{{ r.chunks }}"{% if r.band %} data-band="{{ r.band }}" data-score="{{ r.score }}"{% endif %}>
-      <a href="/candidates/{{ r.candidate_id }}">Candidate</a> · {{ r.text }}
-      {% if r.cache_hit %}<span data-cache-hit>cached</span>{% endif %}
-      {% if r.cost_usd %}<span data-cost>cost ${{ r.cost_usd }}</span>{% endif %}
-      {% if r.flagged_lines %}<span data-flag="instructions">possible instructions in CV</span>{% endif %}
-      {% if r.chunks > 1 %}<span>{{ r.chunks }} chunks</span>{% endif %}
-      {% if r.disagreed_reason %}
-        <span class="tag amber" data-disagreed="{{ r.disagreed_reason }}">Disagreed: {{ disagree_labels.get(r.disagreed_reason, r.disagreed_reason) }}</span>
-      {% elif r.status in ("scored", "insufficient_evidence") %}
-        <form method="post" action="/requisitions/{{ requisition_id }}/screenings/{{ run.id }}/results/{{ r.candidate_id }}/disagree" class="inline" data-form="disagree-score">
-          <select name="reason" aria-label="Reason for disagreeing" required>
-            {% for code, label in disagree_reasons %}<option value="{{ code }}">{{ label }}</option>{% endfor %}
-          </select>
-          <button type="submit">Disagree with this score</button>
-        </form>
-      {% endif %}
-      {% if r.per_criterion %}
-      <ol>
-        {% for c in r.per_criterion %}
-        <li data-criterion="{{ loop.index }}" data-criterion-score="{{ c.score }}">{{ run.criteria[loop.index0] }}: {% if c.quotes %}{{ c.score }}{% else %}Insufficient evidence{% endif %}
-          {% for q in c.quotes %}<blockquote>{{ q }}</blockquote>{% endfor %}
-        </li>
-        {% endfor %}
-      </ol>
-      {% endif %}
+    <li class="ai-evidence-card" data-result="{{ r.candidate_id }}" data-status="{{ r.status }}" data-reason-code="{{ r.reason_code or '' }}" data-chunks="{{ r.chunks }}"{% if r.band %} data-band="{{ r.band }}" data-score="{{ r.score }}"{% endif %}>
+      <div class="ai-card-head">
+        <div class="ai-card-title">
+          <a href="/candidates/{{ r.candidate_id }}">Candidate</a>
+          {% if r.band_key %}
+            <span class="band-badge band-{{ r.band_key | lower }} prg-tabular">{% if r.band %}Band {{ r.band }} · {% endif %}{{ r.band_label }}</span>
+          {% endif %}
+          <span class="muted prg-tabular">{{ r.text }}</span>
+        </div>
+        <div class="ai-card-meta">
+          <span class="cv-ingest-badge prg-tabular" data-cv-ingest-badge>Parsed: {{ "{:,}".format(r.cv_chars or 0) }} chars{% if r.chunks > 1 %} · {{ r.chunks }} chunks{% endif %}</span>
+          {% if r.cache_hit %}<span class="tag" data-cache-hit>cached</span>{% endif %}
+          {% if show_cost and r.cost_usd %}<span class="tag prg-tabular" data-cost>cost ${{ r.cost_usd }}</span>{% endif %}
+          {% if r.flagged_lines %}<span class="tag amber" data-flag="instructions">possible instructions in CV</span>{% endif %}
+        </div>
+      </div>
+      <div class="ai-card-body">
+        {% if r.per_criterion %}
+        <ol class="evidence-criteria">
+          {% for c in r.per_criterion %}
+          <li data-criterion="{{ loop.index }}" data-criterion-score="{{ c.score }}">
+            <span class="evidence-claim">{{ run.criteria[loop.index0] }}</span>:
+            <span class="prg-tabular">{% if c.quotes %}{{ c.score }}{% else %}Insufficient evidence{% endif %}</span>
+            {% for q in c.quotes %}<blockquote class="evidence-quote">{{ q }}</blockquote>{% endfor %}
+          </li>
+          {% endfor %}
+        </ol>
+        {% endif %}
+        {% if r.missing_criteria %}
+        <div class="missing-signals" data-missing-signals>
+          <strong>Missing signals</strong>: {{ r.missing_criteria | join("; ") }}
+        </div>
+        {% endif %}
+        <div class="ai-card-actions">
+          {% if r.status in ("scored", "insufficient_evidence") %}
+            <a href="/shortlists?add={{ r.candidate_id }}&amp;run_id={{ run.id }}" class="btn" data-advance-link>Add to shortlist</a>
+          {% endif %}
+          {% if r.disagreed_reason %}
+            <span class="tag amber" data-disagreed="{{ r.disagreed_reason }}">Disagreed: {{ disagree_labels.get(r.disagreed_reason, r.disagreed_reason) }}</span>
+          {% elif r.status in ("scored", "insufficient_evidence") %}
+            <form method="post" action="/requisitions/{{ requisition_id }}/screenings/{{ run.id }}/results/{{ r.candidate_id }}/disagree" class="inline" data-form="disagree-score">
+              <select name="reason" aria-label="Reason for disagreeing" required>
+                {% for code, label in disagree_reasons %}<option value="{{ code }}">{{ label }}</option>{% endfor %}
+              </select>
+              <button type="submit">Disagree with this score</button>
+            </form>
+          {% endif %}
+        </div>
+      </div>
     </li>
     {% endfor %}
   </ol>

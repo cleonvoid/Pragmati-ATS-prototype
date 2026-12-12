@@ -1,7 +1,8 @@
 {% extends "base.html" %}
-{% block title %}Pool · Pragmati ATS{% endblock %}
+{% block title %}{{ tenant_theme(persona).terms.bench }} · {{ tenant_theme(persona).brand_name }}{% endblock %}
 {% block content %}
-  <h1>Pool</h1>
+  {% set theme = tenant_theme(persona) %}
+  <h1>{{ theme.terms.bench }}</h1>
   {# Row 06: plain server-rendered markup, no hx-*: it is read once, when the page loads. #}
   {% if withdrawn_count %}
     <p class="callout amber" data-withdrawn-banner data-count="{{ withdrawn_count }}">{{ withdrawn_count }} of your pod's submittals were withdrawn in the last {{ withdrawn_days }} days → <a href="/pool/withdrawn">view</a></p>

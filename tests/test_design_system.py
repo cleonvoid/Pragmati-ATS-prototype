@@ -602,13 +602,15 @@ def test_templates_no_tenant_name_branching():
     assert bad == [], f"Templates must read tenant config, never branch on tenant name: {bad}"
 
 
-def test_finops_silico_recruiter_sees_zero_cost_pills_while_cb_keeps_cost(fresh_db, client):
-    """AC-19-14: Silico recruiter screening pages render 0 data-cost pills; Carbon Bank keeps cost display."""
+def test_finops_silico_recruiter_sees_zero_cost_pills_while_cb_keeps_cost(fresh_db, client, admin_conn):
+    """AC-19-14: Silico recruiter screening pages render 0 data-cost pills even with non-zero cost; Carbon Bank keeps cost display."""
     si_rid, si_run, _ = _screening_run_with_bands(client, "silico_pod_a", "silico")
+    admin_conn.execute("update screening_results set cost_usd = 0.0025 where run_id = %s", (si_run,))
     si_page = run_page(client, si_rid, si_run).text
     assert "data-cost" not in si_page, "Silico recruiter must never see data-cost pills"
 
     cb_rid, cb_run, _ = _screening_run_with_bands(client, "cb_recruiter", "carbon_bank")
+    admin_conn.execute("update screening_results set cost_usd = 0.0025 where run_id = %s", (cb_run,))
     cb_page = run_page(client, cb_rid, cb_run).text
     assert "data-cost" in cb_page, "Carbon Bank screening page must retain cost display"
 

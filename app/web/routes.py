@@ -13,7 +13,7 @@ from fastapi.templating import Jinja2Templates
 from markupsafe import Markup
 
 from app import settings
-from app.config.tenants import PERSONAS, TENANTS, approver_db_role, locks_candidate, panelist_db_role
+from app.config.tenants import PERSONAS, TENANTS, approver_db_role, locks_candidate, panelist_db_role, ui_theme
 from app.core import hires, pool
 from app.core.events import redact_for_viewer
 from app.db.session import approver_tx, panelist_tx, tenant_tx
@@ -80,6 +80,7 @@ def system_banners(persona: Persona | None) -> list[dict]:
 
 
 templates.env.globals["system_banners"] = system_banners
+templates.env.globals["tenant_theme"] = lambda persona: ui_theme(persona.tenant_id if persona else None)
 
 
 # Row 14 (FR-14-16): a persona with no pod (the Delivery lead) may not take any pod action. Every write route is a pod

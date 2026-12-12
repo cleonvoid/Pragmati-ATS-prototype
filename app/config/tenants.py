@@ -68,6 +68,22 @@ TENANTS = {
         "ai_switch_role": "hr_exec",
         "ai_switch_label": "the HR exec",
         "payroll_lock_banner": True,  # row 19 (FR-19-04): DB-only banner when a held hire exists
+        "ui_theme": {
+            "data_tenant": "",
+            "brand_name": "Pragmati ATS",
+            "guest_brand": "Candidate review",
+            "shell_layout": "left_rail",
+            "show_recruiter_cost": True,
+            "terms": {
+                "requisition": "Requisition",
+                "requisitions": "Requisitions",
+                "pod": "Pod",
+                "pods": "Pods",
+                "bench": "Pool",
+                "hiring_manager": "Hiring manager",
+                "downstream_sync": "PeopleCore",
+            },
+        },
         # Row 17 (FR-17-11): one-click shortlist sharing wording.
         "share_ui": {"button": "Share with hiring manager", "default_label": "Hiring manager"},
         "handoff_system_name": "PeopleCore",  # what messages call the client's system; the core never names it
@@ -120,6 +136,22 @@ TENANTS = {
         "ai_switch_role": "delivery_lead",
         "ai_switch_label": "the Delivery lead",
         "payroll_lock_banner": False,
+        "ui_theme": {
+            "data_tenant": "silico",
+            "brand_name": "Silico Talent Platform",
+            "guest_brand": "Silico",
+            "shell_layout": "top_nav",
+            "show_recruiter_cost": False,
+            "terms": {
+                "requisition": "Pod Demand",
+                "requisitions": "Pod Demands",
+                "pod": "Client Pod",
+                "pods": "Client Pods",
+                "bench": "Internal Bench (Rolling Off)",
+                "hiring_manager": "Client reviewer",
+                "downstream_sync": "Bench ERP",
+            },
+        },
         "share_ui": {"button": "Share with client", "default_label": "Client reviewer"},
         "handoff_system_name": "Bench ERP",
         "held_message": "Waiting for the Bench ERP to accept hand-offs again",
@@ -167,6 +199,13 @@ PANELIST_DB_ROLES = {"panelist_1": "pragmati_panelist_1", "panelist_2": "pragmat
 def panelist_db_role(role: str) -> str | None:
     """The login role a panelist persona connects as, or None for a role that isn't a panelist."""
     return PANELIST_DB_ROLES.get(role)
+
+
+def ui_theme(tenant_id: str | None) -> dict:
+    """Row 19 (FR-19-08, 09, 10): design system & white-label theme config (zero tenant branching in templates)."""
+    if tenant_id and tenant_id in TENANTS:
+        return TENANTS[tenant_id]["ui_theme"]
+    return TENANTS["carbon_bank"]["ui_theme"]
 
 
 def interview_ui(tenant_id: str) -> dict:
