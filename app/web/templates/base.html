@@ -129,7 +129,7 @@
       <summary aria-label="FDE Inspector: show or hide">FDE Inspector</summary>
       {% include "_inspector.html" %}
       <div id="event-console" hx-get="/events/recent" hx-trigger="load, every 2s" hx-include="#console-all">
-        <p class="muted">Loading events…</p>
+        <p class="muted">No events yet. They appear here as you click.</p>
       </div>
     </details>
     <script>
@@ -148,7 +148,7 @@
     <details class="console" open>
       <summary>Events</summary>
       <div id="event-console" hx-get="/events/recent" hx-trigger="load, every 2s" hx-include="#console-all">
-        <p class="muted">Loading events…</p>
+        <p class="muted">No events yet. They appear here as you click.</p>
       </div>
     </details>
   {% endif %}
