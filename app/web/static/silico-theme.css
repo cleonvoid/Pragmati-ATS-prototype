@@ -91,28 +91,14 @@ html[data-tenant="silico"] .topbar-nav a[aria-current="page"] {
   font-weight: 600;
 }
 
-html[data-tenant="silico"] .topbar-who select {
+html[data-tenant="silico"] .persona-menu > summary {
   background: #27272A;
   color: #FAFAFA;
   border-color: #3F3F46;
 }
 
-html[data-tenant="silico"] .topbar-who .btn {
-  background: #27272A;
-  color: #FAFAFA;
-  border-color: #3F3F46;
-}
-
-html[data-tenant="silico"] .topbar-who .btn:hover {
+html[data-tenant="silico"] .persona-menu > summary:hover {
   background: #3F3F46;
-}
-
-html[data-tenant="silico"] .topbar-signout button {
-  color: var(--silico-nav-muted);
-}
-
-html[data-tenant="silico"] .topbar-signout button:hover {
-  color: #FFFFFF;
 }
 
 html[data-tenant="silico"] .shell.shell-top-nav {
@@ -132,4 +118,40 @@ html[data-tenant="silico"] .guest-header {
 
 html[data-tenant="silico"] .guest-brand {
   color: #FFFFFF;
+}
+
+/* Silico page titles: Plus Jakarta Sans display, as in the SIL-DS preview */
+html[data-tenant="silico"] .page-head h1 {
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+html[data-tenant="silico"] .page-head {
+  padding: 16px;
+}
+
+html[data-tenant="silico"] .brand-name small {
+  color: var(--silico-nav-muted);
+}
+
+/* Cards: 12 px radius and a soft shadow, as in the SIL-DS preview */
+html[data-tenant="silico"] .page-head,
+html[data-tenant="silico"] .card,
+html[data-tenant="silico"] .table-card,
+html[data-tenant="silico"] .search-bar,
+html[data-tenant="silico"] .ai-evidence-card {
+  border-radius: var(--prg-radius-lg);
+  box-shadow: var(--prg-shadow-sm);
+}
+
+/* Client guest strip: blue tint instead of the neutral amber */
+html[data-tenant="silico"] .guest-compliance {
+  background: var(--prg-brand-soft);
+  border-bottom-color: var(--prg-brand-border);
+  color: #1E3A8A;
+}
+
+html[data-tenant="silico"] .guest-compliance .ico {
+  color: var(--prg-brand);
 }

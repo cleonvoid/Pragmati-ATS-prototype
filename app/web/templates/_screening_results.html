@@ -9,33 +9,54 @@
     <button type="submit">Retry failed CVs</button>
   </form>
   {% endif %}
+  {% if run.results %}
+  {# Split layout (PRG-DS preview "Live Workbench"): table left, every card right; a row is a plain in-page link to its
+     card. The data-* hooks stay on the cards only: the proofs count them once per result. #}
+  <div class="run-split">
+  <section class="table-card">
+    <div class="table-card-head"><span>Evaluated candidates</span><span class="mono prg-tabular">{{ done }} / {{ total }} · masked text only</span></div>
+    <table class="run-table">
+      <tr><th>Candidate</th><th>AI confidence band</th><th>CV extraction</th><th>Status</th></tr>
+      {% for r in run.results %}
+      <tr>
+        <td><a href="#ev-{{ r.candidate_id }}">Candidate {{ loop.index }}</a></td>
+        <td>{% if r.band_key %}<span class="band-badge band-{{ r.band_key | lower }} prg-tabular">{% if r.band %}{{ r.score }} · {% endif %}{{ r.band_label }}</span>{% else %}<span class="muted">–</span>{% endif %}</td>
+        <td><span class="cv-ingest-badge prg-tabular">{{ "{:,}".format(r.cv_chars or 0) }} chars{% if r.chunks > 1 %} · {{ r.chunks }} chunks{% endif %}</span></td>
+        <td class="muted">{{ r.status | replace("_", " ") }}</td>
+      </tr>
+      {% endfor %}
+    </table>
+  </section>
   <ol class="evidence-list">
     {% for r in run.results %}
-    <li class="ai-evidence-card" data-result="{{ r.candidate_id }}" data-status="{{ r.status }}" data-reason-code="{{ r.reason_code or '' }}" data-chunks="{{ r.chunks }}"{% if r.band %} data-band="{{ r.band }}" data-score="{{ r.score }}"{% endif %}>
+    <li class="ai-evidence-card" id="ev-{{ r.candidate_id }}" data-result="{{ r.candidate_id }}" data-status="{{ r.status }}" data-reason-code="{{ r.reason_code or '' }}" data-chunks="{{ r.chunks }}"{% if r.band %} data-band="{{ r.band }}" data-score="{{ r.score }}"{% endif %}>
       <div class="ai-card-head">
         <div class="ai-card-title">
-          <span class="ai-card-kind">AI evidence</span>
-          <a href="/candidates/{{ r.candidate_id }}">Candidate</a>
+          <span class="ai-card-kind">AI-EvidenceCard</span>
           {% if r.band_key %}
             <span class="band-badge band-{{ r.band_key | lower }} prg-tabular">{% if r.band %}Band {{ r.band }} · {% endif %}{{ r.band_label }}</span>
           {% endif %}
-          <span class="muted prg-tabular">{{ r.text }}</span>
         </div>
         <div class="ai-card-meta">
-          <span class="cv-ingest-badge prg-tabular" data-cv-ingest-badge>Parsed: {{ "{:,}".format(r.cv_chars or 0) }} chars{% if r.chunks > 1 %} · {{ r.chunks }} chunks{% endif %}</span>
+          <span class="tag plain">PII Redacted Pre-Inference</span>
           {% if r.cache_hit %}<span class="tag" data-cache-hit>cached</span>{% endif %}
           {% if show_cost and r.cost_usd %}<span class="tag prg-tabular" data-cost>cost ${{ r.cost_usd }}</span>{% endif %}
           {% if r.flagged_lines %}<span class="tag amber" data-flag="instructions">possible instructions in CV</span>{% endif %}
         </div>
       </div>
       <div class="ai-card-body">
+        <div class="ai-card-who">
+          <div><a href="/candidates/{{ r.candidate_id }}">Candidate</a><div class="muted prg-tabular">{{ r.text }}</div></div>
+          <span class="cv-ingest-badge prg-tabular" data-cv-ingest-badge>Parsed: {{ "{:,}".format(r.cv_chars or 0) }} chars{% if r.chunks > 1 %} · {{ r.chunks }} chunks{% endif %}</span>
+        </div>
         {% if r.per_criterion %}
         <ol class="evidence-criteria">
           {% for c in r.per_criterion %}
           <li data-criterion="{{ loop.index }}" data-criterion-score="{{ c.score }}">
+            <span class="ev-label">{{ loop.index }}. Claim</span>
             <span class="evidence-claim">{{ run.criteria[loop.index0] }}</span>:
             <span class="prg-tabular">{% if c.quotes %}{{ c.score }}{% else %}Insufficient evidence{% endif %}</span>
-            {% for q in c.quotes %}<blockquote class="evidence-quote">{{ q }}</blockquote>{% endfor %}
+            {% for q in c.quotes %}<div class="evidence-excerpt"><span class="ev-label">Masked CV excerpt:</span><blockquote class="evidence-quote">{{ q }}</blockquote></div>{% endfor %}
           </li>
           {% endfor %}
         </ol>
@@ -60,8 +81,14 @@
             </form>
           {% endif %}
         </div>
+        <details class="ai-audit">
+          <summary>Audit metadata</summary>
+          <div class="prg-tabular">status: {{ r.status }}{% if r.reason_code %} · reason: {{ r.reason_code }}{% endif %} · chunks: {{ r.chunks }} · cache: {{ "hit" if r.cache_hit else "miss" }}{% if r.model_code %} · model: {{ r.model_code }}{% endif %}</div>
+        </details>
       </div>
     </li>
     {% endfor %}
   </ol>
+  </div>
+  {% endif %}
 </div>

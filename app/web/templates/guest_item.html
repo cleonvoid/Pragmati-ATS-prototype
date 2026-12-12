@@ -1,13 +1,23 @@
 {% extends "guest_base.html" %}
 {% block content %}
   {# mask()'s result only: a guest never sees raw CV text, a name or a contact. Withheld has no text to show. #}
-  <p><a href="/guest">All candidates</a></p>
-  <h1>Candidate{% if number %} {{ number }}{% endif %}</h1>
+  <div class="guest-grid">
+  <section class="card">
+    <div class="card-head card-head-id">
+      <div>
+        <div class="card-title">Candidate{% if number %} {{ number }}{% endif %} <span class="muted">(name masked)</span></div>
+        <div class="mono-note">Name, email, phone and employers: [masked]</div>
+      </div>
+      {% if masked %}<span class="cv-ingest-badge prg-tabular">{{ "{:,}".format(result.text | length) }} chars</span>{% endif %}
+    </div>
   {% if masked %}
     <div class="cv" data-mask="masked">{{ result.text }}</div>
   {% else %}
     <p data-mask="withheld">This CV couldn't be masked safely, so it isn't shown. Nothing was shared.</p>
   {% endif %}
+  </section>
+  <section class="card">
+    <div class="card-title">Reviewer decision</div>
   <form id="guest-decision-form" method="post" action="/v1/shortlists/{{ shortlist_ref }}/approve" class="guest-decision">
     <input type="hidden" name="item_id" value="{{ item_ref }}">
     <fieldset>
@@ -29,9 +39,14 @@
     </label>
     <button type="submit" class="btn primary">Send</button>
   </form>
+  </section>
+  </div>
   <div class="guest-action-bar" data-guest-action-bar>
-    <span class="muted">Review decision for Candidate{% if number %} {{ number }}{% endif %}</span>
-    <a href="#guest-decision-form" class="btn primary">Approve / Reject</a>
+    <span class="muted">Reviewer scope: <strong>Candidate{% if number %} {{ number }}{% endif %} (guest link)</strong> · read-only, masked</span>
+    <span class="guest-action-buttons">
+      <a href="/guest" class="btn">All candidates</a>
+      <a href="#guest-decision-form" class="btn primary">Approve / Reject</a>
+    </span>
   </div>
 
   {% if interviews %}

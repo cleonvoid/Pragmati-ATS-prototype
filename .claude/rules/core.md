@@ -57,3 +57,8 @@ paths:
 ## Telemetry
 - Every user action and worker step writes one `events` row (`event_name`, `ui_trigger`, `tenant_context`, `properties`, `ts`). `emit()` enforces an allowlist per event name in `app/core/events.py` (UUID ids, bounded counts, `latency_ms`, `duration_sec`, codes from fixed lists); a new event extends it there. A test searches events and stored payloads for every seeded name, email, phone (3 forms) and national ID.
 - Messages in `app/core/` are templates with a `{system}` slot filled from `handoff_system_name` / `held_message` in `tenants.py`.
+
+## Testing UI-only changes (CSS, templates, copy)
+- While iterating: run only the tests for the templates and pages you touched, plus the one or two proofs that read those pages. No full suite, no full proofs.
+- The full suite and all proofs run once, right before the merge. They also run whenever a change touches Python logic, migrations, RLS or grants, masking, erasure, locks or events.
+- PROOF-08's timing check (p95 about 51 ms against 50, B-41) is a known flake: if it fails alone and passes on a rerun, note it and move on.

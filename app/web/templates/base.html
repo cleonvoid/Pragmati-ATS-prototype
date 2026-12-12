@@ -46,13 +46,20 @@
   {% endfor %}
 </div>
 {% endmacro %}
-{% macro rls_chip() %}<span class="security-chip" data-security-chip><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4"/></svg>RLS active</span>{% endmacro %}
+{% macro rls_chip() %}<span class="security-chip" data-security-chip><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4"/></svg><span class="chip-scope">Pod-scoped · </span>RLS active</span>{% endmacro %}
 {% if top_nav %}
 <header class="topbar topbar-wide" data-topbar>
-  <a href="/" class="topbar-brand"><span class="brand-mark" aria-hidden="true">{{ theme.brand_name[0] }}</span><span class="brand-name">{{ theme.brand_name }}</span></a>
-  <div class="topbar-who">
-    <span class="topbar-who-label">Signed in as</span>
-    <form method="post" action="/login" class="persona-form">
+  <a href="/" class="topbar-brand"><span class="brand-mark" aria-hidden="true">{{ theme.brand_name[0] }}</span><span class="brand-name">{{ theme.brand_name }}<small>{{ theme.brand_tagline }}</small></span></a>
+  {% if persona %}<nav class="topbar-nav">{{ nav_links() }}</nav>{% else %}<span class="topbar-nav"></span>{% endif %}
+  <div class="topbar-right">
+    {{ rls_chip() }}
+    {# Persona menu: the picker and Sign out fold into one control so the nav fits one row at 1280 px. #}
+    <details class="persona-menu">
+      {# The role, not the persona label: a label can name the viewer's pod, and no page shows a pod name outside the picker. #}
+      <summary>{{ persona.role | replace("_", " ") | capitalize if persona else "Pick a persona" }}</summary>
+      <div class="persona-menu-panel">
+        <span class="muted">Switch persona</span>
+        <form method="post" action="/login" class="persona-form">
         <select id="persona-picker" name="persona" aria-label="Switch persona">
           {% for key, p in personas.items() %}
             <option value="{{ key }}" {% if persona and persona.key == key %}selected{% endif %}>{{ p.label }}</option>
@@ -60,11 +67,9 @@
         </select>
         <button type="submit" class="btn">Go</button>
       </form>
-  </div>
-  {% if persona %}<nav class="topbar-nav">{{ nav_links() }}</nav>{% else %}<span class="topbar-nav"></span>{% endif %}
-  <div class="topbar-right">
-    {{ rls_chip() }}
-    {% if persona %}<form method="post" action="/logout" class="topbar-signout"><button type="submit">Sign out</button></form>{% endif %}
+        {% if persona %}<form method="post" action="/logout" class="topbar-signout"><button type="submit">Sign out</button></form>{% endif %}
+      </div>
+    </details>
   </div>
 </header>
 {{ banner_slot() }}
@@ -73,7 +78,7 @@
   {% if not top_nav %}
   <aside class="side">
     <div class="rail-brand">
-      <a href="/" class="topbar-brand"><span class="brand-mark" aria-hidden="true">{{ theme.brand_name[0] }}</span><span class="brand-name">{{ theme.brand_name }}<small>Recruiting workbench</small></span></a>
+      <a href="/" class="topbar-brand"><span class="brand-mark" aria-hidden="true">{{ theme.brand_name[0] }}</span><span class="brand-name">{{ theme.brand_name }}<small>{{ theme.brand_tagline }}</small></span></a>
       <button type="button" class="rail-toggle" data-rail-toggle aria-label="Toggle navigation rail" aria-expanded="true"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM9 4v16"/></svg></button>
     </div>
     {% if persona %}

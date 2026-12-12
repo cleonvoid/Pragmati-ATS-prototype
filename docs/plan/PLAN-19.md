@@ -49,6 +49,7 @@
 | [C-19-007](cards/C-19-007.md) | Guest zero-nav shell + compliance strip + sticky action bar + Silico white-label guest branding + `.claude/rules/web.md` & guest anonymity tests | AC-19-10, 12 | `test_design_system.py` (guest) + `test_guest_links.py`, `test_guest_role.py`, `test_cv_text_paths.py` pass | done | opus |
 | [C-19-008](cards/C-19-008.md) | Remove ceiling + `CEILING-SHORTCUT-19`; `proof_19.sh` + `run_proofs.sh`; `HOW-TO.md`; full suite + all 19 proofs | AC-19-15 + all (PROOF) | Full pytest `0 failed`; `scripts/run_proofs.sh` 0 FAIL across all 19 proofs; logs clean | done | sonnet |
 | [C-19-009](cards/C-19-009.md) | Fix during PROOF: shell and cards matched to the `docs/clinic/` preview files; Band C/D `run_id` bypass closed in `screening.low_band_info` | AC-19-01, 03, 06, 08b, 11 | `test_hitl_no_bypass_with_foreign_or_unknown_run_id` fails first then passes; full suite + all proofs 0 FAIL | done | opus |
+| [C-19-010](cards/C-19-010.md) | UI matched to the `docs/clinic/` previews (side-by-side at 1440x900); Silico top nav one row at 1280 px; console right 280 px | AC-19-01, 03, 06, 10, 11, 12 | UI tests for touched pages pass; full suite and all proofs once before merge | done | sonnet |
 
 ## Trace check
 - [x] Every AC (`AC-19-01`..`AC-19-15`, including `AC-19-08b`) has at least one card.

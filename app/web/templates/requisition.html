@@ -1,10 +1,12 @@
 {% extends "base.html" %}
 {% block content %}
-  <p><a href="/requisitions">← Requisitions</a></p>
-  <h1>{{ r.title }}</h1>
-  <p class="status" data-requisition-status="{{ r.status }}">{{ r.status_label }}</p>
-  <p class="muted">Headcount {{ r.headcount }}{% if r.branch_code %} · branch {{ r.branch_code }}{% endif %}
-    · created {{ r.created_at.strftime("%d %b %Y %H:%M") }} ICT{% if r.opened_at %} · opened {{ r.opened_at.strftime("%d %b %Y %H:%M") }} ICT{% endif %}</p>
+  <header class="page-head">
+    <p><a href="/requisitions">← Requisitions</a></p>
+    <h1>{{ r.title }}</h1>
+    <p class="status" data-requisition-status="{{ r.status }}">{{ r.status_label }}</p>
+    <p class="muted">Headcount {{ r.headcount }}{% if r.branch_code %} · branch {{ r.branch_code }}{% endif %}
+      · created {{ r.created_at.strftime("%d %b %Y %H:%M") }} ICT{% if r.opened_at %} · opened {{ r.opened_at.strftime("%d %b %Y %H:%M") }} ICT{% endif %}</p>
+  </header>
   {% if error %}<p class="error" data-error {% if refused %}data-refused="{{ refused }}"{% endif %}>{{ error }}</p>{% endif %}
 
   <h2>Approval</h2>

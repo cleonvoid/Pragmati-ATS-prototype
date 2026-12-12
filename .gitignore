@@ -9,3 +9,4 @@ __pycache__/
 .env.prod
 .live_spend.json
 docs/clinic/
+docs/design-compare/

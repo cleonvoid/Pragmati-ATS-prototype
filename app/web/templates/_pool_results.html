@@ -4,8 +4,9 @@
    Never a pod name: only "your pod" and a count of other pods. The phrases stay lowercase in the HTML (the tests read
    them); .cap capitalises the first letter on screen. A pod-less persona (row 14) reads "active in N pods" and
    "contacted this week by a pod": it has no pod of its own to compare with. #}
-<p class="muted">{{ hits | length }} result{{ "" if hits | length == 1 else "s" }}{% if capped %} (showing the first {{ hits | length }}){% endif %}</p>
 {% if hits %}
+<section class="table-card">
+<div class="table-card-head"><span>Candidates</span><span class="mono prg-tabular">{{ hits | length }} result{{ "" if hits | length == 1 else "s" }}{% if capped %} (showing the first {{ hits | length }}){% endif %}</span></div>
 <table class="results">
   <tr><th>Name</th><th>Status</th><th>Availability</th><th>Skills</th><th>Pods</th><th>Next action</th></tr>
   {% for h in hits %}
@@ -42,6 +43,8 @@
     </tr>
   {% endfor %}
 </table>
+</section>
 {% else %}
+  <p class="muted">0 results</p>
   <p>No one matches. <a href="/pool">Reset filters</a> or <a href="/imports">import a board export</a>.</p>
 {% endif %}

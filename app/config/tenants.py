@@ -72,7 +72,9 @@ TENANTS = {
             "data_tenant": "",
             "theme_css": None,
             "brand_name": "Pragmati ATS",
+            "brand_tagline": "Recruiting workbench",
             "guest_brand": "Candidate review",
+            "guest_header": False,
             "shell_layout": "left_rail",
             "show_recruiter_cost": True,
             "terms": {
@@ -141,7 +143,9 @@ TENANTS = {
             "data_tenant": "silico",
             "theme_css": "/static/silico-theme.css",
             "brand_name": "Silico Talent Platform",
-            "guest_brand": "Silico",
+            "brand_tagline": "Standalone Pod Workbench",
+            "guest_brand": "Silico Talent Platform",
+            "guest_header": True,
             "shell_layout": "top_nav",
             "show_recruiter_cost": False,
             "terms": {

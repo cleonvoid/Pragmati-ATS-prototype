@@ -1,9 +1,11 @@
 {% extends "guest_base.html" %}
 {% block content %}
   {# Positions and this link's refs only: never a name, an internal id, a pod, the shortlist's title or a comment. #}
-  <h1>Candidates to review</h1>
+  <header class="page-head">
+    <h1>Candidates to review</h1>
+  </header>
   {% if items %}
-    <ol class="guest-items">
+    <ol class="guest-items card">
       {% for item in items %}
         <li data-item-ref="{{ item.ref }}" data-latest-decision="{{ item.decision or '' }}">
           <a href="/guest/items/{{ item.ref }}">Candidate {{ item.number }}</a>

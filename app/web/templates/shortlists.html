@@ -1,7 +1,9 @@
 {% extends "base.html" %}
 {% block content %}
-  <h1>Shortlists</h1>
-  <p class="muted" data-page-hint>Group candidates for a hiring manager or client and share masked CVs through expiring review links.</p>
+  <header class="page-head">
+    <h1>Shortlists</h1>
+    <p class="muted" data-page-hint>Group candidates for a hiring manager or client and share masked CVs through expiring review links.</p>
+  </header>
   {% if add %}<p class="muted" data-adding="{{ add }}">Pick the shortlist to add this candidate to.</p>{% endif %}
   {% if error %}<p class="error" data-error>{{ error }}</p>{% endif %}
   {% if add and shortlists %}
