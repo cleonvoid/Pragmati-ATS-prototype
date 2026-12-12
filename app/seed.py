@@ -7,6 +7,9 @@
                                  clear only the hand-off data (hires, their outbox rows, the PeopleCore simulator's
                                  received hires), set the payroll lock back to auto and restore the 3 seeded hires;
                                  imports, notes and events stay, so it is safe between clinic participants
+    python -m app.seed --demo-pack [--start-runs]
+                                 add the demo cases pack (fixtures/demo/demo_pack.json) to a seeded DB, once; with
+                                 --start-runs (hosted demo only) also start one screening run per tenant, as Start does
 
 All data comes from fixtures/seed/*.json, written by scripts/make_fixtures.py. Every value is fake.
 The seed connects as the postgres superuser: it writes both tenants' rows and the simulator
@@ -27,6 +30,11 @@ from app.core.identity import normalize_email, normalize_phone
 from app.db import migrate
 
 SEED_DIR = Path(__file__).resolve().parent.parent / "fixtures" / "seed"
+DEMO_PACK = SEED_DIR.parent / "demo" / "demo_pack.json"
+PACK_MARKER = "demo-pack:"
+PACK_SKILLS = {"carbon_bank": "Corporate Lending", "silico": "Spring Boot"}
+PACK_TITLES = {"carbon_bank": "Corporate Credit Director", "silico": "Principal Java Architect"}
+PACK_RECRUITERS = {"carbon_bank": ("cb_recruiter", "cb-ta"), "silico": ("silico_pod_a", "pod-a")}
 
 POD_NOTES = [
     ("carbon_bank", "cb-ta", "CONFIDENTIAL CB Talent: exec offer band for the Treasury head is under review, do not share."),
@@ -191,23 +199,24 @@ def seed_requisitions(conn) -> None:
     if conn.execute("select to_regclass('requisitions')").fetchone()[0] is None:
         return  # under the migration ceiling (013 not applied yet)
 
-    def as_role(role, app_role):
-        conn.execute(f"set local role {role}")
-        conn.execute("select set_config('app.tenant_id', 'carbon_bank', true)")
-        conn.execute("select set_config('app.pod_id', 'cb-ta', true)")
-        conn.execute("select set_config('app.role', %s, true)", (app_role,))
-
     for title, headcount, branch, approved in SEED_REQUISITIONS:
-        as_role("pragmati_app", "recruiter")
+        as_role(conn, "pragmati_app", "recruiter")
         rid = conn.execute(
             "insert into requisitions (tenant_id, pod_id, title, headcount, branch_code, source, status)"
             " values ('carbon_bank', 'cb-ta', %s, %s, %s, 'app', 'pending_approval') returning id", (title, headcount, branch),
         ).fetchone()[0]
         for step in approved:
-            as_role(APPROVER_LOGINS[step], step)
+            as_role(conn, APPROVER_LOGINS[step], step)
             conn.execute("insert into requisition_decisions (tenant_id, pod_id, requisition_id, step, decision)"
                          " values ('carbon_bank', 'cb-ta', %s, %s, 'approve')", (rid, step))
     conn.execute("reset role")
+
+
+def as_role(conn, role, app_role, tenant="carbon_bank", pod="cb-ta"):
+    """Act as a real DB role with a tenant context, for the rest of the transaction (until `reset role`)."""
+    conn.execute(f"set local role {role}")
+    conn.execute("select set_config('app.tenant_id', %s, true), set_config('app.pod_id', %s, true), "
+                 "set_config('app.role', %s, true)", (tenant, pod, app_role))
 
 
 def seed_pod_notes(conn) -> None:
@@ -281,8 +290,132 @@ def reset_hires() -> None:
           f"lock set to auto; fault plan cleared; {len(data['hires'])} seeded hires restored; demo_reset event written")
 
 
+def _check_pack(data: dict) -> None:
+    """Refuse a malformed pack before writing anything: every key the loader reads, the selection skill on some case per
+    tenant, and no hand-written result (score, band, quote) anywhere."""
+    def keys(v):
+        if isinstance(v, dict):
+            for k, x in v.items():
+                yield k.lower()
+                yield from keys(x)
+        elif isinstance(v, list):
+            for x in v:
+                yield from keys(x)
+    bad = set(keys(data)) & {"score", "scores", "band", "bands", "quote", "quotes", "per_criterion", "result", "results"}
+    if bad:
+        raise SystemExit(f"demo pack: refused, the file holds result keys {sorted(bad)}")
+    try:
+        for tenant, skill in PACK_SKILLS.items():
+            req, people = data[tenant]["requisition"], data[tenant]["candidates"]
+            assert req["title"] == PACK_TITLES[tenant] and req["criteria"]
+            for p in people:
+                assert {"case", "name", "email", "phone", "skills", "seniority", "cv"} <= set(p)
+            assert any(skill in p["skills"] for p in people)
+        for s in data["silico"].get("submittals", []):
+            assert {"case", "pod_id", "contacted_days_ago"} <= set(s)
+    except (AssertionError, KeyError, TypeError):
+        raise SystemExit("demo pack: refused, fixtures/demo/demo_pack.json is malformed (rebuild it with "
+                         "scripts/build_demo_pack.py)") from None
+
+
+def _insert_pack(conn, data: dict) -> dict:
+    """Candidates and sources as superuser; requisitions through the real roles; submittals. One transaction (the caller's)."""
+    ids = {}
+    for tenant in PACK_SKILLS:
+        for p in data[tenant]["candidates"]:
+            ids[p["case"]] = insert_candidate(conn, tenant, p, seniority=p["seniority"])
+            insert_source(conn, tenant, ids[p["case"]], "seed", p, external_ref=PACK_MARKER + p["case"])
+    submittals = data["silico"].get("submittals", [])
+    for s in submittals:
+        conn.execute("insert into submittals (tenant_id, candidate_id, pod_id, status, contacted_at)"
+                     " values ('silico', %s, %s, 'active', now() - make_interval(days => %s))",
+                     (ids[s["case"]], s["pod_id"], s["contacted_days_ago"]))
+
+    # Carbon Bank: created by the app role, approved by branch then hq_risk (the trigger opens it), criteria by the app.
+    cb = data["carbon_bank"]["requisition"]
+    as_role(conn, "pragmati_app", "recruiter")
+    rid = conn.execute(
+        "insert into requisitions (tenant_id, pod_id, title, headcount, branch_code, source, status)"
+        " values ('carbon_bank', 'cb-ta', %s, %s, %s, 'app', 'pending_approval') returning id",
+        (cb["title"], cb.get("headcount", 1), cb["branch_code"])).fetchone()[0]
+    for step in ("branch", "hq_risk"):
+        as_role(conn, APPROVER_LOGINS[step], step)
+        conn.execute("insert into requisition_decisions (tenant_id, pod_id, requisition_id, step, decision)"
+                     " values ('carbon_bank', 'cb-ta', %s, %s, 'approve')", (rid, step))
+    conn.execute("update requisitions set status = 'open', opened_at = clock_timestamp() where id = %s", (rid,))  # as decide() does
+    as_role(conn, "pragmati_app", "recruiter")
+    conn.execute("update requisitions set criteria = %s where id = %s", (cb["criteria"], rid))
+    conn.execute("reset role")
+
+    # Silico: open from the start, as open_from_seat writes an ERP seat.
+    si = data["silico"]["requisition"]
+    conn.execute(
+        "insert into requisitions (tenant_id, pod_id, title, headcount, source, external_ref, status, opened_at, criteria)"
+        " values ('silico', %s, %s, %s, 'erp', %s, 'open', clock_timestamp(), %s)",
+        (si["pod_id"], si["title"], si.get("headcount", 1), PACK_MARKER + "si-req", si["criteria"]))
+    return {tenant: {"candidates": len(data[tenant]["candidates"]), "requisitions": 1,
+                     "submittals": len(data[tenant].get("submittals", []))} for tenant in PACK_SKILLS}
+
+
+def _start_pack_runs() -> None:
+    """One run per tenant through the same plan_run + start_run the Start button calls, as a recruiter (app role)."""
+    from app.adapters import scoring
+    from app.core import screening
+    from app.db.session import tenant_tx
+    from app.web.auth import Persona
+
+    scorer = scoring.select()
+    for tenant, (key, pod) in PACK_RECRUITERS.items():
+        with tenant_tx(Persona(key, tenant, pod, "recruiter")) as conn:
+            rid = conn.execute("select id::text from requisitions where title = %s and status = 'open'",
+                               (PACK_TITLES[tenant],)).fetchone()
+            try:  # caught inside the transaction, so the refusal's event is committed
+                plan = screening.plan_run(conn, rid[0], scorer, skill=PACK_SKILLS[tenant]) if rid else None
+            except screening.Refused as exc:
+                refused = exc.code
+            else:
+                refused = None if plan else "requisition_not_found"
+                if plan:
+                    screening.start_run(conn, plan, scorer)
+        if refused:
+            raise SystemExit(f"demo pack: {tenant} run refused ({refused})")
+        print(f"demo pack: {tenant} run started ({len(plan.candidate_ids)} candidates, {scorer.model_code})")
+
+
+def load_demo_pack(start_runs: bool = False) -> dict:
+    """Load fixtures/demo/demo_pack.json into a seeded DB, all or nothing, once (marker: a `demo-pack:` source row).
+    Never called by run(): the plain seed, --reset and init stay pack-free. Messages carry counts and codes only."""
+    data = json.loads(DEMO_PACK.read_text(encoding="utf-8"))
+    _check_pack(data)
+    with psycopg.connect(settings.admin_dsn()) as conn:
+        if not conn.execute("select exists (select 1 from candidates)").fetchone()[0]:
+            raise SystemExit("demo pack: refused, the database has no seed (run python -m app.seed first)")
+        if conn.execute("select exists (select 1 from candidate_sources where external_ref like %s)",
+                        (PACK_MARKER + "%",)).fetchone()[0]:
+            print("demo pack: already loaded, nothing changed")
+            return {"status": "already_loaded"}
+        try:
+            with conn.transaction():
+                per_tenant = _insert_pack(conn, data)
+                for tenant, tenant_counts in per_tenant.items():  # one event per tenant, only its own counts
+                    conn.execute("select set_config('app.tenant_id', %s, true), set_config('app.pod_id', '', true), "
+                                 "set_config('app.role', 'admin', true)", (tenant,))
+                    emit(conn, "demo_pack_loaded", "seed_demo_pack", tenant_counts)
+        except psycopg.Error as exc:  # no value from the row: the class and the constraint only
+            raise SystemExit(f"demo pack: not loaded, rolled back ({type(exc).__name__}"
+                             f"{', ' + exc.diag.constraint_name if exc.diag.constraint_name else ''})") from None
+    counts = {k: sum(c[k] for c in per_tenant.values()) for k in ("candidates", "requisitions", "submittals")}
+    print(f"demo pack: loaded {counts['candidates']} candidates, {counts['requisitions']} requisitions, "
+          f"{counts['submittals']} submittals")
+    if start_runs:
+        _start_pack_runs()
+    return {"status": "loaded", **counts}
+
+
 if __name__ == "__main__":
     if "--reset-hires" in sys.argv[1:]:
         reset_hires()
+    elif "--demo-pack" in sys.argv[1:]:
+        load_demo_pack(start_runs="--start-runs" in sys.argv[1:])
     else:
         run(reset="--reset" in sys.argv[1:])

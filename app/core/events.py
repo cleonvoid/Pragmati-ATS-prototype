@@ -208,6 +208,7 @@ ALLOWED = {
     "hire_retried": {"hire_id": ID, "outbox_id": ID},
     "hire_cancelled": {"hire_id": ID},
     "demo_reset": {"hires": COUNT, "outbox_rows": COUNT, "workers": COUNT},  # `seed --reset-hires`: counts only
+    "demo_pack_loaded": {"candidates": COUNT, "requisitions": COUNT, "submittals": COUNT},  # `seed --demo-pack`: counts only
     "bench_rolloff_received": {"candidate_id": ID, "outbox_id": ID, "reason": REASON, "latency_ms": LATENCY_MS},
     "rolloff_failed": {"erp_id": EXTERNAL_REF, "outbox_id": ID, "reason": REASON},  # the roll-off's outbox row is dead
     "rolloff_requeued": {"erp_id": EXTERNAL_REF, "outbox_id": ID},  # a Resend brought that dead row back to pending

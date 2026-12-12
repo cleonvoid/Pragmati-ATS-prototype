@@ -31,6 +31,7 @@ import psycopg
 import pytest
 
 import pii_scan
+from test_placement_lock import main_of
 from conftest import (CB_SEED, SILICO_SEED, admin_dsn, events_named, log_contact, login, page_results, reset_database,
                       run_page, run_results, run_worker, start_run)
 
@@ -77,6 +78,15 @@ def requisition_id(admin, tenant: str, title: str) -> str:
 
 def count(admin, sql: str, *args) -> int:
     return admin.execute(sql, args).fetchone()[0]
+
+
+def pack_events(admin) -> dict[str, list[dict]]:
+    """demo_pack_loaded properties by the tenant each event was written under, oldest first."""
+    out: dict[str, list[dict]] = {}
+    for tenant, props in admin.execute("select tenant_id, properties from events where event_name = 'demo_pack_loaded'"
+                                       " order by id").fetchall():
+        out.setdefault(tenant, []).append(props)
+    return out
 
 
 def marker_rows(admin) -> int:
@@ -232,8 +242,16 @@ def test_demo_pack_loads_once_with_no_runs(pack, admin):
     for table in ("screening_runs", "screening_results", "scoring_cache"):
         assert count(admin, f"select count(*) from {table}") == 0, table
     assert count(admin, "select spent_usd + reserved_usd from scoring_ledger where id = 1") == 0
-    assert len(events_named(admin, "demo_pack_loaded")) == 1
-    assert events_named(admin, "demo_pack_loaded")[0] == {"candidates": 11, "requisitions": 2, "submittals": 2}
+    assert pack_events(admin) == {"carbon_bank": [{"candidates": 5, "requisitions": 1, "submittals": 0}],
+                                  "silico": [{"candidates": 6, "requisitions": 1, "submittals": 2}]}, "one per tenant, own counts"
+    for tenant, props in pack_events(admin).items():  # no event carries another tenant's counts
+        own = {"candidates": count(admin, "select count(*) from candidate_sources where tenant_id = %s and external_ref like %s",
+                                   tenant, "demo-pack:%"),
+               "requisitions": count(admin, "select count(*) from requisitions where tenant_id = %s and title = %s",
+                                     tenant, {"carbon_bank": CB_TITLE, "silico": SI_TITLE}[tenant]),
+               "submittals": count(admin, "select count(*) from submittals s join candidate_sources c using (candidate_id)"
+                                          " where s.tenant_id = %s and c.external_ref like %s", tenant, "demo-pack:%")}
+        assert props == [own], tenant
 
 
 def test_demo_pack_second_load_changes_nothing(pack, admin):
@@ -243,7 +261,7 @@ def test_demo_pack_second_load_changes_nothing(pack, admin):
     assert again["status"] == "already_loaded"
     after = (marker_rows(admin), count(admin, "select count(*) from candidates"), count(admin, "select count(*) from requisitions"),
              count(admin, "select count(*) from submittals"))
-    assert after == before and len(events_named(admin, "demo_pack_loaded")) == 1
+    assert after == before and {t: len(e) for t, e in pack_events(admin).items()} == {"carbon_bank": 1, "silico": 1}
 
 
 def test_demo_pack_refuses_an_empty_database(fresh_db, request, admin):
@@ -326,7 +344,7 @@ def test_demo_pack_go_engineer_soft_lock(pack, client, admin):
     login(client, "silico_pod_c")
     r = log_contact(client, cid)
     assert r.status_code == 409 and 'data-code="needs_acknowledgement"' in r.text
-    page = client.get(f"/candidates/{cid}").text
+    page = main_of(client.get(f"/candidates/{cid}").text)  # <main> only: the header's persona picker lists every pod
     for leak in ("pod-a", "pod-b", "Pod A", "Pod B"):
         assert leak not in r.text and leak not in page, leak
 
