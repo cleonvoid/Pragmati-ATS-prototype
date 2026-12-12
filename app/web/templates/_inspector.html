@@ -3,7 +3,7 @@
 <div class="inspector-body">
   {% if insp.ai %}{% with ai = insp.ai %}{% include "_inspector_ai.html" %}{% endwith %}{% endif %}
   {% if insp.spend %}
-  <div id="inspector-spend" class="inspector-spend prg-tabular" data-inspector-spend data-spent-usd="{{ insp.spend.spent_usd }}" data-reserved-usd="{{ insp.spend.reserved_usd }}" data-cap-usd="{{ insp.spend.cap_usd }}">
+  <div id="inspector-spend" class="inspector-spend prg-tabular" data-spend-ledger data-spent-usd="{{ insp.spend.spent_usd }}" data-reserved-usd="{{ insp.spend.reserved_usd }}" data-cap-usd="{{ insp.spend.cap_usd }}">
     <div class="inspector-spend-title">AI Spend Ledger</div>
     <div>Spent: <strong>${{ insp.spend.spent_usd }}</strong> / ${{ insp.spend.cap_usd }} ({{ insp.spend.pct }}%)</div>
     <div class="muted">Reserved: ${{ insp.spend.reserved_usd }} · Remaining: ${{ insp.spend.remaining_usd }}</div>

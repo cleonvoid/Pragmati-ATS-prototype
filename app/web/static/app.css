@@ -557,10 +557,13 @@ span.cap { display: inline-block; }
 .review-row details.fix form { margin: 8px 0 4px; }
 
 /* ---------- Top-nav layout (row 19, FR-19-08: Silico white-label). Colours live in silico-theme.css. ---------- */
-.topbar-wide { justify-content: flex-start; gap: 12px; padding: 0 12px; }
+.topbar-wide { justify-content: flex-start; gap: 10px; padding: 0 12px; }
 .topbar-wide .brand-name { font-size: 14px; }
-.topbar-nav { display: flex; align-items: center; gap: 0; flex: 1; min-width: 0; margin-right: 8px; }
-.topbar-nav a { display: inline-flex; align-items: center; height: 32px; padding: 0 8px; white-space: nowrap; font-size: 13px; }
+.topbar-wide .topbar-right { gap: 6px; }
+.topbar-wide .spend-pill, .topbar-wide .guardrails-pill { padding: 2px 8px; font-size: 11.5px; }
+.topbar-nav { display: flex; align-items: center; gap: 0; flex: 1; min-width: 0; margin-right: 4px; overflow-x: auto; scrollbar-width: none; }
+.topbar-nav::-webkit-scrollbar { display: none; }
+.topbar-nav a { display: inline-flex; align-items: center; height: 32px; padding: 0 8px; white-space: nowrap; font-size: 13px; flex-shrink: 0; }
 @media (max-width: 1439px) { .topbar-wide .brand-name small, .topbar-wide .chip-scope { display: none; } }
 @media (max-width: 1365px) { .topbar-nav a { padding: 0 7px; } .topbar-wide { gap: 10px; } }
 @media (max-width: 1279px) { .topbar-wide .brand-name { display: none; } }

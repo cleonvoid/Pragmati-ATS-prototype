@@ -45,7 +45,7 @@ def test_inspector_off_page_chrome_unchanged(seeded_db, client, monkeypatch, per
     for path in PAGES:
         outside = chrome(client.get(path).text)
         # Row 19 + Row 21 add the workbench shell, spend pill & guardrails attributes to base.html;
-        # inspector attributes (data-inspector, data-inspector-spend, data-open-inspector-spend) stay absent when off.
+        # inspector attributes (data-inspector, data-spend-ledger, data-open-inspector-spend) stay absent when off.
         allowed_chrome = {
             "data-nav", "data-tenant", "data-topbar", "data-rail-toggle",
             "data-security-chip", "data-system-banners", "data-banner",

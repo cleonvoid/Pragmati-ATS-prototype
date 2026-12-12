@@ -117,7 +117,7 @@ def test_spend_pill_visibility_and_inspector_cost_view_when_inspector_on(fresh_d
         page = client.get("/pool").text
         assert "data-spend-pill" in page, f"{persona} must see spend pill in FDE mode"
         assert 'data-spent-usd="2.50"' in page
-        assert "data-inspector-spend" in page
+        assert "data-spend-ledger" in page
         assert 'id="inspector-spend"' in page
         assert "$2.50" in page and "$0.50" in page and "$5.00" in page
 
@@ -127,7 +127,7 @@ def test_spend_pill_visibility_and_inspector_cost_view_when_inspector_on(fresh_d
         login(client, persona)
         page = client.get("/pool").text
         assert "data-spend-pill" not in page, f"{persona} must NEVER see top-bar spend pill"
-        assert "data-inspector-spend" in page, "cost telemetry must remain available inside FDE Inspector"
+        assert "data-spend-ledger" in page, "cost telemetry must remain available inside FDE Inspector"
 
 
 # AC-21-03 & AC-21-04: Top-bar Guardrails switch & read-only status chip -------------------------------------------
