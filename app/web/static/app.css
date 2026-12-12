@@ -784,3 +784,33 @@ main.guest section[data-testid="guest-interviews"] { margin-top: 16px; }
   color: var(--prg-brand); font-weight: 600;
 }
 .prg-chip .chip-count { font-variant-numeric: tabular-nums; opacity: 0.78; font-size: 11px; }
+
+/* ---------- Row 21: Evidence side panel & selected row (FR-21-07, FR-21-08) ---------- */
+.run-table tr[data-row-candidate] { cursor: pointer; transition: background-color var(--prg-motion); }
+.run-table tr[data-row-candidate]:hover td { background: var(--prg-bg); }
+.run-table tr.is-selected td { background: var(--prg-brand-soft); }
+.run-table tr.is-selected td:first-child { box-shadow: inset 3px 0 0 var(--prg-brand); }
+.run-table tr.is-selected td:first-child a { color: var(--prg-brand); }
+
+.run-right { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.run-right:has([data-evidence-panel]) .evidence-list { display: none; }
+.evidence-panel-slot:empty { display: none; }
+.evidence-panel {
+  position: sticky; top: calc(var(--prg-topbar-h) + 12px);
+  box-shadow: var(--prg-shadow-md);
+}
+.evidence-panel-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 6px 12px; background: var(--prg-surface-muted);
+  border-bottom: 1px solid var(--prg-border);
+  font-size: 11.5px; font-weight: 600; color: var(--prg-text-secondary);
+}
+.evidence-close {
+  min-height: 0; height: 24px; padding: 0 8px; font-size: 11.5px;
+  display: inline-flex; align-items: center; gap: 5px;
+}
+.evidence-close kbd {
+  font-family: var(--prg-font-mono); font-size: 10px; padding: 0 4px;
+  border: 1px solid var(--prg-border-strong); border-radius: 3px;
+  background: var(--prg-surface); color: var(--prg-text-muted);
+}

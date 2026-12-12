@@ -30,6 +30,7 @@ from conftest import (
     page_results,
     run_page,
     run_worker,
+    SCREEN_SKILL,
     standard_candidates,
     start_run,
 )
@@ -321,8 +322,8 @@ def test_panel_route_renders_evidence_card_and_enforces_rls_l9_and_finops(fresh_
     cb_rid = new_requisition(client, persona="cb_hr_exec")
     l9_cid = str(l9_record(admin_conn)[0])
     admin_conn.execute(
-        "update candidates set skills = array['screen-test-marker'], cv_text = %s where id = %s",
-        ("React production experience\nLeads code reviews\nVietnamese and English", l9_cid),
+        "update candidates set skills = array[%s], cv_text = %s where id = %s",
+        (SCREEN_SKILL, "React production experience\nLeads code reviews\nVietnamese and English", l9_cid),
     )
     std_cid = add_candidates(admin_conn, "carbon_bank", 1, lines=CVS_BY_BAND["B"])[0]
     cb_run = start_run(client, cb_rid)
@@ -352,7 +353,8 @@ def test_panel_route_renders_evidence_card_and_enforces_rls_l9_and_finops(fresh_
     assert "data-cost" in p_std.text
 
     p_l9_hr = client.get(f"/requisitions/{cb_rid}/screenings/{cb_run}/results/{l9_cid}")
-    assert p_l9_hr.status_code == 200 and "Strong Criteria Match" in p_l9_hr.text
+    assert p_l9_hr.status_code == 200 and "data-evidence-panel" in p_l9_hr.text
+    assert "Not screened: confidential candidate" in p_l9_hr.text
 
     # Carbon Bank recruiter CANNOT open L9 candidate's panel -> 404
     login(client, "cb_recruiter")
@@ -361,10 +363,12 @@ def test_panel_route_renders_evidence_card_and_enforces_rls_l9_and_finops(fresh_
     # Other tenant (Silico) gets 404
     login(client, "silico_pod_a")
     assert client.get(f"/requisitions/{cb_rid}/screenings/{cb_run}/results/{std_cid}").status_code == 404
+    assert live.count() == calls_before  # zero model calls for Carbon Bank panel requests
 
     # Silico run: Pod A opens panel with 0 data-cost (FinOps silence); Pod B gets 404
     si_rid, si_run, si_ids = _screening_run(client, "silico_pod_a", "silico")
     admin_conn.execute("update screening_results set cost_usd = 0.0025 where run_id = %s", (si_run,))
+    calls_before_si = live.count()
     p_si = client.get(f"/requisitions/{si_rid}/screenings/{si_run}/results/{si_ids['A']}")
     assert p_si.status_code == 200
     assert "data-evidence-panel" in p_si.text
@@ -377,5 +381,5 @@ def test_panel_route_renders_evidence_card_and_enforces_rls_l9_and_finops(fresh_
     login(client, "silico_pod_a")
     assert client.get(f"/requisitions/{si_rid}/screenings/{si_run}/results/not-a-uuid").status_code == 404
 
-    # Zero model calls across all panel requests
-    assert live.count() == calls_before
+    # Zero model calls across all Silico panel requests
+    assert live.count() == calls_before_si

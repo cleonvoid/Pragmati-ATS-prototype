@@ -57,6 +57,8 @@ ROUTE_CLASS = {
     ("POST", "/requisitions/{requisition_id}/decisions"): NONE,
     # row 15: the run page shows validated quotes of mask(purpose="model")'s text only; the forms show no CV text
     ("GET", "/requisitions/{requisition_id}/screenings/{run_id}"): QUOTES,
+    # row 21: single-candidate evidence side panel renders the same validated masked quotes only
+    ("GET", "/requisitions/{requisition_id}/screenings/{run_id}/results/{candidate_id}"): QUOTES,
     ("POST", "/requisitions/{requisition_id}/criteria"): NONE,
     ("POST", "/requisitions/{requisition_id}/screenings/preview"): NONE,
     ("POST", "/requisitions/{requisition_id}/screenings"): NONE,

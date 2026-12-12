@@ -23,4 +23,41 @@
 </form>
 {% if needs_criterion %}<p data-needs-criterion role="status">Pick one criterion to filter by score or to sort: with "All", every result is shown in band order.</p>{% endif %}
 {% include "_screening_results.html" %}
+<script>
+(function(){
+  function setSelected(cid){
+    document.querySelectorAll('.run-table tr[data-row-candidate]').forEach(function(tr){
+      var match = cid && tr.getAttribute('data-row-candidate') === cid;
+      tr.classList.toggle('is-selected', !!match);
+      if (match) { tr.setAttribute('aria-current', 'true'); }
+      else { tr.removeAttribute('aria-current'); }
+    });
+  }
+  function closePanel(){
+    var slot = document.getElementById('evidence-panel-slot');
+    if (slot) { slot.innerHTML = ''; }
+    setSelected(null);
+  }
+  document.addEventListener('click', function(ev){
+    if (ev.target.closest('[data-evidence-close]')) {
+      ev.preventDefault();
+      closePanel();
+      return;
+    }
+    var tr = ev.target.closest('.run-table tr[data-row-candidate]');
+    if (!tr || ev.target.closest('a, button, input, select, summary')) { return; }
+    var link = tr.querySelector('a[data-open-evidence]');
+    if (link) { link.click(); }
+  });
+  document.addEventListener('htmx:after:swap', function(){
+    var panel = document.querySelector('#evidence-panel-slot [data-evidence-panel]');
+    if (panel) { setSelected(panel.getAttribute('data-selected-candidate')); }
+  });
+  document.addEventListener('keydown', function(ev){
+    if (ev.key === 'Escape' && document.querySelector('#evidence-panel-slot [data-evidence-panel]')) {
+      closePanel();
+    }
+  });
+})();
+</script>
 {% endblock %}

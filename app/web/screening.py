@@ -399,6 +399,39 @@ def run_page(request: Request, requisition_id: str, run_id: str, persona: Viewer
     return _render(request, persona, "screening_run.html", **context)
 
 
+@router.get(
+    "/requisitions/{requisition_id}/screenings/{run_id}/results/{candidate_id}",
+    summary="One candidate's AI-EvidenceCard side-panel fragment (masked quotes only): 200 fragment; 404 other pod/tenant/L9/erased",
+    responses={
+        200: {"description": "Evidence panel HTML fragment"},
+        401: {"description": "Not signed in"},
+        404: {"description": "Run or candidate result not visible"},
+    },
+)
+def result_panel(request: Request, requisition_id: str, run_id: str, candidate_id: str, persona: Viewer):
+    ids = _ids(requisition_id, run_id, candidate_id)
+    if ids is None or persona.role not in SCREENERS:
+        return _not_found(request, persona)
+    with tenant_tx(persona) as conn:
+        run = screening.load_run(conn, ids[0], ids[1])
+    if run is None:
+        return _not_found(request, persona)
+    match = next((row for row in run["results"] if row["candidate_id"] == ids[2]), None)
+    if match is None:
+        return _not_found(request, persona)
+    _decorate_result(match, run["criteria"])
+    show_cost = tenant_config.ui_theme(persona.tenant_id)["show_recruiter_cost"]
+    return templates.TemplateResponse(request, "_evidence_panel.html", {
+        "requisition_id": ids[0],
+        "run": run,
+        "r": match,
+        "fallback_name": "Candidate",
+        "disagree_reasons": DISAGREE_REASONS,
+        "disagree_labels": DISAGREE_LABELS,
+        "show_cost": show_cost,
+    })
+
+
 @router.post("/requisitions/{requisition_id}/screenings/{run_id}/retry",
              summary="Retry failed CVs: 303 to the run page; 409 refusal (ai_paused, nothing_to_retry); 404 another pod's run")
 def retry(request: Request, requisition_id: str, run_id: str, persona: Viewer):

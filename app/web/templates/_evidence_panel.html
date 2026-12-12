@@ -1,0 +1,12 @@
+<aside id="evidence-panel" class="ai-evidence-card evidence-panel"
+       data-evidence-panel
+       data-selected-candidate="{{ r.candidate_id }}"
+       data-status="{{ r.status }}"
+       {% if r.band %}data-band="{{ r.band }}" data-score="{{ r.score }}"{% endif %}
+       role="region" aria-label="Candidate evidence" tabindex="-1">
+  <div class="evidence-panel-bar">
+    <span class="evidence-panel-title">Candidate evidence panel</span>
+    <button type="button" class="btn evidence-close" data-evidence-close aria-label="Close evidence panel">Close <kbd>Esc</kbd></button>
+  </div>
+  {% include "_evidence_card_body.html" %}
+</aside>

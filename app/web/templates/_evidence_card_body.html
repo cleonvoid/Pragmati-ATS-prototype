@@ -1,0 +1,56 @@
+<div class="ai-card-head">
+  <div class="ai-card-title">
+    <span class="ai-card-kind">AI-EvidenceCard</span>
+    {% if r.band_key %}
+      <span class="band-badge band-{{ r.band_key | lower }} prg-tabular">{% if r.band %}Band {{ r.band }} · {% endif %}{{ r.band_label }}</span>
+    {% endif %}
+  </div>
+  <div class="ai-card-meta">
+    <span class="tag plain">PII Redacted Pre-Inference</span>
+    {% if r.cache_hit %}<span class="tag" data-cache-hit>cached</span>{% endif %}
+    {% if show_cost and r.cost_usd %}<span class="tag prg-tabular" data-cost>cost ${{ r.cost_usd }}</span>{% endif %}
+    {% if r.flagged_lines %}<span class="tag amber" data-flag="instructions">possible instructions in CV</span>{% endif %}
+  </div>
+</div>
+<div class="ai-card-body">
+  <div class="ai-card-who">
+    <div><a href="/candidates/{{ r.candidate_id }}">{{ r.full_name or fallback_name or "Candidate" }}</a>{% if r.full_name %}<div class="muted">{% if r.seniority %}{{ r.seniority | capitalize }} · {% endif %}{{ (r.skills or [])[:3] | join(", ") }}</div>{% endif %}<div class="muted prg-tabular">{{ r.text }}</div></div>
+    <span class="cv-ingest-badge prg-tabular" data-cv-ingest-badge>Parsed: {{ "{:,}".format(r.cv_chars or 0) }} chars{% if r.chunks > 1 %} · {{ r.chunks }} chunks{% endif %}</span>
+  </div>
+  {% if r.per_criterion %}
+  <ol class="evidence-criteria">
+    {% for c in r.per_criterion %}
+    <li data-criterion="{{ loop.index }}" data-criterion-score="{{ c.score }}">
+      <span class="ev-label">{{ loop.index }}. Claim</span>
+      <span class="evidence-claim">{{ run.criteria[loop.index0] }}</span>:
+      <span class="prg-tabular">{% if c.quotes %}{{ c.score }}{% else %}Insufficient evidence{% endif %}</span>
+      {% for q in c.quotes %}<div class="evidence-excerpt"><span class="ev-label">Masked CV excerpt:</span><blockquote class="evidence-quote">{{ q }}</blockquote></div>{% endfor %}
+    </li>
+    {% endfor %}
+  </ol>
+  {% endif %}
+  {% if r.missing_criteria %}
+  <div class="missing-signals" data-missing-signals>
+    <strong>Missing signals</strong>: {{ r.missing_criteria | join("; ") }}
+  </div>
+  {% endif %}
+  <div class="ai-card-actions">
+    {% if r.status in ("scored", "insufficient_evidence") %}
+      <a href="/shortlists?add={{ r.candidate_id }}&amp;run_id={{ run.id }}" class="btn" data-advance-link>Add to shortlist</a>
+    {% endif %}
+    {% if r.disagreed_reason %}
+      <span class="tag amber" data-disagreed="{{ r.disagreed_reason }}">Disagreed: {{ disagree_labels.get(r.disagreed_reason, r.disagreed_reason) }}</span>
+    {% elif r.status in ("scored", "insufficient_evidence") %}
+      <form method="post" action="/requisitions/{{ requisition_id }}/screenings/{{ run.id }}/results/{{ r.candidate_id }}/disagree" class="inline" data-form="disagree-score">
+        <select name="reason" aria-label="Reason for disagreeing" required>
+          {% for code, label in disagree_reasons %}<option value="{{ code }}">{{ label }}</option>{% endfor %}
+        </select>
+        <button type="submit">Disagree with this score</button>
+      </form>
+    {% endif %}
+  </div>
+  <details class="ai-audit">
+    <summary>Audit metadata</summary>
+    <div class="prg-tabular">status: {{ r.status }}{% if r.reason_code %} · reason: {{ r.reason_code }}{% endif %} · chunks: {{ r.chunks }} · cache: {{ "hit" if r.cache_hit else "miss" }}{% if r.model_code %} · model: {{ r.model_code }}{% endif %}</div>
+  </details>
+</div>

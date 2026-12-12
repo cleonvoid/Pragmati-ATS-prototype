@@ -182,3 +182,7 @@ html[data-tenant="silico"] .prg-chip {
   min-height: 28px;
   padding: 2px 11px;
 }
+html[data-tenant="silico"] .evidence-panel {
+  border-radius: var(--prg-radius-lg);
+  box-shadow: var(--prg-shadow-sm);
+}
