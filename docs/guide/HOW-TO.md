@@ -745,7 +745,7 @@ The pack: 5 Carbon Bank and 6 Silico people with long, realistic bilingual CVs, 
 
 **Failure path:** as `Silico · Pod A`, `POST /settings/ai-screening` answers `403` (*Only the Delivery lead can pause or resume AI screening.*) and nothing changes; a panel URL for another pod's run or a bad id answers `404`. **Event console / `/impact`:** a confirmed pause or resume adds one `ai_screening_switched` (`enabled: false|true`); chip clicks add `pool_search` on `/pool` only (a screening chip reads stored rows and writes no event); the panel writes none.
 
-Walked over HTTP by `scripts/proof_21.sh`. Browser checks `H-21-002-1`, `H-21-004-1`, `H-21-005-1`: pending (see Unverified).
+Walked over HTTP by `scripts/proof_21.sh`. Checked in a browser by Hoang, Dec 13, 2026: spend pill and Guardrails switch, Pool and screening chips, the Silico nav **More** menu at 1280/1440, the evidence panel (including during a running screening and without JavaScript).
 
 *Source: row 21. Proof 21.*
 
@@ -882,4 +882,3 @@ Story cases it leaves untouched for you: `ERP-ENG-111` (roll off, Đặng Thanh 
 13. The fake OpenRouter endpoint by hand.
 14. Row 19 browser checks (`H-19-005-1` shell/banners, `H-19-006-1` EvidenceCard/HITL, `H-19-006-2` Silico white-label/FinOps, `H-19-007-1` guest compliance/white-label): not yet clicked in a browser.
 15. Row 20: the browser checks (`H-20-004-1`, `H-20-004-2`, `H-20-005-1`); the hosted pre-run on the real server (`scripts/demo_reset.sh` there); Pod C finding the Go engineer through the pool search box.
-16. Row 21: the browser checks (`H-21-002-1` top-bar spend pill + Guardrails switch + Inspector `#inspector-spend`, `H-21-004-1` Pool & Screening filter chips + URL sync + side-by-side preview parity, `H-21-005-1` evidence side panel + selected row + `Esc`/Close + no-JS `#ev-<cid>` fallback, panel kept open during a running poll, Silico nav **More** menu at 1280/1440 in a real browser).

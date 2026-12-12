@@ -1,6 +1,6 @@
 # PLAN-21: Workbench controls
 
-**Status:** Proof  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
+**Status:** Done  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
 **Spec:** [SPEC-21](../spec/SPEC-21.md) (approved Dec 13, Hoang) · **Branch:** `feat/21-workbench` (from `full-app`) · **Mode:** fast lane (PLAN and PROOF keep their own STOPs; STOP after each card)
 **Migrations:** None. Zero schema changes, zero new DB roles/grants, zero new event types.
 **Cut order (if late, from ROADMAP-03):** Cut `C-21-005` (evidence side panel) → `C-21-004`/`C-21-003` (filter chips). **Never cut `C-21-002`** (AI spend pill + Guardrails switch).
@@ -55,15 +55,15 @@
 ## Human checks
 ### C-21-002 Top-bar AI spend pill & Guardrails switch (steps: `docs/plan/cards/C-21-002.md`, "Human checks")
 - **H-21-002-1** In demo mode (`DEMO_INSPECTOR=1`), check top bar as `Carbon Bank · HR exec` (spend pill + interactive Guardrails switch with confirm popover), `Carbon Bank · Recruiter` (spend pill visible in demo mode, read-only AI chip), `Silico · Pod A` (**zero** spend pill, read-only AI chip), and `Silico · Delivery lead` (spend pill + interactive Guardrails switch). Click spend pill → opens FDE Inspector scrolled to `#inspector-spend`. Confirm pause → non-dismissible amber paused banner appears for that tenant only; confirm resume → clears it. ACs: AC-21-01..04.
-  Result:
+  Result: pass (Hoang, Dec 13, 2026)
 
 ### C-21-004 Filter chips on Pool & Screening results (steps: `docs/plan/cards/C-21-004.md`, "Human checks")
 - **H-21-004-1** On `/pool` and a screening run page, click filter chips (`Available`, `Senior`; `Band A · Strong Criteria Match`, `Band B`, `Held`, criterion chips, `Score ≥ 50`): verify instant partial swap without full page reload, active chip highlight, URL updates cleanly, and reloading the URL keeps the exact same filtered view. Compare visually side by side with `docs/clinic/` previews in both Pragmati and Silico themes. ACs: AC-21-05, 06, 06b.
-  Result:
+  Result: pass (Hoang, Dec 13, 2026); includes the C-21-007 nav "More" check at 1280/1440
 
 ### C-21-005 Evidence side panel (steps: `docs/plan/cards/C-21-005.md`, "Human checks")
 - **H-21-005-1** On a screening run page (Carbon Bank and Silico), click a candidate row in the table: verify selected-row highlight (left brand bar + soft fill), right-side focused `AI-EvidenceCard` panel loads via htmx (no `data-cost` for Silico), pressing `Esc` or Close dismisses the panel, and with JS disabled clicking the row link jumps to `#ev-<cid>`. ACs: AC-21-07, 08.
-  Result:
+  Result: pass (Hoang, Dec 13, 2026); includes the panel staying open during a running screening
 
 ## PROOF log
 | AC | Pass / fail | Evidence |
@@ -77,14 +77,14 @@
 | AC-21-06b | pass | `test_screening_chips_band_filter_locked_labels_and_zero_model_calls` + `scripts/proof_21.sh` §4: `?band=A|B|C|D|held` filters stored rows (`D` includes `insufficient_evidence`, `held` matches `not_screened`), locked band labels shown on chips, unknown `band=` ignored cleanly (`200`), zero `data-needs-criterion`, zero model calls, URL reload restores identical view. |
 | AC-21-07 | pass | `test_panel_route_renders_evidence_card_and_enforces_rls_l9_and_finops` + `scripts/proof_21.sh` §5: table rows carry `data-row-candidate`, no-JS `href="#ev-<cid>"`, and `hx-get=".../results/<cid>"` into `#evidence-panel-slot`; panel renders shared `_evidence_card_body.html` (`data-evidence-panel`, `data-evidence-close`, band badge, missing signals, CV-INGEST-BADGE) with `0` model calls; JS highlights selected row + `Esc`/Close dismisses. |
 | AC-21-08 | pass | `test_panel_route_renders_evidence_card_and_enforces_rls_l9_and_finops` + `test_cv_text_paths.py` (`MASKED_QUOTES`) + `scripts/proof_21.sh` §5: `404` for other pod, other tenant, bad UUID, and `exec_band_L9` for `cb_recruiter`; `200` for `cb_hr_exec`; `0` `data-cost` for Silico recruiters; `test_cv_text_paths.py` crawl clean. |
-| AC-21-09 | pass (automated); browser checks open | Rerun Dec 13 after C-21-007, `set -o pipefail`, logs in `docs/proof-logs/row21-2026-12-13/` (gitignored): full suite `2224 passed, 12 skipped, 1 warning in 577.68s` (0 failed); `scripts/run_proofs.sh` all 21 + deploy `0 FAIL` except PROOF-08 `77/1` on `p95 <= 50 ms` (known flake B-41), rerun alone `78 PASS / 0 FAIL` (`run_proofs-rerun08.log`); PROOF-21 `24/0`; `scan_logs.py`: 670 lines, 719 personal values, 0 found. |
+| AC-21-09 | pass | Rerun Dec 13 after C-21-007, `set -o pipefail`, logs in `docs/proof-logs/row21-2026-12-13/` (gitignored): full suite `2224 passed, 12 skipped, 1 warning in 577.68s` (0 failed); `scripts/run_proofs.sh` all 21 + deploy `0 FAIL` except PROOF-08 `77/1` on `p95 <= 50 ms` (known flake B-41), rerun alone `78 PASS / 0 FAIL` (`run_proofs-rerun08.log`); PROOF-21 `24/0`; `scan_logs.py`: 670 lines, 719 personal values, 0 found. **Pre-merge rerun (after the nav change, proof mode + `--reset`, logs `docs/proof-logs/row21-2026-12-13-premerge/`):** `2224 passed, 12 skipped, 1 warning in 592.17s`; every proof 01–21 + deploy 0 FAIL (PROOF-08 78/0); `scan_logs.py` 1578 lines, 0 found. |
 
 ### PROOF review (Dec 13)
 - **Approved after the fact (Hoang, Dec 13):** the Inspector hook rename `data-inspector-spend` → `data-spend-ledger` (it collided with `proof_16.sh:143`'s `grep -c 'data-inspector'`) and the matching SPEC-21 FR-21-02 / AC-21-02 edit made in C-21-006 without a STOP.
 - **C-21-007 decisions (Hoang, Dec 13):** (1) `q` dropped from page URLs and chip links; background `/pool/results?q=` accepted as known limit **B-66** (planned: POST search), on condition the prod proxy doesn't log it: `Caddyfile` has no `log` directive (no access log), and its default error log, which did record `"uri":"/guest?q=Nguyen&x=1"` on a 502 (control run, `caddy:2.11.1-alpine`), now filters `q` (`log default { format filter { request>uri query { delete q } } }` → `"uri":"/guest?x=1"`). (2) `scoring_ledger` is one row with no tenant, so the pill is Inspector-only, labelled `Platform AI spend (all clients)`, cap `Platform cap` (SPEC-21 Decision 1, FR-21-01/02/05, AC-21-01/02 updated). (3) Panel survives the poll via `hx-preserve`. (4) Nav: "More" menu (Board imports, Interviews; Impact always visible, Hoang) below 1536 px, measured at 1280/1440/1512/1536; measured: Pod A's 9 links needed ~1460 px, Offers/Impact were clipped at 1280 and Impact at 1440 behind the hidden scrollbar.
-- **Open:** AC-21-01..08 rows above are automated passes only; their browser parts (H-21-002-1, H-21-004-1, H-21-005-1, plus the C-21-007 items in that card) have blank results and are not passes yet.
+- **Browser checks (Hoang, Dec 13, 2026): all pass.** H-21-002-1 → AC-21-01..04; H-21-004-1 (incl. nav "More") → AC-21-05, 06, 06b; H-21-005-1 (incl. panel during a running poll) → AC-21-07, 08.
 - **Gemini's C-21-006 numbers** (`2222 passed`, "all proofs 0 FAIL") had no saved log; the rerun below replaces them.
 
 ## Done check
-- [ ] PROOF approved by the human.
+- [x] PROOF approved by the human (Hoang, Dec 13: all three browser checks pass, merge).
 - [x] `docs/guide/HOW-TO.md` updated for this row: section added or edited, new steps walked over HTTP, steps not walked marked UNVERIFIED, known issue added to the recording runbook box if the row adds one.
