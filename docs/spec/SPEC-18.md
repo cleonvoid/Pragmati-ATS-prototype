@@ -13,7 +13,7 @@
 ## Requirements
 | FR | Requirement | ← OUT |
 | --- | --- | --- |
-| FR-18-01 | **Collision:** for a persona with a pod, a candidate is *collided* when another pod of the same tenant holds an `active` submittal for them (`submittals.pod_id <> app.pod_id`, read under the existing tenant-only RLS). Pod-less personas and single-pod tenants never collide. | OUT-18-01 |
+| FR-18-01 | **Collision:** for a persona with a pod, a candidate is *collided* when another pod of the same tenant holds an `active` submittal for them (`submittals.pod_id <> app.pod_id`, read under the existing tenant-only RLS). Pod-less personas and single-pod tenants never collide. **A pod that already holds its own active submittal for the candidate is not asked** (no 409, no acknowledgement row, no event, no `/impact` count); it still sees the warning as information only (Hoang, Dec 12, PLAN STOP). | OUT-18-01 |
 | FR-18-02 | **Log contact** (`POST /candidates/{id}/contact`) on a collided candidate without a valid acknowledgement → `409`, code `needs_acknowledgement`, **nothing written** (no submittal created or touched, no `contact_logged`). | OUT-18-01 |
 | FR-18-03 | **Add to shortlist** (`POST /shortlists/{sid}/items`) of a collided candidate without a valid acknowledgement → `409 needs_acknowledgement`, nothing written (no item, no `shortlist_item_added`). The existing refusals (restricted, placed, duplicate, full, withheld) come first, unchanged. | OUT-18-01 |
 | FR-18-04 | **Valid acknowledgement:** form fields `acknowledge=yes` and `ack_reason`, the reason 20–500 characters after trimming. Shorter, longer or without `acknowledge=yes` → `409 needs_acknowledgement` with the problem named ("Give a reason of at least 20 characters"); the reason is never echoed in an error. | OUT-18-01 |
@@ -75,9 +75,11 @@
 | AC-18-10 | Erasing a candidate with acknowledgement rows deletes them (`rows.submittal_acknowledgements`); the PII scan finds no planted reason text anywhere | FR-18-11 |
 | AC-18-11 | Carbon Bank: Log contact and shortlist add never answer `needs_acknowledgement`; proofs 01, 02 unchanged | FR-18-01 |
 | AC-18-12 | Race: Pod A logs contact after Pod B's page loaded without a warning → Pod B's plain POST gets `409 needs_acknowledgement` | Edge cases |
+| AC-18-13 | Own submittal skips the ask: Pod A logs contact first; Pod B acknowledges and logs contact; Pod A's next Log contact and shortlist add → `303`, no acknowledgement row for Pod A, no new `submittal_collision_acknowledged`; Pod B's later Log contact and shortlist add → `303` without an acknowledgement, no new event. Pod A's candidate page shows the warning as information (`data-collision-warning="info"`, no reason box) and the status "Submitted" | FR-18-01, 08 |
 
 ## Decided by Hoang (Dec 12, at the INTENT + SPEC STOP)
 - **Q1–Q4:** all leans accepted as drafted below.
+- **At the PLAN STOP (Dec 12):** a pod with its own active submittal skips the check (FR-18-01, AC-18-13 added); the status precedence stays as FR-18-08 (your own "Submitted" wins).
 
 ## Open at the SPEC STOP (as drafted; the leans)
 - **Q1. Where the reason is stored.** You asked for "on the submittal, own pod only", but `submittals` is tenant-only by design (row 03's "active in N other pods" reads other pods' rows), so a reason column there would be readable by every pod. **Lean:** the pod-scoped table above (FORCE RLS like `pod_notes`), one row per acknowledgement, linked by candidate and action. *Alt:* a column on `submittals` plus a view that blanks other pods' reasons (weaker: the app role could still read the base column).
