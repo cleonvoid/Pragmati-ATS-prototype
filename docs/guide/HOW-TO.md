@@ -677,6 +677,27 @@ Walked over HTTP by `scripts/proof_18.sh`. Browser checks `H-18-004-1` and `H-18
 
 *Source: row 18. Proof 18.*
 
+### 3.24 Design system + Silico white-label (row 19, full-app only)
+
+**Available on:** **full-app only** (demo screens; all other pages inherit `--prg-*` tokens).
+
+1. **Carbon Bank workbench & banners:** Sign in as **Carbon Bank · Recruiter** and open **Pool** or a screening run:
+   - Teal / Blue-Slate palette (`tokens.css` + vendored local `.woff2` fonts in `app/web/static/fonts/`, zero CDN calls), collapsible 220/56 px left rail, 48 px top bar with **"RLS active"** chip, and `DD MMM YYYY, HH:mm ICT` timestamps (hover for ISO-8601 UTC).
+   - Switch to **Carbon Bank · HR exec** and pause AI screening → non-dismissible amber banner *"AI Scoring Paused — deterministic review only…"* appears on Carbon Bank pages (Silico unaffected). Resume to clear.
+   - If Carbon Bank has a `held` hire in the DB → non-dismissible crimson banner *"Payroll lock active — hand-offs held until lock lifts."* appears (DB-only, zero HTTP calls on page render).
+2. **`AI-EvidenceCard` & bypass-proof Band C/D HITL guardrail:** Open any completed screening run:
+   - Each result renders as an `AI-EvidenceCard` with locked band colours & mandatory labels (**Strong Criteria Match**, **Partial Match — Verify Gaps**, **Low Alignment — Hold**, **Manual Review Required**), claim → quoted source, **"Missing signals"** for unquoted criteria, and **`CV-INGEST-BADGE`** (`Parsed: N chars`).
+   - Adding a Band A/B candidate to a shortlist succeeds immediately (`303`). Adding a Band C, Band D, or `insufficient_evidence` candidate — from the screening run OR from **Pool → Shortlists** — without a ≥ 20-char reason returns `409` (`band_justification_required`, reason never echoed). Entering ≥ 20 chars stores one pod-private row in `screening_advances` (FORCE RLS, erased with the candidate) and emits allowlisted PII-free `screening_candidate_advanced` (no reason text). When both row 18 soft lock and Band C/D apply, one form asks for both reasons in one submit.
+3. **Silico white-label & FinOps rule:** Switch to **Silico · Pod A**:
+   - `<html data-tenant="silico">` activates `silico-theme.css` (Electric Cobalt `#2563EB`, Deep Graphite `#18181B` 56 px top nav replacing the left rail, comfortable density, `Plus Jakarta Sans` headings; locked Band A–D colours untouched).
+   - Navigation and headers switch to Silico terminology (**Pod Demands**, **Internal Bench (Rolling Off)**, **Placements**) via tenant config only (zero template tenant branching).
+   - Silico recruiter screening cards show **zero** per-CV cost pills (`data-cost`); cost remains in the FDE Inspector.
+4. **Guest review pages:** Open a Silico guest link → zero-nav shell with **Silico** branding and **zero Pragmati** chrome (explicit white-label exception), top compliance strip (read-only notice, live SQL expiry countdown, masked fields), and sticky bottom decision bar. Carbon Bank guest links stay neutral (**Candidate review**, zero Carbon Bank / Silico text).
+
+Walked over HTTP by `scripts/proof_19.sh`. Browser checks `H-19-005-1`, `H-19-006-1`, `H-19-006-2`, `H-19-007-1`: pending (see Unverified).
+
+*Source: row 19. Proof 19.*
+
 ## 4. Simulators (port 8001; any persona cookie)
 
 ### 4.1 PeopleCore (Carbon Bank payroll): http://localhost:8001/sim/peoplecore
@@ -723,7 +744,7 @@ Commands run from `/Users/cleon/Development/artifact10` with the stack up. A pro
 | `docker compose -p ats-fullapp exec app pytest` | **452 s (about 8 min)** | `2053 passed, 12 skipped, 1 warning in 452.28s` (Dec 11, after merging row 13 into full-app; 12 skipped = the dashboard tests held for B-43; the warning is a harmless OpenTelemetry deprecation) |
 | `scripts/smoke_00.sh` | about 7 s | `PASS: AC-00-01` |
 
-PASS lines per proof: 01 → 61, 02 → 63, 03 → 129 (includes 02: don't add both), 05 → 27, 06 → 37, 07 → 78, 08 → 78, 09 → 144, 10 → 113, 11 → 47, 12 → 41, 13 → 39, 14 → 62, 15 → 90, 17 → 30, 18 → 30, 16 → 63, deploy → 41. `proof_16.sh` switches app and worker to `AI_SCORING=sim` and `DEMO_INSPECTOR=1` and puts them back on the previous mode on any exit (even Ctrl-C). **Proofs 01–15, 17 and `run_proofs.sh` check the running app and worker first** and refuse with `REFUSED: Proofs need AI_SCORING=standin and DEMO_INSPECTOR=0 locally; you have AI_SCORING=… DEMO_INSPECTOR=… (app), worker AI_SCORING=…` (exit 3) if the stack runs the sim scorer or the inspector (a `.env` value or a shell variable), or says the stack isn't up. Run **`scripts/fullapp_mode.sh proof`** (recreates app and worker with `AI_SCORING=standin` and `DEMO_INSPECTOR=0` through environment overrides; `.env` is not edited; it prints `mode: proof (…)`), run the proofs, then **`scripts/fullapp_mode.sh demo`** (`sim` and `1`) to get the inspector and the fake model's faults back. A plain `scripts/fullapp_up.sh` goes back to your `.env` values, so switch after it; `16` and `deploy` don't check (they switch the environment themselves).
+PASS lines per proof: 01 → 61, 02 → 63, 03 → 129 (includes 02: don't add both), 05 → 27, 06 → 37, 07 → 78, 08 → 78, 09 → 144, 10 → 113, 11 → 47, 12 → 41, 13 → 39, 14 → 62, 15 → 90, 17 → 30, 18 → 30, 19 → 24, 16 → 63, deploy → 41. `proof_16.sh` switches app and worker to `AI_SCORING=sim` and `DEMO_INSPECTOR=1` and puts them back on the previous mode on any exit (even Ctrl-C). **Proofs 01–15, 17–19 and `run_proofs.sh` check the running app and worker first** and refuse with `REFUSED: Proofs need AI_SCORING=standin and DEMO_INSPECTOR=0 locally; you have AI_SCORING=… DEMO_INSPECTOR=… (app), worker AI_SCORING=…` (exit 3) if the stack runs the sim scorer or the inspector (a `.env` value or a shell variable), or says the stack isn't up. Run **`scripts/fullapp_mode.sh proof`** (recreates app and worker with `AI_SCORING=standin` and `DEMO_INSPECTOR=0` through environment overrides; `.env` is not edited; it prints `mode: proof (…)`), run the proofs, then **`scripts/fullapp_mode.sh demo`** (`sim` and `1`) to get the inspector and the fake model's faults back. A plain `scripts/fullapp_up.sh` goes back to your `.env` values, so switch after it; `16` and `deploy` don't check (they switch the environment themselves).
 
 ### 5.2 Main (measured Dec 9, on the throwaway copy)
 
@@ -805,3 +826,4 @@ Story cases it leaves untouched for you: `ERP-ENG-111` (roll off, Đặng Thanh 
 11. Row 16: clicked through in a browser by Hoang on Dec 10 (H-16-004-1, H-16-006-1/2, H-16-007-1: PASS). The recording from `release/final` (6.1, 6.2): not walked yet.
 12. Per-proof PASS counts on main were not counted (`ALL PASS` was seen).
 13. The fake OpenRouter endpoint by hand.
+14. Row 19 browser checks (`H-19-005-1` shell/banners, `H-19-006-1` EvidenceCard/HITL, `H-19-006-2` Silico white-label/FinOps, `H-19-007-1` guest compliance/white-label): not yet clicked in a browser.

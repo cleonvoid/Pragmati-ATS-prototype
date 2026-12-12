@@ -1,6 +1,6 @@
 # PLAN-19: Design system + Silico white-label
 
-**Status:** Building (C-19-008) — next: Remove ceiling + CEILING-SHORTCUT-19, proof_19.sh, HOW-TO, full suite & all 19 proofs  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
+**Status:** Proof (awaiting Hoang browser checks H-19-005-1, H-19-006-1, H-19-006-2, H-19-007-1 and merge OK)  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
 **Spec:** [SPEC-19](../spec/SPEC-19.md) (approved Dec 12, Hoang) · **Branch:** `feat/19-design-system` (from `full-app`) · **Mode:** full workflow (STOP after PLAN, every card, and PROOF)
 **Migration:** `db/migrations/037_screening_advances.sql`. `docker-compose.yml` sets `MIGRATIONS_MAX: "036"` from C-19-002 until C-19-008 (PROOF-19), which deletes the line together with `CEILING-SHORTCUT-19`. The test DB always runs `037`.
 **Cut order (if late):** C-19-007 (guest polish) → FinOps cost rule (part of C-19-006) → payroll-lock banner (part of C-19-005). **Never cut:** C-19-004 (tokens), C-19-006 (`AI-EvidenceCard` + Silico white-label + zero-template-branching guard), C-19-002/003 (Band C/D HITL guardrail).
@@ -47,7 +47,7 @@
 | [C-19-005](cards/C-19-005.md) | Workbench shell (collapsible 220/56 px rail, 48 px top bar, `"RLS active"` chip) + non-dismissible AI-paused & DB-only payroll-lock banners | AC-19-03, 04, 05 | `test_design_system.py` (shell/banners) + `test_ai_switch.py`, `test_first_look_ux.py`, `test_hires_handoff.py` pass | done | sonnet |
 | [C-19-006](cards/C-19-006.md) | `AI-EvidenceCard` (locked bands/labels, claim→quote, missing signals, `CV-INGEST-BADGE`), Silico `silico-theme.css`, terminology map, FinOps cost-hiding, zero-template-branching guard | AC-19-06, 11, 13, 14 | `test_design_system.py` (evidence/silico/finops/templates) + `test_screening_pages.py`, `test_screening_disagree.py`, `test_cv_text_paths.py` pass | done | sonnet |
 | [C-19-007](cards/C-19-007.md) | Guest zero-nav shell + compliance strip + sticky action bar + Silico white-label guest branding + `.claude/rules/web.md` & guest anonymity tests | AC-19-10, 12 | `test_design_system.py` (guest) + `test_guest_links.py`, `test_guest_role.py`, `test_cv_text_paths.py` pass | done | opus |
-| [C-19-008](cards/C-19-008.md) | Remove ceiling + `CEILING-SHORTCUT-19`; `proof_19.sh` + `run_proofs.sh`; `HOW-TO.md`; full suite + all 19 proofs | AC-19-15 + all (PROOF) | Full pytest `0 failed`; `scripts/run_proofs.sh` 0 FAIL across all 19 proofs; logs clean | todo | sonnet |
+| [C-19-008](cards/C-19-008.md) | Remove ceiling + `CEILING-SHORTCUT-19`; `proof_19.sh` + `run_proofs.sh`; `HOW-TO.md`; full suite + all 19 proofs | AC-19-15 + all (PROOF) | Full pytest `0 failed`; `scripts/run_proofs.sh` 0 FAIL across all 19 proofs; logs clean | done | sonnet |
 
 ## Trace check
 - [x] Every AC (`AC-19-01`..`AC-19-15`, including `AC-19-08b`) has at least one card.
@@ -74,23 +74,23 @@
 ## PROOF log
 | AC | Pass / fail | Evidence |
 | --- | --- | --- |
-| AC-19-01 | | |
-| AC-19-02 | | |
-| AC-19-03 | | |
-| AC-19-04 | | |
-| AC-19-05 | | |
-| AC-19-06 | | |
-| AC-19-07 | | |
-| AC-19-08 | | |
-| AC-19-08b | | |
-| AC-19-09 | | |
-| AC-19-10 | | |
-| AC-19-11 | | |
-| AC-19-12 | | |
-| AC-19-13 | | |
-| AC-19-14 | | |
-| AC-19-15 | | |
+| AC-19-01 | PASS | `test_tokens_*` (3/3) + `proof_19.sh` §1: `tokens.css` (`--prg-*` + 14 legacy vars mapped), 24 vendored `.woff2` + 4 OFL licences, zero CDN/blur/uppercase |
+| AC-19-02 | PASS | `test_time_ict_timestamps_and_tabular_nums_on_demo_screens` + `proof_19.sh` §4: `<time class="prg-tabular" datetime="...Z" title="...Z">... ICT</time>` |
+| AC-19-03 | PASS | `test_shell_left_rail_top_bar_rls_chip_and_hooks` + `proof_19.sh` §2: 220/56 px rail toggle, 48 px top bar, `"RLS active"` chip, banners slot, hooks preserved |
+| AC-19-04 | PASS | `test_banners_ai_paused_per_tenant_and_non_dismissible` + `proof_19.sh` §2: non-dismissible `data-banner="ai-paused"` per tenant |
+| AC-19-05 | PASS | `test_banners_payroll_lock_db_only_for_carbon_bank` + `proof_19.sh` §2: DB-only `data-banner="payroll-lock"` (zero HTTP calls), CB only |
+| AC-19-06 | PASS | `test_evidence_card_bands_quotes_missing_signals_and_cv_badge` + `proof_19.sh` §4: locked band badges/labels, claim → quote, `data-missing-signals`, `data-cv-ingest-badge` |
+| AC-19-07 | PASS | `test_hitl_band_a_and_b_advance_without_justification` + `proof_19.sh` §4: Band A/B advances 303 with 0 `screening_advances` rows |
+| AC-19-08 | PASS | `test_hitl_band_d_refused_409_from_run_and_never_echoes_reason` + `test_hitl_combined_soft_lock_and_band_d_single_submit` + `proof_19.sh` §4: 409 `band_justification_required`, no echo, combined soft-lock + Band D single submit → 2 rows + 2 events |
+| AC-19-08b | PASS | `test_hitl_no_bypass_from_pool_without_run_id` + `proof_19.sh` §4: Pool → `/shortlists?add=<cid>` → POST without `run_id` still 409; valid ≥ 20 chars → 303 + PII-free event |
+| AC-19-09 | PASS | `test_rls_screening_advances_*` + `test_erasure_deletes_and_counts_screening_advances_and_pii_scan_covers_reason` + guard tests: FORCE RLS, pod-private, append-only, erasure counts `rows.screening_advances`, `pii_scan` clean |
+| AC-19-10 | PASS | `test_guest_compliance_strip_sticky_bar_and_white_label_boundary` + `proof_19.sh` §5: zero-nav shell, `data-guest-compliance`, `data-guest-action-bar`, 5 headers preserved |
+| AC-19-11 | PASS | `test_silico_theme_terminology_and_top_nav` + `proof_19.sh` §3: `<html data-tenant="silico">`, `silico-theme.css` (`#2563EB`, `#18181B`, locked bands untouched), `Pod Demands` / `Internal Bench (Rolling Off)` |
+| AC-19-12 | PASS | `test_guest_compliance_strip_sticky_bar_and_white_label_boundary` + `test_guest_links.py` + `proof_19.sh` §5: Silico guest shows `Silico`, zero `Pragmati`/CB/pod/internal IDs; CB neutral |
+| AC-19-13 | PASS | `test_templates_no_tenant_name_branching`: 0 Jinja templates under `app/web/templates/` branch on `"silico"` or `"carbon_bank"` |
+| AC-19-14 | PASS | `test_finops_silico_recruiter_sees_zero_cost_pills_while_cb_keeps_cost` + `proof_19.sh` §4: 0 `data-cost` pills on Silico recruiter screening pages; CB keeps cost |
+| AC-19-15 | PASS | Full pytest: `2186 passed, 12 skipped, 0 failed, 0 errors` (10m01s); all 19 proofs `0 FAIL` (`PROOF-19: 24 PASS / 0 FAIL`, `PROOF-11: 47 PASS / 0 FAIL`); `scan_logs.py`: 0 personal values, 0 API key prefixes; `HOW-TO.md` updated (§3.24, §5.1, Unverified) |
 
 ## Done check
 - [ ] PROOF approved by the human.
-- [ ] `docs/guide/HOW-TO.md` updated for this row: section added or edited, new steps walked over HTTP, steps not walked marked UNVERIFIED, known issue added to the recording runbook box if the row adds one.
+- [x] `docs/guide/HOW-TO.md` updated for this row: section added or edited, new steps walked over HTTP, steps not walked marked UNVERIFIED, known issue added to the recording runbook box if the row adds one.

@@ -86,7 +86,7 @@ check "HTTP GET as cb_panelist_1 after submit shows both scorecards" "1 1" "$(gr
 check "duplicate scorecard submit by cb_panelist_1: 409" 409 "$(code -b "$J/p1" -d role_fit=3 -d problem_solving=3 -d communication=3 -d recommendation=no "$BASE/interviews/$I1/scorecards")"
 
 echo "== 4. Silico guest-link timezone picking & pod-private feedback (AC-11-04, AC-11-07, AC-11-08)"
-SC1=$(sql "select id from candidates where tenant_id = 'silico' and confidentiality_tier = 'standard' order by id limit 1")
+SC1=$(sql "select id from candidates where tenant_id = 'silico' and confidentiality_tier = 'standard' and availability <> 'placed' and not exists (select 1 from submittals s where s.candidate_id = candidates.id) order by id limit 1")
 SL_ID=$(curl -s -o /dev/null -D - -b "$J/pa" -d "title=Proof TZ Shortlist" "$BASE/shortlists" | extract_id "/shortlists/")
 curl -s -o /dev/null -b "$J/pa" -d "candidate_id=$SC1" "$BASE/shortlists/$SL_ID/items"
 ITEM_ID=$(sql "select id from shortlist_items where shortlist_id = '$SL_ID' and candidate_id = '$SC1' limit 1")

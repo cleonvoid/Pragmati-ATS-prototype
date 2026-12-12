@@ -788,8 +788,6 @@ def _parse_uuid_or_none(value: str | None) -> str | None:
 def low_band_info(conn, candidate_id: str, run_id: str | None = None) -> tuple[str | None, str | None, bool]:
     """Return (run_id, band_or_status, needs_justification) for the candidate's latest evaluated screening result in
     this pod (or the explicit run_id if given). Pod-scoped RLS guarantees only this pod's runs are visible."""
-    if conn.execute("select to_regclass('screening_advances')").fetchone()[0] is None:  # CEILING-SHORTCUT-19
-        return None, None, False
     rid = _parse_uuid_or_none(run_id)
     if rid:
         row = conn.execute(
