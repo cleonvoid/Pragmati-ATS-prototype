@@ -3,6 +3,7 @@
 import json
 import uuid
 from datetime import datetime, timezone
+from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 from urllib.parse import parse_qs
 from zoneinfo import ZoneInfo
@@ -13,8 +14,9 @@ from fastapi.templating import Jinja2Templates
 from markupsafe import Markup
 
 from app import settings
-from app.config.tenants import PERSONAS, TENANTS, approver_db_role, locks_candidate, panelist_db_role, ui_theme
-from app.core import hires, pool
+from app.config.tenants import (PERSONAS, TENANTS, approver_db_role, can_see_spend_pill, locks_candidate,
+                                panelist_db_role, ui_theme)
+from app.core import hires, pool, spend
 from app.core.events import redact_for_viewer
 from app.db.session import approver_tx, panelist_tx, tenant_tx
 from app.web.auth import COOKIE_NAME, TOKEN_SECONDS, Persona, issue_token, read_token
@@ -50,24 +52,53 @@ def ict_time(dt: datetime | None) -> Markup | str:
 templates.env.filters["ict_time"] = ict_time
 
 
-def system_banners(persona: Persona | None) -> list[dict]:
-    """Row 19 (FR-19-04): non-dismissible runtime banners read in one short RLS transaction; zero HTTP calls."""
+def spend_summary(conn) -> dict | None:
+    """Read real (spent_usd, reserved_usd) from scoring_budget() + spend.cap() (row 21, FR-21-01/02)."""
+    if not conn.execute("select to_regclass('scoring_ledger')").fetchone()[0]:
+        return None
+    spent, reserved = conn.execute("select spent_usd, reserved_usd from scoring_budget()").fetchone()
+    cap_usd = spend.cap()
+    remaining = max(Decimal(0), cap_usd - spent - reserved)
+    pct = min(100, int((spent * 100 / cap_usd).to_integral_value(rounding=ROUND_HALF_UP))) if cap_usd > 0 else 100
+    tone = "red" if pct >= 95 else "amber" if pct >= 70 else "green"
+    return {
+        "spent_usd": f"{spent:.2f}",
+        "reserved_usd": f"{reserved:.2f}",
+        "remaining_usd": f"{remaining:.2f}",
+        "cap_usd": f"{cap_usd:.2f}",
+        "pct": pct,
+        "tone": tone,
+    }
+
+
+def workbench_bar(persona: Persona | None) -> dict:
+    """Row 19 + Row 21: banners, top-bar Guardrails state, and (when permitted) live spend pill in one read-only tx."""
     if persona is None or approver_db_role(persona.role) or panelist_db_role(persona.role):
-        return []
+        return {"banners": [], "ai": None, "spend": None}
     banners: list[dict] = []
+    ai_info: dict | None = None
+    spend_info: dict | None = None
     cfg = TENANTS[persona.tenant_id]
+    show_spend = can_see_spend_pill(persona.tenant_id, persona.role, settings.demo_inspector())
     with tenant_tx(persona) as conn:
         if conn.execute("select to_regclass('tenant_ai_settings')").fetchone()[0]:
             row = conn.execute(
                 "select screening_enabled from tenant_ai_settings where tenant_id = %s",
                 (persona.tenant_id,),
             ).fetchone()
-            if row is not None and not row[0]:
-                banners.append({
-                    "kind": "ai-paused",
-                    "tone": "amber",
-                    "text": f"AI Scoring Paused — deterministic review only. Ask {cfg['ai_switch_label']} to resume.",
-                })
+            if row is not None:
+                enabled = bool(row[0])
+                ai_info = {
+                    "enabled": enabled,
+                    "can_switch": persona.role == cfg["ai_switch_role"],
+                    "tenant_name": cfg["name"],
+                }
+                if not enabled:
+                    banners.append({
+                        "kind": "ai-paused",
+                        "tone": "amber",
+                        "text": f"AI Scoring Paused — deterministic review only. Ask {cfg['ai_switch_label']} to resume.",
+                    })
         if cfg.get("payroll_lock_banner") and persona.pod_id and conn.execute("select to_regclass('hires')").fetchone()[0]:
             (has_held,) = conn.execute("select exists (select 1 from hires where status = 'held')").fetchone()
             if has_held:
@@ -76,9 +107,17 @@ def system_banners(persona: Persona | None) -> list[dict]:
                     "tone": "red",
                     "text": "Payroll lock active — hand-offs held until lock lifts.",
                 })
-    return banners
+        if show_spend:
+            spend_info = spend_summary(conn)
+    return {"banners": banners, "ai": ai_info, "spend": spend_info}
 
 
+def system_banners(persona: Persona | None) -> list[dict]:
+    """Row 19 (FR-19-04): non-dismissible runtime banners read in one short RLS transaction; zero HTTP calls."""
+    return workbench_bar(persona)["banners"]
+
+
+templates.env.globals["workbench_bar"] = workbench_bar
 templates.env.globals["system_banners"] = system_banners
 templates.env.globals["tenant_theme"] = lambda persona: ui_theme(persona.tenant_id if persona else None)
 

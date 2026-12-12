@@ -12,7 +12,14 @@
 </head>
 <body>
 {% set path = request.url.path %}
-{% set banners = system_banners(persona) %}
+{% set wb = workbench_bar(persona) %}
+{% set banners = wb.banners %}
+{% set insp = inspector_drawer(persona) %}
+{# Less-used links fold into the top nav's "More" menu at narrow widths (CSS); the rail shows them in place. #}
+{% macro nav_fold_links() %}
+  <a href="/imports" data-nav="imports" {% if path.startswith("/imports") %}aria-current="page"{% endif %}>Board imports</a>
+  <a href="/interviews" data-nav="interviews" {% if path.startswith("/interviews") %}aria-current="page"{% endif %}>Interviews</a>
+{% endmacro %}
 {% macro nav_links() %}
   {% if is_panelist(persona) %}
   <a href="/interviews" data-nav="interviews" {% if path.startswith("/interviews") %}aria-current="page"{% endif %}>Interviews</a>
@@ -20,12 +27,12 @@
   <a href="/" data-nav="home" {% if path == "/" %}aria-current="page"{% endif %}>Start here</a>
   <a href="/pool" data-nav="pool" {% if path.startswith("/pool") or path.startswith("/candidates") %}aria-current="page"{% endif %}>{{ theme.terms.bench }}</a>
   {% if persona.pod_id %}{# row 14: a pod-less persona has no pod pages #}
-  <a href="/imports" data-nav="imports" {% if path.startswith("/imports") %}aria-current="page"{% endif %}>Board imports</a>
+  <span class="nav-tail"><a href="/imports" data-nav="imports" {% if path.startswith("/imports") %}aria-current="page"{% endif %}>Board imports</a></span>
   <a href="/requisitions" data-nav="requisitions" {% if path.startswith("/requisitions") %}aria-current="page"{% endif %}>{{ theme.terms.requisitions }}</a>
   <a href="/shortlists" data-nav="shortlists" {% if path.startswith("/shortlists") %}aria-current="page"{% endif %}>Shortlists</a>
   {% set nav = hire_nav(persona) %}
   {% if nav %}<a href="/hires" data-nav="hires" {% if path.startswith("/hires") %}aria-current="page"{% endif %}>{{ nav }}</a>{% endif %}
-  <a href="/interviews" data-nav="interviews" {% if path.startswith("/interviews") %}aria-current="page"{% endif %}>Interviews</a>
+  <span class="nav-tail"><a href="/interviews" data-nav="interviews" {% if path.startswith("/interviews") %}aria-current="page"{% endif %}>Interviews</a></span>
   <a href="/offers" data-nav="offers" {% if path.startswith("/offers") %}aria-current="page"{% endif %}>Offers</a>
   {% endif %}
   <a href="/impact" data-nav="impact" {% if path.startswith("/impact") %}aria-current="page"{% endif %}>Impact</a>
@@ -47,11 +54,43 @@
 </div>
 {% endmacro %}
 {% macro rls_chip() %}<span class="security-chip" data-security-chip><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4"/></svg><span class="chip-scope">Pod-scoped · </span>RLS active</span>{% endmacro %}
+{% macro spend_pill() %}
+  {# The ledger is one platform-wide row (all clients): shown only with the FDE Inspector on (tenants.can_see_spend_pill). #}
+  {% if wb.spend and insp %}
+    <button type="button" class="spend-pill spend-{{ wb.spend.tone }} prg-tabular" data-spend-pill data-spent-usd="{{ wb.spend.spent_usd }}" data-reserved-usd="{{ wb.spend.reserved_usd }}" data-cap-usd="{{ wb.spend.cap_usd }}" data-open-inspector-spend title="Open FDE Inspector cost view"><span class="pill-dot" aria-hidden="true"></span>Platform AI spend (all clients): ${{ wb.spend.spent_usd }} / ${{ wb.spend.cap_usd }} ({{ wb.spend.pct }}%)</button>
+  {% endif %}
+{% endmacro %}
+{% macro guardrails_ctrl() %}
+  {% if wb.ai %}
+    {% if wb.ai.can_switch %}
+      <details class="topbar-menu" data-guardrails-switch data-ai-screening="{{ 'on' if wb.ai.enabled else 'paused' }}">
+        <summary class="guardrails-pill guardrails-{{ 'on' if wb.ai.enabled else 'paused' }}"><span class="pill-dot" aria-hidden="true"></span>AI: {{ 'Active' if wb.ai.enabled else 'Paused' }}</summary>
+        <div class="topbar-popover" data-ai-confirm>
+          <p class="popover-title">{{ 'Pause AI screening?' if wb.ai.enabled else 'Resume AI screening?' }}</p>
+          <p class="muted">{{ 'New screening runs pause and in-flight runs halt cleanly for ' ~ wb.ai.tenant_name ~ '. Deterministic review stays available.' if wb.ai.enabled else 'Re-enables AI screening for ' ~ wb.ai.tenant_name ~ ' immediately.' }}</p>
+          <form method="post" action="/settings/ai-screening" class="popover-actions">
+            <input type="hidden" name="enabled" value="{{ '0' if wb.ai.enabled else '1' }}">
+            <input type="hidden" name="next" value="{{ path }}">
+            <button type="submit" class="btn {{ 'danger' if wb.ai.enabled else 'primary' }}" data-action="confirm-ai-switch">{{ 'Confirm pause' if wb.ai.enabled else 'Confirm resume' }}</button>
+            <button type="button" class="btn" data-close-popover>Cancel</button>
+          </form>
+        </div>
+      </details>
+    {% else %}
+      <span class="guardrails-pill guardrails-{{ 'on' if wb.ai.enabled else 'paused' }}" data-guardrails-status data-ai-screening="{{ 'on' if wb.ai.enabled else 'paused' }}"><span class="pill-dot" aria-hidden="true"></span>AI: {{ 'Active' if wb.ai.enabled else 'Paused' }}</span>
+    {% endif %}
+  {% endif %}
+{% endmacro %}
 {% if top_nav %}
 <header class="topbar topbar-wide" data-topbar>
   <a href="/" class="topbar-brand"><span class="brand-mark" aria-hidden="true">{{ theme.brand_name[0] }}</span><span class="brand-name">{{ theme.brand_name }}<small>{{ theme.brand_tagline }}</small></span></a>
-  {% if persona %}<nav class="topbar-nav">{{ nav_links() }}</nav>{% else %}<span class="topbar-nav"></span>{% endif %}
+  {% if persona %}<nav class="topbar-nav">{{ nav_links() }}
+    {% if persona.pod_id and not is_panelist(persona) and not is_approver(persona) %}
+    <details class="topbar-menu nav-more{% if path.startswith(('/imports', '/interviews')) %} is-current{% endif %}" data-nav-more><summary>More</summary><div class="topbar-popover nav-more-panel">{{ nav_fold_links() }}</div></details>
+    {% endif %}</nav>{% else %}<span class="topbar-nav"></span>{% endif %}
   <div class="topbar-right">
+    {{ guardrails_ctrl() }}
+    {{ spend_pill() }}
     {{ rls_chip() }}
     {# Persona menu: the picker and Sign out fold into one control so the nav fits one row at 1280 px. #}
     <details class="persona-menu">
@@ -109,6 +148,8 @@
       {% if crumb.label %}<span aria-hidden="true">/</span><span class="here">{{ crumb.label }}</span>{% endif %}
     </nav>
     <div class="topbar-right">
+      {{ guardrails_ctrl() }}
+      {{ spend_pill() }}
       {{ rls_chip() }}
       {% if persona %}<span class="topbar-persona">{{ persona.label }}</span>{% endif %}
     </div>
@@ -121,7 +162,6 @@
     </main>
   </div>
 
-  {% set insp = inspector_drawer(persona) %}
   {% if insp %}
     {# DEMO_INSPECTOR=1 (SPEC-16 FR-16-11): the console moves into the FDE Inspector drawer; its summary is the toggle.
        Starts closed; the script below remembers open/closed per browser. #}
@@ -139,6 +179,17 @@
         try { drawer.open = localStorage.getItem("inspector-open") === "1"; } catch (e) {}
         drawer.addEventListener("toggle", function () {
           try { localStorage.setItem("inspector-open", drawer.open ? "1" : "0"); } catch (e) {}
+        });
+        document.addEventListener("click", function (ev) {
+          if (!ev.target.closest("[data-open-inspector-spend]")) return;
+          drawer.open = true;
+          try { localStorage.setItem("inspector-open", "1"); } catch (e) {}
+          var spendEl = document.getElementById("inspector-spend");
+          if (spendEl) {
+            spendEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+            spendEl.classList.add("is-highlighted");
+            setTimeout(function () { spendEl.classList.remove("is-highlighted"); }, 1200);
+          }
         });
       })();
     </script>
@@ -167,6 +218,15 @@
       var next = !shell.classList.contains("rail-collapsed");
       apply(next);
       try { localStorage.setItem("prg-rail-collapsed", next ? "1" : "0"); } catch (e) {}
+    });
+  })();
+  (function () {
+    document.addEventListener("click", function (ev) {
+      var closeBtn = ev.target.closest("[data-close-popover]");
+      if (closeBtn) {
+        var menu = closeBtn.closest("details");
+        if (menu) menu.open = false;
+      }
     });
   })();
 </script>

@@ -18,7 +18,7 @@ from app.config.tenants import approver_db_role, panelist_db_role
 from app.core.events import FAULT_KINDS, emit
 from app.db.session import tenant_tx
 from app.web.auth import Persona
-from app.web.routes import current_persona, templates
+from app.web.routes import current_persona, spend_summary, templates
 from app.web.requisitions import switch_view
 
 UNREACHABLE = "Simulator unreachable: fault not set"
@@ -47,7 +47,8 @@ def drawer(persona: Persona | None) -> dict | None:
         return None
     with tenant_tx(persona) as conn:
         ai = switch_view(conn, persona)
-    return {"ai": ai, "scorer": scorer_label(), "fault_kinds": sorted(FAULT_KINDS - {"none"})}
+        spend_info = spend_summary(conn)
+    return {"ai": ai, "spend": spend_info, "scorer": scorer_label(), "fault_kinds": sorted(FAULT_KINDS - {"none"})}
 
 
 templates.env.globals["inspector_drawer"] = drawer

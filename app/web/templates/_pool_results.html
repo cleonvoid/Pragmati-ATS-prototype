@@ -48,3 +48,4 @@
   <p class="muted">0 results</p>
   <p>No one matches. <a href="/pool">Reset filters</a> or <a href="/imports">import a board export</a>.</p>
 {% endif %}
+{% if oob_chips %}{% set oob = true %}{% include "_pool_chips.html" %}{% endif %}

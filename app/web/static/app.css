@@ -557,10 +557,20 @@ span.cap { display: inline-block; }
 .review-row details.fix form { margin: 8px 0 4px; }
 
 /* ---------- Top-nav layout (row 19, FR-19-08: Silico white-label). Colours live in silico-theme.css. ---------- */
-.topbar-wide { justify-content: flex-start; gap: 12px; padding: 0 12px; }
+.topbar-wide { justify-content: flex-start; gap: 10px; padding: 0 12px; }
 .topbar-wide .brand-name { font-size: 14px; }
-.topbar-nav { display: flex; align-items: center; gap: 0; flex: 1; min-width: 0; margin-right: 8px; }
-.topbar-nav a { display: inline-flex; align-items: center; height: 32px; padding: 0 8px; white-space: nowrap; font-size: 13px; }
+.topbar-wide .topbar-right { gap: 6px; }
+.topbar-wide .spend-pill, .topbar-wide .guardrails-pill { padding: 2px 8px; font-size: 11.5px; }
+.topbar-nav { display: flex; align-items: center; gap: 0; flex: 1; min-width: 0; margin-right: 4px; }
+.topbar-nav a { display: inline-flex; align-items: center; height: 32px; padding: 0 8px; white-space: nowrap; font-size: 13px; flex-shrink: 0; }
+/* Board imports and Interviews fold into "More" when the full nav doesn't fit (measured: it needs about 1460 px); Impact stays. */
+.nav-tail { display: contents; }
+.topbar-nav .nav-more { display: none; }  /* beats .topbar-menu's inline-flex further down */
+.nav-more > summary { display: inline-flex; align-items: center; height: 32px; padding: 0 8px; font-size: 13px; white-space: nowrap; }
+.nav-more > summary::after { content: "▾"; margin-left: 4px; font-size: 10px; }
+.nav-more.is-current > summary { font-weight: 600; }
+.topbar-popover.nav-more-panel { left: 0; right: auto; width: auto; min-width: 170px; padding: 6px; display: flex; flex-direction: column; }
+@media (max-width: 1535px) { .topbar-nav .nav-tail { display: none; } .topbar-nav .nav-more { display: inline-flex; } }
 @media (max-width: 1439px) { .topbar-wide .brand-name small, .topbar-wide .chip-scope { display: none; } }
 @media (max-width: 1365px) { .topbar-nav a { padding: 0 7px; } .topbar-wide { gap: 10px; } }
 @media (max-width: 1279px) { .topbar-wide .brand-name { display: none; } }
@@ -720,3 +730,97 @@ main.guest .cv::before { content: "--- Masked CV (PII redacted) ---"; display: b
 }
 .guest-action-buttons { display: flex; gap: 8px; }
 main.guest section[data-testid="guest-interviews"] { margin-top: 16px; }
+
+/* ---------- Row 21: Top-bar AI spend pill, Guardrails switch & Inspector cost view ---------- */
+.topbar-menu { position: relative; display: inline-flex; }
+.topbar-menu > summary { list-style: none; cursor: pointer; }
+.topbar-menu > summary::-webkit-details-marker { display: none; }
+.topbar-popover {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 40; width: 290px;
+  background: var(--prg-surface); color: var(--prg-text-primary);
+  border: 1px solid var(--prg-border-strong); border-radius: var(--prg-radius-md);
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.12); padding: 12px 14px; font-size: 12.5px; line-height: 1.45;
+}
+.topbar-popover p { margin: 0 0 8px; }
+.topbar-popover p:last-child { margin-bottom: 0; }
+.popover-title { font-weight: 600; color: var(--prg-text-primary); font-size: 13px; }
+.popover-actions { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
+.btn.danger, button.danger { background: var(--prg-band-d-text); border-color: var(--prg-band-d-text); color: #ffffff; }
+.btn.danger:hover, button.danger:hover { background: #7f1d1d; border-color: #7f1d1d; color: #ffffff; }
+
+.spend-pill, .guardrails-pill {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 26px; padding: 2px 9px;
+  border-radius: var(--prg-radius-sm); font-size: 12px; font-weight: 600; line-height: 1.45;
+  border: 1px solid var(--prg-border-strong); white-space: nowrap;
+}
+.spend-pill { cursor: pointer; background: var(--prg-band-a-bg); color: var(--prg-band-a-text); border-color: var(--prg-band-a-border); }
+.spend-pill.spend-green { background: var(--prg-band-a-bg); color: var(--prg-band-a-text); border-color: var(--prg-band-a-border); }
+.spend-pill.spend-amber { background: var(--prg-band-b-bg); color: var(--prg-band-b-text); border-color: var(--prg-band-b-border); }
+.spend-pill.spend-red { background: var(--prg-band-d-bg); color: var(--prg-band-d-text); border-color: var(--prg-band-d-border); }
+.spend-pill .pill-dot, .guardrails-pill .pill-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
+
+.guardrails-pill.guardrails-on { background: var(--prg-surface-muted); color: var(--prg-text-secondary); border-color: var(--prg-border-strong); }
+.guardrails-pill.guardrails-on .pill-dot { background: #059669; }
+.guardrails-pill.guardrails-paused { background: var(--prg-band-b-bg); color: var(--prg-band-b-text); border-color: var(--prg-band-b-border); }
+.guardrails-pill.guardrails-paused .pill-dot { background: #D97706; }
+
+.inspector-spend {
+  margin: 8px 0; padding: 8px 10px; border-radius: var(--prg-radius-sm);
+  background: var(--prg-bg); border: 1px solid var(--prg-border); font-size: 12px; line-height: 1.45;
+  transition: border-color var(--prg-motion), background-color var(--prg-motion);
+}
+.inspector-spend.is-highlighted { border-color: var(--prg-brand); background: var(--prg-brand-soft); }
+.inspector-spend-title { font-weight: 600; color: var(--prg-text-primary); margin-bottom: 2px; }
+
+/* ---------- Row 21: Filter chips (FR-21-05, FR-21-06; matches preview .prg-chip) ---------- */
+.chip-bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  margin: 0 0 12px;
+}
+.chip-bar-label { font-size: 12px; font-weight: 600; color: var(--prg-text-secondary); margin-right: 4px; }
+.chip-bar-sep { width: 1px; height: 18px; background: var(--prg-border-strong); margin: 0 4px; }
+.prg-chip {
+  display: inline-flex; align-items: center; gap: 5px;
+  min-height: 26px; padding: 2px 10px;
+  background: var(--prg-surface-muted); border: 1px solid var(--prg-border-strong);
+  border-radius: var(--prg-radius-sm);
+  font-size: 12px; font-weight: 500; line-height: 1.45;
+  color: var(--prg-text-secondary); text-decoration: none; cursor: pointer;
+  transition: background-color var(--prg-motion), border-color var(--prg-motion), color var(--prg-motion);
+}
+.prg-chip:hover { background: var(--prg-surface); border-color: var(--prg-text-muted); color: var(--prg-text-primary); text-decoration: none; }
+.prg-chip.active {
+  background: var(--prg-brand-soft); border-color: var(--prg-brand);
+  color: var(--prg-brand); font-weight: 600;
+}
+.prg-chip .chip-count { font-variant-numeric: tabular-nums; opacity: 0.78; font-size: 11px; }
+
+/* ---------- Row 21: Evidence side panel & selected row (FR-21-07, FR-21-08) ---------- */
+.run-table tr[data-row-candidate] { cursor: pointer; transition: background-color var(--prg-motion); }
+.run-table tr[data-row-candidate]:hover td { background: var(--prg-bg); }
+.run-table tr.is-selected td { background: var(--prg-brand-soft); }
+.run-table tr.is-selected td:first-child { box-shadow: inset 3px 0 0 var(--prg-brand); }
+.run-table tr.is-selected td:first-child a { color: var(--prg-brand); }
+
+.run-right { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.run-right:has([data-evidence-panel]) .evidence-list { display: none; }
+.evidence-panel-slot:empty { display: none; }
+.evidence-panel {
+  position: sticky; top: calc(var(--prg-topbar-h) + 12px);
+  box-shadow: var(--prg-shadow-md);
+}
+.evidence-panel-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 6px 12px; background: var(--prg-surface-muted);
+  border-bottom: 1px solid var(--prg-border);
+  font-size: 11.5px; font-weight: 600; color: var(--prg-text-secondary);
+}
+.evidence-close {
+  min-height: 0; height: 24px; padding: 0 8px; font-size: 11.5px;
+  display: inline-flex; align-items: center; gap: 5px;
+}
+.evidence-close kbd {
+  font-family: var(--prg-font-mono); font-size: 10px; padding: 0 4px;
+  border: 1px solid var(--prg-border-strong); border-radius: 3px;
+  background: var(--prg-surface); color: var(--prg-text-muted);
+}

@@ -44,9 +44,15 @@ def test_inspector_off_page_chrome_unchanged(seeded_db, client, monkeypatch, per
     login(client, persona)
     for path in PAGES:
         outside = chrome(client.get(path).text)
-        # Row 19 adds the workbench shell & white-label attributes to base.html; inspector attributes stay absent when off.
-        allowed_chrome = {"data-nav", "data-tenant", "data-topbar", "data-rail-toggle",
-                          "data-security-chip", "data-system-banners", "data-banner"}
+        # Row 19 + Row 21 add the workbench shell, spend pill & guardrails attributes to base.html;
+        # inspector attributes (data-inspector, data-spend-ledger, data-open-inspector-spend) stay absent when off.
+        allowed_chrome = {
+            "data-nav", "data-tenant", "data-topbar", "data-rail-toggle",
+            "data-security-chip", "data-system-banners", "data-banner",
+            "data-spend-pill", "data-spent-usd", "data-reserved-usd", "data-cap-usd",
+            "data-guardrails-switch", "data-guardrails-status", "data-ai-screening",
+            "data-ai-confirm", "data-action", "data-close-popover", "data-nav-more",
+        }
         assert set(re.findall(r"\b(data-[a-z-]+)", outside)) <= allowed_chrome, (path, "a data-* the chrome didn't have")
         assert '<details class="console" open>' in outside, path
         assert '<div id="event-console" hx-get="/events/recent" hx-trigger="load, every 2s" hx-include="#console-all">' in outside

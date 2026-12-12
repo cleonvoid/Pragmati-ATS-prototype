@@ -2,7 +2,33 @@
    inheritance), and so does one whose Retry the worker hasn't picked up yet; a finished one has no hx-trigger, so the
    polling stops. The URL keeps the filter and sort. #}
 <div id="screening-results"{% if retrying or (not run.finished_at and not halt_text) %} hx-get="{{ poll_url }}" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
-  <p class="prg-tabular" data-run="{{ run.id }}" data-finished="{{ 'yes' if run.finished_at else 'no' }}" data-done="{{ done }}">{{ done }} of {{ total }} candidates done · {{ 'finished' if run.finished_at else 'in progress' }}{% if shown.criterion %} · showing {{ run.results|length }} (criterion {{ shown.criterion }}){% endif %}</p>
+  <div class="chip-bar" data-filter-chips="screening">
+    <span class="chip-bar-label">Filter results:</span>
+    {% for chip in band_chips %}
+      <a href="{{ chip.url }}"
+         class="prg-chip{% if chip.active %} active{% endif %}"
+         data-filter-chip="{{ chip.key }}"
+         hx-get="{{ chip.url }}"
+         hx-target="#screening-results"
+         hx-swap="outerHTML"
+         hx-push-url="true"
+         {% if chip.active %}aria-current="true"{% endif %}>{{ chip.label }} <span class="chip-count">({{ chip.count }})</span></a>
+    {% endfor %}
+    {% if criterion_chips %}
+      <span class="chip-bar-sep" aria-hidden="true"></span>
+      {% for chip in criterion_chips %}
+        <a href="{{ chip.url }}"
+           class="prg-chip{% if chip.active %} active{% endif %}"
+           data-filter-chip="{{ chip.key }}"
+           hx-get="{{ chip.url }}"
+           hx-target="#screening-results"
+           hx-swap="outerHTML"
+           hx-push-url="true"
+           {% if chip.active %}aria-current="true"{% endif %}>{{ chip.label }}</a>
+      {% endfor %}
+    {% endif %}
+  </div>
+  <p class="prg-tabular" data-run="{{ run.id }}" data-finished="{{ 'yes' if run.finished_at else 'no' }}" data-done="{{ done }}">{{ done }} of {{ total }} candidates done · {{ 'finished' if run.finished_at else 'in progress' }}{% if shown.band %} · band {{ shown.band }}{% endif %}{% if shown.criterion %} · showing {{ run.results|length }} (criterion {{ shown.criterion }}){% elif shown.band %} · showing {{ run.results|length }}{% endif %}</p>
   {% if halt_text %}<p data-halted="{{ run.halted_reason }}" role="alert">{{ halt_text }} Nothing more is sent for this run.</p>{% endif %}
   {% if can_retry %}
   <form method="post" action="/requisitions/{{ requisition_id }}/screenings/{{ run.id }}/retry" data-form="retry-failed">
@@ -10,16 +36,17 @@
   </form>
   {% endif %}
   {% if run.results %}
-  {# Split layout (PRG-DS preview "Live Workbench"): table left, every card right; a row is a plain in-page link to its
-     card. The data-* hooks stay on the cards only: the proofs count them once per result. #}
+  {# Split layout (PRG-DS preview "Live Workbench"): table left, focused side panel + stacked cards right.
+     Each row links to #ev-<cid> without JS and loads the focused side panel via htmx with JS.
+     The data-result hooks stay on the cards only so proofs count them once per result. #}
   <div class="run-split">
   <section class="table-card">
     <div class="table-card-head"><span>Evaluated candidates</span><span class="mono prg-tabular">{{ done }} / {{ total }} · masked text only</span></div>
     <table class="run-table">
       <tr><th>Candidate</th><th>AI confidence band</th><th>CV extraction</th><th>Status</th></tr>
       {% for r in run.results %}
-      <tr>
-        <td><a href="#ev-{{ r.candidate_id }}">{{ r.full_name or "Candidate " ~ loop.index }}</a>{% if r.full_name %}<div class="muted">{% if r.seniority %}{{ r.seniority | capitalize }} · {% endif %}{{ (r.skills or [])[:3] | join(", ") }}</div>{% endif %}</td>
+      <tr data-row-candidate="{{ r.candidate_id }}">
+        <td><a href="#ev-{{ r.candidate_id }}" hx-get="/requisitions/{{ requisition_id }}/screenings/{{ run.id }}/results/{{ r.candidate_id }}" hx-target="#evidence-panel-slot" hx-swap="innerHTML" data-open-evidence="{{ r.candidate_id }}">{{ r.full_name or "Candidate " ~ loop.index }}</a>{% if r.full_name %}<div class="muted">{% if r.seniority %}{{ r.seniority | capitalize }} · {% endif %}{{ (r.skills or [])[:3] | join(", ") }}</div>{% endif %}</td>
         <td>{% if r.band_key %}<span class="band-badge band-{{ r.band_key | lower }} prg-tabular">{% if r.band %}{{ r.score }} · {% endif %}{{ r.band_label }}</span>{% elif r.held_label %}<span class="muted" data-held-label>{{ r.held_label }}</span>{% else %}<span class="muted">–</span>{% endif %}</td>
         <td><span class="cv-ingest-badge prg-tabular">{{ "{:,}".format(r.cv_chars or 0) }} chars{% if r.chunks > 1 %} · {{ r.chunks }} chunks{% endif %}</span></td>
         <td class="muted">{{ r.status | replace("_", " ") }}</td>
@@ -27,68 +54,18 @@
       {% endfor %}
     </table>
   </section>
+  <div class="run-right">
+  {# hx-preserve: the 2 s poll and chip swaps replace #screening-results; htmx keeps the open panel by id. #}
+  <div id="evidence-panel-slot" class="evidence-panel-slot" aria-live="polite" hx-preserve></div>
   <ol class="evidence-list">
     {% for r in run.results %}
+    {% set fallback_name = "Candidate " ~ loop.index %}
     <li class="ai-evidence-card" id="ev-{{ r.candidate_id }}" data-result="{{ r.candidate_id }}" data-status="{{ r.status }}" data-reason-code="{{ r.reason_code or '' }}" data-chunks="{{ r.chunks }}"{% if r.band %} data-band="{{ r.band }}" data-score="{{ r.score }}"{% endif %}>
-      <div class="ai-card-head">
-        <div class="ai-card-title">
-          <span class="ai-card-kind">AI-EvidenceCard</span>
-          {% if r.band_key %}
-            <span class="band-badge band-{{ r.band_key | lower }} prg-tabular">{% if r.band %}Band {{ r.band }} · {% endif %}{{ r.band_label }}</span>
-          {% endif %}
-        </div>
-        <div class="ai-card-meta">
-          <span class="tag plain">PII Redacted Pre-Inference</span>
-          {% if r.cache_hit %}<span class="tag" data-cache-hit>cached</span>{% endif %}
-          {% if show_cost and r.cost_usd %}<span class="tag prg-tabular" data-cost>cost ${{ r.cost_usd }}</span>{% endif %}
-          {% if r.flagged_lines %}<span class="tag amber" data-flag="instructions">possible instructions in CV</span>{% endif %}
-        </div>
-      </div>
-      <div class="ai-card-body">
-        <div class="ai-card-who">
-          <div><a href="/candidates/{{ r.candidate_id }}">{{ r.full_name or "Candidate " ~ loop.index }}</a>{% if r.full_name %}<div class="muted">{% if r.seniority %}{{ r.seniority | capitalize }} · {% endif %}{{ (r.skills or [])[:3] | join(", ") }}</div>{% endif %}<div class="muted prg-tabular">{{ r.text }}</div></div>
-          <span class="cv-ingest-badge prg-tabular" data-cv-ingest-badge>Parsed: {{ "{:,}".format(r.cv_chars or 0) }} chars{% if r.chunks > 1 %} · {{ r.chunks }} chunks{% endif %}</span>
-        </div>
-        {% if r.per_criterion %}
-        <ol class="evidence-criteria">
-          {% for c in r.per_criterion %}
-          <li data-criterion="{{ loop.index }}" data-criterion-score="{{ c.score }}">
-            <span class="ev-label">{{ loop.index }}. Claim</span>
-            <span class="evidence-claim">{{ run.criteria[loop.index0] }}</span>:
-            <span class="prg-tabular">{% if c.quotes %}{{ c.score }}{% else %}Insufficient evidence{% endif %}</span>
-            {% for q in c.quotes %}<div class="evidence-excerpt"><span class="ev-label">Masked CV excerpt:</span><blockquote class="evidence-quote">{{ q }}</blockquote></div>{% endfor %}
-          </li>
-          {% endfor %}
-        </ol>
-        {% endif %}
-        {% if r.missing_criteria %}
-        <div class="missing-signals" data-missing-signals>
-          <strong>Missing signals</strong>: {{ r.missing_criteria | join("; ") }}
-        </div>
-        {% endif %}
-        <div class="ai-card-actions">
-          {% if r.status in ("scored", "insufficient_evidence") %}
-            <a href="/shortlists?add={{ r.candidate_id }}&amp;run_id={{ run.id }}" class="btn" data-advance-link>Add to shortlist</a>
-          {% endif %}
-          {% if r.disagreed_reason %}
-            <span class="tag amber" data-disagreed="{{ r.disagreed_reason }}">Disagreed: {{ disagree_labels.get(r.disagreed_reason, r.disagreed_reason) }}</span>
-          {% elif r.status in ("scored", "insufficient_evidence") %}
-            <form method="post" action="/requisitions/{{ requisition_id }}/screenings/{{ run.id }}/results/{{ r.candidate_id }}/disagree" class="inline" data-form="disagree-score">
-              <select name="reason" aria-label="Reason for disagreeing" required>
-                {% for code, label in disagree_reasons %}<option value="{{ code }}">{{ label }}</option>{% endfor %}
-              </select>
-              <button type="submit">Disagree with this score</button>
-            </form>
-          {% endif %}
-        </div>
-        <details class="ai-audit">
-          <summary>Audit metadata</summary>
-          <div class="prg-tabular">status: {{ r.status }}{% if r.reason_code %} · reason: {{ r.reason_code }}{% endif %} · chunks: {{ r.chunks }} · cache: {{ "hit" if r.cache_hit else "miss" }}{% if r.model_code %} · model: {{ r.model_code }}{% endif %}</div>
-        </details>
-      </div>
+      {% include "_evidence_card_body.html" %}
     </li>
     {% endfor %}
   </ol>
+  </div>
   </div>
   {% endif %}
 </div>

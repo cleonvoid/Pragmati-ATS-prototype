@@ -155,3 +155,40 @@ html[data-tenant="silico"] .guest-compliance {
 html[data-tenant="silico"] .guest-compliance .ico {
   color: var(--prg-brand);
 }
+
+/* Row 21: Dark top-bar pill adjustments on Silico Deep Graphite chrome */
+html[data-tenant="silico"] .guardrails-pill.guardrails-on {
+  background: #27272A;
+  color: #F4F4F5;
+  border-color: #3F3F46;
+}
+html[data-tenant="silico"] .spend-pill.spend-green {
+  background: rgba(5, 150, 105, 0.22);
+  color: #A7F3D0;
+  border-color: rgba(16, 185, 129, 0.45);
+}
+html[data-tenant="silico"] .spend-pill.spend-amber,
+html[data-tenant="silico"] .guardrails-pill.guardrails-paused {
+  background: rgba(217, 119, 6, 0.24);
+  color: #FDE68A;
+  border-color: rgba(245, 158, 11, 0.45);
+}
+html[data-tenant="silico"] .spend-pill.spend-red {
+  background: rgba(220, 38, 38, 0.24);
+  color: #FECACA;
+  border-color: rgba(239, 68, 68, 0.45);
+}
+html[data-tenant="silico"] .prg-chip {
+  min-height: 28px;
+  padding: 2px 11px;
+}
+html[data-tenant="silico"] .evidence-panel {
+  border-radius: var(--prg-radius-lg);
+  box-shadow: var(--prg-shadow-sm);
+}
+
+/* Row 21 review: the nav "More" panel is a light popover, so its links use body colours, not the dark-bar ones. */
+html[data-tenant="silico"] .nav-more-panel a { color: var(--prg-text-primary); }
+html[data-tenant="silico"] .nav-more-panel a:hover { background: var(--prg-surface-muted); color: var(--prg-text-primary); }
+html[data-tenant="silico"] .nav-more > summary { color: #A1A1AA; }
+html[data-tenant="silico"] .nav-more.is-current > summary, html[data-tenant="silico"] .nav-more > summary:hover { color: #FFFFFF; }

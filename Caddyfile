@@ -3,6 +3,16 @@
 # The password is never here: BASIC_AUTH_HASH comes from .env.prod (docs/deploy/RUNBOOK.md, "Set the password").
 {
 	{$CADDY_TEST_OPTIONS}
+	# No site has a `log` directive, so Caddy writes no access log. Its default logger still records the full request
+	# URI when a proxied request fails (e.g. a 502 during a restart): drop the name search (q) from those lines.
+	log default {
+		format filter {
+			wrap json
+			request>uri query {
+				delete q
+			}
+		}
+	}
 }
 
 (login) {
