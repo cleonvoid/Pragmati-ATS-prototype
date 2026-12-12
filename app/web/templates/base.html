@@ -34,47 +34,25 @@
   <a href="/offers" data-nav="offers" {% if path.startswith("/offers") %}aria-current="page"{% endif %}>Offers</a>
   {% endif %}
 {% endmacro %}
-<header class="topbar" data-topbar>
-  <div class="topbar-left">
-    {% if theme.shell_layout != "top_nav" %}
-      <button type="button" class="rail-toggle" data-rail-toggle aria-label="Toggle navigation rail" aria-expanded="true">☰</button>
-    {% endif %}
-    <a href="/" class="topbar-brand">{{ theme.brand_name }}</a>
-    {% if theme.shell_layout == "top_nav" and persona %}
-      <nav class="topbar-nav">{{ nav_links() }}</nav>
-    {% endif %}
-  </div>
-  <div class="topbar-right">
-    <span class="security-chip" data-security-chip>RLS active</span>
-    {% if theme.shell_layout == "top_nav" %}
-      <form method="post" action="/login" class="topbar-who">
-        <select id="persona-picker" name="persona" aria-label="Switch persona">
-          {% for key, p in personas.items() %}
-            <option value="{{ key }}" {% if persona and persona.key == key %}selected{% endif %}>{{ p.label }}</option>
-          {% endfor %}
-        </select>
-        <button type="submit" class="btn">Go</button>
-      </form>
-      {% if persona %}
-        <form method="post" action="/logout" class="topbar-signout"><button type="submit">Sign out</button></form>
-      {% endif %}
-    {% elif persona %}
-      <span class="topbar-persona">{{ persona.label }}</span>
-    {% endif %}
-  </div>
-</header>
+{% set crumb = namespace(label="") %}
+{% for prefix, label in [("/pool", theme.terms.bench), ("/candidates", theme.terms.bench), ("/imports", "Board imports"), ("/requisitions", theme.terms.requisitions), ("/shortlists", "Shortlists"), ("/hires", hire_nav(persona) or "Hires"), ("/interviews", "Interviews"), ("/offers", "Offers"), ("/impact", "Impact")] %}
+  {% if not crumb.label and path.startswith(prefix) %}{% set crumb.label = label %}{% endif %}
+{% endfor %}
+{% set top_nav = theme.shell_layout == "top_nav" %}
+{% macro banner_slot() %}
 <div class="system-banners" data-system-banners>
   {% for b in banners %}
     <div class="sys-banner sys-banner-{{ b.tone }}" data-banner="{{ b.kind }}" role="alert">{{ b.text }}</div>
   {% endfor %}
 </div>
-<div class="shell{% if theme.shell_layout == 'top_nav' %} shell-top-nav{% endif %}" id="app-shell">
-  {% if theme.shell_layout != "top_nav" %}
-  <aside class="side">
-    <div class="who">
-      <span class="muted">{% if persona %}Signed in as{% else %}Not signed in. Pick a persona:{% endif %}</span>
-      {# Dev stub, not real sign-in: picking a persona issues the dev JWT cookie. #}
-      <form method="post" action="/login">
+{% endmacro %}
+{% macro rls_chip() %}<span class="security-chip" data-security-chip><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4"/></svg>RLS active</span>{% endmacro %}
+{% if top_nav %}
+<header class="topbar topbar-wide" data-topbar>
+  <a href="/" class="topbar-brand"><span class="brand-mark" aria-hidden="true">{{ theme.brand_name[0] }}</span><span class="brand-name">{{ theme.brand_name }}</span></a>
+  <div class="topbar-who">
+    <span class="topbar-who-label">Signed in as</span>
+    <form method="post" action="/login" class="persona-form">
         <select id="persona-picker" name="persona" aria-label="Switch persona">
           {% for key, p in personas.items() %}
             <option value="{{ key }}" {% if persona and persona.key == key %}selected{% endif %}>{{ p.label }}</option>
@@ -82,18 +60,61 @@
         </select>
         <button type="submit" class="btn">Go</button>
       </form>
+  </div>
+  {% if persona %}<nav class="topbar-nav">{{ nav_links() }}</nav>{% else %}<span class="topbar-nav"></span>{% endif %}
+  <div class="topbar-right">
+    {{ rls_chip() }}
+    {% if persona %}<form method="post" action="/logout" class="topbar-signout"><button type="submit">Sign out</button></form>{% endif %}
+  </div>
+</header>
+{{ banner_slot() }}
+{% endif %}
+<div class="shell{% if top_nav %} shell-top-nav{% endif %}" id="app-shell">
+  {% if not top_nav %}
+  <aside class="side">
+    <div class="rail-brand">
+      <a href="/" class="topbar-brand"><span class="brand-mark" aria-hidden="true">{{ theme.brand_name[0] }}</span><span class="brand-name">{{ theme.brand_name }}<small>Recruiting workbench</small></span></a>
+      <button type="button" class="rail-toggle" data-rail-toggle aria-label="Toggle navigation rail" aria-expanded="true"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM9 4v16"/></svg></button>
     </div>
     {% if persona %}
+      <div class="rail-label">Workbench</div>
       <nav class="nav">{{ nav_links() }}</nav>
-      <form method="post" action="/logout" class="signout"><button type="submit">Sign out</button></form>
     {% endif %}
+    <div class="who">
+      <span class="muted">{% if persona %}Signed in as{% else %}Not signed in. Pick a persona:{% endif %}</span>
+      {# Dev stub, not real sign-in: picking a persona issues the dev JWT cookie. #}
+      <form method="post" action="/login" class="persona-form">
+        <select id="persona-picker" name="persona" aria-label="Switch persona">
+          {% for key, p in personas.items() %}
+            <option value="{{ key }}" {% if persona and persona.key == key %}selected{% endif %}>{{ p.label }}</option>
+          {% endfor %}
+        </select>
+        <button type="submit" class="btn">Go</button>
+      </form>
+      {% if persona %}<form method="post" action="/logout" class="signout"><button type="submit">Sign out</button></form>{% endif %}
+    </div>
   </aside>
   {% endif %}
 
-  {# Bare <main>: the tests find the page body with an exact "<main>" match. #}
-  <main>
-    {% block content %}{% endblock %}
-  </main>
+  <div class="workspace">
+  {% if not top_nav %}
+  <header class="topbar" data-topbar>
+    <nav class="topbar-crumbs" aria-label="Breadcrumb">
+      <a href="/">{{ theme.brand_name }}</a>
+      {% if crumb.label %}<span aria-hidden="true">/</span><span class="here">{{ crumb.label }}</span>{% endif %}
+    </nav>
+    <div class="topbar-right">
+      {{ rls_chip() }}
+      {% if persona %}<span class="topbar-persona">{{ persona.label }}</span>{% endif %}
+    </div>
+  </header>
+  {{ banner_slot() }}
+  {% endif %}
+    {# Bare <main>: the tests find the page body with an exact "<main>" match. #}
+    <main>
+      {% block content %}{% endblock %}
+    </main>
+  </div>
 
   {% set insp = inspector_drawer(persona) %}
   {% if insp %}

@@ -114,3 +114,7 @@
 | AC-19-13 | Structural test proves **0** Jinja templates under `app/web/templates/` branch on `"silico"` or `"carbon_bank"` (config-driven only). | FR-19-09 |
 | AC-19-14 | Silico recruiter screening pages contain **0** `data-cost` elements / per-CV USD cost pills; Carbon Bank screening pages keep cost display; FDE Inspector retains spend telemetry. | FR-19-10 |
 | AC-19-15 | Full pytest suite (`0 failed`), all existing proofs + `scripts/proof_19.sh` (`0 FAIL`), `tests/test_lock_order.py`, `tests/test_cv_text_paths.py`, and `docs/guide/HOW-TO.md` pass. | All |
+
+## Known limits
+- **KL-19-01** (review, Dec 12): one Band C/D reason covers every later shortlist add of that candidate from the same run (the cover is keyed on run + candidate). Backlog [B-63](../backlog/B-63.md), P2.
+- **KL-19-02** (review, Dec 12): `screening_advances.shortlist_id` is a plain foreign key, not tied to the row's pod in the database; the only writer (`shortlists.add_item`) checks the shortlist is visible first. Backlog [B-64](../backlog/B-64.md), P2.

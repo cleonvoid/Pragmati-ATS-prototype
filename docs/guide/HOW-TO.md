@@ -179,7 +179,7 @@ Notes:
 - The persona is a cookie (8 hours). It is shared by ports 8000 and 8001, so the sims know who you are too (on the hosted demo, by both names: 1.6).
 - Approvers use their own database login. That is why they get 403 on pages the others use.
 - The page "Start here" (`/`, called "Overview" on main) shows 2–3 next tasks for your persona with live counts, followed by your RLS-filtered access scope (pod notes and visible candidates).
-- Sidebar (full-app): Start here, Pool, Board imports, Requisitions, Shortlists, Accepted offers (Carbon Bank) or Placements (Silico), Impact. The Delivery lead sees only Start here, Pool and Impact. (On main: Pool, Import, Hires/Placements, Overview, Impact.)
+- Sidebar (full-app; Silico shows the same links in its top nav): Start here, Pool, Board imports, Requisitions, Shortlists, Accepted offers (Carbon Bank) or Placements (Silico), Impact. The Delivery lead sees only Start here, Pool and Impact. (On main: Pool, Import, Hires/Placements, Overview, Impact.)
 
 ---
 
@@ -682,14 +682,14 @@ Walked over HTTP by `scripts/proof_18.sh`. Browser checks `H-18-004-1` and `H-18
 **Available on:** **full-app only** (demo screens; all other pages inherit `--prg-*` tokens).
 
 1. **Carbon Bank workbench & banners:** Sign in as **Carbon Bank · Recruiter** and open **Pool** or a screening run:
-   - Teal / Blue-Slate palette (`tokens.css` + vendored local `.woff2` fonts in `app/web/static/fonts/`, zero CDN calls), collapsible 220/56 px left rail, 48 px top bar with **"RLS active"** chip, and `DD MMM YYYY, HH:mm ICT` timestamps (hover for ISO-8601 UTC).
+   - Teal / Blue-Slate palette (`tokens.css` + vendored local `.woff2` fonts in `app/web/static/fonts/`, zero CDN calls), full-height 220/56 px left rail (brand tile, **Workbench** nav with icons, persona picker and **Sign out** at the bottom; the panel icon next to the brand collapses it), 48 px top bar with a breadcrumb (*Pragmati ATS / Pool*), the **"RLS active"** chip and your persona, and `DD MMM YYYY, HH:mm ICT` timestamps (hover for ISO-8601 UTC).
    - Switch to **Carbon Bank · HR exec** and pause AI screening → non-dismissible amber banner *"AI Scoring Paused — deterministic review only…"* appears on Carbon Bank pages (Silico unaffected). Resume to clear.
    - If Carbon Bank has a `held` hire in the DB → non-dismissible crimson banner *"Payroll lock active — hand-offs held until lock lifts."* appears (DB-only, zero HTTP calls on page render).
 2. **`AI-EvidenceCard` & bypass-proof Band C/D HITL guardrail:** Open any completed screening run:
-   - Each result renders as an `AI-EvidenceCard` with locked band colours & mandatory labels (**Strong Criteria Match**, **Partial Match — Verify Gaps**, **Low Alignment — Hold**, **Manual Review Required**), claim → quoted source, **"Missing signals"** for unquoted criteria, and **`CV-INGEST-BADGE`** (`Parsed: N chars`).
+   - Each result renders as an `AI-EvidenceCard` (indigo **AI evidence** header) with locked band colours & mandatory labels (**Strong Criteria Match**, **Partial Match — Verify Gaps**, **Low Alignment — Hold**, **Manual Review Required**), claim → quoted source, **"Missing signals"** for unquoted criteria, and **`CV-INGEST-BADGE`** (`Parsed: N chars`).
    - Adding a Band A/B candidate to a shortlist succeeds immediately (`303`). Adding a Band C, Band D, or `insufficient_evidence` candidate — from the screening run OR from **Pool → Shortlists** — without a ≥ 20-char reason returns `409` (`band_justification_required`, reason never echoed). Entering ≥ 20 chars stores one pod-private row in `screening_advances` (FORCE RLS, erased with the candidate) and emits allowlisted PII-free `screening_candidate_advanced` (no reason text). When both row 18 soft lock and Band C/D apply, one form asks for both reasons in one submit.
 3. **Silico white-label & FinOps rule:** Switch to **Silico · Pod A**:
-   - `<html data-tenant="silico">` activates `silico-theme.css` (Electric Cobalt `#2563EB`, Deep Graphite `#18181B` 56 px top nav replacing the left rail, comfortable density, `Plus Jakarta Sans` headings; locked Band A–D colours untouched).
+   - `<html data-tenant="silico">` activates `silico-theme.css` (Electric Cobalt `#2563EB`, Deep Graphite `#18181B` one-row 56 px top nav replacing the left rail: brand tile, persona picker, nav links, **RLS active**, **Sign out**; comfortable density, `Plus Jakarta Sans` headings; locked Band A–D colours untouched).
    - Navigation and headers switch to Silico terminology (**Pod Demands**, **Internal Bench (Rolling Off)**, **Placements**) via tenant config only (zero template tenant branching).
    - Silico recruiter screening cards show **zero** per-CV cost pills (`data-cost`); cost remains in the FDE Inspector.
 4. **Guest review pages:** Open a Silico guest link → zero-nav shell with **Silico** branding and **zero Pragmati** chrome (explicit white-label exception), top compliance strip (read-only notice, live SQL expiry countdown, masked fields), and sticky bottom decision bar. Carbon Bank guest links stay neutral (**Candidate review**, zero Carbon Bank / Silico text).

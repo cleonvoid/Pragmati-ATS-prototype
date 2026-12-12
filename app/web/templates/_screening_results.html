@@ -14,6 +14,7 @@
     <li class="ai-evidence-card" data-result="{{ r.candidate_id }}" data-status="{{ r.status }}" data-reason-code="{{ r.reason_code or '' }}" data-chunks="{{ r.chunks }}"{% if r.band %} data-band="{{ r.band }}" data-score="{{ r.score }}"{% endif %}>
       <div class="ai-card-head">
         <div class="ai-card-title">
+          <span class="ai-card-kind">AI evidence</span>
           <a href="/candidates/{{ r.candidate_id }}">Candidate</a>
           {% if r.band_key %}
             <span class="band-badge band-{{ r.band_key | lower }} prg-tabular">{% if r.band %}Band {{ r.band }} · {% endif %}{{ r.band_label }}</span>

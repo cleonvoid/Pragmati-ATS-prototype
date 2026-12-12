@@ -48,6 +48,7 @@
 | [C-19-006](cards/C-19-006.md) | `AI-EvidenceCard` (locked bands/labels, claim→quote, missing signals, `CV-INGEST-BADGE`), Silico `silico-theme.css`, terminology map, FinOps cost-hiding, zero-template-branching guard | AC-19-06, 11, 13, 14 | `test_design_system.py` (evidence/silico/finops/templates) + `test_screening_pages.py`, `test_screening_disagree.py`, `test_cv_text_paths.py` pass | done | sonnet |
 | [C-19-007](cards/C-19-007.md) | Guest zero-nav shell + compliance strip + sticky action bar + Silico white-label guest branding + `.claude/rules/web.md` & guest anonymity tests | AC-19-10, 12 | `test_design_system.py` (guest) + `test_guest_links.py`, `test_guest_role.py`, `test_cv_text_paths.py` pass | done | opus |
 | [C-19-008](cards/C-19-008.md) | Remove ceiling + `CEILING-SHORTCUT-19`; `proof_19.sh` + `run_proofs.sh`; `HOW-TO.md`; full suite + all 19 proofs | AC-19-15 + all (PROOF) | Full pytest `0 failed`; `scripts/run_proofs.sh` 0 FAIL across all 19 proofs; logs clean | done | sonnet |
+| [C-19-009](cards/C-19-009.md) | Fix during PROOF: shell and cards matched to the `docs/clinic/` preview files; Band C/D `run_id` bypass closed in `screening.low_band_info` | AC-19-01, 03, 06, 08b, 11 | `test_hitl_no_bypass_with_foreign_or_unknown_run_id` fails first then passes; full suite + all proofs 0 FAIL | done | opus |
 
 ## Trace check
 - [x] Every AC (`AC-19-01`..`AC-19-15`, including `AC-19-08b`) has at least one card.
@@ -82,14 +83,14 @@
 | AC-19-06 | PASS | `test_evidence_card_bands_quotes_missing_signals_and_cv_badge` + `proof_19.sh` §4: locked band badges/labels, claim → quote, `data-missing-signals`, `data-cv-ingest-badge` |
 | AC-19-07 | PASS | `test_hitl_band_a_and_b_advance_without_justification` + `proof_19.sh` §4: Band A/B advances 303 with 0 `screening_advances` rows |
 | AC-19-08 | PASS | `test_hitl_band_d_refused_409_from_run_and_never_echoes_reason` + `test_hitl_combined_soft_lock_and_band_d_single_submit` + `proof_19.sh` §4: 409 `band_justification_required`, no echo, combined soft-lock + Band D single submit → 2 rows + 2 events |
-| AC-19-08b | PASS | `test_hitl_no_bypass_from_pool_without_run_id` + `proof_19.sh` §4: Pool → `/shortlists?add=<cid>` → POST without `run_id` still 409; valid ≥ 20 chars → 303 + PII-free event |
+| AC-19-08b | PASS | `test_hitl_no_bypass_from_pool_without_run_id` + `test_hitl_no_bypass_with_foreign_or_unknown_run_id` (C-19-009, Dec 12: an unknown `run_id` was a bypass, 303; now 409) + `proof_19.sh` §4: Pool → `/shortlists?add=<cid>` → POST without `run_id` still 409; valid ≥ 20 chars → 303 + PII-free event |
 | AC-19-09 | PASS | `test_rls_screening_advances_*` + `test_erasure_deletes_and_counts_screening_advances_and_pii_scan_covers_reason` + guard tests: FORCE RLS, pod-private, append-only, erasure counts `rows.screening_advances`, `pii_scan` clean |
 | AC-19-10 | PASS | `test_guest_compliance_strip_sticky_bar_and_white_label_boundary` + `proof_19.sh` §5: zero-nav shell, `data-guest-compliance`, `data-guest-action-bar`, 5 headers preserved |
 | AC-19-11 | PASS | `test_silico_theme_terminology_and_top_nav` + `proof_19.sh` §3: `<html data-tenant="silico">`, `silico-theme.css` (`#2563EB`, `#18181B`, locked bands untouched), `Pod Demands` / `Internal Bench (Rolling Off)` |
 | AC-19-12 | PASS | `test_guest_compliance_strip_sticky_bar_and_white_label_boundary` + `test_guest_links.py` + `proof_19.sh` §5: Silico guest shows `Silico`, zero `Pragmati`/CB/pod/internal IDs; CB neutral |
 | AC-19-13 | PASS | `test_templates_no_tenant_name_branching`: 0 Jinja templates under `app/web/templates/` branch on `"silico"` or `"carbon_bank"` |
 | AC-19-14 | PASS | `test_finops_silico_recruiter_sees_zero_cost_pills_while_cb_keeps_cost` + `proof_19.sh` §4: 0 `data-cost` pills on Silico recruiter screening pages; CB keeps cost |
-| AC-19-15 | PASS | Full pytest: `2186 passed, 12 skipped, 0 failed, 0 errors` (10m01s); all 19 proofs `0 FAIL` (`PROOF-19: 24 PASS / 0 FAIL`, `PROOF-11: 47 PASS / 0 FAIL`); `scan_logs.py`: 0 personal values, 0 API key prefixes; `HOW-TO.md` updated (§3.24, §5.1, Unverified) |
+| AC-19-15 | PASS | Full pytest after C-19-009: `0 failed, 2187 passed, 12 skipped` (9m41s, Dec 12); all proofs `0 FAIL` (PROOF-08 latency check 51.7 ms on the full run, 78/0 on rerun at 41 ms; masking untouched); `scan_logs.py`: 0 personal values, 0 API key prefixes; `HOW-TO.md` updated (§3.1, §3.24, §5.1, Unverified) |
 
 ## Done check
 - [ ] PROOF approved by the human.

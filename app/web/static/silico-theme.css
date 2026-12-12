@@ -16,25 +16,26 @@
   --prg-surface-muted: #F4F4F5;
   --prg-border: #E4E4E7;
   --prg-border-strong: #D4D4D8;
-  --prg-text-primary: #18181B;
+  --prg-text-primary: #09090B;
   --prg-text-secondary: #3F3F46;
   --prg-text-muted: #71717A;
 
   /* Typography: Plus Jakarta Sans display */
   --prg-font-display: "Plus Jakarta Sans", "Inter", "Be Vietnam Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 
-  /* Comfortable density & softer radii */
+  /* Comfortable density, softer radii & subtle card elevation */
   --prg-row-h: 44px;
   --prg-ctrl-h: 36px;
   --prg-gutter: 20px;
   --prg-radius-sm: 6px;
   --prg-radius-md: 8px;
   --prg-radius-lg: 12px;
+  --prg-shadow-sm: 0 1px 3px rgba(9, 9, 11, 0.06), 0 1px 2px rgba(9, 9, 11, 0.04);
   --prg-topbar-h: 56px;
 
   /* Deep Graphite Top-Nav Chrome */
   --silico-nav-bg: #18181B;
-  --silico-nav-text: #F4F4F5;
+  --silico-nav-text: #FAFAFA;
   --silico-nav-muted: #A1A1AA;
   --silico-nav-hover: #27272A;
 }
@@ -44,20 +45,24 @@ html[data-tenant="silico"] .topbar {
   background: var(--silico-nav-bg);
   border-bottom-color: #27272A;
   color: var(--silico-nav-text);
+  box-shadow: 0 1px 4px rgba(9, 9, 11, 0.16);
 }
 
 html[data-tenant="silico"] .topbar-brand {
   color: #FFFFFF;
+  font-size: 15.5px;
 }
 
 html[data-tenant="silico"] .topbar-persona {
+  background: #27272A;
+  border-color: #3F3F46;
   color: var(--silico-nav-muted);
 }
 
 html[data-tenant="silico"] .security-chip {
-  background: rgba(37, 99, 235, 0.18);
+  background: rgba(37, 99, 235, 0.22);
   color: #BFDBFE;
-  border-color: #3B82F6;
+  border-color: rgba(96, 165, 250, 0.45);
 }
 
 html[data-tenant="silico"] .security-chip::before {
@@ -66,34 +71,40 @@ html[data-tenant="silico"] .security-chip::before {
 
 html[data-tenant="silico"] .topbar-nav a {
   color: var(--silico-nav-muted);
-  padding: 6px 10px;
   border-radius: var(--prg-radius-sm);
+  border: 1px solid transparent;
   font-size: 13px;
   font-weight: 500;
   white-space: nowrap;
 }
 
 html[data-tenant="silico"] .topbar-nav a:hover {
-  background: var(--silico-nav-hover);
+  background: rgba(255, 255, 255, 0.08);
   color: #FFFFFF;
   text-decoration: none;
 }
 
 html[data-tenant="silico"] .topbar-nav a[aria-current="page"] {
-  background: var(--prg-brand);
+  background: rgba(37, 99, 235, 0.28);
+  border-color: rgba(96, 165, 250, 0.4);
   color: #FFFFFF;
+  font-weight: 600;
 }
 
 html[data-tenant="silico"] .topbar-who select {
   background: #27272A;
-  color: #F4F4F5;
+  color: #FAFAFA;
   border-color: #3F3F46;
 }
 
 html[data-tenant="silico"] .topbar-who .btn {
   background: #27272A;
-  color: #F4F4F5;
+  color: #FAFAFA;
   border-color: #3F3F46;
+}
+
+html[data-tenant="silico"] .topbar-who .btn:hover {
+  background: #3F3F46;
 }
 
 html[data-tenant="silico"] .topbar-signout button {
@@ -109,6 +120,16 @@ html[data-tenant="silico"] .shell.shell-top-nav {
 }
 
 html[data-tenant="silico"] td {
-  padding-top: 11px;
-  padding-bottom: 11px;
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+
+/* Silico White-Label Guest Header (Deep Graphite brand bar) */
+html[data-tenant="silico"] .guest-header {
+  background: var(--silico-nav-bg);
+  border-bottom-color: #27272A;
+}
+
+html[data-tenant="silico"] .guest-brand {
+  color: #FFFFFF;
 }

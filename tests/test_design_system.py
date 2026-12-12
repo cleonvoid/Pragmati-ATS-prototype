@@ -20,6 +20,7 @@ Name keywords for `pytest -k`:
 """
 
 import re
+import uuid
 from pathlib import Path
 
 import psycopg
@@ -387,6 +388,17 @@ def test_hitl_no_bypass_from_pool_without_run_id(fresh_db, client, admin_conn):
         "band": "D",
     }
     assert VALID_BAND_REASON not in str(evts[0])
+
+
+def test_hitl_no_bypass_with_foreign_or_unknown_run_id(fresh_db, client, admin_conn):
+    """AC-19-08b: a run_id the candidate has no result in (unknown uuid) must not skip the Band C/D reason."""
+    _rid, _run_id, ids = _screening_run_with_bands(client, "cb_recruiter", "carbon_bank")
+    sid = make_shortlist(admin_conn, "carbon_bank", "cb-ta", [], title="Run id bypass")["shortlist_id"]
+    r = client.post(f"/shortlists/{sid}/items",
+                    data={"candidate_id": ids["D"], "run_id": str(uuid.uuid4())}, follow_redirects=False)
+    assert r.status_code == 409, (r.status_code, r.text[:300])
+    assert 'data-code="band_justification_required"' in r.text
+    assert _advance_rows(admin_conn, ids["D"]) == []
 
 
 def test_hitl_combined_soft_lock_and_band_d_single_submit(fresh_db, client, admin_conn):

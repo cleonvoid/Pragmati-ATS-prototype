@@ -786,34 +786,32 @@ def _parse_uuid_or_none(value: str | None) -> str | None:
 
 
 def low_band_info(conn, candidate_id: str, run_id: str | None = None) -> tuple[str | None, str | None, bool]:
-    """Return (run_id, band_or_status, needs_justification) for the candidate's latest evaluated screening result in
-    this pod (or the explicit run_id if given). Pod-scoped RLS guarantees only this pod's runs are visible."""
+    """Return (run_id, band_or_status, needs_justification) for the candidate in this pod (RLS: this pod's runs only).
+    The latest evaluated result always counts; a given run_id can add its own result but never skip the latest one
+    (an unknown or older run_id is not a way round the Band C/D reason)."""
+    select = "select run_id::text, status, band from screening_results where candidate_id = %s " \
+             "and status in ('scored', 'insufficient_evidence') "
+    rows = []
     rid = _parse_uuid_or_none(run_id)
     if rid:
-        row = conn.execute(
-            "select run_id::text, status, band from screening_results "
-            "where candidate_id = %s and run_id = %s and status in ('scored', 'insufficient_evidence') "
-            "limit 1",
-            (candidate_id, rid),
-        ).fetchone()
-    else:
-        row = conn.execute(
-            "select run_id::text, status, band from screening_results "
-            "where candidate_id = %s and status in ('scored', 'insufficient_evidence') "
-            "order by updated_at desc, id desc limit 1",
-            (candidate_id,),
-        ).fetchone()
-    if row is None:
+        rows.append(conn.execute(select + "and run_id = %s limit 1", (candidate_id, rid)).fetchone())
+    rows.append(conn.execute(select + "order by updated_at desc, id desc limit 1", (candidate_id,)).fetchone())
+    rows = [r for r in rows if r is not None]
+    if not rows:
         return None, None, False
-    found_run_id, status, band = row
-    effective_band = band if status == "scored" else "insufficient_evidence"
-    if effective_band not in LOW_BANDS:
-        return found_run_id, effective_band, False
-    (covered,) = conn.execute(
-        "select exists (select 1 from screening_advances where run_id = %s and candidate_id = %s)",
-        (found_run_id, candidate_id),
-    ).fetchone()
-    return found_run_id, effective_band, not covered
+    first = None
+    for found_run_id, status, band in rows:
+        effective_band = band if status == "scored" else "insufficient_evidence"
+        first = first or (found_run_id, effective_band)
+        if effective_band not in LOW_BANDS:
+            continue
+        (covered,) = conn.execute(
+            "select exists (select 1 from screening_advances where run_id = %s and candidate_id = %s)",
+            (found_run_id, candidate_id),
+        ).fetchone()
+        if not covered:
+            return found_run_id, effective_band, True
+    return first[0], first[1], False
 
 
 def validate_band_advance(
