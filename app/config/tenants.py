@@ -96,10 +96,12 @@ TENANTS = {
             "hint": "Confirmed client placements synced to Bench ERP.",
         },
         "handoff_events": {"sent": "webhook_delivered", "failed": "webhook_alert"},
-        "impact_tiles": ["import", "rolloff", "pii"],
+        "impact_tiles": ["import", "rolloff", "pitch", "pii"],
         "impact_static": {"rolloff": "ATS reply to the ERP (the 202): p95 19 ms, n = 23 — measured in proof_03."},
         "impact_labels": {
             "rolloff.searchable": "roll-off received → worker makes the engineer searchable (the commit adds a few ms)",
+            "pitch.acknowledged": "Double-pitch warnings acknowledged",
+            "pitch.blocked": "Double-pitches blocked",
         },
         "impact_empty_notes": {
             "import": "No Silico board import in this data (the fixtures are Carbon Bank board exports).",

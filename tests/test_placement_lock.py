@@ -452,7 +452,12 @@ def test_race_contact_first_then_placement_waits_and_withdraws_it(bench, admin_c
 def test_race_contact_committed_first_is_withdrawn_by_the_placement(bench, client, admin_conn):
     cid = engineer_id(admin_conn, "ERP-ENG-136")
     login(client, "silico_pod_c")
-    assert log_contact(client, cid).status_code == 303
+    r = client.post(
+        f"/candidates/{cid}/contact",
+        data={"acknowledge": "yes", "ack_reason": "Pod C client requested backup coverage for this skill set."},
+        follow_redirects=False,
+    )
+    assert r.status_code == 303
     place_136(client, admin_conn)
     assert submittals_of(admin_conn, cid) == {"pod-a": "placed", "pod-b": "withdrawn", "pod-c": "withdrawn"}
 

@@ -31,7 +31,7 @@ NOT_POD_ACTIONS = {  # writes a pod-less persona may reach (or that aren't perso
     ("POST", "/settings/ai-screening"),  # row 16: the AI switch is tenant-wide; the delivery lead is Silico's switch role
     ("POST", "/inspector/faults"),  # row 16: the sims fault plan is global (Inspector drawer)
 }
-POD_TABLES = ["pod_notes", "shortlists", "shortlist_items", "guest_links", "shortlist_decisions", "hires",
+POD_TABLES = ["pod_notes", "submittal_acknowledgements", "shortlists", "shortlist_items", "guest_links", "shortlist_decisions", "hires",
               "requisitions", "requisition_decisions", "job_postings", "screening_runs", "screening_results",
               "screening_disagreements", "import_row_status",
               "interviews", "interview_panelists", "interview_slots", "panelist_bookings",

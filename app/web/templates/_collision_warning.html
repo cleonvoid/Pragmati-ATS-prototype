@@ -1,0 +1,29 @@
+{# Cross-pod soft-lock warning (row 18, SPEC-18 FR-18-07). Never names another pod.
+   Context:
+     collision_age          — "today" | "1 day ago" | "N days ago"
+     collision_mode         — "ask" | "info"
+     is_409                 — bool (adds data-needs-acknowledgement data-code="needs_acknowledgement")
+     problem                — optional error message (never contains the submitted reason)
+     standalone_contact_form — bool (true for the 409 fragment returned by POST /candidates/{id}/contact)
+     candidate_id           — required when standalone_contact_form is true
+     contacted_note         — optional muted note keeping contacted-this-week visibility #}
+{% if standalone_contact_form %}<div id="log-contact-box">{% endif %}
+<section class="callout amber" data-collision-warning="{{ collision_mode }}"{% if is_409 %} data-needs-acknowledgement data-code="needs_acknowledgement"{% endif %}>
+  <p>Already submitted by another pod {{ collision_age }}. Pitching twice risks a double-pitch to clients.</p>
+  {% if contacted_note %}<p class="muted cap">{{ contacted_note }}</p>{% endif %}
+  {% if problem %}<p class="error" data-collision-error>{{ problem }}</p>{% endif %}
+  {% if collision_mode == "ask" %}
+    {% if standalone_contact_form %}
+      <form method="post" action="/candidates/{{ candidate_id }}/contact" hx-post="/candidates/{{ candidate_id }}/contact" hx-target="#log-contact-box" hx-swap="outerHTML">
+    {% endif %}
+    <label class="ack-check"><input type="checkbox" name="acknowledge" value="yes"> I understand another pod already submitted this candidate.</label>
+    <label>Reason for pitching anyway (20–500 characters, private to your pod)
+      <textarea name="ack_reason" rows="2" maxlength="500" placeholder="Explain why your pod needs to pitch this candidate too"></textarea>
+    </label>
+    {% if standalone_contact_form %}
+      <div class="form-row"><button type="submit" class="primary" data-action="log-contact">Log contact</button></div>
+      </form>
+    {% endif %}
+  {% endif %}
+</section>
+{% if standalone_contact_form %}</div>{% endif %}

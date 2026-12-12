@@ -4,21 +4,40 @@
   <p class="muted" data-page-hint>Group candidates for a hiring manager or client and share masked CVs through expiring review links.</p>
   {% if add %}<p class="muted" data-adding="{{ add }}">Pick the shortlist to add this candidate to.</p>{% endif %}
   {% if error %}<p class="error" data-error>{{ error }}</p>{% endif %}
-  {% if shortlists %}
+  {% if add and shortlists %}
+    <form method="post">
+      <input type="hidden" name="candidate_id" value="{{ add }}">
+      {% if collision %}
+        {% set collision_age = collision.age %}
+        {% set collision_mode = collision.mode %}
+        {% set is_409 = collision.is_409 %}
+        {% set problem = collision.problem %}
+        {% set standalone_contact_form = false %}
+        {% include "_collision_warning.html" %}
+      {% endif %}
+      <table>
+        <thead><tr><th>Title</th><th>Candidates</th><th>Updated</th><th></th></tr></thead>
+        <tbody>
+          {% for sid, title, updated_at, n in shortlists %}
+            <tr data-shortlist-id="{{ sid }}">
+              <td><a href="/shortlists/{{ sid }}">{{ title }}</a></td>
+              <td>{{ n }}</td>
+              <td>{{ updated_at.strftime("%Y-%m-%d %H:%M") }}</td>
+              <td><button type="submit" formaction="/shortlists/{{ sid }}/items" class="btn" data-action="add-here">Add here</button></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </form>
+  {% elif shortlists %}
     <table>
-      <thead><tr><th>Title</th><th>Candidates</th><th>Updated</th>{% if add %}<th></th>{% endif %}</tr></thead>
+      <thead><tr><th>Title</th><th>Candidates</th><th>Updated</th></tr></thead>
       <tbody>
         {% for sid, title, updated_at, n in shortlists %}
           <tr data-shortlist-id="{{ sid }}">
             <td><a href="/shortlists/{{ sid }}">{{ title }}</a></td>
             <td>{{ n }}</td>
             <td>{{ updated_at.strftime("%Y-%m-%d %H:%M") }}</td>
-            {% if add %}
-              <td><form method="post" action="/shortlists/{{ sid }}/items">
-                <input type="hidden" name="candidate_id" value="{{ add }}">
-                <button type="submit" class="btn" data-action="add-here">Add here</button>
-              </form></td>
-            {% endif %}
           </tr>
         {% endfor %}
       </tbody>

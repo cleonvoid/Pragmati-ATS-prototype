@@ -10,7 +10,7 @@
 
   <dl class="props">
     <dt>Status</dt>
-    <dd><span class="tag" data-pipeline-status="{{ p.pipeline_status }}">{{ status_labels[p.pipeline_status] }}</span></dd>
+    <dd><span class="tag{% if p.pipeline_status == 'submitted_elsewhere' %} amber{% endif %}" data-pipeline-status="{{ p.pipeline_status }}" data-status="{{ p.pipeline_status }}">{{ status_labels[p.pipeline_status] }}</span></dd>
     <dt>Availability</dt>
     <dd>
       {% if p.availability == "placed" %}
@@ -43,11 +43,21 @@
         {% if p.consent_source %}<span class="muted">({{ p.consent_source }})</span>{% endif %}</dd>
   </dl>
 
-  {% if p.contacted_by_my_pod or p.contacted_by_other_pod %}
-    <p class="callout amber cap">
-      {% if p.contacted_by_my_pod %}contacted this week by your pod{% endif %}
-      {% if p.contacted_by_other_pod %}{% if p.contacted_by_my_pod %}; {% endif %}contacted this week by {{ "another pod" if persona.pod_id else "a pod" }}{% endif %}
-    </p>
+  {% set contacted_parts = [] %}
+  {% if p.contacted_by_my_pod %}{% set _ = contacted_parts.append("contacted this week by your pod") %}{% endif %}
+  {% if p.contacted_by_other_pod %}{% set _ = contacted_parts.append("contacted this week by " ~ ("another pod" if persona.pod_id else "a pod")) %}{% endif %}
+  {% set contacted_note = contacted_parts | join("; ") %}
+
+  {# Row 18: cross-pod soft-lock warning replaces the passive amber note when another pod has an active submittal. #}
+  {% if collision_age is not none and p.availability != "placed" and persona.pod_id %}
+    {% set collision_mode = "ask" if p.needs_acknowledgement else "info" %}
+    {% set is_409 = false %}
+    {% set problem = none %}
+    {% set candidate_id = p.id %}
+    {% set standalone_contact_form = p.needs_acknowledgement %}
+    {% include "_collision_warning.html" %}
+  {% elif contacted_note %}
+    <p class="callout amber cap">{{ contacted_note }}</p>
   {% endif %}
 
   {# Row 03: while the candidate is placed, no pod may submit or place them, and no pod is named. #}
@@ -55,9 +65,13 @@
     {% if p.my_submittal_withdrawn and not p.placed_by_my_pod %}<p class="callout">Your pod's submittal was withdrawn</p>{% endif %}
   {% elif persona.pod_id %}{# a pod-less persona (row 14) takes no pod action #}
     <div class="actions">
-      <form method="post" action="/candidates/{{ p.id }}/contact">
-        <button type="submit" class="primary" data-action="log-contact">Log contact</button>
-      </form>
+      {% if not (collision_age is not none and p.needs_acknowledgement) %}
+      <div id="log-contact-box">
+        <form method="post" action="/candidates/{{ p.id }}/contact" hx-post="/candidates/{{ p.id }}/contact" hx-target="#log-contact-box" hx-swap="outerHTML">
+          <button type="submit" class="primary" data-action="log-contact">Log contact</button>
+        </form>
+      </div>
+      {% endif %}
       {% if not p.restricted %}
         <a class="btn" href="/shortlists?add={{ p.id }}" data-action="add-to-shortlist">Add to shortlist</a>
       {% endif %}

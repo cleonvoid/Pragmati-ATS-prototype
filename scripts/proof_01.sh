@@ -91,7 +91,7 @@ check "Pod A adds a note" 303 "$(curl -s -b "$J/a" -o /dev/null -w '%{http_code}
 check "Pod A sees its note" 1 "$(curl -s -b "$J/a" "$BASE/candidates/$COLLISION" | grep -c "$NOTE")"
 check "Pod B does not see Pod A's note" 0 "$(curl -s -b "$J/b" "$BASE/candidates/$COLLISION" | grep -c "$NOTE")"
 check "empty note" 422 "$(curl -s -b "$J/a" -o /dev/null -w '%{http_code}' -d "body=" "$BASE/candidates/$COLLISION/notes")"
-check "Pod C Log contact" 303 "$(curl -s -b "$J/c" -o /dev/null -w '%{http_code}' -X POST "$BASE/candidates/$COLLISION/contact")"
+check "Pod C Log contact (acknowledged collision)" 303 "$(curl -s -b "$J/c" -o /dev/null -w '%{http_code}' -d 'acknowledge=yes' --data-urlencode 'ack_reason=Pod C client requested backup coverage for .NET role.' "$BASE/candidates/$COLLISION/contact")"
 # Counts the contacted flags on one search result, by its data-* markers (never the text or the layout: a restyle broke
 # the old text match on Dec 5).
 result_flags() { # result_flags <candidate>  (the results page on stdin) -> how many contacted-by flags that result has

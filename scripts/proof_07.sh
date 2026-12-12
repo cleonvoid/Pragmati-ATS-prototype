@@ -98,7 +98,7 @@ for who in cb hr; do
   check "$who: no figure shows a 0 on an empty tile" "none none none" "$(raw $who import.merge_pct) $(raw $who handoff.held) $(raw $who pii.found)"
 done
 page pa
-check "pa: tiles from config" "import rolloff pii" "$(tiles pa | sed 's/:[a-z]*//g')"
+check "pa: tiles from config" "import rolloff pitch pii" "$(tiles pa | sed 's/:[a-z]*//g')"
 check "pa: header N and oldest = SQL" "$(header_n silico) $(header_oldest silico)" "$(raw pa header.events_n) $(raw pa header.oldest)"
 check "pa: the header says where the figures come from" 1 "$(main_has pa 'On the demo database these come from scripted or demo activity, not real usage.')"
 
@@ -198,7 +198,7 @@ scripts/demo_activity.sh > "$J/demo1" 2>&1; st=$?
 check "first run: exit 0" 0 "$st"
 for who in cb hr; do page $who; check "$who: every tile has a figure" "import:filled handoff:filled pii:filled" "$(tiles $who)"; done
 page pa
-check "pa: roll-off and PII tiles have figures; import says no events yet (no Silico board export exists)" "import:empty rolloff:filled pii:filled" "$(tiles pa)"
+check "pa: roll-off and PII tiles have figures; import and pitch say no events yet" "import:empty rolloff:filled pitch:empty pii:filled" "$(tiles pa)"
 check "pa: the import tile's note says why" 1 "$(main_has pa 'No Silico board import in this data \(the fixtures are Carbon Bank board exports\)\.')"
 check "pa: roll-off → searchable and webhook each n = 1" "1 1" "$(raw pa rolloff.searchable_n) $(raw pa rolloff.webhook_n)"
 check "pii found 0 for cb and pa" "0 0" "$(page cb; raw cb pii.found) $(page pa; raw pa pii.found)"

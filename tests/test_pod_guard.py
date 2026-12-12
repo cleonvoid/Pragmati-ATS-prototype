@@ -176,6 +176,13 @@ POD_TABLES = {
         "insert into job_postings (tenant_id, pod_id, requisition_id, channel, source_tag) "
         "select %s, %s, r.id, 'linkedin', 'req-grd00002-linkedin' from r",
     ),
+    # row 18 (036): pod-private soft-lock acknowledgements.
+    "submittal_acknowledgements": (
+        "pod_id",
+        "insert into submittal_acknowledgements (tenant_id, pod_id, candidate_id, action, reason, other_pods) "
+        "select %s, %s, id, 'log_contact', 'Guard test acknowledgement reason of twenty plus chars.', 1 "
+        "from candidates where tenant_id = 'silico' limit 1",
+    ),
 }
 
 

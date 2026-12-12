@@ -84,6 +84,8 @@ li[data-added-item] { background: var(--green-bg); border-radius: 6px; padding: 
 
 .callout { background: #f4f3ef; border-radius: 6px; padding: 10px 14px; margin: 12px 0; font-size: 14px; }
 .callout.amber { background: var(--amber-bg); color: var(--amber); }
+.callout.amber label { color: var(--ink); margin: 6px 0; }
+.callout.amber label.ack-check { flex-direction: row; align-items: center; gap: 8px; }
 
 /* Rows from the older pages (import jobs, review rows, hires) until each page is restyled */
 .job, .review-row, .hire { border-bottom: 1px solid var(--line); padding: 12px 0; }

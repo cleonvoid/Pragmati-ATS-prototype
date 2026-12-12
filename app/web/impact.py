@@ -46,6 +46,8 @@ def impact_page(request: Request, persona: Annotated[Persona, Depends(current_pe
             figures["handoff"] = handoff_view(impact.handoff_figures(conn, sent_event))
         if "rolloff" in tiles:
             figures["rolloff"] = rolloff_view(impact.latency_stats(conn, ROLLOFF_EVENT), impact.latency_stats(conn, sent_event))
+        if "pitch" in tiles:
+            figures["pitch"] = pitch_view(impact.pitch_figures(conn))
         if "pii" in tiles:
             figures["pii"] = pii_view(impact.pii_in_events(conn))
     return templates.TemplateResponse(
@@ -126,3 +128,9 @@ def pii_view(result: tuple[int, int] | None) -> dict | None:
         return None
     scanned, found = result
     return {"scanned": count(scanned), "found": count(found)}
+
+
+def pitch_view(f: dict | None) -> dict | None:
+    if f is None:
+        return None
+    return {"acknowledged": count(f["acknowledged"]), "blocked": count(f["blocked"])}

@@ -6,7 +6,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from app.config.tenants import (PERSONAS, TENANTS, erasure_roles, locks_candidate, masking_profile,
                                 withdrawn_banner_days, withdrawn_row_text)
@@ -25,6 +25,7 @@ STATUS_LABELS = {
     "placed": "Placed",
     "shortlisted": "Shortlisted",
     "submitted": "Submitted",
+    "submitted_elsewhere": "Submitted in another pod",
     "in_pool": "In pool",
 }
 
@@ -153,6 +154,7 @@ def profile_page(request: Request, candidate_id: str, persona: Annotated[Persona
         request, "candidate.html",
         {"persona": persona, "personas": PERSONAS, "p": found, "offer": offer, "journey": journey, "tab": tab,
          "multi_pod": len(TENANTS[persona.tenant_id]["pods"]) > 1, "status_labels": STATUS_LABELS,
+         "collision_age": placements.age_phrase(found.collision_age_days) if found.collision_age_days is not None else None,
          # row 14: the button only for an erasing role, and never on a client system's own record (always refused)
          "can_erase": persona.role in erasure_roles(persona.tenant_id)
                       and all(s["board"] in erasure.ERASABLE_SOURCES for s in found.sources)},
@@ -227,22 +229,50 @@ def add_note(
         303: {"description": "Redirect to the profile"},
         **UNAUTH,
         404: {"description": "Candidate not visible to you"},
-        409: {"description": "The candidate is placed (row 03): 'Placed by another pod: can't be submitted', no submittal"},
+        409: {
+            "description": (
+                "The candidate is placed (row 03): 'Placed by another pod: can't be submitted'; or cross-pod soft lock "
+                "(row 18): needs_acknowledgement HTML fragment (<section data-needs-acknowledgement data-code=\"needs_acknowledgement\">)"
+            )
+        },
     },
 )
-def log_contact(request: Request, candidate_id: str, persona: Annotated[Persona, Depends(current_persona)]):
+def log_contact(
+    request: Request,
+    candidate_id: str,
+    persona: Annotated[Persona, Depends(current_persona)],
+    acknowledge: Annotated[str, Form()] = "",
+    ack_reason: Annotated[str, Form()] = "",
+):
     cid = as_uuid(candidate_id)
     if cid is None:
         return missing_page(request, persona)
-    with tenant_tx(persona) as conn:
-        outcome = pool.log_contact(conn, cid)
-        if outcome == pool.CONTACT_MISSING:
-            return missing_page(request, persona)
-        if outcome == pool.CONTACT_BLOCKED:  # the refusal's event commits with this transaction; nothing else changed
-            mine = pool.get_profile(conn, cid, persona.pod_id).placed_by_my_pod
-        else:
-            emit(conn, "contact_logged", "log_contact_button", {"candidate_id": cid, "pod_id": persona.pod_id})
+    try:
+        with tenant_tx(persona) as conn:
+            outcome = pool.log_contact(conn, cid, acknowledge=acknowledge, reason=ack_reason)
+            if outcome == pool.CONTACT_MISSING:
+                return missing_page(request, persona)
+            if outcome == pool.CONTACT_BLOCKED:  # the refusal's event commits with this transaction; nothing else changed
+                mine = pool.get_profile(conn, cid, persona.pod_id).placed_by_my_pod
+            else:
+                emit(conn, "contact_logged", "log_contact_button", {"candidate_id": cid, "pod_id": persona.pod_id})
+    except placements.NeedsAcknowledgement as exc:
+        return templates.TemplateResponse(
+            request,
+            "_collision_warning.html",
+            {
+                "candidate_id": cid,
+                "collision_age": placements.age_phrase(exc.age_days),
+                "collision_mode": "ask",
+                "is_409": True,
+                "problem": exc.problem,
+                "standalone_contact_form": True,
+            },
+            status_code=409,
+        )
     if outcome == pool.CONTACT_BLOCKED:
         text = "Placed by your pod" if mine else "Placed by another pod: can't be submitted"
         return HTMLResponse(f'<p class="error" id="contact-blocked">{text}</p>', status_code=409)
+    if "HX-Request" in request.headers:
+        return Response(status_code=200, headers={"HX-Redirect": f"/candidates/{cid}"})
     return RedirectResponse(f"/candidates/{cid}", status_code=303)

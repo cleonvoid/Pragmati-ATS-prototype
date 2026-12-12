@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import RedirectResponse
 
 from app.config.tenants import PERSONAS, masking_profile, share_ui
-from app.core import shortlists
+from app.core import placements, shortlists
 from app.db.session import tenant_tx
 from app.web import guest_auth
 from app.web.auth import Persona
@@ -58,12 +58,25 @@ def _page(request: Request, persona: Persona, shortlist_id: str, status_code: in
                    share=share_ui(persona.tenant_id))
 
 
-def _list(request: Request, persona: Persona, status_code: int = 200, add: str | None = None, error: str | None = None):
+def _list(request: Request, persona: Persona, status_code: int = 200, add: str | None = None, error: str | None = None,
+          collision: dict | None = None):
     with tenant_tx(persona) as conn:
         rows = conn.execute("select s.id::text, s.title, s.updated_at, (select count(*) from shortlist_items i "
                             "where i.shortlist_id = s.id and i.removed_at is null) from shortlists s "
                             "order by s.updated_at desc").fetchall()
-    return _render(request, persona, "shortlists.html", status_code, shortlists=rows, add=add, error=error)
+        if add and collision is None:
+            cand = conn.execute("select availability from candidates where id = %s", (add,)).fetchone()
+            if cand is not None and not placements.is_placed(cand[0]):
+                other_pods, age_days, needs_ack = placements.collision_info(conn, add)
+                if other_pods:
+                    collision = {
+                        "age": placements.age_phrase(age_days),
+                        "mode": "ask" if needs_ack else "info",
+                        "is_409": False,
+                        "problem": None,
+                    }
+    return _render(request, persona, "shortlists.html", status_code, shortlists=rows, add=add, error=error,
+                   collision=collision)
 
 
 @router.get("/shortlists", summary="Your pod's shortlists; ?add=<candidate id> offers to add that candidate")
@@ -94,18 +107,54 @@ def shortlist_page(request: Request, persona: Sharer, shortlist_id: str, added: 
     return _page(request, persona, shortlist_id, added=added)
 
 
-@router.post("/shortlists/{shortlist_id}/items", summary="Add a candidate: 303 with ?added=<item_id>; 404; 409 with the refusal code")
-def add_item(request: Request, persona: Sharer, shortlist_id: str, candidate_id: Annotated[str, Form()] = ""):
+@router.post(
+    "/shortlists/{shortlist_id}/items",
+    summary="Add a candidate: 303 with ?added=<item_id>; 404; 409 with the refusal code or needs_acknowledgement",
+    responses={
+        303: {"description": "Redirect to shortlist with ?added=<item_id>"},
+        401: {"description": "No valid persona cookie"},
+        404: {"description": "Shortlist or candidate not visible to you"},
+        409: {"description": "Refusal code (restricted, placed, duplicate, full, withheld) or needs_acknowledgement"},
+    },
+)
+def add_item(
+    request: Request,
+    persona: Sharer,
+    shortlist_id: str,
+    candidate_id: Annotated[str, Form()] = "",
+    acknowledge: Annotated[str, Form()] = "",
+    ack_reason: Annotated[str, Form()] = "",
+):
     refused = None
     item_id = None
     try:
         with tenant_tx(persona) as conn:
             try:
-                item_id = shortlists.add_item(conn, shortlist_id, candidate_id, profile=masking_profile(persona.tenant_id))
+                item_id = shortlists.add_item(
+                    conn,
+                    shortlist_id,
+                    candidate_id,
+                    profile=masking_profile(persona.tenant_id),
+                    acknowledge=acknowledge,
+                    reason=ack_reason,
+                )
             except shortlists.Refused as exc:  # caught inside the transaction, so the refusal's event is committed
                 refused = exc.code
     except shortlists.NotFound:
         return _not_found(request, persona)
+    except placements.NeedsAcknowledgement as exc:
+        return _list(
+            request,
+            persona,
+            409,
+            add=candidate_id,
+            collision={
+                "age": placements.age_phrase(exc.age_days),
+                "mode": "ask",
+                "is_409": True,
+                "problem": exc.problem,
+            },
+        )
     if refused:
         return _page(request, persona, shortlist_id, 409, refused=refused)
     return RedirectResponse(f"/shortlists/{shortlist_id}?added={item_id}", status_code=303)

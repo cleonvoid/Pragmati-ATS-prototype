@@ -153,6 +153,9 @@ def current_pii(conn) -> set[str]:
         for raw, edited in conn.execute("select raw, edited from import_rows"):
             for fields in (raw, edited):
                 values |= _raw_row_pii(fields)
+    if ("submittal_acknowledgements", "reason") in have:
+        for (reason,) in conn.execute("select reason from submittal_acknowledgements"):
+            values.add(reason)
     values |= clinic_sheet_pii()
     values |= tricky_sample_pii()
     return {v for v in values if v}
@@ -222,6 +225,11 @@ def person_values(conn, candidate_id: str) -> set[str]:
             values |= _raw_row_pii(fields)
             if isinstance(fields, dict):
                 values |= {v.strip() for v in fields.values() if isinstance(v, str) and len(v.strip()) >= CV_LINE_MIN}
+    if ("submittal_acknowledgements", "reason") in _columns(conn):
+        for (reason,) in conn.execute(
+            "select reason from submittal_acknowledgements where candidate_id = %s", (candidate_id,)
+        ):
+            values.add(reason)
     return {v for v in values if v}
 
 
