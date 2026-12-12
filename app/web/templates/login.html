@@ -1,7 +1,9 @@
 {% extends "base.html" %}
 {% block title %}Pick a persona · Pragmati ATS{% endblock %}
 {% block content %}
-  <h1>Pick a persona</h1>
+  <header class="page-head">
+    <h1>Pick a persona</h1>
+  </header>
   {% if error %}<p class="error">{{ error }}</p>{% endif %}
   <p>Demo sign-in: pick who you are. What each person sees is enforced by the database.</p>
   <p class="muted">Choose a persona in the sidebar.</p>

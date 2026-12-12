@@ -5,8 +5,10 @@
      Tabs are plain links (?tab=cv); every panel is in the page and the others are hidden, so nothing needs JavaScript.
      Pods: only "your pod" and a count of the others, never a pod name (a pod is a client account). The phrases stay
      lowercase in the HTML (the tests read them); .cap capitalises the first letter on screen. #}
-  <p class="crumbs"><a href="/pool">Pool</a></p>
-  <h1>{{ p.full_name }}</h1>
+  <header class="page-head">
+    <p class="crumbs"><a href="/pool">Pool</a></p>
+    <h1>{{ p.full_name }}</h1>
+  </header>
 
   <dl class="props">
     <dt>Status</dt>

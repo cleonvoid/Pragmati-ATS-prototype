@@ -156,6 +156,9 @@ def current_pii(conn) -> set[str]:
     if ("submittal_acknowledgements", "reason") in have:
         for (reason,) in conn.execute("select reason from submittal_acknowledgements"):
             values.add(reason)
+    if ("screening_advances", "reason") in have:
+        for (reason,) in conn.execute("select reason from screening_advances"):
+            values.add(reason)
     values |= clinic_sheet_pii()
     values |= tricky_sample_pii()
     return {v for v in values if v}
@@ -228,6 +231,11 @@ def person_values(conn, candidate_id: str) -> set[str]:
     if ("submittal_acknowledgements", "reason") in _columns(conn):
         for (reason,) in conn.execute(
             "select reason from submittal_acknowledgements where candidate_id = %s", (candidate_id,)
+        ):
+            values.add(reason)
+    if ("screening_advances", "reason") in _columns(conn):
+        for (reason,) in conn.execute(
+            "select reason from screening_advances where candidate_id = %s", (candidate_id,)
         ):
             values.add(reason)
     return {v for v in values if v}

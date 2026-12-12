@@ -1,14 +1,16 @@
 {% extends "base.html" %}
 {% block title %}Offers · Pragmati ATS{% endblock %}
 {% block content %}
-  <h1>Offers</h1>
-  <p class="muted">
-    {% if viewer_is_approver %}
-      Offers waiting for sign-off. Compensation and band status are shown without personal candidate details.
-    {% else %}
-      Draft offers from grade templates, version counter-offers immutably, collect required approvals, and hand off accepted offers through the hires flow.
-    {% endif %}
-  </p>
+  <header class="page-head">
+    <h1>Offers</h1>
+    <p class="muted">
+      {% if viewer_is_approver %}
+        Offers waiting for sign-off. Compensation and band status are shown without personal candidate details.
+      {% else %}
+        Draft offers from grade templates, version counter-offers immutably, collect required approvals, and hand off accepted offers through the hires flow.
+      {% endif %}
+    </p>
+  </header>
 
   {% if error %}<p class="error" data-error>{{ error }}</p>{% endif %}
 

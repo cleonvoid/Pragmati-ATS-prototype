@@ -1,7 +1,12 @@
 {% extends "base.html" %}
 {% block content %}
-<h1>Screening run</h1>
-<p><a href="/requisitions/{{ requisition_id }}">Back to the requisition</a></p>
+<header class="page-head page-head-split">
+  <div>
+    <h1>Screening run <span class="id-chip prg-tabular">{{ run.id[:8] }}</span></h1>
+    {% if run.created_at %}<p class="muted">Started {{ run.created_at | ict_time }}</p>{% endif %}
+  </div>
+  <div class="page-head-actions"><a href="/requisitions/{{ requisition_id }}" class="btn">Back to the requisition</a></div>
+</header>
 {# Filter and sort read the stored results only: a plain GET, no model call. #}
 <form method="get" data-form="run-filter">
   <label>Criterion

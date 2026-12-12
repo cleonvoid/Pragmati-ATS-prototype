@@ -2,9 +2,11 @@
 {% block content %}
   {# Comments are a reviewer's free text: autoescaped like everything else here, never |safe. #}
   {# Contacts below are read through the sharer's tenant_tx RLS; guest templates never receive them (FR-17-07). #}
-  <p><a href="/shortlists">All shortlists</a></p>
-  <h1 data-shortlist-id="{{ view.shortlist_id }}">{{ view.title }}</h1>
-  <p class="muted" data-page-hint>Candidates in this shortlist, their contact details for your pod, and masked review links.</p>
+  <header class="page-head">
+    <p><a href="/shortlists">All shortlists</a></p>
+    <h1 data-shortlist-id="{{ view.shortlist_id }}">{{ view.title }}</h1>
+    <p class="muted" data-page-hint>Candidates in this shortlist, their contact details for your pod, and masked review links.</p>
+  </header>
   {% if refused %}<p class="error" data-refused="{{ refused }}">{{ refused_text }}</p>{% endif %}
   {% if error %}<p class="error" data-error>{{ error }}</p>{% endif %}
 

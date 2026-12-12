@@ -1,7 +1,9 @@
 {% extends "base.html" %}
 {% block content %}
-  <h1>Board imports</h1>
-  <p class="muted" data-page-hint>Upload job-board exports (ITviec ZIP, TopDev CSV, LinkedIn CSV). Files queue at once and deduplicate in the background.</p>
+  <header class="page-head">
+    <h1>Board imports</h1>
+    <p class="muted" data-page-hint>Upload job-board exports (ITviec ZIP, TopDev CSV, LinkedIn CSV). Files queue at once and deduplicate in the background.</p>
+  </header>
   {% include "_import_panel.html" %}
   {% if tricky %}
     {# DEMO_INSPECTOR=1 (SPEC-16 FR-16-13): 7 fake CVs (6 prompt injections, 1 disguised email), skill TrickySample. #}

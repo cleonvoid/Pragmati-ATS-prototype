@@ -73,7 +73,7 @@ SEAT_REF_PATTERN = re.compile(r"ERP-SEAT-\d{4,6}")
 ERASE_REFUSALS = {"hire_exists", "bench_managed", "screening_in_progress", "import_in_progress"}  # app/core/erasure.py REFUSAL_MESSAGES
 ERASED_TABLES = {"candidates", "candidate_sources", "pod_notes", "submittal_acknowledgements", "import_rows",
                  "shortlist_decisions", "shortlist_items",
-                 "screening_disagreements", "screening_results", "scoring_cache", "screening_runs", "hires", "offers", "offer_versions",
+                 "screening_advances", "screening_disagreements", "screening_results", "scoring_cache", "screening_runs", "hires", "offers", "offer_versions",
                  "interviews", "interview_panelists", "interview_slots", "panelist_bookings",
                  "interview_scorecards", "interview_client_feedback"}
 # Row 17 (SPEC-17 FR-17-08): fixed reason codes for disagreeing with a screening score; never free text.
@@ -280,6 +280,11 @@ ALLOWED = {
     "sim_fault_set": {"kind": _code(FAULT_KINDS), "count": _int_between(0, 30)},
     # Row 17 (SPEC-17 FR-17-12): recruiter disagrees with a screening score using a fixed reason code only.
     "screening_disagreed": {"run_id": ID, "candidate_id": ID, "reason": _code(DISAGREE_REASONS)},
+    # Row 19 (SPEC-19 FR-19-06): advancing a Band C/D/insufficient_evidence candidate with HITL reason (never in events).
+    "screening_candidate_advanced": {
+        "candidate_id": ID, "pod_id": POD, "run_id": ID, "shortlist_id": ID,
+        "band": _code({"C", "D", "insufficient_evidence"}),
+    },
     # Row 13 (SPEC-13 FR-13-09): job posting syndication and requisition close. Zero titles or PII.
     "posting_queued": {"requisition_id": ID, "posting_id": ID, "channel": _code(POSTING_CHANNELS), "source_tag": _source_tag},
     "posting_published": {"requisition_id": ID, "posting_id": ID, "channel": _code(POSTING_CHANNELS), "source_tag": _source_tag, "latency_ms": LATENCY_MS},

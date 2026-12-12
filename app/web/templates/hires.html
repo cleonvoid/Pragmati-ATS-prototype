@@ -1,7 +1,9 @@
 {% extends "base.html" %}
 {% block content %}
-  <h1>{{ ui.nav }}</h1>
-  <p class="muted" data-page-hint>{{ ui.hint }}</p>
+  <header class="page-head">
+    <h1>{{ ui.nav }}</h1>
+    <p class="muted" data-page-hint>{{ ui.hint }}</p>
+  </header>
   <section id="hires">
     {% for h in hires %}
       {% include "_hire_row.html" %}

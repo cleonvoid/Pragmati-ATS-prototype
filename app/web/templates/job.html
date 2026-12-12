@@ -1,7 +1,9 @@
 {% extends "base.html" %}
 {% block content %}
-  <p><a href="/imports">← Imports</a></p>
-  <h1>Import job</h1>
+  <header class="page-head">
+    <p><a href="/imports">← Imports</a></p>
+    <h1>Import job</h1>
+  </header>
   {% include "_job_row.html" %}
   {% if job.status == "done" %}
     <p>{{ job.rows }} row{{ "" if job.rows == 1 else "s" }} read: <strong>{{ job.created }}</strong> new candidates, <strong>{{ job.merged }}</strong> merged into someone already in the pool,

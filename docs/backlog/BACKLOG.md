@@ -71,6 +71,8 @@ larger is a ROADMAP row and goes to ROADMAP-02 *Parked* instead. Each item has i
 | 44 | [B-60](B-60.md) Re-import after erasure: skip rows matching an erased person's contacts (salted hash in the tombstone) | M | opus | feature | SPEC-14 KL-14-01, FIX-09 (Dec 12): a manual re-upload re-creates an erased person | P2; needs a SPEC-14 change and an ADR line | queued |
 | 45 | [B-61](B-61.md) Refuse the direct hire POST for tenants whose offers need approval | M | opus | feature | FIX-10 KL-F10-01 (Dec 12): the form is hidden, the POST still hands a hire to PeopleCore with no approved offer | P2; ~3–4 h (tests helper, demo_activity) | queued |
 | 46 | [B-62](B-62.md) Soft-lock cover: acknowledgement stamp vs submittal start time | S | opus | small feature | Row 18 review, Dec 12: a pod waiting on the candidate lock can stamp its submittal before an acknowledgement it follows, so that pod counts as covered | P3; fail-open on a soft warning, needs two pods in one lock wait | queued |
+| 47 | [B-63](B-63.md) Band C/D reason: one justification covers later shortlist adds from the same run | S | opus | small feature | Row 19 review, Dec 12 (SPEC-19 KL-19-01): the cover is keyed on (run, candidate), not the shortlist | P2; fail-open on the HITL prompt, needs a SPEC-19 line | queued |
+| 48 | [B-64](B-64.md) `screening_advances.shortlist_id`: composite pod foreign key | S | opus | small feature | Row 19 review, Dec 12 (SPEC-19 KL-19-02): plain FK while `run_id` is composite | P2; defence in depth, the only writer checks visibility first | queued |
 
 <!-- Status: queued → pulled (named roadmap row or card) → done. Pulled only per WORKFLOW.md "The backlog". -->
 

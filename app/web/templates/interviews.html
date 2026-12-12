@@ -1,14 +1,16 @@
 {% extends "base.html" %}
 {% block title %}Interviews · Pragmati ATS{% endblock %}
 {% block content %}
-  <h1>Interviews</h1>
-  <p class="muted">
-    {% if viewer_is_panelist %}
-      Interviews assigned to you. Peer scorecards stay hidden by the database until you submit your own.
-    {% else %}
-      Offer time slots and confirm picks without double-booking panelists. Times are stored in UTC and shown in your chosen timezone.
-    {% endif %}
-  </p>
+  <header class="page-head">
+    <h1>Interviews</h1>
+    <p class="muted">
+      {% if viewer_is_panelist %}
+        Interviews assigned to you. Peer scorecards stay hidden by the database until you submit your own.
+      {% else %}
+        Offer time slots and confirm picks without double-booking panelists. Times are stored in UTC and shown in your chosen timezone.
+      {% endif %}
+    </p>
+  </header>
 
   {% if error %}<p class="error" data-error>{{ error }}</p>{% endif %}
 

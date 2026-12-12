@@ -1,7 +1,9 @@
 {% extends "base.html" %}
 {% block content %}
-  <h1>Shortlists</h1>
-  <p class="muted" data-page-hint>Group candidates for a hiring manager or client and share masked CVs through expiring review links.</p>
+  <header class="page-head">
+    <h1>Shortlists</h1>
+    <p class="muted" data-page-hint>Group candidates for a hiring manager or client and share masked CVs through expiring review links.</p>
+  </header>
   {% if add %}<p class="muted" data-adding="{{ add }}">Pick the shortlist to add this candidate to.</p>{% endif %}
   {% if error %}<p class="error" data-error>{{ error }}</p>{% endif %}
   {% if add and shortlists %}
@@ -15,6 +17,9 @@
         {% set standalone_contact_form = false %}
         {% include "_collision_warning.html" %}
       {% endif %}
+      {% if band_info %}
+        {% include "_band_justification.html" %}
+      {% endif %}
       <table>
         <thead><tr><th>Title</th><th>Candidates</th><th>Updated</th><th></th></tr></thead>
         <tbody>
@@ -22,7 +27,7 @@
             <tr data-shortlist-id="{{ sid }}">
               <td><a href="/shortlists/{{ sid }}">{{ title }}</a></td>
               <td>{{ n }}</td>
-              <td>{{ updated_at.strftime("%Y-%m-%d %H:%M") }}</td>
+              <td>{{ updated_at | ict_time }}</td>
               <td><button type="submit" formaction="/shortlists/{{ sid }}/items" class="btn" data-action="add-here">Add here</button></td>
             </tr>
           {% endfor %}
@@ -37,7 +42,7 @@
           <tr data-shortlist-id="{{ sid }}">
             <td><a href="/shortlists/{{ sid }}">{{ title }}</a></td>
             <td>{{ n }}</td>
-            <td>{{ updated_at.strftime("%Y-%m-%d %H:%M") }}</td>
+            <td>{{ updated_at | ict_time }}</td>
           </tr>
         {% endfor %}
       </tbody>

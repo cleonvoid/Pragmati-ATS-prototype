@@ -1,7 +1,9 @@
 {% extends "base.html" %}
 {% block content %}
-  <h1>Requisitions</h1>
-  <p class="muted" data-page-hint>{{ ui.hint }}</p>
+  <header class="page-head">
+    <h1>Requisitions</h1>
+    <p class="muted" data-page-hint>{{ ui.hint }}</p>
+  </header>
   {% if ai %}
     <div data-ai-screening="{{ 'on' if ai.enabled else 'paused' }}">
       AI screening: {{ 'On' if ai.enabled else 'Paused' }}

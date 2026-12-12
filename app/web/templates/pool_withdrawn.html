@@ -1,8 +1,10 @@
 {% extends "base.html" %}
 {% block title %}Withdrawn submittals · Pragmati ATS{% endblock %}
 {% block content %}
-  <p class="crumbs"><a href="/pool">Pool</a></p>
-  <h1>Withdrawn submittals</h1>
+  <header class="page-head">
+    <p class="crumbs"><a href="/pool">Pool</a></p>
+    <h1>Withdrawn submittals</h1>
+  </header>
   <div data-withdrawn-list>
     {% if rows %}
       <table>

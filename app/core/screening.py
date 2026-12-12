@@ -435,7 +435,7 @@ def list_runs(conn, requisition_id: str) -> list[dict]:
 def load_run(conn, requisition_id: str, run_id: str) -> dict | None:
     """A run and its results as the caller may see them (RLS: another pod's or tenant's run is None; an L9 result only
     for hr_exec). Order: scored by band A→D then score, then the rest."""
-    cur = conn.execute("select id::text, criteria, candidates, finished_at, halted_reason, model_code from screening_runs "
+    cur = conn.execute("select id::text, criteria, candidates, created_at, finished_at, halted_reason, model_code from screening_runs "
                        "where id = %s and requisition_id = %s", (run_id, requisition_id))
     row = cur.fetchone()
     if row is None:
@@ -444,8 +444,10 @@ def load_run(conn, requisition_id: str, run_id: str) -> dict | None:
     cur = conn.execute(
         """
         select sr.candidate_id::text, sr.status, sr.reason_code, sr.band, sr.score, sr.per_criterion, sr.cache_hit,
-               sr.cost_usd, sr.chunks, sr.flagged_lines, sr.model_code, d.reason as disagreed_reason
+               sr.cost_usd, sr.chunks, sr.flagged_lines, sr.model_code, d.reason as disagreed_reason,
+               coalesce(char_length(c.cv_text), 0) as cv_chars
           from screening_results sr
+          left join candidates c on c.id = sr.candidate_id
           left join screening_disagreements d on d.run_id = sr.run_id and d.candidate_id = sr.candidate_id
          where sr.run_id = %s
          order by (sr.status <> 'scored'), sr.band, sr.score desc, sr.candidate_id
@@ -757,3 +759,108 @@ def on_dead(conn, payload: dict, outbox_id: str | None = None) -> None:
 
 
 FAILURE_CODES = {"timeout", "connect_error", "connection_lost", "http_429", "malformed_output"}  # retryable ones, + http_5NN
+
+# Row 19 (SPEC-19 FR-19-06): Band C / D / insufficient_evidence HITL advance justification ---------------------------
+
+BAND_REASON_MIN, BAND_REASON_MAX = 20, 500
+LOW_BANDS = {"C", "D", "insufficient_evidence"}
+
+
+class NeedsBandJustification(Exception):
+    """Band C/D/insufficient_evidence advance refused (409 band_justification_required) without a valid reason."""
+
+    def __init__(self, problem: str, run_id: str, band: str):
+        super().__init__(problem)
+        self.problem = problem
+        self.run_id = run_id
+        self.band = band
+
+
+def _parse_uuid_or_none(value: str | None) -> str | None:
+    if not value:
+        return None
+    try:
+        return str(uuid.UUID(str(value)))
+    except ValueError:
+        return None
+
+
+def low_band_info(conn, candidate_id: str, run_id: str | None = None) -> tuple[str | None, str | None, bool]:
+    """Return (run_id, band_or_status, needs_justification) for the candidate in this pod (RLS: this pod's runs only).
+    The latest evaluated result always counts; a given run_id can add its own result but never skip the latest one
+    (an unknown or older run_id is not a way round the Band C/D reason)."""
+    select = "select run_id::text, status, band from screening_results where candidate_id = %s " \
+             "and status in ('scored', 'insufficient_evidence') "
+    rows = []
+    rid = _parse_uuid_or_none(run_id)
+    if rid:
+        rows.append(conn.execute(select + "and run_id = %s limit 1", (candidate_id, rid)).fetchone())
+    rows.append(conn.execute(select + "order by updated_at desc, id desc limit 1", (candidate_id,)).fetchone())
+    rows = [r for r in rows if r is not None]
+    if not rows:
+        return None, None, False
+    first = None
+    for found_run_id, status, band in rows:
+        effective_band = band if status == "scored" else "insufficient_evidence"
+        first = first or (found_run_id, effective_band)
+        if effective_band not in LOW_BANDS:
+            continue
+        (covered,) = conn.execute(
+            "select exists (select 1 from screening_advances where run_id = %s and candidate_id = %s)",
+            (found_run_id, candidate_id),
+        ).fetchone()
+        if not covered:
+            return found_run_id, effective_band, True
+    return first[0], first[1], False
+
+
+def validate_band_advance(
+    conn, candidate_id: str, *, run_id: str | None = None, reason: str | None = None
+) -> tuple[str, str, str] | None:
+    """Validate Band C/D HITL justification without writing yet. Returns (run_id, band, trimmed_reason) if a
+    justification row must be written, None if no justification is required, or raises NeedsBandJustification."""
+    found_run_id, band, needs = low_band_info(conn, candidate_id, run_id=run_id)
+    if not needs or not found_run_id or not band:
+        return None
+    trimmed = (reason or "").strip()
+    if len(trimmed) < BAND_REASON_MIN:
+        raise NeedsBandJustification("Give a justification of at least 20 characters.", found_run_id, band)
+    if len(trimmed) > BAND_REASON_MAX:
+        raise NeedsBandJustification("Give a justification of at most 500 characters.", found_run_id, band)
+    return found_run_id, band, trimmed
+
+
+def record_band_advance(
+    conn,
+    candidate_id: str,
+    shortlist_id: str,
+    *,
+    run_id: str,
+    band: str,
+    reason: str,
+    actor_role: str = "recruiter",
+    ui_trigger: str = "shortlist_add_item",
+) -> None:
+    """Insert one pod-private screening_advances row and emit allowlisted PII-free screening_candidate_advanced."""
+    (pod_id,) = conn.execute("select nullif(current_setting('app.pod_id', true), '')").fetchone()
+    conn.execute(
+        """
+        insert into screening_advances
+            (tenant_id, pod_id, run_id, candidate_id, shortlist_id, band, reason, actor_role, created_at)
+        values (nullif(current_setting('app.tenant_id', true), ''), nullif(current_setting('app.pod_id', true), ''),
+                %s, %s, %s, %s, %s, %s, clock_timestamp())
+        """,
+        (run_id, candidate_id, shortlist_id, band, reason, actor_role),
+    )
+    emit(
+        conn,
+        "screening_candidate_advanced",
+        ui_trigger,
+        {
+            "candidate_id": candidate_id,
+            "pod_id": pod_id,
+            "run_id": run_id,
+            "shortlist_id": shortlist_id,
+            "band": band,
+        },
+    )

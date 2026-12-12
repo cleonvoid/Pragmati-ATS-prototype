@@ -1,8 +1,10 @@
 {% extends "base.html" %}
 {% block title %}Start here · Pragmati ATS{% endblock %}
 {% block content %}
-  <h1>Start here</h1>
-  <p class="muted" data-page-hint>Signed in as {{ persona.label }}. Pick your next task below.</p>
+  <header class="page-head">
+    <h1>Start here</h1>
+    <p class="muted" data-page-hint>Signed in as {{ persona.label }}. Pick your next task below.</p>
+  </header>
 
   <section data-start-here>
     <h2>Next tasks</h2>

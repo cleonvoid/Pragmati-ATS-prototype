@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import RedirectResponse
 
 from app.config.tenants import PERSONAS, masking_profile, share_ui
-from app.core import placements, shortlists
+from app.core import placements, screening, shortlists
 from app.db.session import tenant_tx
 from app.web import guest_auth
 from app.web.auth import Persona
@@ -59,33 +59,47 @@ def _page(request: Request, persona: Persona, shortlist_id: str, status_code: in
 
 
 def _list(request: Request, persona: Persona, status_code: int = 200, add: str | None = None, error: str | None = None,
-          collision: dict | None = None):
+          collision: dict | None = None, band_info: dict | None = None, run_id: str | None = None):
     with tenant_tx(persona) as conn:
         rows = conn.execute("select s.id::text, s.title, s.updated_at, (select count(*) from shortlist_items i "
                             "where i.shortlist_id = s.id and i.removed_at is null) from shortlists s "
                             "order by s.updated_at desc").fetchall()
-        if add and collision is None:
+        if add and (collision is None or band_info is None):
             cand = conn.execute("select availability from candidates where id = %s", (add,)).fetchone()
             if cand is not None and not placements.is_placed(cand[0]):
-                other_pods, age_days, needs_ack = placements.collision_info(conn, add)
-                if other_pods:
-                    collision = {
-                        "age": placements.age_phrase(age_days),
-                        "mode": "ask" if needs_ack else "info",
-                        "is_409": False,
-                        "problem": None,
-                    }
+                if collision is None:
+                    other_pods, age_days, needs_ack = placements.collision_info(conn, add)
+                    if other_pods:
+                        collision = {
+                            "age": placements.age_phrase(age_days),
+                            "mode": "ask" if needs_ack else "info",
+                            "is_409": False,
+                            "problem": None,
+                        }
+                if band_info is None:
+                    found_run_id, band, needs_band = screening.low_band_info(conn, add, run_id=run_id)
+                    if needs_band:
+                        band_info = {
+                            "run_id": found_run_id,
+                            "band": band,
+                            "is_409": False,
+                            "problem": None,
+                        }
     return _render(request, persona, "shortlists.html", status_code, shortlists=rows, add=add, error=error,
-                   collision=collision)
+                   collision=collision, band_info=band_info)
 
 
 @router.get("/shortlists", summary="Your pod's shortlists; ?add=<candidate id> offers to add that candidate")
-def shortlists_page(request: Request, persona: Sharer, add: str | None = None):
+def shortlists_page(request: Request, persona: Sharer, add: str | None = None, run_id: str | None = None):
     try:
         add = str(uuid.UUID(add)) if add else None
     except ValueError:
         add = None
-    return _list(request, persona, add=add)
+    try:
+        run_id = str(uuid.UUID(run_id)) if run_id else None
+    except ValueError:
+        run_id = None
+    return _list(request, persona, add=add, run_id=run_id)
 
 
 @router.post("/shortlists", summary="Create a shortlist: 303 to it; 422 for an empty or long title")
@@ -109,12 +123,12 @@ def shortlist_page(request: Request, persona: Sharer, shortlist_id: str, added: 
 
 @router.post(
     "/shortlists/{shortlist_id}/items",
-    summary="Add a candidate: 303 with ?added=<item_id>; 404; 409 with the refusal code or needs_acknowledgement",
+    summary="Add a candidate: 303 with ?added=<item_id>; 404; 409 with refusal code, needs_acknowledgement, or band_justification_required",
     responses={
         303: {"description": "Redirect to shortlist with ?added=<item_id>"},
         401: {"description": "No valid persona cookie"},
         404: {"description": "Shortlist or candidate not visible to you"},
-        409: {"description": "Refusal code (restricted, placed, duplicate, full, withheld) or needs_acknowledgement"},
+        409: {"description": "Refusal code (restricted, placed, duplicate, full, withheld), needs_acknowledgement, or band_justification_required"},
     },
 )
 def add_item(
@@ -124,6 +138,8 @@ def add_item(
     candidate_id: Annotated[str, Form()] = "",
     acknowledge: Annotated[str, Form()] = "",
     ack_reason: Annotated[str, Form()] = "",
+    band_reason: Annotated[str, Form()] = "",
+    run_id: Annotated[str, Form()] = "",
 ):
     refused = None
     item_id = None
@@ -137,20 +153,58 @@ def add_item(
                     profile=masking_profile(persona.tenant_id),
                     acknowledge=acknowledge,
                     reason=ack_reason,
+                    band_reason=band_reason,
+                    run_id=run_id or None,
+                    actor_role=persona.role,
                 )
             except shortlists.Refused as exc:  # caught inside the transaction, so the refusal's event is committed
                 refused = exc.code
     except shortlists.NotFound:
         return _not_found(request, persona)
+    except shortlists.NeedsShortlistAcknowledgements as exc:
+        return _list(
+            request,
+            persona,
+            409,
+            add=candidate_id,
+            run_id=exc.band.run_id,
+            collision={
+                "age": placements.age_phrase(exc.collision.age_days),
+                "mode": "ask",
+                "is_409": True,
+                "problem": exc.collision.problem,
+            },
+            band_info={
+                "run_id": exc.band.run_id,
+                "band": exc.band.band,
+                "is_409": True,
+                "problem": exc.band.problem,
+            },
+        )
     except placements.NeedsAcknowledgement as exc:
         return _list(
             request,
             persona,
             409,
             add=candidate_id,
+            run_id=run_id or None,
             collision={
                 "age": placements.age_phrase(exc.age_days),
                 "mode": "ask",
+                "is_409": True,
+                "problem": exc.problem,
+            },
+        )
+    except screening.NeedsBandJustification as exc:
+        return _list(
+            request,
+            persona,
+            409,
+            add=candidate_id,
+            run_id=exc.run_id,
+            band_info={
+                "run_id": exc.run_id,
+                "band": exc.band,
                 "is_409": True,
                 "problem": exc.problem,
             },

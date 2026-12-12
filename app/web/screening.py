@@ -58,6 +58,13 @@ DISAGREE_REASONS = (
     ("other", "Other reason"),
 )
 DISAGREE_LABELS = dict(DISAGREE_REASONS)
+BAND_LABELS = {
+    "A": "Strong Criteria Match",
+    "B": "Partial Match — Verify Gaps",
+    "C": "Low Alignment — Hold",
+    "D": "Manual Review Required",
+    "insufficient_evidence": "Manual Review Required",
+}
 
 
 def failed_text(code: str | None) -> str:
@@ -228,6 +235,24 @@ def run_page(request: Request, requisition_id: str, run_id: str, persona: Viewer
         return _not_found(request, persona)
     for r in run["results"]:
         r["text"] = status_text(r)
+        if r["status"] == "scored" and r["band"]:
+            r["band_key"] = r["band"]
+            r["band_label"] = BAND_LABELS.get(r["band"], "")
+        elif r["status"] == "insufficient_evidence":
+            r["band_key"] = "D"
+            r["band_label"] = BAND_LABELS["insufficient_evidence"]
+        else:
+            r["band_key"] = None
+            r["band_label"] = None
+        if r["per_criterion"]:
+            r["missing_criteria"] = [
+                run["criteria"][idx]
+                for idx, c in enumerate(r["per_criterion"])
+                if not c.get("quotes") and idx < len(run["criteria"])
+            ]
+        else:
+            r["missing_criteria"] = []
+    show_cost = tenant_config.ui_theme(persona.tenant_id)["show_recruiter_cost"]
     can_retry = (run["finished_at"] is not None and not retrying and run["halted_reason"] not in screening.HALT_CODES
                  # before the filter: any failed or paused row of the run
                  and any(r["status"] == "failed" or (r["status"], r["reason_code"]) == ("not_screened", "ai_paused")
@@ -245,6 +270,7 @@ def run_page(request: Request, requisition_id: str, run_id: str, persona: Viewer
     context = {"requisition_id": ids[0], "run": run, "halt_text": HALT_TEXT.get(run["halted_reason"]), "total": total,
                "done": done, "shown": shown, "can_retry": can_retry, "retrying": retrying,
                "disagree_reasons": DISAGREE_REASONS, "disagree_labels": DISAGREE_LABELS,
+               "show_cost": show_cost,
                "needs_criterion": n is None and (low is not None or sort == "criterion"),  # else ignored without a word
                "poll_url": f"/requisitions/{ids[0]}/screenings/{ids[1]}" + (f"?{query}" if query else "")}
     if "HX-Request" in request.headers:  # a poll: only the part that changes

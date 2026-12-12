@@ -66,7 +66,7 @@ def test_nav_labels_silico_and_restricted_personas(seeded_db, client):
 
     login(client, "silico_delivery_lead")
     lead = client.get("/")
-    assert lead.status_code == 200 and ">Start here<" in lead.text and ">Pool<" in lead.text and ">Impact<" in lead.text
+    assert lead.status_code == 200 and ">Start here<" in lead.text and 'data-nav="pool"' in lead.text and ">Internal Bench (Rolling Off)<" in lead.text and ">Impact<" in lead.text
     assert ">Board imports<" not in lead.text and ">Shortlists<" not in lead.text and 'data-nav="hires"' not in lead.text
 
 

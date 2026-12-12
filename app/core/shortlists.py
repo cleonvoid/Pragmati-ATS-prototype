@@ -18,7 +18,7 @@ The core never sees a guest token, only its SHA-256. A refusal is a code (`Refus
 import hmac
 import uuid
 
-from app.core import masking, placements
+from app.core import masking, placements, screening
 from app.core.events import DECISION_REASONS, LINK_LIFETIMES_HOURS, emit
 from app.core.locks import lock_for_update
 
@@ -38,6 +38,19 @@ class Refused(Exception):
     def __init__(self, code: str):
         super().__init__(code)
         self.code = code
+
+
+class NeedsShortlistAcknowledgements(Exception):
+    """Both row 18 soft lock and row 19 Band C/D HITL justification failed in one shortlist add (409 naming both)."""
+
+    def __init__(
+        self,
+        collision: placements.NeedsAcknowledgement,
+        band: screening.NeedsBandJustification,
+    ):
+        super().__init__(f"{collision.problem} {band.problem}")
+        self.collision = collision
+        self.band = band
 
 
 def _uuid(value) -> str:
@@ -75,10 +88,12 @@ def _refuse(conn, sid: str, code: str, ui_trigger: str):
 
 
 def add_item(conn, shortlist_id, candidate_id, *, profile: dict, ui_trigger: str = "shortlist_add_item",
-             acknowledge: str | None = None, reason: str | None = None) -> str:
+             acknowledge: str | None = None, reason: str | None = None,
+             band_reason: str | None = None, run_id: str | None = None, actor_role: str = "recruiter") -> str:
     """Add a candidate the sharer can see, if it is standard tier, not placed, not already on, the shortlist isn't full,
-    its CV masks safely (FR-09-01), and any cross-pod soft lock is satisfied (FR-18-03). Locks shortlist (rank 2) then
-    candidate (rank 8). Returns the new item id; Refused(code) writes shortlist_item_refused first."""
+    its CV masks safely (FR-09-01), any cross-pod soft lock is satisfied (FR-18-03), and any Band C/D HITL justification
+    is satisfied (FR-19-06). Locks shortlist (rank 2) then candidate (rank 8). Returns the new item id; Refused(code)
+    writes shortlist_item_refused first."""
     sid = _uuid(shortlist_id)
     lock_for_update(conn, shortlist_id=sid)
     _visible(conn, sid)
@@ -103,7 +118,29 @@ def add_item(conn, shortlist_id, candidate_id, *, profile: dict, ui_trigger: str
         _refuse(conn, sid, "full", ui_trigger)
     if isinstance(masking.mask(conn, cid, purpose="preview", profile=profile), masking.Withheld):
         _refuse(conn, sid, "withheld", ui_trigger)
-    placements.soft_lock(conn, cid, "shortlist_add", acknowledge=acknowledge, reason=reason, ui_trigger=ui_trigger)
+    coll_exc: placements.NeedsAcknowledgement | None = None
+    band_exc: screening.NeedsBandJustification | None = None
+    band_pending: tuple[str, str, str] | None = None
+    try:
+        placements.soft_lock(conn, cid, "shortlist_add", acknowledge=acknowledge, reason=reason, ui_trigger=ui_trigger)
+    except placements.NeedsAcknowledgement as exc:
+        coll_exc = exc
+    try:
+        band_pending = screening.validate_band_advance(conn, cid, run_id=run_id, reason=band_reason)
+    except screening.NeedsBandJustification as exc:
+        band_exc = exc
+    if coll_exc and band_exc:
+        raise NeedsShortlistAcknowledgements(coll_exc, band_exc)
+    if coll_exc:
+        raise coll_exc
+    if band_exc:
+        raise band_exc
+    if band_pending:
+        found_run_id, band, trimmed_reason = band_pending
+        screening.record_band_advance(
+            conn, cid, sid, run_id=found_run_id, band=band, reason=trimmed_reason,
+            actor_role=actor_role, ui_trigger=ui_trigger,
+        )
     item_id = conn.execute(
         "insert into shortlist_items (tenant_id, pod_id, shortlist_id, candidate_id, position) "
         "select s.tenant_id, s.pod_id, s.id, %s, coalesce((select max(position) from shortlist_items where shortlist_id = s.id), 0) + 1 "
@@ -308,6 +345,14 @@ def open_link(conn, ui_trigger: str = "guest_open") -> int:
 
 def guest_shortlist_id(conn) -> str:
     return _shortlist_and_link(conn)[0]
+
+
+def guest_link_meta(conn) -> dict:
+    """Remaining lifetime of the active guest link by the database clock (row 19, FR-19-07)."""
+    (seconds,) = conn.execute(
+        f"select greatest(0, floor(extract(epoch from expires_at - now())))::int from guest_links where id = {LINK_ID}"
+    ).fetchone()
+    return {"remaining_seconds": seconds, "hours": seconds // 3600, "minutes": (seconds % 3600) // 60}
 
 
 def check_decision(decision, reason, comment) -> str | None:
