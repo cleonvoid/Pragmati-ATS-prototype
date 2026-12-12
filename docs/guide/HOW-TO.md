@@ -673,7 +673,7 @@ Known limits (row 13):
 
 Known limit (`KL-18-01`, by design): a pod sees *that* and *how long ago* another pod submitted, never which pod or client (client confidentiality).
 
-Walked over HTTP by `scripts/proof_18.sh`. Browser checks `H-18-004-1` and `H-18-004-2`: **UNVERIFIED** (pending Hoang).
+Walked over HTTP by `scripts/proof_18.sh`. Browser checks `H-18-004-1` and `H-18-004-2`: clicked through by Hoang on Dec 12 (PASS).
 
 *Source: row 18. Proof 18.*
 
@@ -805,4 +805,3 @@ Story cases it leaves untouched for you: `ERP-ENG-111` (roll off, Đặng Thanh 
 11. Row 16: clicked through in a browser by Hoang on Dec 10 (H-16-004-1, H-16-006-1/2, H-16-007-1: PASS). The recording from `release/final` (6.1, 6.2): not walked yet.
 12. Per-proof PASS counts on main were not counted (`ALL PASS` was seen).
 13. The fake OpenRouter endpoint by hand.
-14. Row 18 browser checks `H-18-004-1` and `H-18-004-2` (double-pitch warning and info-only mode in the browser; HTTP steps walked by `scripts/proof_18.sh`).

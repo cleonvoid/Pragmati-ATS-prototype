@@ -1,6 +1,6 @@
 # PLAN-18: Cross-pod soft lock (double-pitch warning)
 
-**Status:** Proof  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
+**Status:** Done  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
 **Spec:** [SPEC-18](../spec/SPEC-18.md) (approved Dec 12, leans Q1–Q4; own-submittal skip and AC-18-13 added at this STOP) · **Branch:** `feat/18-soft-lock` (from `full-app`) · **Mode:** fast lane (PLAN and PROOF keep their STOPs)
 **Migration:** `db/migrations/036_submittal_acknowledgements.sql`. `docker-compose.yml` sets `MIGRATIONS_MAX: "035"` from C-18-002 until C-18-006 (PROOF-18), which deletes the line together with `CEILING-SHORTCUT-18` (no table → no soft-lock check, no warning). The test DB always runs `036`.
 **Timebox:** done today (Dec 12). If late, C-18-005 (`/impact` tile) is cut first (ROADMAP-03 cut order, item 2).
@@ -54,29 +54,29 @@
 ## Human checks
 ### C-18-004 Warning, status and acknowledged pitch (steps: `docs/plan/cards/C-18-004.md`, "Human checks")
 - **H-18-004-1** As Pod A, Log contact on a Silico engineer. As Pod B, open that engineer: the warning ("Already submitted by another pod today…") with a reason box and the status "Submitted in another pod"; Log contact without a reason → the warning stays, nothing logged; tick and give a 20+ character reason → back on the profile, status "Submitted"; Pod A's name or id appears nowhere. Then as the Carbon Bank recruiter, Log contact on any candidate → lands back on the profile (the button now posts through htmx; success is `HX-Redirect`). ACs: AC-18-01, 03, 06, 08, 11.
-  Result:
+  Result: pass (Hoang, 2026-12-12)
 - **H-18-004-2** Back as Pod A: the engineer shows the warning as information (no reason box), status "Submitted"; Log contact goes through at once. ACs: AC-18-13.
-  Result:
+  Result: pass (Hoang, 2026-12-12)
 
 ## PROOF log
-Full suite: `2156 passed, 12 skipped, 1 warning in 556.80s (0:09:16)` (`0 failed`). `scripts/run_proofs.sh`: all 18 proofs `0 FAIL` (`PROOF-18: 30 PASS / 0 FAIL`, `PROOF-deploy: 41 PASS / 0 FAIL`). Logs and DB clean under `pii_scan` and `tests/scan_logs.py`.
+Full suite: `2156 passed, 12 skipped` (`0 failed`), Gemini's run and re-run in review, Dec 12. `scripts/proof_18.sh`: `30 PASS / 0 FAIL` (re-run in review). `scripts/run_proofs.sh`: all 18 proofs `0 FAIL` as recorded by Gemini; not re-run after the review commit `789e818`: Hoang reruns later (Dec 12). Logs and DB clean under `pii_scan` and `tests/scan_logs.py`.
 
 | AC | Pass / fail | Evidence |
 | --- | --- | --- |
-| AC-18-01 | pass (HTTP / pytest; H-18-004-1 open) | `test_action_log_contact_without_acknowledgement_is_409`; `proof_18.sh` step 1 (409, 0 submittals, 0 ack rows) |
+| AC-18-01 | pass (HTTP / pytest; human checked: H-18-004-1, 2026-12-12: pass) | `test_action_log_contact_without_acknowledgement_is_409`; `proof_18.sh` step 1 (409, 0 submittals, 0 ack rows) |
 | AC-18-02 | pass | `test_action_log_contact_bad_acknowledgement_is_409_and_never_echoes_reason` (6 cases); `proof_18.sh` step 1 (409, reason absent) |
-| AC-18-03 | pass (HTTP / pytest; H-18-004-1 open) | `test_action_log_contact_valid_acknowledgement_commits_submittal_row_and_event`; `proof_18.sh` step 1 (303, 1 ack row, 1 allowlisted event) |
+| AC-18-03 | pass (HTTP / pytest; human checked: H-18-004-1, 2026-12-12: pass) | `test_action_log_contact_valid_acknowledgement_commits_submittal_row_and_event`; `proof_18.sh` step 1 (303, 1 ack row, 1 allowlisted event) |
 | AC-18-04 | pass | `test_action_shortlist_add_soft_lock_refuses_and_accepts`; `test_action_q2_acknowledgement_covers_until_newer_other_pod_submittal`; `proof_18.sh` step 3 |
 | AC-18-05 | pass | `test_action_placed_wins_even_with_valid_acknowledgement`; `proof_18.sh` step 4 (409 placed, 0 new ack rows) |
-| AC-18-06 | pass (HTTP / pytest; H-18-004-1 open) | `test_page_anonymity_never_reveals_other_pod_id_or_name`; `proof_18.sh` step 6 (0 `pod-a`/`Pod A` across profile, pool, 409s, picker, console) |
+| AC-18-06 | pass (HTTP / pytest; human checked: H-18-004-1, 2026-12-12: pass) | `test_page_anonymity_never_reveals_other_pod_id_or_name`; `proof_18.sh` step 6 (0 `pod-a`/`Pod A` across profile, pool, 409s, picker, console) |
 | AC-18-07 | pass | `test_rls_acknowledgements_pod_private_and_role_grants`; `test_tenant_guard.py`, `test_pod_guard.py`, `test_eraser_role.py`, `test_delivery_lead.py`; `proof_18.sh` step 7 |
-| AC-18-08 | pass (HTTP / pytest; H-18-004-1 open) | `test_page_status_submitted_elsewhere_and_warning_ui`; `proof_18.sh` step 1 (`submitted_elsewhere` → `submitted`) |
+| AC-18-08 | pass (HTTP / pytest; human checked: H-18-004-1, 2026-12-12: pass) | `test_page_status_submitted_elsewhere_and_warning_ui`; `proof_18.sh` step 1 (`submitted_elsewhere` → `submitted`) |
 | AC-18-09 | pass | `test_impact_pitch_tile_matches_sql_since_demo_reset_silico_only`; `test_impact_panel.py`; `proof_07.sh` (78 PASS), `proof_18.sh` step 8 |
 | AC-18-10 | pass | `test_erasure_deletes_acknowledgements_and_pii_scan_covers_reason`; `test_zz_no_pii_in_events.py`; `proof_18.sh` step 9 (`pii_scan` 0 hits, logs clean) |
-| AC-18-11 | pass | `test_action_carbon_bank_never_answers_needs_acknowledgement`; `proof_01.sh` (61 PASS), `proof_02.sh` (63 PASS), `proof_18.sh` step 5 |
+| AC-18-11 | pass (human checked: H-18-004-1, 2026-12-12: Carbon Bank Log contact lands on the profile) | `test_action_carbon_bank_never_answers_needs_acknowledgement`; `proof_01.sh` (61 PASS), `proof_02.sh` (63 PASS), `proof_18.sh` step 5 |
 | AC-18-12 | pass | `test_race_pod_b_plain_post_after_pod_a_contact_gets_409`; `test_race_concurrent_contact_waits_on_candidate_lock_and_gets_409`; `test_race_concurrent_shortlist_add_waits_on_candidate_lock_and_gets_409` (`pg_blocking_pids`) |
-| AC-18-13 | pass (HTTP / pytest; H-18-004-2 open) | `test_action_and_page_own_submittal_skips_ask_and_shows_info_warning`; `proof_18.sh` step 2 (info-only, no inputs, 303 with 0 Pod A ack rows) |
+| AC-18-13 | pass (HTTP / pytest; human checked: H-18-004-2, 2026-12-12: pass) | `test_action_and_page_own_submittal_skips_ask_and_shows_info_warning`; `proof_18.sh` step 2 (info-only, no inputs, 303 with 0 Pod A ack rows) |
 
 ## Done check
-- [ ] PROOF approved by the human.
+- [x] PROOF approved by the human (Hoang, Dec 12).
 - [x] `docs/guide/HOW-TO.md` updated for this row: section added or edited, new steps walked over HTTP, steps not walked marked UNVERIFIED, known issue added to the recording runbook box if the row adds one.
