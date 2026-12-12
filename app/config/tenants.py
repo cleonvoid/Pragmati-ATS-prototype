@@ -67,6 +67,7 @@ TENANTS = {
         # Row 16 (FR-16-06): who may pause AI screening, and how messages name them. Migration 021 seeds the same role.
         "ai_switch_role": "hr_exec",
         "ai_switch_label": "the HR exec",
+        "payroll_lock_banner": True,  # row 19 (FR-19-04): DB-only banner when a held hire exists
         # Row 17 (FR-17-11): one-click shortlist sharing wording.
         "share_ui": {"button": "Share with hiring manager", "default_label": "Hiring manager"},
         "handoff_system_name": "PeopleCore",  # what messages call the client's system; the core never names it
@@ -118,6 +119,7 @@ TENANTS = {
         "erasure_roles": ["delivery_lead"],  # the pod-less persona (FR-14-16, C-14-006)
         "ai_switch_role": "delivery_lead",
         "ai_switch_label": "the Delivery lead",
+        "payroll_lock_banner": False,
         "share_ui": {"button": "Share with client", "default_label": "Client reviewer"},
         "handoff_system_name": "Bench ERP",
         "held_message": "Waiting for the Bench ERP to accept hand-offs again",

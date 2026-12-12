@@ -50,6 +50,38 @@ def ict_time(dt: datetime | None) -> Markup | str:
 templates.env.filters["ict_time"] = ict_time
 
 
+def system_banners(persona: Persona | None) -> list[dict]:
+    """Row 19 (FR-19-04): non-dismissible runtime banners read in one short RLS transaction; zero HTTP calls."""
+    if persona is None or approver_db_role(persona.role) or panelist_db_role(persona.role):
+        return []
+    banners: list[dict] = []
+    cfg = TENANTS[persona.tenant_id]
+    with tenant_tx(persona) as conn:
+        if conn.execute("select to_regclass('tenant_ai_settings')").fetchone()[0]:
+            row = conn.execute(
+                "select screening_enabled from tenant_ai_settings where tenant_id = %s",
+                (persona.tenant_id,),
+            ).fetchone()
+            if row is not None and not row[0]:
+                banners.append({
+                    "kind": "ai-paused",
+                    "tone": "amber",
+                    "text": f"AI Scoring Paused — deterministic review only. Ask {cfg['ai_switch_label']} to resume.",
+                })
+        if cfg.get("payroll_lock_banner") and persona.pod_id and conn.execute("select to_regclass('hires')").fetchone()[0]:
+            (has_held,) = conn.execute("select exists (select 1 from hires where status = 'held')").fetchone()
+            if has_held:
+                banners.append({
+                    "kind": "payroll-lock",
+                    "tone": "red",
+                    "text": "Payroll lock active — hand-offs held until lock lifts.",
+                })
+    return banners
+
+
+templates.env.globals["system_banners"] = system_banners
+
+
 # Row 14 (FR-14-16): a persona with no pod (the Delivery lead) may not take any pod action. Every write route is a pod
 # action except these, so a new write route is guarded unless it is added here on purpose (tests/test_delivery_lead.py).
 POD_FREE_WRITES = {

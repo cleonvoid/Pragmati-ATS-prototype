@@ -32,11 +32,53 @@ h3 { font-family: var(--prg-font-display); font-size: 15px; line-height: 1.45; f
 .error { color: var(--red); }
 .prg-tabular { font-variant-numeric: tabular-nums; }
 
+/* ---------- Top utility bar & system banners (row 19, FR-19-03, FR-19-04) ---------- */
+.topbar {
+  height: var(--prg-topbar-h);
+  background: var(--prg-surface);
+  border-bottom: 1px solid var(--prg-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 16px;
+  position: sticky;
+  top: 0;
+  z-index: 20;
+}
+.topbar-left, .topbar-right { display: flex; align-items: center; gap: 12px; }
+.topbar-brand { font-family: var(--prg-font-display); font-weight: 700; font-size: 15px; color: var(--prg-text-primary); text-decoration: none; }
+.topbar-brand:hover { text-decoration: none; color: var(--prg-brand); }
+.rail-toggle {
+  width: 30px; height: 30px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid var(--prg-border); border-radius: var(--prg-radius-sm); background: var(--prg-surface);
+  color: var(--prg-text-secondary); cursor: pointer;
+}
+.rail-toggle:hover { background: var(--prg-surface-muted); color: var(--prg-text-primary); }
+.security-chip {
+  display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px;
+  border-radius: var(--prg-radius-sm); font-size: 12px; font-weight: 500; line-height: 1.45;
+  background: var(--prg-brand-soft); color: var(--prg-brand); border: 1px solid var(--prg-brand-border);
+}
+.security-chip::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--prg-brand); }
+.topbar-persona { font-size: 13px; color: var(--prg-text-secondary); }
+
+.system-banners { display: flex; flex-direction: column; }
+.sys-banner {
+  padding: 8px 16px; font-size: 13px; font-weight: 500; line-height: 1.45;
+  border-bottom: 1px solid var(--prg-border);
+}
+.sys-banner-amber { background: var(--prg-band-b-bg); color: var(--prg-band-b-text); border-bottom-color: var(--prg-band-b-border); }
+.sys-banner-red { background: var(--prg-lock-bg); color: var(--prg-lock-text); border-bottom-color: var(--prg-lock-border); }
+
 /* ---------- Shell: sidebar | page | event console ---------- */
-.shell { display: grid; grid-template-columns: 232px minmax(0, 1fr) auto; min-height: 100vh; }
+.shell { display: grid; grid-template-columns: var(--prg-rail-w) minmax(0, 1fr) auto; min-height: calc(100vh - var(--prg-topbar-h)); transition: grid-template-columns var(--prg-motion); }
+.shell.rail-collapsed { grid-template-columns: var(--prg-rail-collapsed-w) minmax(0, 1fr) auto; }
+.shell.rail-collapsed .side .who,
+.shell.rail-collapsed .side .signout { display: none; }
+.shell.rail-collapsed .side .nav a { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 6px 4px; text-align: center; font-size: 12px; }
 
 .side { background: var(--side); border-right: 1px solid var(--line); padding: 12px 8px; font-size: 14px;
-        position: sticky; top: 0; height: 100vh; overflow-y: auto; }
+        position: sticky; top: var(--prg-topbar-h); height: calc(100vh - var(--prg-topbar-h)); overflow-y: auto; }
 .who { padding: 6px 8px 12px; }
 .who b { display: block; font-weight: 600; }
 .who form { display: flex; gap: 4px; margin-top: 8px; }
