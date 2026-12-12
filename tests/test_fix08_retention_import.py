@@ -93,3 +93,34 @@ def test_fix08_an_import_abandoned_mid_run_stops_blocking_erasure_within_seconds
     assert elapsed < 10, f"blocked erasure for {elapsed:.1f} s"  # lease 2 s + one run of a small file
     erasure.erase("silico", cid, trigger="retention", actor_pod="", actor_role="system")
     assert erased(admin_conn, cid)
+
+
+# Follow-up (Hoang, Dec 12): a job left `running` for good (on_dead itself failed) stops blocking after 15 minutes -------
+
+
+@pytest.mark.parametrize("minutes, blocks", [(1, True), (16, False)])
+def test_fix08_a_running_import_blocks_erasure_only_for_15_minutes(fresh_db, admin_conn, minutes, blocks):
+    from app.core import erasure
+
+    cid = planted(admin_conn, days=400, consent=False)
+    _import_job(admin_conn, "silico", "running")
+    admin_conn.execute("update import_jobs set started_at = now() - %s * interval '1 minute' where status = 'running'",
+                       (minutes,))
+    if blocks:
+        with pytest.raises(erasure.Refused) as refused:
+            erasure.erase("silico", cid, trigger="retention", actor_pod="", actor_role="system")
+        assert refused.value.code == "import_in_progress"
+        assert not erased(admin_conn, cid)
+    else:
+        erasure.erase("silico", cid, trigger="retention", actor_pod="", actor_role="system")
+        assert erased(admin_conn, cid)
+
+
+def test_fix08_a_queued_import_blocks_erasure_however_old(fresh_db, admin_conn):
+    from app.core import erasure
+
+    cid = planted(admin_conn, days=400, consent=False)
+    _import_job(admin_conn, "silico", "queued")
+    admin_conn.execute("update import_jobs set created_at = now() - interval '2 hours' where status = 'queued'")
+    with pytest.raises(erasure.Refused):
+        erasure.erase("silico", cid, trigger="retention", actor_pod="", actor_role="system")

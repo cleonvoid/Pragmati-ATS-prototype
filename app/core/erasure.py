@@ -49,6 +49,9 @@ REFUSAL_MESSAGES = {
 BUSY_MESSAGE = "Busy: this candidate changed while erasing. Try again in a minute."
 TRIGGERS = {"erase_button", "erase_api", "retention"}
 MAX_TRIES = 3
+# An import takes seconds; one still `running` after this was left by a worker whose on_dead failed, and would otherwise
+# block every erasure in the tenant for good. `queued` always blocks: the worker has not read its file yet.
+IMPORT_STALE_MINUTES = 15
 
 # identity.normalize_phone in SQL, for the text in %(t)s's place (kept equal by test_erasure.py).
 PHONE_NORM_SQL = """(case
@@ -207,7 +210,9 @@ def _erase(conn, cid: str, trigger: str, actor_pod: str, actor_role: str) -> dic
         code = "bench_managed"
     elif statuses & {"pending", "running"}:
         code = "screening_in_progress"
-    elif conn.execute("select 1 from import_jobs where status in ('queued', 'running') limit 1").fetchone():
+    elif conn.execute("select 1 from import_jobs where status = 'queued' or (status = 'running' and "
+                      "coalesce(started_at > now() - %s * interval '1 minute', true)) limit 1",
+                      (IMPORT_STALE_MINUTES,)).fetchone():
         code = "import_in_progress"  # FIX-06: its file may hold this person, and the worker would create them again
     else:
         code = None
