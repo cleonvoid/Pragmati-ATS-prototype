@@ -314,7 +314,7 @@ def test_hitl_band_a_and_b_advance_without_justification(fresh_db, client, admin
 
     for key in ("A", "B"):
         cid = ids[key]
-        r = client.post(f"/shortlists/{sid}/items", data={"candidate_id": cid, "run_id": run_id})
+        r = client.post(f"/shortlists/{sid}/items", data={"candidate_id": cid, "run_id": run_id}, follow_redirects=False)
         assert r.status_code == 303, (key, r.status_code, r.text[:200])
         assert _advance_rows(admin_conn, cid) == []
         assert events_named(admin_conn, "screening_candidate_advanced", candidate_id=cid) == []
@@ -339,7 +339,7 @@ def test_hitl_band_d_refused_409_from_run_and_never_echoes_reason(fresh_db, clie
     form = {"candidate_id": cid, "run_id": run_id}
     if band_reason:
         form["band_reason"] = band_reason
-    r = client.post(f"/shortlists/{sid}/items", data=form)
+    r = client.post(f"/shortlists/{sid}/items", data=form, follow_redirects=False)
     assert r.status_code == 409, (r.status_code, r.text[:300])
     assert 'data-code="band_justification_required"' in r.text
     if secret:
@@ -361,13 +361,13 @@ def test_hitl_no_bypass_from_pool_without_run_id(fresh_db, client, admin_conn):
     assert "data-needs-band-justification" in picker.text
 
     # Direct POST without run_id and without band_reason -> 409
-    r = client.post(f"/shortlists/{sid}/items", data={"candidate_id": cid})
+    r = client.post(f"/shortlists/{sid}/items", data={"candidate_id": cid}, follow_redirects=False)
     assert r.status_code == 409, (r.status_code, r.text[:300])
     assert 'data-code="band_justification_required"' in r.text
     assert _advance_rows(admin_conn, cid) == []
 
     # Submitting valid >= 20 char reason succeeds -> 303, stores row, emits PII-free event
-    ok = client.post(f"/shortlists/{sid}/items", data={"candidate_id": cid, "band_reason": VALID_BAND_REASON})
+    ok = client.post(f"/shortlists/{sid}/items", data={"candidate_id": cid, "band_reason": VALID_BAND_REASON}, follow_redirects=False)
     assert ok.status_code == 303, (ok.status_code, ok.text[:300])
 
     rows = _advance_rows(admin_conn, cid)
@@ -394,9 +394,8 @@ def test_hitl_combined_soft_lock_and_band_d_single_submit(fresh_db, client, admi
     - No reasons -> 409 naming both, nothing written in either table, 0 events.
     - Both valid in one submit -> 303, 1 row in submittal_acknowledgements + 1 row in screening_advances + 2 events.
     """
-    # 1. Pick a free Silico engineer, give them a Band D CV, collide them in Pod A, then screen in Pod B
-    cid = free_engineer(admin_conn)
-    admin_conn.execute("update candidates set cv_text = %s where id = %s", ("Leads code", cid))
+    # 1. Create a free Silico engineer with a Band D CV, collide them in Pod A, then screen in Pod B
+    cid = add_candidates(admin_conn, "silico", 1, lines=["Leads code"])[0]
 
     login(client, "silico_pod_a")
     assert log_contact(client, cid).status_code == 303
@@ -414,7 +413,7 @@ def test_hitl_combined_soft_lock_and_band_d_single_submit(fresh_db, client, admi
     assert 'name="ack_reason"' in picker.text and 'name="band_reason"' in picker.text
 
     # POST with neither reason -> 409 naming both, nothing written
-    r409 = client.post(f"/shortlists/{sid}/items", data={"candidate_id": cid, "run_id": run_id})
+    r409 = client.post(f"/shortlists/{sid}/items", data={"candidate_id": cid, "run_id": run_id}, follow_redirects=False)
     assert r409.status_code == 409, (r409.status_code, r409.text[:300])
     assert "data-needs-acknowledgement" in r409.text
     assert "data-needs-band-justification" in r409.text
@@ -427,6 +426,7 @@ def test_hitl_combined_soft_lock_and_band_d_single_submit(fresh_db, client, admi
     r_half = client.post(
         f"/shortlists/{sid}/items",
         data={"candidate_id": cid, "run_id": run_id, "acknowledge": "yes", "ack_reason": VALID_ACK_REASON},
+        follow_redirects=False,
     )
     assert r_half.status_code == 409
     assert _ack_rows(admin_conn, cid) == []
@@ -442,6 +442,7 @@ def test_hitl_combined_soft_lock_and_band_d_single_submit(fresh_db, client, admi
             "ack_reason": VALID_ACK_REASON,
             "band_reason": VALID_BAND_REASON,
         },
+        follow_redirects=False,
     )
     assert r_ok.status_code == 303, (r_ok.status_code, r_ok.text[:300])
     assert len(_ack_rows(admin_conn, cid)) == 1
@@ -506,7 +507,7 @@ def test_rls_screening_advances_pod_private_and_append_only(fresh_db, client, ad
     rid, run_id, ids = _screening_run_with_bands(client, "silico_pod_b", "silico")
     sid = make_shortlist(admin_conn, "silico", "pod-b", [], title="Pod B Advance RLS")["shortlist_id"]
     cid = ids["D"]
-    ok = client.post(f"/shortlists/{sid}/items", data={"candidate_id": cid, "run_id": run_id, "band_reason": VALID_BAND_REASON})
+    ok = client.post(f"/shortlists/{sid}/items", data={"candidate_id": cid, "run_id": run_id, "band_reason": VALID_BAND_REASON}, follow_redirects=False)
     assert ok.status_code == 303
 
     forced = admin_conn.execute(
@@ -543,12 +544,12 @@ def test_erasure_deletes_and_counts_screening_advances_and_pii_scan_covers_reaso
     sid = make_shortlist(admin_conn, "carbon_bank", "cb-ta", [], title="Erasure Advance")["shortlist_id"]
     cid = ids["D"]
     secret_marker = "UniqueReasonMarker-99421-PersonalDetail"
-    ok = client.post(f"/shortlists/{sid}/items", data={"candidate_id": cid, "run_id": run_id, "band_reason": secret_marker})
+    ok = client.post(f"/shortlists/{sid}/items", data={"candidate_id": cid, "run_id": run_id, "band_reason": secret_marker}, follow_redirects=False)
     assert ok.status_code == 303
 
     # pii_scan picks up screening_advances.reason before erasure
-    pii_values = pii_scan.current_pii(admin_conn, cid)
-    assert any(secret_marker in v for v in pii_values), "pii_scan.current_pii must include screening_advances.reason"
+    assert secret_marker in pii_scan.current_pii(admin_conn), "pii_scan.current_pii must include screening_advances.reason"
+    assert secret_marker in pii_scan.person_values(admin_conn, cid), "pii_scan.person_values must include screening_advances.reason"
 
     # Erase candidate as HR exec
     login(client, "cb_hr_exec")

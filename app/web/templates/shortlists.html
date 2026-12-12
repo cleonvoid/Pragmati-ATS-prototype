@@ -15,6 +15,9 @@
         {% set standalone_contact_form = false %}
         {% include "_collision_warning.html" %}
       {% endif %}
+      {% if band_info %}
+        {% include "_band_justification.html" %}
+      {% endif %}
       <table>
         <thead><tr><th>Title</th><th>Candidates</th><th>Updated</th><th></th></tr></thead>
         <tbody>
