@@ -65,6 +65,14 @@
           <p class="muted">measured from events (nearest rank; a p95 only from 20 values up)</p>
         {% endif %}
 
+      {% elif tile == "pitch" %}
+        <h2>Double-pitch guard</h2>
+        {% if f is none %}<p class="muted">no events yet</p>{% else %}
+          <p>{{ labels["pitch.acknowledged"] }}: {{ fig("pitch.acknowledged", f.acknowledged) }} ·
+             {{ labels["pitch.blocked"] }}: {{ fig("pitch.blocked", f.blocked) }}.</p>
+          <p class="muted">measured from events since the latest reset (<code>submittal_collision_acknowledged</code>, <code>submittal_collision_blocked</code>)</p>
+        {% endif %}
+
       {% elif tile == "pii" %}
         <h2>Personal data in events</h2>
         {% if f is none %}<p class="muted">no events yet</p>{% else %}

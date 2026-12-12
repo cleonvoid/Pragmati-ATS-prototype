@@ -146,3 +146,19 @@ def pii_in_events(conn) -> tuple[int, int] | None:
         return None
     scanned, found = conn.execute(PII_SQL).fetchone()
     return int(scanned), int(found)
+
+
+def pitch_figures(conn) -> dict | None:
+    """Double-pitch warnings acknowledged and placement-lock blocks since the latest demo_reset (row 18, SPEC-18 FR-18-10).
+    None when neither event has occurred in that window ("no events yet")."""
+    acknowledged, blocked = conn.execute(
+        """
+        select count(*) filter (where event_name = 'submittal_collision_acknowledged'),
+               count(*) filter (where event_name = 'submittal_collision_blocked')
+          from events
+         where id > coalesce((select max(id) from events where event_name = 'demo_reset'), 0)
+        """
+    ).fetchone()
+    if acknowledged == 0 and blocked == 0:
+        return None
+    return {"acknowledged": int(acknowledged), "blocked": int(blocked)}

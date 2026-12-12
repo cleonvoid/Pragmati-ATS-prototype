@@ -34,7 +34,7 @@ ROLLOFF_STATIC = "ATS reply to the ERP (the 202): p95 19 ms, n = 23 — measured
 HANDOFF_STATIC = "After the lock lifts, sent within 5 s — measured in proof_02 (AC-02-21)."
 EMPTY = "no events yet"
 SILICO_IMPORT_NOTE = "No Silico board import in this data (the fixtures are Carbon Bank board exports)."
-TILES = {"carbon_bank": {"import", "handoff", "pii"}, "silico": {"import", "rolloff", "pii"}}
+TILES = {"carbon_bank": {"import", "handoff", "pii"}, "silico": {"import", "rolloff", "pitch", "pii"}}
 TENANT_OF = {"cb_recruiter": "carbon_bank", "cb_hr_exec": "carbon_bank",
              "silico_pod_a": "silico", "silico_pod_b": "silico", "silico_pod_c": "silico"}
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.IGNORECASE)
