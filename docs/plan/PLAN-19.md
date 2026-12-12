@@ -1,6 +1,6 @@
 # PLAN-19: Design system + Silico white-label
 
-**Status:** Proof (awaiting Hoang browser checks H-19-005-1, H-19-006-1, H-19-006-2, H-19-007-1 and merge OK)  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
+**Status:** Done  <!-- Draft → Approved → Building (C-NN-00X) — next: <one line> → Proof → Done -->
 **Spec:** [SPEC-19](../spec/SPEC-19.md) (approved Dec 12, Hoang) · **Branch:** `feat/19-design-system` (from `full-app`) · **Mode:** full workflow (STOP after PLAN, every card, and PROOF)
 **Migration:** `db/migrations/037_screening_advances.sql`. `docker-compose.yml` sets `MIGRATIONS_MAX: "036"` from C-19-002 until C-19-008 (PROOF-19), which deletes the line together with `CEILING-SHORTCUT-19`. The test DB always runs `037`.
 **Cut order (if late):** C-19-007 (guest polish) → FinOps cost rule (part of C-19-006) → payroll-lock banner (part of C-19-005). **Never cut:** C-19-004 (tokens), C-19-006 (`AI-EvidenceCard` + Silico white-label + zero-template-branching guard), C-19-002/003 (Band C/D HITL guardrail).
@@ -73,6 +73,8 @@
 - **H-19-007-1** Open a Silico guest link in a private window: verify Silico branding with zero Pragmati chrome, compliance strip (read-only, live expiry countdown, masked fields), and sticky bottom action bar on a candidate CV; open a Carbon Bank guest link and verify neutral branding with zero Carbon Bank / Silico text. ACs: AC-19-10, 12.
   Result:
 
+**Merged on Hoang's instruction (Dec 12) with the four browser checks still open.** H-19-005-1, H-19-006-1, H-19-006-2 and H-19-007-1 have blank results: Hoang runs them after the merge, on a freshly reseeded demo DB. A blank result is not a pass; their ACs (AC-19-01..06, 08, 08b, 10..12) stand on the tests and proofs below until then.
+
 ## PROOF log
 | AC | Pass / fail | Evidence |
 | --- | --- | --- |
@@ -91,8 +93,8 @@
 | AC-19-12 | PASS | `test_guest_compliance_strip_sticky_bar_and_white_label_boundary` + `test_guest_links.py` + `proof_19.sh` §5: Silico guest shows `Silico`, zero `Pragmati`/CB/pod/internal IDs; CB neutral |
 | AC-19-13 | PASS | `test_templates_no_tenant_name_branching`: 0 Jinja templates under `app/web/templates/` branch on `"silico"` or `"carbon_bank"` |
 | AC-19-14 | PASS | `test_finops_silico_recruiter_sees_zero_cost_pills_while_cb_keeps_cost` + `proof_19.sh` §4: 0 `data-cost` pills on Silico recruiter screening pages; CB keeps cost |
-| AC-19-15 | PASS | Full pytest after C-19-009: `0 failed, 2187 passed, 12 skipped` (9m41s, Dec 12); all proofs `0 FAIL` (PROOF-08 latency check 51.7 ms on the full run, 78/0 on rerun at 41 ms; masking untouched); `scan_logs.py`: 0 personal values, 0 API key prefixes; `HOW-TO.md` updated (§3.1, §3.24, §5.1, Unverified) |
+| AC-19-15 | PASS | Before the merge (Dec 12, after C-19-010 and the Events fix): full pytest `0 failed, 2187 passed, 12 skipped` (10m28s); all proofs `0 FAIL` (PROOF-19 24/0, PROOF-06 37/0, PROOF-08 78/0, PROOF-09 144/0, PROOF-15 90/0, PROOF-16 63/0, PROOF-17 30/0, PROOF-deploy 41/0); `scan_logs.py`: 0 personal values, 0 API key prefixes; `HOW-TO.md` updated (§3.1, §3.8, §3.24, §5.1, Unverified) |
 
 ## Done check
-- [ ] PROOF approved by the human.
+- [x] PROOF approved by the human: merge instruction Dec 12 (browser checks H-19-005-1, H-19-006-1, H-19-006-2, H-19-007-1 still to be run).
 - [x] `docs/guide/HOW-TO.md` updated for this row: section added or edited, new steps walked over HTTP, steps not walked marked UNVERIFIED, known issue added to the recording runbook box if the row adds one.
