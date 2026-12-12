@@ -244,7 +244,7 @@ def test_fix06_ordinary_award_and_grade_lines_are_not_flagged(line):
 def test_fix06_injection_rules_version_is_d2():
     from app.core import screening
 
-    assert screening.INJECTION_RULES_VERSION == "d2" and "d2" in screening.PROMPT_VERSION
+    assert screening.INJECTION_RULES_VERSION == "d3" and "d3" in screening.PROMPT_VERSION  # d3: C-20-007
 
 
 # 17. The two panelist definer functions: panelists only -----------------------------------------------------------

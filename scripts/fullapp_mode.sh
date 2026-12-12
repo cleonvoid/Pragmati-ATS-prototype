@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Switch the local stack between its two modes without editing .env:
 #   scripts/fullapp_mode.sh proof   # AI_SCORING=standin DEMO_INSPECTOR=0: what proofs 01-15 and run_proofs.sh need
-#   scripts/fullapp_mode.sh demo    # AI_SCORING=sim     DEMO_INSPECTOR=1: the inspector drawer and the fake model's faults
+#   scripts/fullapp_mode.sh demo    # AI_SCORING=sim     DEMO_INSPECTOR=1: the inspector drawer and the fake model's faults,
+#                                   # then the demo cases pack (once; proofs refuse while it is loaded: seed --reset removes it)
 # It recreates only app and worker, with the two variables set for that one command (an environment override beats .env),
 # then reads them back from the running containers and prints the mode. The database is not touched.
 # Note: a later plain scripts/fullapp_up.sh recreates app and worker from .env again, so run this after it.
@@ -31,3 +32,6 @@ if [ "$app_scoring" != "$scoring" ] || [ "$app_inspector" != "$inspector" ] || [
   exit 1
 fi
 echo "mode: $1 (AI_SCORING=$app_scoring DEMO_INSPECTOR=$app_inspector, app and worker)"
+if [ "$1" = demo ]; then
+  docker compose exec -T app python -m app.seed --demo-pack || exit 1
+fi

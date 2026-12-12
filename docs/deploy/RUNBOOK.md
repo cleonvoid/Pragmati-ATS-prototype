@@ -202,6 +202,13 @@ You see `seed loaded: {'candidates': 56, 'hires': 3, 'submittals': 6, 'pod_notes
 then `healthz 200 {"ok":true}` and every service `Up`. Everything typed during the last demo is gone, and `/impact`
 starts empty.
 
+It also loads the demo cases pack (11 fake candidates and two open requisitions, `python -m app.seed --demo-pack`) and starts
+one screening run per company through the normal Start path; the worker finishes them in a few seconds. You see
+`demo pack: loaded 11 candidates, 2 requisitions, 2 submittals`, then `demo pack: carbon_bank run started (5 candidates,
+sim-v1)` and the same for `silico` (`standin-v1` if the server runs the stand-in), between `seed loaded` and `healthz`.
+Both requisitions' run pages ("Corporate Credit Director", "Principal Java Architect") are then already filled with
+evidence cards. If the pack's runs are refused, `demo_reset.sh` stops with the refusal code (HOW-TO 3.25).
+
 **With `/impact` filled** (imports, a payroll-lock hire, a roll-off, a placement; about 30 s):
 
 ~~~bash

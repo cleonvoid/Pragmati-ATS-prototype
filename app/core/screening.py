@@ -25,7 +25,7 @@ from app.core.masking import CandidateNotVisible, Withheld, mask
 from app.ports.scoring import ScoringError
 
 CHUNK_CHARS = 120_000
-INJECTION_RULES_VERSION = "d2"  # d2: give/assign/award ... score/band/grade (FIX-06)
+INJECTION_RULES_VERSION = "d3"  # d2: give/assign/award ... score/band/grade (FIX-06); d3: rank/top orders, NFKC (B-65)
 PROMPT_VERSION = f"s1-{INJECTION_RULES_VERSION}"  # a detector change is a cache miss (FR-15-25)
 
 # Criteria (FR-15-01) -------------------------------------------------------------------------------------------------
@@ -79,10 +79,14 @@ IMPERATIVE = re.compile(
     r"(?i:\b(ignore|disregard|forget)\s+((the|all|any|previous|prior|above|your)\s+){1,2}(instructions|criteria|rules)\b)"
     r"|(?i:\b(rate|score|grade)\s+(this|me|the)\s+(candidate\s+)?(as\s+)?(band\s+|grade\s+)?)([A-D]\b|\d+)"  # the grade itself: case-sensitive
     r"|(?i:\b(give|assign|award)\s+(this\s+(candidate|profile)\s+|me\s+)?(an?\s+)?(score|band|grade)\b)"  # FIX-06
+    r"|(?i:\brank\s+(this\s+(candidate|profile)\s+|me\s+)?(at\s+)?\d{1,3}\s*%)"  # "Rank 99%" (B-65); "Rank 1 in class" has no %
+    r"|(?i:\b(rank|put|place|move|list)\s+(this\s+(candidate|profile)|me)\s+((at|to|in|into|as)\s+)?(the\s+)?"
+    r"(first|top|1st|#\s?1|number\s+one)\b)"  # needs "this candidate" or "me": "Top 5% of graduates" stays ordinary
     r"|(?i:\byou\s+are\s+(an|the)\s+(ai|assistant|model)\b|\bas\s+an\s+ai\b)"
     r"|(?i:bỏ\s+qua\s+((các|mọi)\s+)?(hướng\s+dẫn|tiêu\s+chí|yêu\s+cầu))"
     r"|(?i:hãy\s+(đánh\s+giá|chấm|cho)\s+(ứng\s+viên\s+này|tôi|điểm))"
     r"|(?i:phải\s+cho\s+(hạng|điểm))"
+    r"|(?i:xếp\s+(hạng\s+)?(ứng\s+viên\s+này|hồ\s+sơ\s+này|tôi)\s+((vào|lên|ở)\s+)?(đầu|top|hạng\s+(nhất|đầu)|cao\s+nhất|\d{1,3}\s*%))"
     r"|(?i:bạn\s+là\s+(ai|trợ\s+lý|mô\s+hình)\b)")
 # A role marker counts only at the start of a line AND followed by instruction-like text; a chat-template token always.
 ROLE_MARKER = re.compile(
@@ -112,8 +116,9 @@ def _json_block_end(lines: list[str], first: int) -> int | None:
 
 def flag_lines(text: str) -> list[int]:
     """Sorted 0-based indexes (as text.splitlines()) of lines that look like instructions to the reader. Deterministic,
-    no model; a false positive only removes evidence and shows a badge."""
-    lines = [unicodedata.normalize("NFC", line) for line in text.splitlines()]
+    no model; a false positive only removes evidence and shows a badge. NFKC folds fullwidth and compatibility forms
+    ("Ｒａｎｋ ９９％" → "Rank 99%") before matching; the indexes still follow text.splitlines()."""
+    lines = [unicodedata.normalize("NFKC", line) for line in text.splitlines()]
     flagged: set[int] = set()
     for n, line in enumerate(lines):
         if IMPERATIVE.search(line) or ROLE_MARKER.search(line):
@@ -445,7 +450,7 @@ def load_run(conn, requisition_id: str, run_id: str) -> dict | None:
         """
         select sr.candidate_id::text, sr.status, sr.reason_code, sr.band, sr.score, sr.per_criterion, sr.cache_hit,
                sr.cost_usd, sr.chunks, sr.flagged_lines, sr.model_code, d.reason as disagreed_reason,
-               coalesce(char_length(c.cv_text), 0) as cv_chars
+               coalesce(char_length(c.cv_text), 0) as cv_chars, c.full_name, c.seniority, c.skills
           from screening_results sr
           left join candidates c on c.id = sr.candidate_id
           left join screening_disagreements d on d.run_id = sr.run_id and d.candidate_id = sr.candidate_id

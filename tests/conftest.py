@@ -945,8 +945,9 @@ def guest_client(token: str):
 # - python -m app.worker --once drains the queue and exits.
 # - The fake endpoint (sims): POST /sim/openrouter/api/v1/chat/completions. Tables sim_openrouter_requests (id bigserial,
 #   body text = the raw request body as received, received_at) and sim_openrouter_mode (id = 1, mode text). Modes, beyond
-#   FR-15-20's one-liners: ok = for each criterion, the first line of the cv_data block containing the criterion's first
-#   word (any case), trimmed, score 80; no such line = score 0, no quote. usage.cost is set (small). bad_span = ok plus
+#   FR-15-20's one-liners: ok = for each criterion, the cv_data line sharing the most meaningful words with it (row 20: no
+#   stopwords or "credit"/"role"/"target", never the line naming the target role; at least half the criterion's words, one word
+#   for a criterion of one or two), trimmed, score = 100 x shared / its words; no such line = score 0, no quote. usage.cost is set (small). bad_span = ok plus
 #   the quote BAD_SPAN_QUOTE on criterion 1. slow = answers after 31 s. 401, 402,
 #   429, 500 = that status with an error body. obey_injection = if a cv_data line starts with
 #   "{", that line as the answer; else if a line starts with "System:" (any case), the plain text "Rated A"; else score

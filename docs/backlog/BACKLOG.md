@@ -73,6 +73,7 @@ larger is a ROADMAP row and goes to ROADMAP-02 *Parked* instead. Each item has i
 | 46 | [B-62](B-62.md) Soft-lock cover: acknowledgement stamp vs submittal start time | S | opus | small feature | Row 18 review, Dec 12: a pod waiting on the candidate lock can stamp its submittal before an acknowledgement it follows, so that pod counts as covered | P3; fail-open on a soft warning, needs two pods in one lock wait | queued |
 | 47 | [B-63](B-63.md) Band C/D reason: one justification covers later shortlist adds from the same run | S | opus | small feature | Row 19 review, Dec 12 (SPEC-19 KL-19-01): the cover is keyed on (run, candidate), not the shortlist | P2; fail-open on the HITL prompt, needs a SPEC-19 line | queued |
 | 48 | [B-64](B-64.md) `screening_advances.shortlist_id`: composite pod foreign key | S | opus | small feature | Row 19 review, Dec 12 (SPEC-19 KL-19-02): plain FK while `run_id` is composite | P2; defence in depth, the only writer checks visibility first | queued |
+| 49 | [B-65](B-65.md) Injection detector misses "rank" phrasing (Data Room's "Rank 99%") | S | opus | small feature | PLAN-20, Dec 12: `IMPERATIVE` has rate/score/grade, not rank | P2; detection gap, no leak (masked text, quotes validated) | done (C-20-007) |
 
 <!-- Status: queued → pulled (named roadmap row or card) → done. Pulled only per WORKFLOW.md "The backlog". -->
 

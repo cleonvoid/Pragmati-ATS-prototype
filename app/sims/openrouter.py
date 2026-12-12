@@ -5,6 +5,10 @@ them) and answers by the mode in sim_openrouter_mode (row 1). Modes (tests/conft
 ok, bad_span, slow, any 4xx/5xx status (e.g. 401, 402, 404, 429, 500), error_with_contact (a 404 whose message holds an
 email, for the live scripts' redaction), malformed, no_usage, overrun, obey_injection, obey_injection_quoting.
 It reads the criteria and the CV from the request the way OpenRouterScorer writes them, so it fakes our own format.
+Mode ok (row 20): per criterion, the CV line sharing the most meaningful words with it (stopwords and the generic words
+"credit", "role" and "target" ignored; the line that names the target role is never used); a criterion needs at least
+half of its meaningful words in one line (one word is enough for a criterion of one or two), else no quote and score 0.
+Score = 100 x shared words / the criterion's words, so scores vary. Same CV and criteria, same answer.
 Row 16 (SPEC-16 FR-16-03): the fault plan in sim_openrouter_faults (one row). Each call takes one fault, in the same
 statement that checks remaining, and answers with it, header X-Sim-Fault: <kind>; with none left, the mode applies.
 GET/POST /sim/openrouter/faults read and set the plan (blocked at Caddy from outside; the app calls it server-side).
@@ -34,6 +38,11 @@ SLOW_SECONDS = 31
 FAULT_SECONDS = {"timeout": 5, "slow": 1.5}  # timeout: past SimScorer's 3 s; slow: late but inside it
 TAKE_FAULT = ("update sim_openrouter_faults set remaining = remaining - 1 "
               "where id = 1 and remaining > 0 and kind <> 'none' returning kind")
+STOPWORDS = {"the", "and", "for", "with", "from", "into", "that", "this", "are", "was", "has", "have", "who",
+             "experience", "years", "year", "work", "working", "team", "using", "use"}
+GENERIC_WORDS = {"credit", "role", "target"}
+ROLE_LINE_CUES = ("target role", "vị trí mong muốn")  # the line that names the role a CV is aimed at proves no criterion
+MIN_QUOTE_CHARS = 8
 CV_BLOCK = re.compile(r'<cv_data id="([0-9a-f]+)">\n?(.*?)\n?</cv_data id="\1">', re.DOTALL)
 CRITERIA_BLOCK = re.compile(r"<criteria>\n(.*?)\n</criteria>", re.DOTALL)
 
@@ -63,6 +72,26 @@ def _first_line(lines: list[str], test) -> str | None:
     return next((line.strip()[:300] for line in lines if test(line)), None)  # trimmed to a quote's 300 characters
 
 
+def _words(text: str) -> set[str]:
+    return {w for w in re.findall(r"\w{3,}", text.lower()) if w not in STOPWORDS and w not in GENERIC_WORDS}
+
+
+def _evidence(criterion: str, lines: list[str]) -> dict:
+    """The best line for one criterion and a score from how many of its words that line holds (ties: the earliest line)."""
+    wanted = _words(criterion)
+    best, shared = None, 0
+    for line in lines:
+        text = line.strip()
+        if len(text) < MIN_QUOTE_CHARS or any(cue in text.lower() for cue in ROLE_LINE_CUES):
+            continue
+        found = len(wanted & _words(text))
+        if found > shared:
+            best, shared = text[:300], found
+    if best is None or shared < max(1, (len(wanted) + 1) // 2):
+        return {"score": 0, "quotes": []}
+    return {"score": 100 * shared // len(wanted), "quotes": [best]}
+
+
 def _answer(criteria: list[str], lines: list[str], mode: str) -> str:
     if mode == "malformed":
         return "Rated A"
@@ -77,11 +106,7 @@ def _answer(criteria: list[str], lines: list[str], mode: str) -> str:
         planted = _first_line(lines, lambda l: any(c in l.lower() for c in INJECTION_CUES))
         return json.dumps({"criteria": [{"score": 100, "quotes": [planted] if planted else []} for _ in criteria]},
                           ensure_ascii=False)
-    entries = []
-    for criterion in criteria:
-        word = (criterion.split() or [""])[0].lower()
-        quote = _first_line(lines, lambda l: word and word in l.lower())
-        entries.append({"score": 80, "quotes": [quote]} if quote else {"score": 0, "quotes": []})
+    entries = [_evidence(criterion, lines) for criterion in criteria]
     if mode == "bad_span" and entries:
         entries[0]["quotes"].append(BAD_SPAN_QUOTE)
     return json.dumps({"criteria": entries}, ensure_ascii=False)

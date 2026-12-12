@@ -105,6 +105,14 @@ def status_text(r: dict) -> str:
     return "Scoring…" if status == "running" else "Waiting"
 
 
+def held_label(r: dict) -> str | None:
+    """The short words in the run table's band column for a CV held back for a leftover contact (row 20; any not_screened
+    code that status_text doesn't word separately); None for every other result (confidential and paused keep their card text)."""
+    if r["status"] != "not_screened" or r["reason_code"] in ("confidential", "ai_paused") or r["reason_code"] in HALT_TEXT:
+        return None
+    return "Held for review: possible hidden contact"
+
+
 def _ids(*values: str) -> list[str] | None:
     try:
         return [str(uuid.UUID(v)) for v in values]
@@ -235,6 +243,7 @@ def run_page(request: Request, requisition_id: str, run_id: str, persona: Viewer
         return _not_found(request, persona)
     for r in run["results"]:
         r["text"] = status_text(r)
+        r["held_label"] = held_label(r)
         if r["status"] == "scored" and r["band"]:
             r["band_key"] = r["band"]
             r["band_label"] = BAND_LABELS.get(r["band"], "")

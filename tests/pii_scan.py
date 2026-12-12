@@ -92,6 +92,29 @@ def tricky_sample_pii() -> set[str]:
     return {v for v in values if v and len(v) >= 4}
 
 
+DEMO_PACK = Path(__file__).resolve().parent.parent / "fixtures" / "demo" / "demo_pack.json"
+PACK_URL = re.compile(r"\S*github\.com/\S+")
+
+
+def demo_pack_pii() -> set[str]:
+    """Row 20 (SPEC-20 Security): the demo pack's names, emails, phones in every form (the column and the CV's footer
+    form), the GitHub URL and the disguised email. Personal data from the moment the pack can be loaded, loaded or not."""
+    import json
+
+    values: set[str] = set()
+    if not DEMO_PACK.exists():
+        return values
+    data = json.loads(DEMO_PACK.read_text(encoding="utf-8"))
+    for tenant in data.values():
+        for person in tenant["candidates"]:
+            values |= {person["name"], person["email"]}
+            _add_phone(values, person["phone"], "+84" + person["phone"][1:])
+            values.add("+84 " + " ".join((person["phone"][1:4], person["phone"][4:7], person["phone"][7:])))
+            values |= set(PACK_URL.findall(person["cv"]))
+            values |= set(DISGUISED_EMAIL.findall(person["cv"]))
+    return {v for v in values if v and len(v) >= 4}
+
+
 def phone_forms(phone_norm: str) -> set[str]:
     """The ways a VN phone shows up: E.164, digits only, and each board's format."""
     rest = phone_norm[3:]  # +84 900000104 -> 900000104
@@ -161,6 +184,7 @@ def current_pii(conn) -> set[str]:
             values.add(reason)
     values |= clinic_sheet_pii()
     values |= tricky_sample_pii()
+    values |= demo_pack_pii()
     return {v for v in values if v}
 
 
