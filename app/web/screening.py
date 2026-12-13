@@ -163,12 +163,12 @@ def _plan(persona: Persona, requisition_id: str, form: dict, start: bool):
     with tenant_tx(persona) as conn:
         try:  # caught inside the transaction, so the refusal's event is committed
             plan = screening.plan_run(conn, requisition_id, scorer, **form)
+            if plan is not None and start:
+                return plan, None, screening.start_run(conn, plan, scorer), None, scorer
         except screening.Refused as exc:
             return None, exc.code, None, None, scorer
         if plan is None:
             return None, None, None, None, scorer
-        if start:
-            return plan, None, screening.start_run(conn, plan, scorer), None, scorer
         return plan, None, None, screening.remaining_usd(conn) if plan.live else None, scorer
 
 
