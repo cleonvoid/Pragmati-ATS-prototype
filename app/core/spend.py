@@ -63,19 +63,25 @@ def worst(request_bytes: int, price_prompt: Decimal, price_completion: Decimal, 
     return request_bytes * price_prompt + max_tokens * price_completion  # exact; reserve() rounds it up to the column
 
 
+TODAY = "(now() at time zone 'Asia/Ho_Chi_Minh')::date"  # the day of the daily cap: midnight to midnight, ICT
+DAY_SO_FAR = f"(case when day_ict = {TODAY} then day_usd else 0 end)"  # today's spend + holds (0 on a new day)
+
+
 def reserve(conn, worst_usd: Decimal) -> str | None:
-    """Hold worst_usd on the shared ledger if it fits under the cap; returns the reservation id, or None (no call)."""
+    """Hold worst_usd on the shared ledger if it fits under both caps, total and today's (rolling the day over at
+    midnight ICT in the same UPDATE); returns the reservation id, or None (no call)."""
     worst_usd = usd_up(worst_usd)
     note_locks(conn, LEDGER)
     fits = conn.execute(
-        "update scoring_ledger set reserved_usd = reserved_usd + %(w)s "
-        "where id = 1 and spent_usd + reserved_usd + %(w)s <= %(cap)s returning id",
-        {"w": worst_usd, "cap": cap()}).fetchone()
+        f"update scoring_ledger set reserved_usd = reserved_usd + %(w)s, day_usd = {DAY_SO_FAR} + %(w)s, day_ict = {TODAY} "
+        f"where id = 1 and spent_usd + reserved_usd + %(w)s <= %(cap)s and {DAY_SO_FAR} + %(w)s <= %(daily)s "
+        "returning day_ict",
+        {"w": worst_usd, "cap": cap(), "daily": daily_cap()}).fetchone()
     if fits is None:
         return None
     return str(conn.execute(
-        "insert into scoring_reservations (tenant_id, worst_usd) "
-        "values (nullif(current_setting('app.tenant_id', true), ''), %s) returning id", (worst_usd,)).fetchone()[0])
+        "insert into scoring_reservations (tenant_id, worst_usd, day_ict) "
+        "values (nullif(current_setting('app.tenant_id', true), ''), %s, %s) returning id", (worst_usd, fits[0])).fetchone()[0])
 
 
 def settle(conn, reservation_id: str, actual_usd: Decimal | None) -> bool:
@@ -85,13 +91,14 @@ def settle(conn, reservation_id: str, actual_usd: Decimal | None) -> bool:
     note_locks(conn, ("scoring reservation", reservation_id))
     row = conn.execute(
         "update scoring_reservations set status = 'settled', actual_usd = coalesce(%s, worst_usd), "
-        "closed_at = clock_timestamp() where id = %s and status = 'open' returning worst_usd, actual_usd",
+        "closed_at = clock_timestamp() where id = %s and status = 'open' returning worst_usd, actual_usd, day_ict",
         (actual, reservation_id)).fetchone()
     if row is None:
         return False
     note_locks(conn, LEDGER)
-    conn.execute("update scoring_ledger set spent_usd = spent_usd + %s, reserved_usd = reserved_usd - %s where id = 1",
-                 (row[1], row[0]))
+    conn.execute("update scoring_ledger set spent_usd = spent_usd + %(a)s, reserved_usd = reserved_usd - %(w)s, "
+                 "day_usd = case when day_ict = %(d)s then greatest(day_usd - %(w)s + %(a)s, 0) else day_usd end where id = 1",
+                 {"a": row[1], "w": row[0], "d": row[2]})  # the hold becomes the actual, on its own day only
     return True
 
 
@@ -100,11 +107,13 @@ def release(conn, reservation_id: str) -> bool:
     note_locks(conn, ("scoring reservation", reservation_id))
     row = conn.execute(
         "update scoring_reservations set status = 'released', closed_at = clock_timestamp() "
-        "where id = %s and status = 'open' returning worst_usd", (reservation_id,)).fetchone()
+        "where id = %s and status = 'open' returning worst_usd, day_ict", (reservation_id,)).fetchone()
     if row is None:
         return False
     note_locks(conn, LEDGER)
-    conn.execute("update scoring_ledger set reserved_usd = reserved_usd - %s where id = 1", (row[0],))
+    conn.execute("update scoring_ledger set reserved_usd = reserved_usd - %(w)s, "
+                 "day_usd = case when day_ict = %(d)s then greatest(day_usd - %(w)s, 0) else day_usd end where id = 1",
+                 {"w": row[0], "d": row[1]})
     return True
 
 
@@ -122,6 +131,7 @@ def sweep(conn) -> int:
     if rows:
         note_locks(conn, LEDGER)
         swept = sum(r[1] for r in rows)  # FIX-07: the worker may have died after sending, so the money counts (fail closed)
+        # day_usd is untouched: the hold was already counted on its day at its full worst case
         conn.execute("update scoring_ledger set reserved_usd = reserved_usd - %s, spent_usd = spent_usd + %s where id = 1",
                      (swept, swept))
     for rid, worst_usd, age_sec in rows:

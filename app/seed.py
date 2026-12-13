@@ -19,6 +19,7 @@ tables, which no request-serving role is allowed to do.
 import json
 import sys
 from datetime import date
+from decimal import Decimal
 from pathlib import Path
 
 import psycopg
@@ -226,8 +227,38 @@ def seed_pod_notes(conn) -> None:
         )
 
 
+def read_ledger() -> dict | None:
+    """The spend ledger row as a dict (columns vary with the migration level), or None before migration 015."""
+    try:
+        conn = psycopg.connect(settings.admin_dsn())
+    except psycopg.OperationalError:
+        return None  # no database yet: nothing was spent
+    with conn:
+        if conn.execute("select to_regclass('public.scoring_ledger')").fetchone()[0] is None:
+            return None
+        row = conn.execute("select to_jsonb(l) from scoring_ledger l where id = 1").fetchone()
+        return row[0] if row else None
+
+
+def restore_ledger(kept: dict) -> None:
+    """--reset wipes the schema, but the money was really spent (SPEC-22 FR-22-04): the total comes back with any open
+    holds counted as spent (fail closed), and today's figure with its day where the new schema has them."""
+    with psycopg.connect(settings.admin_dsn()) as conn:
+        spent = Decimal(str(kept["spent_usd"])) + Decimal(str(kept["reserved_usd"]))
+        conn.execute("update scoring_ledger set spent_usd = %s, reserved_usd = 0 where id = 1", (spent,))
+        has_day = conn.execute("select count(*) = 2 from information_schema.columns where table_name = 'scoring_ledger' "
+                               "and column_name in ('day_ict', 'day_usd')").fetchone()[0]
+        if has_day and "day_ict" in kept:
+            conn.execute("update scoring_ledger set day_ict = %s, day_usd = %s where id = 1",
+                         (kept["day_ict"], Decimal(str(kept["day_usd"]))))
+    print(f"reset: spend ledger kept (spent {spent} USD)")
+
+
 def run(reset: bool = False) -> None:
+    kept = read_ledger() if reset else None
     applied = migrate.migrate(reset=reset)
+    if kept:
+        restore_ledger(kept)
     print(f"migrations applied: {applied or 'none pending'}")
     with psycopg.connect(settings.admin_dsn()) as conn:
         if conn.execute("select exists (select 1 from candidates)").fetchone()[0]:

@@ -52,6 +52,7 @@ No new endpoint. Changed responses: the top-bar pill and Inspector text (FR-22-0
 | `--reset` with open holds | now | Restored as spent (fail closed). |
 | Permissions | now | Pill and Inspector unchanged (Inspector only); the banner has no amounts; the key is never in the app, sims, logs, events, errors or URLs. |
 | Money / time | now | Decimal and numeric, rounded up; the day is in ICT. The DB's $9.99 absolute ceiling is unchanged. |
+| Erasure and the fallback streak | now (known limit) | An erased candidate's id may remain in a run's `live_failed_cvs`, as in event ids: an opaque UUID, no personal data. |
 | Key leaks through `docker compose config` or `ps` | later | It is visible to anyone with root on the server (operator only). Backlog stub if Hoang wants Docker secrets. |
 
 ## Security

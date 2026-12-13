@@ -114,6 +114,17 @@ def set_persona(conn, tenant_id, pod_id, role):
     conn.execute("select set_config('app.role', %s, true)", (role,))
 
 
+def zero_ledger() -> None:
+    """--reset keeps the spend ledger (SPEC-22 FR-22-04): tests start at $0 spent, $0 today."""
+    with psycopg.connect(admin_dsn(), autocommit=True) as conn:
+        if conn.execute("select to_regclass('public.scoring_ledger')").fetchone()[0] is None:
+            return
+        conn.execute("update scoring_ledger set spent_usd = 0, reserved_usd = 0 where id = 1")
+        if conn.execute("select count(*) from information_schema.columns where table_name = 'scoring_ledger' "
+                        "and column_name = 'day_usd'").fetchone()[0]:
+            conn.execute("update scoring_ledger set day_usd = 0 where id = 1")
+
+
 @pytest.fixture(scope="session")
 def seeded_db():
     """Create pragmati_test if needed, then reset and seed it once per test run."""
@@ -127,6 +138,7 @@ def seeded_db():
     from app import seed
 
     seed.run(reset=True)
+    zero_ledger()
     return TEST_DB
 
 
@@ -200,6 +212,7 @@ def reset_database(current_test: str | None = None) -> None:
     from app import seed
 
     seed.run(reset=True)
+    zero_ledger()
 
 
 @pytest.fixture
