@@ -57,6 +57,7 @@ flowchart LR
     EXT_AI["<b>AI Model via OpenRouter</b><br/>Real adapter · Simulated in demo"]:::hybrid
     EXT_PC["<b>PeopleCore Payroll</b><br/>Simulated (directory &amp; 48h lock)"]:::sim
     EXT_ERP["<b>Bench ERP</b><br/>Simulated (roll-offs, seats &amp; hires)"]:::sim
+    EXT_JB["<b>Job Boards</b><br/>Simulated (both clients)"]:::sim
   end
 
   P_CB --> Core
@@ -69,6 +70,7 @@ flowchart LR
   C_AI -->|"Masked text only"| EXT_AI
   C_OH -->|"Held on lock, retried"| EXT_PC
   C_OH <-->|"Signed roll-offs, seats &amp; hires"| EXT_ERP
+  C_SH -->|"Open roles posted, closed roles removed"| EXT_JB
 
   style People fill:#F8FAFC,stroke:#CBD5E1,stroke-width:1.2px
   style SafetyBand fill:#FEF2F2,stroke:#B91C1C,stroke-width:2px,color:#7F1D1D
@@ -82,7 +84,7 @@ flowchart LR
 ## Real vs. Simulated
 
 - **Real (built and running):** the web application, background worker, database-enforced client and team isolation, deterministic privacy masking (Carbon Bank blind CVs hide salary; Silico blind CVs hide past employers; both strip contacts and national IDs) and post-mask leak check, per-client AI kill-switch, platform spend cap, append-only audit events, guest review links, Carbon Bank job-requisition dual approvals (Branch + HQ/Risk), offer sign-off (Carbon Bank Branch manager in-band, plus HQ/Risk out-of-band; Silico requires no offer sign-off), interview scheduling with blind scorecards, versioned offers, hire hand-off with retries, erasure and retention (refused for hired candidates and for Silico engineers managed in Bench ERP), public careers listing page, white-label theme and terminology config, and the live OpenRouter AI adapter.
-- **Simulated (local services for demos and testing):** PeopleCore payroll (employee directory check and 48-hour monthly payroll lock), Silico Bench ERP (engineer roll-off availability updates, open client seats, and placement webhook), external job-board posting endpoints (shared by both clients; left out of the 3-box Outside Systems column to stay concise), and the demo OpenRouter model (free, repeatable, and supports fault injection on cue).
+- **Simulated (local services for demos and testing):** PeopleCore payroll (employee directory check and 48-hour monthly payroll lock), Silico Bench ERP (engineer roll-off availability updates, open client seats, and placement webhook), external job-board posting endpoints (shared by both clients), and the demo OpenRouter model (free, repeatable, and supports fault injection on cue).
 
 ## Left Out Because Not Built
 

@@ -4,45 +4,47 @@ End-to-end path of a candidate from intake to hire (and the separate erasure lif
 
 ```mermaid
 %%{init: {'theme': 'base', 'themeVariables': {'fontFamily': 'Inter, -apple-system, BlinkMacSystemFont, sans-serif', 'fontSize': '13px', 'primaryTextColor': '#0F172A', 'lineColor': '#475569', 'edgeLabelBackground': '#FFFFFF'}, 'flowchart': {'nodeSpacing': 22, 'rankSpacing': 34, 'curve': 'basis', 'padding': 10}}}%%
-flowchart LR
+flowchart TB
   classDef auto fill:#F8FAFC,stroke:#475569,stroke-width:1.6px,color:#0F172A
   classDef ai fill:#F5F3FF,stroke:#7C3AED,stroke-width:1.8px,color:#4C1D95
   classDef human fill:#FFFBEB,stroke:#D97706,stroke-width:2px,color:#78350F
   classDef guard fill:#FEF2F2,stroke:#B91C1C,stroke-width:2px,color:#7F1D1D
   classDef erase fill:#F0FDFA,stroke:#0F766E,stroke-width:1.6px,stroke-dasharray:6 4,color:#134E4A
 
-  S1["<b>1. Import</b><br/>Board file upload<br/>Deduplicated into pool"]:::auto
-  S2["<b>2. Privacy Mask</b><br/>Strips contacts, IDs<br/>&amp; client-specific fields"]:::auto
-  HELD["<b>Held Back Safely</b><br/>Hidden contact found<br/>Never sent to AI"]:::guard
-  S3["<b>3. AI Screening</b><br/>Bands + quoted evidence<br/><i>AI assists only —<br/>cannot reject or advance</i>"]:::ai
-
-  subgraph HumanZone["Human Decisions Only — AI Is Never Allowed to Decide Here"]
+  subgraph Before["Automatic steps — AI only assists"]
     direction LR
-    S4["<b>4. Human Shortlist</b><br/><b>HUMAN DECISION</b><br/>Low match needs reason<br/>Cross-team pitch warning"]:::human
-    S5["<b>5. Guest Approval</b><br/><b>HUMAN DECISION</b><br/>Expiring link · Masked CV<br/>Approve or decline"]:::human
-    S6["<b>6. Offer &amp; Sign-off</b><br/><b>HUMAN DECISION</b><br/>Versioned counter-offers<br/>Carbon Bank: Branch (+HQ/Risk out of band)<br/>Silico: none"]:::human
-    S7["<b>7. Confirmed Hire</b><br/><b>HUMAN DECISION</b><br/>Hand-off to Payroll<br/>or Bench ERP"]:::human
+    S1["<b>1. Import</b><br/>Board file upload<br/>Deduplicated into pool"]:::auto
+    S2["<b>2. Privacy Mask</b><br/>Strips contacts, IDs<br/>&amp; client-specific fields"]:::auto
+    HELD["<b>Held Back Safely</b><br/>Hidden contact found<br/>Never sent to AI"]:::guard
+    S3["<b>3. AI Screening</b><br/>Bands + quoted evidence<br/><i>AI assists only —<br/>cannot reject or advance</i>"]:::ai
+    EXEC["<b>Confidential Executive Guardrail</b><br/>Executive records never sent to AI<br/>and hidden from recruiters"]:::guard
+    S1 --> S2
+    S2 -->|"Leak found"| HELD
+    S2 -->|"Clean mask"| S3
+    EXEC -.->|"Enforced"| S3
   end
 
-  EXEC["<b>Confidential Executive Guardrail</b><br/>Executive records never sent to AI<br/>and hidden from recruiters"]:::guard
-
-  subgraph PrivacyNote["Separate Privacy Lifecycle (Not Triggered by Decline)"]
-    direction TB
-    S8["<b>Erasure (Request or Retention Timer)</b><br/>Unhired, non-ERP candidates only<br/>Refused if hired or managed in Bench ERP<br/>Deletes personal data · Keeps audit trail"]:::erase
+  subgraph Bottom[" "]
+    direction LR
+    subgraph HumanZone["Human Decisions Only — AI Is Never Allowed to Decide Here"]
+      direction LR
+      S4["<b>4. Human Shortlist</b><br/><b>HUMAN DECISION</b><br/>Low match needs reason<br/>Cross-team pitch warning"]:::human
+      S5["<b>5. Guest Approval</b><br/><b>HUMAN DECISION</b><br/>Expiring link · Masked CV<br/>Approve or decline"]:::human
+      S6["<b>6. Offer &amp; Sign-off</b><br/><b>HUMAN DECISION</b><br/>Versioned counter-offers<br/>Carbon Bank: Branch (+HQ/Risk out of band)<br/>Silico: none"]:::human
+      S7["<b>7. Confirmed Hire</b><br/><b>HUMAN DECISION</b><br/>Hand-off to Payroll<br/>or Bench ERP"]:::human
+      S4 -->|"Masked list"| S5
+      S5 -->|"Approved"| S6
+      S6 -->|"Accepted"| S7
+    end
+    S8["<b>Erasure: on request or retention timer</b><br/>Not triggered by a decline<br/>Refused if hired or managed in Bench ERP<br/>Deletes personal data · Keeps audit trail"]:::erase
+    HumanZone ~~~ S8
   end
 
-  S1 --> S2
-  S2 -->|"Leak found"| HELD
-  S2 -->|"Clean mask"| S3
-  S3 -->|"Quotes only"| S4
-  S4 -->|"Masked list"| S5
-  S5 -->|"Approved"| S6
-  S6 -->|"Accepted"| S7
-  EXEC -.->|"Enforced"| S3
-  HumanZone -.-|"Separate trigger: request or timer"| PrivacyNote
+  Before -->|"Quotes only"| Bottom
 
+  style Before fill:#FFFFFF,stroke:#CBD5E1,stroke-width:1.2px
   style HumanZone fill:#FFFDF5,stroke:#F59E0B,stroke-width:1.6px
-  style PrivacyNote fill:#F0FDFA,stroke:#99F6E4,stroke-width:1.2px
+  style Bottom fill:#FFFFFF,stroke:#FFFFFF
 ```
 
 ## Human Decision Points & AI Boundaries
