@@ -334,8 +334,8 @@ def plan_run(conn, requisition_id: str, scorer, *, skill: str = "", seniority: s
 
 
 def remaining_usd(conn) -> Decimal:
-    spent, reserved = conn.execute("select spent_usd, reserved_usd from scoring_budget()").fetchone()
-    return max(Decimal(0), spend.cap() - spent - reserved)
+    """What the next calls may still spend: the smaller of what is left in total and today (SPEC-22 FR-22-09)."""
+    return min(spend.remaining(conn))
 
 
 def start_run(conn, plan: RunPlan, scorer) -> str:
@@ -369,7 +369,8 @@ def start_run(conn, plan: RunPlan, scorer) -> str:
 
 
 RETRY_KIND = "screening.retry"
-RETRYABLE = "(status = 'failed' or (status = 'not_screened' and reason_code = 'ai_paused'))"  # SPEC-16 FR-16-10
+# SPEC-16 FR-16-10; cap_reached too (SPEC-22 FR-22-05): retried after the day turns over or the cap is raised
+RETRYABLE = "(status in ('failed', 'cap_reached') or (status = 'not_screened' and reason_code = 'ai_paused'))"
 
 
 def request_retry(conn, requisition_id: str, run_id: str) -> str | None:
@@ -654,7 +655,7 @@ def score(tx, payload: dict, scorer, profile: dict, outbox_id: str | None = None
                         return outbox.Done()  # no longer ours: stop before paying for another call
                     reservation = spend.reserve(conn, worst) if live else None
                 if live and reservation is None:
-                    return _cap_reached(tx, ids, scorer)
+                    return _cap_reached(tx, ids, scorer, worst)
                 if reservation:
                     unclosed = [reservation, worst, False, None]
             started = time.monotonic()
@@ -721,11 +722,12 @@ def score(tx, payload: dict, scorer, profile: dict, outbox_id: str | None = None
                     spend.release(conn, reservation)
 
 
-def _cap_reached(tx, ids: dict, scorer):
+def _cap_reached(tx, ids: dict, scorer, worst: Decimal):
     with tx() as conn:
         if store_result(conn, ids["run_id"], ids["candidate_id"], "cap_reached", model_code=scorer.model_code):
-            spent, reserved = conn.execute("select spent_usd, reserved_usd from scoring_budget()").fetchone()
-            emit(conn, "scoring_cap_reached", "worker", {**ids, "cap_usd": float(spend.cap()),
+            spent, reserved, _ = spend.budget(conn)
+            which = "daily" if spent + reserved + worst <= spend.cap() else "total"  # the total had room: today's refused
+            emit(conn, "scoring_cap_reached", "worker", {**ids, "cap": which, "cap_usd": float(spend.cap()),
                                                           "spent_usd": float(min(spent, Decimal(10))),
                                                           "reserved_usd": float(min(reserved, Decimal(10)))})
         finish_run_if_done(conn, ids["run_id"])

@@ -1,6 +1,6 @@
 # PLAN-22: Guarded live AI on the hosted demo
 
-**Status:** Building (C-22-003) — next: C-22-004 cap = paused (event cap, retryable cap_reached, ai-cap banner)
+**Status:** Building (C-22-004) — next: C-22-005 per-run scorer, fallback streak, pre-runs on sim
 **Spec:** [SPEC-22](../spec/SPEC-22.md) (approved Dec 13, Hoang) · **Branch:** `feat/22-live-ai` (from `full-app`) · **Mode:** fast lane (PLAN and PROOF keep their own STOPs; a STOP after each card)
 **Migrations:** one, `038_live_ai_guard.sql`. While it is unproven, `docker-compose.yml` sets `MIGRATIONS_MAX: "037"` (database rules); PROOF deletes the line.
 **Cut order (if late):** C-22-006's Inspector detail lines (keep the pill), then the run banner in C-22-006 (keep the per-card label). **Never cut** C-22-002 to C-22-005 or C-22-007's proof_deploy and RUNBOOK.
@@ -42,8 +42,8 @@
 | --- | --- | --- | --- | --- | --- |
 | [C-22-001](cards/C-22-001.md) | Acceptance tests from SPEC-22 (fail first) | all testable: 01–10, 14 (unit parts) | `tests/test_live_guard.py` runs and fails for the right reasons | done | opus |
 | [C-22-002](cards/C-22-002.md) | Start rule (sim or live), unused-key warning, key-less app scorer, prod compose env (key worker-only), update the "prod refuses live" pins | AC-22-01, 02, 14 | `-k "start or key or switch_back"` + `test_deploy_prod.py`, `test_sim_scorer.py`, `test_standin_scorer.py`, `test_fix07_robustness.py` pass | done | opus |
-| [C-22-003](cards/C-22-003.md) | Migration 038, daily cap in `reserve/settle/release/sweep`, `scoring_budget_v2()`, ledger kept across `--reset` | AC-22-03, 04 | `-k "daily or reset"` (race test shows the wait) + `test_spend_ledger.py`; full suite (migration) | done (awaiting OK) | opus |
-| [C-22-004](cards/C-22-004.md) | Cap = paused: `cap` on the event, `cap_reached` retryable, `ai-cap` banner (no amounts) | AC-22-05 | `-k cap` + `test_screening_retry.py`, `test_workbench_controls.py` | todo | opus |
+| [C-22-003](cards/C-22-003.md) | Migration 038, daily cap in `reserve/settle/release/sweep`, `scoring_budget_v2()`, ledger kept across `--reset` | AC-22-03, 04 | `-k "daily or reset"` (race test shows the wait) + `test_spend_ledger.py`; full suite (migration) | done | opus |
+| [C-22-004](cards/C-22-004.md) | Cap = paused: `cap` on the event, `cap_reached` retryable, `ai-cap` banner (no amounts) | AC-22-05 | `-k cap` + `test_screening_retry.py`, `test_workbench_controls.py` | done (awaiting OK) | opus |
 | [C-22-005](cards/C-22-005.md) | Per-run scorer picker, fallback counter + `scoring_fallback_engaged`, tripping CV not failed, pack runs on sim, kill-switch still wins | AC-22-06, 08, 10 | `-k "fallback or pause or prerun"` + `test_screening_worker.py`, `test_lock_order.py`, `test_sim_scorer.py`; full suite (locks) | todo | opus |
 | [C-22-006](cards/C-22-006.md) | "Scored by fallback model" label, run banner, pill and Inspector with today + total, confirm remaining = min | AC-22-07, 09 | `-k "label or pill"` + `test_inspector.py`, `test_workbench_controls.py`, `test_screening_pages.py`; proofs 15, 16, 21 | todo | sonnet |
 | [C-22-007](cards/C-22-007.md) | `check_env_prod.sh`, `.env.prod.example`, `proof_deploy.sh` section 6 (+ switch back), `proof_22.sh`, RUNBOOK section 9, ADR amendment, CLAUDE.md, README, HOW-TO | AC-22-11, 12, 13, 14 | `check_env_prod.sh` on crafted files; `proof_deploy.sh` 0 FAIL; `proof_22.sh` 0 FAIL | todo | opus |

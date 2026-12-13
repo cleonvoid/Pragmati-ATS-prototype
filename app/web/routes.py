@@ -107,9 +107,24 @@ def workbench_bar(persona: Persona | None) -> dict:
                     "tone": "red",
                     "text": "Payroll lock active — hand-offs held until lock lifts.",
                 })
+        if settings.ai_scoring_live() and conn.execute("select to_regclass('scoring_ledger')").fetchone()[0] \
+                and min(spend.remaining(conn)) < min_call_usd():
+            banners.append({  # no amounts: every internal role sees it, Silico's FinOps rule included (SPEC-22 FR-22-05)
+                "kind": "ai-cap",
+                "tone": "amber",
+                "text": "AI screening paused: the AI spend limit is reached. Nothing more is spent; CVs can be retried later.",
+            })
         if show_spend:
             spend_info = spend_summary(conn)
     return {"banners": banners, "ai": ai_info, "spend": spend_info}
+
+
+def min_call_usd() -> Decimal:
+    """The worst case of the smallest live call (an empty CV, one criterion): with less left than this, nothing fits."""
+    from app.adapters.scoring.openrouter import OpenRouterScorer
+
+    scorer = OpenRouterScorer(url=settings.openrouter_url(), api_key=None)
+    return spend.worst(len(scorer.build("", ["x"])), scorer.price_prompt, scorer.price_completion, scorer.max_tokens)
 
 
 def system_banners(persona: Persona | None) -> list[dict]:

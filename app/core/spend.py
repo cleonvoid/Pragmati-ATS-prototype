@@ -58,6 +58,20 @@ def daily_cap() -> Decimal:
     return cap() if value is None else min(value, cap())
 
 
+def budget(conn) -> tuple[Decimal, Decimal, Decimal]:
+    """(spent, reserved, today's spend + holds) through the definer function; today is 0 below migration 038."""
+    if conn.execute("select to_regprocedure('scoring_budget_v2()')").fetchone()[0]:
+        return tuple(conn.execute("select spent_usd, reserved_usd, day_usd from scoring_budget_v2()").fetchone())
+    spent, reserved = conn.execute("select spent_usd, reserved_usd from scoring_budget()").fetchone()
+    return spent, reserved, Decimal(0)
+
+
+def remaining(conn) -> tuple[Decimal, Decimal]:
+    """(left in total, left today), never below 0."""
+    spent, reserved, today = budget(conn)
+    return max(Decimal(0), cap() - spent - reserved), max(Decimal(0), daily_cap() - today)
+
+
 def worst(request_bytes: int, price_prompt: Decimal, price_completion: Decimal, max_tokens: int = 2000) -> Decimal:
     """A provable upper bound (FR-15-14): a token covers at least one byte, so prompt tokens <= request bytes."""
     return request_bytes * price_prompt + max_tokens * price_completion  # exact; reserve() rounds it up to the column

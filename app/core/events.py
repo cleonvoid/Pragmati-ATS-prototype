@@ -271,7 +271,8 @@ ALLOWED = {
     "screening_not_screened": {"run_id": ID, "candidate_id": ID, "reason": _code(NOT_SCREENED_REASONS)},
     "screening_failed": {"run_id": ID, "candidate_id": ID, "code": lambda v: _code(SCREENING_FAILURES)(v) or (isinstance(v, str) and HTTP_ERROR_CODE.fullmatch(v) is not None),
                          "attempts": COUNT},
-    "scoring_cap_reached": {"run_id": ID, "candidate_id": ID, "cap_usd": USD, "spent_usd": USD, "reserved_usd": USD},
+    "scoring_cap_reached": {"run_id": ID, "candidate_id": ID, "cap": _code({"daily", "total"}), "cap_usd": USD,
+                            "spent_usd": USD, "reserved_usd": USD},
     "llm_cost_overrun": {"run_id": ID, "candidate_id": ID, "reserved_usd": USD, "actual_usd": USD},
     "scoring_run_halted": {"run_id": ID, "reason": _code(HALT_REASONS)},
     # Row 16 (SPEC-16 FR-16-16): the AI switch, Retry failed CVs, the Inspector's fault plan.
