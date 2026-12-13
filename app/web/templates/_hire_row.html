@@ -25,7 +25,7 @@
   {% if h.can_confirm %}
     <form method="post" action="/hires/{{ h.id }}/confirm" hx-post="/hires/{{ h.id }}/confirm" hx-target="#hire-{{ h.id }}" hx-swap="outerHTML">
       {% if "national_id" in ui.fields %}
-      <label>National ID <input name="national_id" value="{{ f.national_id }}" inputmode="numeric" autocomplete="off"></label>
+      <label>National ID <input name="national_id" value="{{ f.national_id }}" inputmode="numeric" autocomplete="off"{% if h.masked_id != "–" %} placeholder="{{ h.masked_id }} on file: leave empty to keep"{% endif %}></label>
       {% endif %}
       {% if "branch_code" in ui.fields %}
       <label>Branch

@@ -13,7 +13,7 @@
   {% else %}
     <form method="post" action="/candidates/{{ offer.candidate_id }}/hires" hx-post="/candidates/{{ offer.candidate_id }}/hires" hx-target="#offer-form" hx-swap="outerHTML">
       {% if "national_id" in offer.ui.fields %}
-      <label>National ID <input name="national_id" value="{{ offer.typed.national_id }}" inputmode="numeric" autocomplete="off"></label>
+      <label>National ID <input name="national_id" value="{{ offer.typed.national_id }}" inputmode="numeric" autocomplete="off"{% if offer.typed.on_file %} placeholder="{{ offer.typed.on_file }} on file: leave empty to keep"{% endif %}></label>
       {% endif %}
       {% if "branch_code" in offer.ui.fields %}
       <label>Branch
