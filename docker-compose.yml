@@ -4,7 +4,7 @@
 name: ats-fullapp
 
 x-app-env: &app-env
-  MIGRATIONS_MAX: "038"  # FIX-11 and FIX-13: migrations 039 and 040 run only on the test DB until their proofs delete this line
+  MIGRATIONS_MAX: "038"  # FIX-11, FIX-13 and FIX-15: migrations 039, 040 and 041 run only on the test DB until their proofs delete this line
   DB_HOST: db
   DB_NAME: pragmati
   POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres_dev_only}
