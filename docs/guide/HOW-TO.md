@@ -1,4 +1,3 @@
-16. Row 22: live AI on the real server with the real key (RUNBOOK 9, H-22-007-1 and 2) and the local browser check H-22-006-1.
 # HOW-TO: run every feature of the Pragmati ATS prototype
 
 For: Hoang, tired, days from now. Plain words. Every step says what to click or type, and what you should see.
@@ -754,18 +753,18 @@ Walked over HTTP by `scripts/proof_21.sh`. Checked in a browser by Hoang, Dec 13
 
 ### 3.27 Live AI on the hosted demo, with spend caps (row 22, full-app only)
 
-**Available on:** full-app, the hosted demo only when Hoang has turned it on (RUNBOOK 9: `AI_SCORING_LIVE='1'`, both caps, the key). Real model, real money: a few cents a run.
+**Available on:** full-app, the hosted demo only when Hoang has turned it on (RUNBOOK 9: `AI_SCORING_LIVE='1'`, both caps, the key). Real model, real money: well under a cent a CV.
 **Setup:** none for viewers. The reset's pre-runs stay on the simulator; only pressing **Start** calls the real model.
 
 1. **Carbon Bank · HR exec:** the top bar reads **Platform AI spend (all clients): today $X.XX / $0.50 · total $Y.YY / $3.00**. Click it: the FDE Inspector shows spent against the **Platform cap**, today against the **Daily cap**, reserved, remaining today and remaining in total, and "Scorer: live".
-2. **Carbon Bank · Recruiter:** a requisition → screen candidates. The confirm panel shows the estimate and the remaining budget (the smaller of today's and the total). **Start**. The run page fills with real scores; a card's details say `model: deepseek/…`; the pill moves by cents.
+2. **Carbon Bank · Recruiter:** a requisition → screen candidates. The confirm panel shows the estimate and the remaining budget (the smaller of today's and the total). **Screen N candidates**. The run page fills with real scores; a card's Audit metadata says `model: deepseek/…`; the ledger moves by a fraction of a cent per CV (the pill shows two decimals, so a small run doesn't move it).
 3. **Fallback on cue (free):** as the HR exec, in the Inspector set Fault `http_500`, Calls `3`, **Apply**, then Start a run of 3 or more CVs. The run page shows the amber banner "**The live model failed on 3 different CVs in a row; the rest of this run was scored by the fallback model.**" and the cards say **Scored by fallback model**. The simulator answered the faults: no call reached the real model and the pill did not move.
 
 **Failure path:** over a cap, the amber banner "**AI screening paused: the AI spend limit is reached. Nothing more is spent; CVs can be retried later.**" shows and the CVs that didn't fit say **cap reached** with **Retry**: it works after midnight (Vietnam time) for the daily cap, or once the cap is raised. One stubborn CV failing 3 times shows **failed** with Retry and does not switch the run to the fallback.
 
-**Console:** `scoring_evaluated` (live model, cost), `scoring_cap_reached` (`cap: daily` or `total`), `scoring_fallback_engaged` (run id, failures, code).
+**Console:** `screening_evaluated` (live model, `token_cost_usd`), `scoring_cap_reached` (`cap: daily` or `total`), `scoring_fallback_engaged` (run id, failures, code).
 
-Walked over HTTP on the Mac against the fake model by `scripts/proof_22.sh`; the switch-on, switch-back and key checks by `scripts/proof_deploy.sh`. **UNVERIFIED** on the real server with the real key (H-22-007-1, 2; Hoang).
+Walked over HTTP on the Mac against the fake model by `scripts/proof_22.sh`; the switch-on, switch-back and key checks by `scripts/proof_deploy.sh`. Checked on the real server with the real key by Hoang, Dec 13, 2026: one Start of 5 CVs ran on the pinned DeepSeek model for $0.000467 (ledger and `screening_run_finished` agree, nothing left reserved), and the switch back to sim worked. The fallback and the cap pause were walked only against the fake model (`proof_22.sh`, the tests); the browser look at the label, banner and pill passed locally (H-22-006-1).
 
 *Source: row 22.*
 
