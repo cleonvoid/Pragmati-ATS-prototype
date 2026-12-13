@@ -382,8 +382,10 @@ def test_fallback_one_stubborn_cv_fails_as_today(client, live_fb):
 
 
 def test_fallback_three_different_cvs_in_a_row(client, live_fb):
-    live_fb.mode("500")
+    # Deterministic: one in-process worker claims the oldest due row (outbox order by created_at), so CV 1, 2, 3 each fail
+    # once (the fault plan: exactly 3 answers of 500), the third trips the fallback, then all three retry on the simulator.
     rid, run_id, ids = run_with(client, 3)
+    set_fault("http_500", 3)
     run_worker(skip_backoff=True)
     with admin() as a:
         results = run_results(a, run_id)
@@ -393,11 +395,11 @@ def test_fallback_three_different_cvs_in_a_row(client, live_fb):
     fallback_at, streak, engaged = fallback_state(run_id)
     assert fallback_at is not None and finished is not None
     assert len(engaged) == 1 and engaged[0]["failures"] == 3 and engaged[0]["code"] == "http_500"
-    assert len(live_bodies(live_fb)) <= 9 and len(sim_bodies(live_fb)) >= 1
-    for r in results.values():
-        assert (r["model_code"] == "sim-v1" and r["status"] in ("scored", "insufficient_evidence")) or \
-               (r["status"], r["reason_code"]) == ("failed", "http_500"), r
-    assert any(r["model_code"] == "sim-v1" for r in results.values()) and paid_sim == 0
+    assert len(live_bodies(live_fb)) == 3 and len(sim_bodies(live_fb)) == 3
+    assert {r["model_code"] for r in results.values()} == {"sim-v1"}, "no request with the live model after the switch"
+    assert {r["status"] for r in results.values()} <= {"scored", "insufficient_evidence"} and paid_sim == 0
+    with admin() as a:
+        assert ledger(a) == (D("0"), D("0")), "500s are released and the simulator reserves nothing"
 
 
 def test_fallback_fail_success_fail_does_not_switch(client, live_fb):
@@ -481,12 +483,12 @@ def test_prerun_demo_pack_runs_use_the_simulator_when_live(fresh_db, request, mo
 
 
 def test_label_fallback_cards_and_run_banner(client, live_fb):
-    live_fb.mode("500")
     rid, run_id, ids = run_with(client, 3)
+    set_fault("http_500", 3)  # deterministic, as test_fallback_three_different_cvs_in_a_row
     run_worker(skip_backoff=True)
     page = html.unescape(run_page(client, rid, run_id).text)
     assert "data-run-fallback" in page
-    assert page.count("data-fallback") >= 1 and "Scored by fallback model" in page
+    assert page.count("data-fallback") == 3 and "Scored by fallback model" in page
 
 
 def test_label_absent_on_a_normal_live_run(client, live_fb):

@@ -63,6 +63,23 @@ def fallback():
     return SimScorer()
 
 
+def for_run(model_code: str, in_fallback: bool):
+    """The scorer a run's next try uses (SPEC-22 FR-22-10): the simulator once the run is in fallback; else the scorer
+    configured now if it is the run's model; else the run's own sim or stand-in; else (the run's model is no longer
+    configured, say live switched off mid-run) the scorer configured now."""
+    if in_fallback:
+        return fallback()
+    current = select()
+    if current.model_code == model_code:
+        return current
+    if model_code == "sim-v1":
+        return fallback()
+    if model_code == "standin-v1":
+        from app.adapters.scoring.standin import StandInScorer
+        return StandInScorer()
+    return current
+
+
 def select():
     """The scorer a new run is started with. Live when AI_SCORING_LIVE == "1" (the key only in the worker: the app's
     scorer plans and never sends); else SimScorer for AI_SCORING=sim (prod and pytest too: it never leaves the compose

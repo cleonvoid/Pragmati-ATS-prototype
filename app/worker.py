@@ -88,7 +88,7 @@ class ScreeningScore:
     outside_transaction = True
 
     def run_job(self, tx, payload: dict, tenant_id: str, outbox_id: str | None = None):
-        return screening.score(tx, payload, scoring.select(), tenant_config.masking_profile(tenant_id), outbox_id)
+        return screening.score(tx, payload, scoring.for_run, tenant_config.masking_profile(tenant_id), outbox_id)
 
     def on_dead(self, conn: psycopg.Connection, payload: dict, outbox_id: str | None = None) -> None:
         screening.on_dead(conn, payload, outbox_id)

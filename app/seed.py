@@ -395,7 +395,7 @@ def _start_pack_runs() -> None:
     from app.db.session import tenant_tx
     from app.web.auth import Persona
 
-    scorer = scoring.select()
+    scorer = scoring.fallback() if settings.ai_scoring_live() else scoring.select()  # pre-runs never spend (SPEC-22 FR-22-10)
     for tenant, (key, pod) in PACK_RECRUITERS.items():
         with tenant_tx(Persona(key, tenant, pod, "recruiter")) as conn:
             rid = conn.execute("select id::text from requisitions where title = %s and status = 'open'",
