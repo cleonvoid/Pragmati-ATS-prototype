@@ -1,4 +1,4 @@
-"""chore/deploy: the hosted demo (DEPLOY_ENV=prod) refuses a live AI flag or key, and shares the persona cookie with the
+"""chore/deploy: the hosted demo (DEPLOY_ENV=prod) refuses live AI without both caps (SPEC-22 FR-22-01; a flag-off key is unused), and shares the persona cookie with the
 sims' subdomain over HTTPS only. Name keyword for `pytest -k`: deploy."""
 
 import pytest
@@ -13,14 +13,17 @@ def strong() -> dict:
     return {name: f"proof-{n:02d}-a8f3c1d9e07b5264" for n, name in enumerate(settings.SECRET_ENV)}
 
 
-@pytest.mark.parametrize("live, key", [("1", FAKE_KEY), ("0", FAKE_KEY), ("1", "")])
-def test_deploy_prod_refuses_live_flag_or_key(monkeypatch, live, key):
+@pytest.mark.parametrize("worker", [False, True])
+def test_deploy_prod_refuses_live_when_caps_are_missing(monkeypatch, worker):
     from app.adapters import scoring
     monkeypatch.setenv("DEPLOY_ENV", "prod")
-    monkeypatch.setenv("AI_SCORING_LIVE", live)
-    monkeypatch.setenv("OPENROUTER_API_KEY", key)
-    with pytest.raises(RuntimeError, match="DEPLOY_ENV=prod"):
-        scoring.select()
+    monkeypatch.setenv("AI_SCORING_LIVE", "1")
+    monkeypatch.setenv("OPENROUTER_API_KEY", FAKE_KEY)
+    monkeypatch.delenv("SCORING_CAP_USD", raising=False)
+    monkeypatch.delenv("SCORING_DAILY_CAP_USD", raising=False)
+    with pytest.raises(RuntimeError, match="SCORING_CAP_USD") as refused:
+        scoring.check_mode(worker=worker)
+    assert FAKE_KEY not in str(refused.value)
 
 
 def test_deploy_prod_standin_allowed(monkeypatch):
@@ -36,13 +39,14 @@ def test_deploy_dev_keeps_the_key(monkeypatch):
     monkeypatch.delenv("DEPLOY_ENV", raising=False)
     monkeypatch.setenv("AI_SCORING_LIVE", "0")
     monkeypatch.setenv("OPENROUTER_API_KEY", FAKE_KEY)
-    scoring.refuse_live_in_prod()  # no raise outside prod
+    assert scoring.check_mode(worker=True) == "standin"  # no raise and no warning outside prod
 
 
 def test_deploy_prod_worker_refuses_to_start(fresh_db):
-    code, out = worker_output({**strong(), "DEPLOY_ENV": "prod", "AI_SCORING_LIVE": "0", "OPENROUTER_API_KEY": FAKE_KEY})
+    code, out = worker_output({**strong(), "DEPLOY_ENV": "prod", "AI_SCORING_LIVE": "1", "OPENROUTER_API_KEY": FAKE_KEY},
+                              drop=("SCORING_CAP_USD", "SCORING_DAILY_CAP_USD"))
     assert code == 2, f"exit {code}: {out[-300:]}"
-    assert "refusing to start: DEPLOY_ENV=prod" in out and "placeholder" not in out, "the key, not a placeholder, refused it"
+    assert "refusing to start" in out and "SCORING_CAP_USD" in out and "placeholder" not in out, "the caps, not a placeholder"
     assert FAKE_KEY not in out
 
 
@@ -53,11 +57,14 @@ def test_deploy_prod_app_refuses_to_start(seeded_db, monkeypatch):
     for name, value in strong().items():
         monkeypatch.setenv(name, value)
     monkeypatch.setenv("DEPLOY_ENV", "prod")
+    monkeypatch.setenv("AI_SCORING_LIVE", "1")
     monkeypatch.setenv("OPENROUTER_API_KEY", FAKE_KEY)
-    with pytest.raises(RuntimeError, match="DEPLOY_ENV=prod") as refused:
+    monkeypatch.delenv("SCORING_CAP_USD", raising=False)
+    monkeypatch.delenv("SCORING_DAILY_CAP_USD", raising=False)
+    with pytest.raises(RuntimeError, match="SCORING_CAP_USD") as refused:
         with TestClient(app):
             pass
-    assert "placeholder" not in str(refused.value), "the key, not a placeholder, refused it"
+    assert "placeholder" not in str(refused.value) and FAKE_KEY not in str(refused.value), "the caps, not a placeholder"
 
 
 def test_deploy_cookie_domain_and_secure(client, monkeypatch):

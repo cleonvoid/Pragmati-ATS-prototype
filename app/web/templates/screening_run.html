@@ -7,6 +7,7 @@
   </div>
   <div class="page-head-actions"><a href="/requisitions/{{ requisition_id }}" class="btn">Back to the {{ theme.terms.requisition | lower }}</a></div>
 </header>
+{% if run.fallback_at %}<div class="sys-banner sys-banner-amber" data-run-fallback role="status">The live model failed on {{ run.fallback_failures }} different CVs in a row; the rest of this run was scored by the fallback model.</div>{% endif %}
 {# Filter and sort read the stored results only: htmx partial swap with URL sync; plain GET fallback without JS. #}
 <form method="get" action="/requisitions/{{ requisition_id }}/screenings/{{ run.id }}" data-form="run-filter"
       hx-get="/requisitions/{{ requisition_id }}/screenings/{{ run.id }}" hx-target="#screening-results" hx-swap="outerHTML" hx-push-url="true">

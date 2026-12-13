@@ -24,6 +24,10 @@ class StandInScorer:
     price_prompt = Decimal(0)
     price_completion = Decimal(0)
     max_tokens = 2000
+    counts_as_live = False
+
+    def this_call(self):
+        return self
 
     def build(self, masked_text: str, criteria: list[str]) -> bytes:
         return json.dumps({"text": masked_text, "criteria": criteria}, ensure_ascii=False).encode()

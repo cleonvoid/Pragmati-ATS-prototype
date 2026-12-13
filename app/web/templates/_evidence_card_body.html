@@ -7,6 +7,7 @@
   </div>
   <div class="ai-card-meta">
     <span class="tag plain">PII Redacted Pre-Inference</span>
+    {% if run.model_code != "sim-v1" and r.model_code == "sim-v1" %}<span class="tag amber" data-fallback>Scored by fallback model</span>{% endif %}
     {% if r.cache_hit %}<span class="tag" data-cache-hit>cached</span>{% endif %}
     {% if show_cost and r.cost_usd %}<span class="tag prg-tabular" data-cost>cost ${{ r.cost_usd }}</span>{% endif %}
     {% if r.flagged_lines %}<span class="tag amber" data-flag="instructions">possible instructions in CV</span>{% endif %}

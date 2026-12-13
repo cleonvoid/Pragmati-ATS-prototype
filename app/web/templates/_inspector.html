@@ -3,15 +3,16 @@
 <div class="inspector-body">
   {% if insp.ai %}{% with ai = insp.ai %}{% include "_inspector_ai.html" %}{% endwith %}{% endif %}
   {% if insp.spend %}
-  <div id="inspector-spend" class="inspector-spend prg-tabular" data-spend-ledger data-spent-usd="{{ insp.spend.spent_usd }}" data-reserved-usd="{{ insp.spend.reserved_usd }}" data-cap-usd="{{ insp.spend.cap_usd }}">
+  <div id="inspector-spend" class="inspector-spend prg-tabular" data-spend-ledger data-spent-usd="{{ insp.spend.spent_usd }}" data-reserved-usd="{{ insp.spend.reserved_usd }}" data-cap-usd="{{ insp.spend.cap_usd }}" data-day-usd="{{ insp.spend.day_usd }}" data-day-cap-usd="{{ insp.spend.day_cap_usd }}">
     <div class="inspector-spend-title">Platform AI spend (all clients)</div>
     <div>Spent: <strong>${{ insp.spend.spent_usd }}</strong> / Platform cap ${{ insp.spend.cap_usd }} ({{ insp.spend.pct }}%)</div>
-    <div class="muted">Reserved: ${{ insp.spend.reserved_usd }} · Remaining: ${{ insp.spend.remaining_usd }}</div>
+    <div>Today (ICT): <strong>${{ insp.spend.day_usd }}</strong> / Daily cap ${{ insp.spend.day_cap_usd }}</div>
+    <div class="muted">Reserved: ${{ insp.spend.reserved_usd }} · Remaining today: ${{ insp.spend.day_remaining_usd }} · Remaining in total: ${{ insp.spend.remaining_usd }}</div>
   </div>
   {% endif %}
   <p data-scorer="{{ insp.scorer }}">Scorer: {{ insp.scorer }}</p>
-  {% if insp.scorer == "sim" %}
-    <p class="muted">Faults are global: a fault plan affects both demo tenants. N counts model calls: one CV tries up to 3 times, so 3 calls fail one CV.</p>
+  {% if insp.scorer in ("sim", "live") %}
+    <p class="muted">Faults are global: a fault plan affects both demo tenants. N counts model calls: one CV tries up to 3 times, so 3 calls fail one CV.{% if insp.scorer == "live" %} Live: a planned fault is answered by the simulator, never the provider: no call, no spend.{% endif %}</p>
     <form data-form="faults" hx-post="/inspector/faults" hx-target="#fault-status">
       <select name="kind" aria-label="Fault">
         {% for kind in insp.fault_kinds %}<option value="{{ kind }}">{{ kind }}</option>{% endfor %}
@@ -28,6 +29,6 @@
       <span class="muted">Loading fault status…</span>
     </div>
   {% else %}
-    <p class="muted">Faults need AI_SCORING=sim; now: {{ insp.scorer }}</p>
+    <p class="muted">Faults need AI_SCORING=sim or live; now: {{ insp.scorer }}</p>
   {% endif %}
 </div>

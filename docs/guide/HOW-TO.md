@@ -1,3 +1,4 @@
+16. Row 22: live AI on the real server with the real key (RUNBOOK 9, H-22-007-1 and 2) and the local browser check H-22-006-1.
 # HOW-TO: run every feature of the Pragmati ATS prototype
 
 For: Hoang, tired, days from now. Plain words. Every step says what to click or type, and what you should see.
@@ -133,7 +134,7 @@ The full-app stack on the VPS, for people watching from their own browser. Setup
 | First thing you see | the persona picker | a browser login box (user `demo`, the password Hoang hands out), then the persona picker |
 | Guest link (3.12) | http://localhost:8000/g/… | https://prats.uspark.space/g/…, **no login box**: the link is the guest's login |
 | Reset before a demo | 1.5 | `scripts/demo_reset.sh` on the server (wipe + seed + the demo cases pack + one screening run per company + health check); add `--with-activity` to fill `/impact` |
-| AI screening (3.13) | stand-in, or live with `.env.live` | **stand-in or sim** (`AI_SCORING=sim` in `.env.prod`: the simulators' fake model, free; faults, 3.17): a live flag or key stops the app and the worker from starting |
+| AI screening (3.13) | stand-in, or live with `.env.live` | **sim** (`AI_SCORING=sim` in `.env.prod`: the simulators' fake model, free; faults, 3.17), or **live** only when Hoang turns it on with both caps and the key (3.27, RUNBOOK 9) |
 | `scripts/demo_activity.sh` | from the Mac | inside the compose network, through `demo_reset.sh --with-activity` (RUNBOOK 4) |
 | Proofs, tests | yes | no (run them on the Mac; `proof_deploy.sh` checks this setup there) |
 
@@ -152,8 +153,8 @@ Steps:
 6. Carbon Bank recruiter → **Requisitions** → "Corporate Credit Director" → its run under **Past runs**: evidence cards with names, already there. Silico Pod A → "Principal Java Architect" likewise (3.25). Checked on the real server by Hoang (Dec 13, 2026, `release/final` at `7620c29`, `scripts/demo_reset.sh`, sim): names on both run pages, the evidence panel. The same steps were also walked on the Mac through `proof_deploy.sh`: both runs finished within 60 s.
 
 Failure path: the page doesn't load at all → on the server, `dc ps -a` and `dc logs --tail=50 caddy app` (RUNBOOK 5).
-The worker log says `refusing to start: DEPLOY_ENV=prod allows the stand-in or sim, never live` → an AI key or flag is set; remove it
-from `.env.prod`.
+The worker log says `refusing to start: AI_SCORING_LIVE=1 …` → live is on but a cap or the key is missing or wrong; the line names
+which (RUNBOOK 9).
 
 The console and `/impact` behave as on the laptop.
 
@@ -550,7 +551,7 @@ Walked over HTTP by `scripts/proof_16.sh` (steps 1–5, the refusals; a 20-CV ru
 2. Inside, top to bottom: "**AI screening: On**" (with the Pause button for the HR exec or the Delivery lead, as in 3.15), "**Scorer: stand-in**" (or `sim`, or `live`), the fault controls (3.17), then the **event console** as before.
 3. Approvers (Branch manager, HQ/Risk) get the plain console, no drawer. A guest link page has neither.
 
-**Failure path:** with `AI_SCORING` not `sim`, the drawer says "**Faults need AI_SCORING=sim; now: stand-in**" and shows no fault form.
+**Failure path:** with neither `AI_SCORING=sim` nor live on, the drawer says "**Faults need AI_SCORING=sim or live; now: stand-in**" and shows no fault form. With live on (row 22), the form works too: a planned fault is answered by the simulator, never the real model, so it costs nothing.
 
 Checked in a browser by Hoang, Dec 10, 2026: opens and closes on every internal page, events land while open, no drawer or console on a guest link.
 
@@ -735,7 +736,7 @@ The pack: 5 Carbon Bank and 6 Silico people with long, realistic bilingual CVs, 
 
 **Available on:** **full-app only**. Adds four live workbench controls to the top bar, `/pool`, and the screening run page with zero schema migrations, zero new events, and zero new switch logic.
 
-1. **Top-bar AI spend pill (`data-spend-pill`), demo mode only:** the spend ledger is one platform-wide row (all clients), so the pill reads **Platform AI spend (all clients): $X.XX / $5.00 (N%)** and shows only when `DEMO_INSPECTOR=1` (`scripts/fullapp_mode.sh demo`), to `Carbon Bank · HR exec`, `Carbon Bank · Recruiter` and `Silico · Delivery lead`. In proof mode nobody sees it; Silico recruiters (`Silico · Pod A/B/C`), approvers, panelists and guests never do. Clicking it opens the FDE Inspector drawer scrolled to its spend box (spent, reserved, remaining, **Platform cap**).
+1. **Top-bar AI spend pill (`data-spend-pill`), demo mode only:** the spend ledger is one platform-wide row (all clients), so the pill reads **Platform AI spend (all clients): today $X.XX / $D.DD · total $Y.YY / $T.TT** (today runs midnight to midnight ICT; the tighter cap sets its colour) and shows only when `DEMO_INSPECTOR=1` (`scripts/fullapp_mode.sh demo`), to `Carbon Bank · HR exec`, `Carbon Bank · Recruiter` and `Silico · Delivery lead`. In proof mode nobody sees it; Silico recruiters (`Silico · Pod A/B/C`), approvers, panelists and guests never do. The drawer's spend box follows the same rule: Silico recruiters see no platform dollars there either. Clicking the pill opens the FDE Inspector drawer scrolled to its spend box (spent against the **Platform cap**, today against the **Daily cap**, reserved, remaining today and remaining in total).
 2. **Top-bar Guardrails switch (`data-guardrails-switch`):** shown only to each tenant's switch role (`Carbon Bank · HR exec`, `Silico · Delivery lead`) with a confirm popover (`data-ai-confirm`) posting to existing `POST /settings/ai-screening` with a strictly validated relative `next` path (external URLs fall back to `/requisitions`), emitting the existing `ai_screening_switched` event and displaying row 19's non-dismissible `data-banner="ai-paused"` banner for that tenant only. Recruiters see a read-only status chip (`data-guardrails-status`); non-switch POSTs return `403`.
 3. **Filter chips on Pool and Screening results (`data-filter-chips="pool"` / `"screening"`):** htmx partial reloads with URL sync (`HX-Push-Url` / `hx-push-url="true"`) so reloading or sharing the URL restores the exact filtered view with zero model calls.
    - `/pool`: `All`, `Available`, `Assigned`, `Senior`, `Mid`, `Junior` (server-supported `availability` & `seniority`). A name typed in **Name contains** is kept when you click a chip but never appears in the address bar or a link (`/pool?availability=available`, never `q=`); the background request still carries it (known limit B-66).
@@ -748,6 +749,25 @@ The pack: 5 Carbon Bank and 6 Silico people with long, realistic bilingual CVs, 
 Walked over HTTP by `scripts/proof_21.sh`. Checked in a browser by Hoang, Dec 13, 2026: spend pill and Guardrails switch, Pool and screening chips, the Silico nav **More** menu at 1280/1440, the evidence panel (including during a running screening and without JavaScript).
 
 *Source: row 21. Proof 21.*
+
+---
+
+### 3.27 Live AI on the hosted demo, with spend caps (row 22, full-app only)
+
+**Available on:** full-app, the hosted demo only when Hoang has turned it on (RUNBOOK 9: `AI_SCORING_LIVE='1'`, both caps, the key). Real model, real money: a few cents a run.
+**Setup:** none for viewers. The reset's pre-runs stay on the simulator; only pressing **Start** calls the real model.
+
+1. **Carbon Bank · HR exec:** the top bar reads **Platform AI spend (all clients): today $X.XX / $0.50 · total $Y.YY / $3.00**. Click it: the FDE Inspector shows spent against the **Platform cap**, today against the **Daily cap**, reserved, remaining today and remaining in total, and "Scorer: live".
+2. **Carbon Bank · Recruiter:** a requisition → screen candidates. The confirm panel shows the estimate and the remaining budget (the smaller of today's and the total). **Start**. The run page fills with real scores; a card's details say `model: deepseek/…`; the pill moves by cents.
+3. **Fallback on cue (free):** as the HR exec, in the Inspector set Fault `http_500`, Calls `3`, **Apply**, then Start a run of 3 or more CVs. The run page shows the amber banner "**The live model failed on 3 different CVs in a row; the rest of this run was scored by the fallback model.**" and the cards say **Scored by fallback model**. The simulator answered the faults: no call reached the real model and the pill did not move.
+
+**Failure path:** over a cap, the amber banner "**AI screening paused: the AI spend limit is reached. Nothing more is spent; CVs can be retried later.**" shows and the CVs that didn't fit say **cap reached** with **Retry**: it works after midnight (Vietnam time) for the daily cap, or once the cap is raised. One stubborn CV failing 3 times shows **failed** with Retry and does not switch the run to the fallback.
+
+**Console:** `scoring_evaluated` (live model, cost), `scoring_cap_reached` (`cap: daily` or `total`), `scoring_fallback_engaged` (run id, failures, code).
+
+Walked over HTTP on the Mac against the fake model by `scripts/proof_22.sh`; the switch-on, switch-back and key checks by `scripts/proof_deploy.sh`. **UNVERIFIED** on the real server with the real key (H-22-007-1, 2; Hoang).
+
+*Source: row 22.*
 
 ---
 
@@ -781,7 +801,7 @@ Directory reads (is this ID already a worker?) work even while locked. The sim's
 ### 4.3 Fake OpenRouter
 Lives on the same port (`/chat/completions`) and is used only by the automated tests. No page, nothing to click. **UNVERIFIED** by hand. In demo mode it answers each criterion with the best-matching CV line, scored by shared words (3.25).
 
-Fault injection (full-app, `DEMO_INSPECTOR=1` and `AI_SCORING=sim`; set from the FDE Inspector drawer) is **global**: one fault plan in the simulator for both demo tenants, so a fault set as Silico also fails Carbon Bank's next calls. Every reset clears it (`--reset` and `scripts/demo_reset.sh` re-migrate; `--reset-hires` sets it back to none and says `fault plan cleared`): the drawer then reads **No fault**.
+Fault injection (full-app, `DEMO_INSPECTOR=1` with `AI_SCORING=sim` or live on; set from the FDE Inspector drawer; in live mode the simulator answers the fault, never the real model) is **global**: one fault plan in the simulator for both demo tenants, so a fault set as Silico also fails Carbon Bank's next calls. Every reset clears it (`--reset` and `scripts/demo_reset.sh` re-migrate; `--reset-hires` sets it back to none and says `fault plan cleared`): the drawer then reads **No fault**.
 
 ---
 
@@ -794,10 +814,10 @@ Commands run from `/Users/cleon/Development/artifact10` with the stack up. A pro
 | Command | Takes | A pass looks like |
 | --- | --- | --- |
 | `scripts/run_proofs.sh` (all twenty-one scripts, one after another; `scripts/run_proofs.sh 07 09` for some) | **about 12 min** (Dec 13) | A totals line per script (`PROOF-NN live checks: ALL PASS`, or `PROOF-NN: N PASS / 0 FAIL`) and `PROOF-deploy: 44 PASS / 0 FAIL`, each followed by "(counted in its log: N PASS lines, 0 FAIL lines)". `deploy` swaps the dev stack for the hosted-demo override and back (1.6), so the dev stack restarts once; `16` recreates app and worker in sim mode and back |
-| `docker compose -p ats-fullapp exec app pytest` | **578 s (about 10 min)** | `2224 passed, 12 skipped, 1 warning in 577.68s` (Dec 13, row 21 branch, 0 failed; 12 skipped = the dashboard tests held for B-43; the warning is a harmless OpenTelemetry deprecation) |
+| `docker compose -p ats-fullapp exec app pytest` | **676 s (about 11 min)** | `2264 passed, 12 skipped, 1 warning in 676.33s` (Dec 13, row 22 branch, 0 failed; 12 skipped = the dashboard tests held for B-43; the warning is a harmless OpenTelemetry deprecation) |
 | `scripts/smoke_00.sh` | about 7 s | `PASS: AC-00-01` |
 
-PASS lines per proof: 01 → 61, 02 → 63, 03 → 129 (includes 02: don't add both), 05 → 27, 06 → 37, 07 → 78, 08 → 78, 09 → 144, 10 → 113, 11 → 47, 12 → 41, 13 → 39, 14 → 62, 15 → 90, 17 → 30, 18 → 30, 19 → 24, 21 → 24, 16 → 63, 20 → 49, deploy → 44. `proof_16.sh` switches app and worker to `AI_SCORING=sim` and `DEMO_INSPECTOR=1` and puts them back on the previous mode on any exit (even Ctrl-C). **Proofs 01–15, 17–19, 21 and `run_proofs.sh` check the running app and worker first** and refuse with `REFUSED: Proofs need AI_SCORING=standin and DEMO_INSPECTOR=0 locally; you have AI_SCORING=… DEMO_INSPECTOR=… (app), worker AI_SCORING=…` (exit 3) if the stack runs the sim scorer or the inspector (a `.env` value or a shell variable), or says the stack isn't up. Run **`scripts/fullapp_mode.sh proof`** (recreates app and worker with `AI_SCORING=standin` and `DEMO_INSPECTOR=0` through environment overrides; `.env` is not edited; it prints `mode: proof (…)`), run the proofs, then **`scripts/fullapp_mode.sh demo`** (`sim` and `1`) to get the inspector and the fake model's faults back. A plain `scripts/fullapp_up.sh` goes back to your `.env` values, so switch after it; `16`, `20` and `deploy` don't check (they switch the environment themselves). **With the demo pack loaded they refuse too** (`REFUSED: the demo pack is loaded (N rows); proofs need the plain seed.`, exit 3): run `--reset` first (3.25). `20` itself loads the pack through `fullapp_mode.sh demo` and removes it with `--reset` at the end.
+PASS lines per proof: 01 → 61, 02 → 63, 03 → 129 (includes 02: don't add both), 05 → 27, 06 → 37, 07 → 78, 08 → 78, 09 → 144, 10 → 113, 11 → 47, 12 → 41, 13 → 39, 14 → 62, 15 → 90, 17 → 30, 18 → 30, 19 → 24, 21 → 24, 16 → 63, 20 → 49, 22 → 20, deploy → 58. `proof_16.sh` switches app and worker to `AI_SCORING=sim` and `DEMO_INSPECTOR=1` and puts them back on the previous mode on any exit (even Ctrl-C). **Proofs 01–15, 17–19, 21 and `run_proofs.sh` check the running app and worker first** and refuse with `REFUSED: Proofs need AI_SCORING=standin and DEMO_INSPECTOR=0 locally; you have AI_SCORING=… DEMO_INSPECTOR=… (app), worker AI_SCORING=…` (exit 3) if the stack runs the sim scorer or the inspector (a `.env` value or a shell variable), or says the stack isn't up. Run **`scripts/fullapp_mode.sh proof`** (recreates app and worker with `AI_SCORING=standin` and `DEMO_INSPECTOR=0` through environment overrides; `.env` is not edited; it prints `mode: proof (…)`), run the proofs, then **`scripts/fullapp_mode.sh demo`** (`sim` and `1`) to get the inspector and the fake model's faults back. A plain `scripts/fullapp_up.sh` goes back to your `.env` values, so switch after it; `16`, `20` and `deploy` don't check (they switch the environment themselves). **With the demo pack loaded they refuse too** (`REFUSED: the demo pack is loaded (N rows); proofs need the plain seed.`, exit 3): run `--reset` first (3.25). `20` itself loads the pack through `fullapp_mode.sh demo` and removes it with `--reset` at the end.
 
 ### 5.2 Main (measured Dec 9, on the throwaway copy)
 

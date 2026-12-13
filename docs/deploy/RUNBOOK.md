@@ -8,8 +8,8 @@ For: Hoang, at a terminal on the server. Every block is copy-paste. What you sho
   leads to (`/guest…`, the decision form, `/static/…`) skip the login, because the link's own token is the guest's login.
   A wrong or expired token gets the app's own 404/410, never another page.
 - Nothing else is open to the internet: the app, sims and database publish no port.
-- AI screening is the **stand-in or sim** (`AI_SCORING=sim`: the simulators' fake model, free, faults on cue). Never live:
-  with `AI_SCORING_LIVE=1` or any `OPENROUTER_API_KEY`, the app and the worker refuse to start.
+- AI screening is **sim** (`AI_SCORING=sim`: the simulators' fake model, free, faults on cue), or **live** only when you
+  turn it on with both caps and the key (section 9; the key reaches the worker only).
 - **From the freeze on, the server runs `release/final`** (section 7.1), the branch the final recording and demos use.
 - Files: `docker-compose.prod.yml` (the override), `Caddyfile`, `.env.prod.example`, `scripts/demo_reset.sh`.
 
@@ -135,7 +135,7 @@ openssl rand -hex 24
 ~~~
 
 Keep the single quotes around each value. Leave `APP_HOST`, `SIMS_HOST` and `COOKIE_DOMAIN` as they are (they match
-the DNS names). **Do not add** `AI_SCORING_LIVE` or `OPENROUTER_API_KEY`.
+the DNS names). Leave `AI_SCORING_LIVE='0'` and the key line commented out: live AI is section 9.
 
 `POSTGRES_PASSWORD` is fixed the first time the database starts. Changing it later in `.env.prod` alone locks
 `init` out. The other DB passwords are applied again on every start, so they can change.
@@ -181,8 +181,8 @@ scripts/check_env_prod.sh
 ~~~
 
 It prints each secret's **name** and `ok`, `EMPTY`, `PLACEHOLDER`, `SHORT` or `NOT_A_BCRYPT_HASH`, never a value. It also lists variables
-that `.env.prod.example` has and `.env.prod` lacks, shows `AI_SCORING` and `DEMO_INSPECTOR` (they must be `sim` and `1`), checks that no
-live-AI key is set, and checks the Caddyfile still filters the search term (`delete q`) and has no access log. It ends with
+that `.env.prod.example` has and `.env.prod` lacks, shows `AI_SCORING` and `DEMO_INSPECTOR` (they must be `sim` and `1`), checks live AI (sim: no key needed, a
+leftover key is a warning; live: the key `ok` and both caps in range, section 9), and checks the Caddyfile still filters the search term (`delete q`) and has no access log. It ends with
 `RESULT: ok` (exit 0) or `RESULT: fix the lines above` (exit 1). Run it after every `git pull` and before `dc up --build -d`.
 
 To add a missing secret without ever seeing it (nothing prints; the first line adds a newline if the file lacks one):
@@ -366,12 +366,12 @@ On https://prats.uspark.space, after `scripts/demo_reset.sh` (the first dress re
 
 1. **Run pages with names.** Carbon Bank · Recruiter → Requisitions → "Corporate Credit Director" → its run: 5 of 5 done, a name on every row and card, one "Held for review: possible hidden contact". Silico · Pod A → Pod Demands → "Principal Java Architect" → its run: names, "possible instructions in CV", no phone or GitHub address in a quote.
 2. **Guest link, no login box.** Carbon Bank · Recruiter → Shortlists → add a candidate → Share with hiring manager → open the link in a private window: "Candidates to review" at once. A link with one letter changed: the 404 page.
-3. **Spend pill.** Carbon Bank · HR exec: "Platform AI spend (all clients): $X.XX / $5.00" in the top bar; Silico · Pod A shows none.
+3. **Spend pill.** Carbon Bank · HR exec: "Platform AI spend (all clients): today $X.XX / $D.DD · total $Y.YY / $T.TT" in the top bar; Silico · Pod A shows none.
 4. **Guardrails pause and resume.** Carbon Bank · HR exec: pause → amber "AI Scoring Paused" banner on Carbon Bank pages only; resume → gone. Leave it resumed.
 5. **Silico theme and terms.** Silico · Pod A: Pod Demands, Internal Bench (Rolling Off), Placements; Ctrl+F "Pragmati" on Pod Demands, Pool, a run page and a Silico guest link finds nothing; check the tab titles.
 6. **Sims landing page.** https://sims.prats.uspark.space/ → login box → "Pragmati simulators" with links to PeopleCore and Bench ERP (pick a persona on the app first if a `/sim/…` page answers 401).
 7. **Memory.** On the server: `free -h` and `docker stats --no-stream`. Dec 13: about 280 MiB for all containers, 676 MiB of 1.9 GiB used, 76 MiB of swap.
-8. **Pre-flight.** Carbon Bank · HR exec → open the FDE Inspector (drawer): **No fault**, "Scorer: sim", "AI screening: On". Same as Silico · Delivery lead. If a fault shows, press **Clear**.
+8. **Pre-flight.** Carbon Bank · HR exec → open the FDE Inspector (drawer): **No fault**, "Scorer: sim" (or "Scorer: live" when section 9 is on), "AI screening: On". Same as Silico · Delivery lead. If a fault shows, press **Clear**.
 9. **Panelists can sign in.** First, on the server, prove both database logins work (prints role names only):
    `dc exec -T app python -c "import os, psycopg; [print(psycopg.connect(host=os.environ['DB_HOST'], dbname=os.environ['DB_NAME'], user=f'pragmati_panelist_{n}', password=os.environ[f'PANELIST_{n}_DB_PASSWORD']).execute('select current_user').fetchone()[0]) for n in (1, 2)]"`
    You see `pragmati_panelist_1` and `pragmati_panelist_2`. Then in the browser: Carbon Bank · Recruiter → Interviews → create an interview with Branch interviewer and Technical interviewer, offer two slots, **Confirm slot**. Switch to **Carbon Bank · Branch interviewer**: you land on Interviews (no 403), open the interview, see "Submit your scorecard to view the rest of the panel.", submit a scorecard, and both scorecards show. Repeat as **Carbon Bank · Technical interviewer**. The console shows `interview_scorecard_submitted`. A panelist who opens any other page (the home page `/`, say) gets `{"detail":"Panelists see only interviews."}` with a 403: that is the gate working. Go to `/interviews`, or open `/login` to pick another persona.
@@ -393,6 +393,128 @@ nothing.
 
 ---
 
+## 9. Live AI (row 22): add the key, set the caps, switch back, remove the key
+
+The site runs on the simulator unless you turn live on. Live makes real model calls with the course's OpenRouter key and
+spends real money, so it needs three things in `.env.prod`: `AI_SCORING_LIVE='1'`, both caps, and the key. Without any
+one of them the app and the worker refuse to start, and the message names the variable, never a value. The key reaches
+only the `worker` container. Only a person pressing **Start** makes a live run: the pre-runs of `scripts/demo_reset.sh`
+stay on the simulator. If the provider fails on 3 different CVs in a row, the rest of that run is scored by the
+simulator and says so ("Scored by fallback model").
+
+**One rule for every `.env.prod` change below:** apply it with `dc up -d app worker` (never `dc restart`: it keeps the
+old environment), then run these two checks. Neither prints a secret:
+
+~~~bash
+dc exec worker sh -c '[ -z "$OPENROUTER_API_KEY" ] && echo absent || echo present'
+dc exec worker printenv AI_SCORING AI_SCORING_LIVE
+~~~
+
+### 9.0 First, once: the three AI lines (even for sim)
+
+`.env.prod.example` now lists `AI_SCORING_LIVE` and both caps, so `check_env_prod.sh` reports them missing until they are
+in `.env.prod`. They are not secrets; adding them changes nothing while `AI_SCORING_LIVE` is `'0'` (each line is added
+only if it isn't there yet; the first line adds a newline if the file lacks one):
+
+~~~bash
+cd ~/Pragmati-ATS-prototype
+[ -n "$(tail -c1 .env.prod)" ] && echo >> .env.prod
+grep -q '^AI_SCORING_LIVE=' .env.prod       || echo "AI_SCORING_LIVE='0'" >> .env.prod
+grep -q '^SCORING_CAP_USD=' .env.prod       || echo "SCORING_CAP_USD='3.00'" >> .env.prod
+grep -q '^SCORING_DAILY_CAP_USD=' .env.prod || echo "SCORING_DAILY_CAP_USD='0.50'" >> .env.prod
+scripts/check_env_prod.sh
+~~~
+
+You see `AI_SCORING_LIVE=0 (sim: no key, no caps needed)`, `OPENROUTER_API_KEY: absent` and `RESULT: ok`.
+
+### 9.1 Add the key (you do this; nobody else sees the key)
+
+~~~bash
+cd ~/Pragmati-ATS-prototype
+nano .env.prod
+~~~
+
+In nano, at the end of the file:
+- `AI_SCORING_LIVE='1'` (change the `'0'`).
+- `SCORING_CAP_USD='3.00'` and `SCORING_DAILY_CAP_USD='0.50'` are already there (9.0); change them only if you want other caps (9.3).
+- A new line `OPENROUTER_API_KEY='sk-or-…'`: paste the key between the single quotes.
+- Leave `AI_SCORING='sim'` as it is: it is the fallback and the pre-runs' scorer.
+
+Save with Ctrl+O, Enter, and leave with Ctrl+X. Typing the key in nano keeps it out of your shell history; never `echo` it.
+
+~~~bash
+chmod 600 .env.prod
+scripts/check_env_prod.sh
+~~~
+
+You see `AI_SCORING_LIVE=1 (live)`, `OPENROUTER_API_KEY  ok` (never the key itself), `SCORING_CAP_USD=3.00`,
+`SCORING_DAILY_CAP_USD=0.50` and `RESULT: ok`. Then:
+
+~~~bash
+dc up -d app worker
+dc exec worker sh -c '[ -z "$OPENROUTER_API_KEY" ] && echo absent || echo present'   # present
+dc exec worker printenv AI_SCORING AI_SCORING_LIVE                                     # sim, then 1
+dc exec app sh -c '[ -z "$OPENROUTER_API_KEY" ] && echo absent || echo present'      # absent: the app never gets it
+dc logs --tail=30 worker | grep -E 'spend cap|refusing'                                 # spend cap 3.00 USD, 0.50 USD a day
+~~~
+
+A line `refusing to start: …` names what is wrong (a cap missing or out of range, the key missing or a placeholder):
+fix it in `.env.prod` and run `dc up -d app worker` again.
+
+### 9.2 Check it works (one Start, a few cents)
+
+1. **Carbon Bank · HR exec:** the pill reads "Platform AI spend (all clients): today $0.00 / $0.50 · total $X / $3.00".
+2. **Carbon Bank · Recruiter:** a requisition → screen candidates. The confirm panel shows the live estimate and the
+   remaining budget (the smaller of today's and the total). Press **Start once**.
+3. The run page fills with real scores; a card's details say `model: deepseek/…`. The pill moves by cents (about $0.0003
+   a CV). The event console shows `scoring_evaluated`.
+
+Every Start spends: don't press it to "see it again". `scripts/demo_reset.sh` keeps the spend ledger, so money already
+spent stays counted against the caps.
+
+### 9.3 Set or change the caps
+
+`nano .env.prod` → change `SCORING_CAP_USD` (above 0, at most 5.00) or `SCORING_DAILY_CAP_USD` (above 0, at most the
+total) → `scripts/check_env_prod.sh` → `dc up -d app worker` → the two checks → `dc logs --tail=30 worker | grep 'spend cap'`
+shows the new amounts.
+
+Over a cap nothing is spent: the app shows the amber banner "AI screening paused: the AI spend limit is reached. Nothing
+more is spent; CVs can be retried later." and the CVs that didn't fit show **cap reached** with **Retry**. Retry works
+after midnight (Vietnam time) for the daily cap, or once you raise a cap.
+
+### 9.4 Switch back to the simulator (keeps the key in the file)
+
+~~~bash
+cd ~/Pragmati-ATS-prototype
+nano .env.prod          # AI_SCORING_LIVE='0'
+dc up -d app worker
+dc exec worker sh -c '[ -z "$OPENROUTER_API_KEY" ] && echo absent || echo present'   # present (still in the file, unused)
+dc exec worker printenv AI_SCORING AI_SCORING_LIVE                                     # sim, then 0
+dc logs --tail=30 worker | grep -c 'OPENROUTER_API_KEY is set but unused'               # 1: the reminder to remove it
+~~~
+
+No migration, reseed or code change. New Starts are simulator runs. `scripts/check_env_prod.sh` shows
+`OPENROUTER_API_KEY: present, unused: remove it (warning)` and still ends `RESULT: ok`. To go live again, set `'1'`
+and run the same commands.
+
+### 9.5 Remove the key after Dec 19
+
+~~~bash
+cd ~/Pragmati-ATS-prototype
+nano .env.prod          # delete the OPENROUTER_API_KEY line; AI_SCORING_LIVE='0' (the caps can stay)
+chmod 600 .env.prod
+scripts/check_env_prod.sh                                                               # OPENROUTER_API_KEY: absent, RESULT: ok
+dc up -d app worker
+dc exec worker sh -c '[ -z "$OPENROUTER_API_KEY" ] && echo absent || echo present'   # absent
+dc exec worker printenv AI_SCORING AI_SCORING_LIVE                                     # sim, then 0
+dc logs --tail=30 worker | grep -c 'OPENROUTER_API_KEY is set but unused'               # 0
+grep -c 'sk-or' ~/.bash_history                                                          # 0: the key never reached your shell history
+~~~
+
+The site keeps running on the simulator. Nothing else on the server holds the key.
+
+---
+
 ## Good to know
 
 - **Who can do what:** anyone with the basic-auth password can pick any persona (it is the dev picker). The data is fake.
@@ -401,8 +523,9 @@ nothing.
 - **The persona cookie** is `Domain=prats.uspark.space; Secure; HttpOnly`: it reaches `sims.prats.uspark.space` and
   is only sent over HTTPS.
 - **Faults (row 16) are global** and every reset clears them (`demo_reset.sh` and `--reset-hires` too).
-- **Live AI mode is impossible here on purpose.** `refusing to start: DEPLOY_ENV=prod allows the stand-in or sim, never live` in the
-  worker's or app's log means an AI flag or key got into the environment: remove it from `.env.prod` and the shell.
+- **Live AI is guarded** (section 9). `refusing to start: AI_SCORING_LIVE=1 …` in the worker's or app's log names the cap
+  or key that is missing or wrong. A fault set in the FDE Inspector while live is on is answered by the simulator, never
+  the provider: it costs nothing.
 - **Placeholder secrets are refused.** `refusing to start: DEPLOY_ENV=prod with placeholder secrets: <NAMES>` in the
   worker's or app's log: those variables in `.env.prod` are still `change-me`, empty or a dev default. Set real values
   (section 2) and start again; the message names the variables, never a value.
@@ -419,5 +542,8 @@ unchanged. On exit (pass, fail or Ctrl-C) it removes `ats-deployproof` with `dow
 - The cookie: `Domain=prats.uspark.space`, `Secure`, `HttpOnly`. The sims need the password and a persona.
 - A guest link: `https://prats.uspark.space/g/…`; with no password, the link, the list, an item, the stylesheet and the
   decision form all reach the app. `/g/<random>` → `404`. `/`, `/guestbook`, `/v1/shortlists/x`, `/static/../pool` → `401`.
-- `OPENROUTER_API_KEY` set: the worker exits 2 with the refusal and never prints the key; `AI_SCORING_LIVE=1`: the app's
-  startup fails.
+- Live AI is guarded: with the flag on and no caps, the worker exits 2 and the app's startup fails; a placeholder key or
+  none: the worker exits 2; no key is ever printed. With both caps and a fake key in the env file (`OPENROUTER_URL` pointed
+  at the sims, so nothing can reach the provider): the key is in the worker only, the pre-runs are `sim-v1`, and 0
+  requests carry the live model. Back to sim by env only: `sim-v1` with the key line left in (the worker names it unused),
+  then no key and no warning. It never presses Start.

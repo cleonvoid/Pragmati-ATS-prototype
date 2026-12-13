@@ -57,7 +57,7 @@
 {% macro spend_pill() %}
   {# The ledger is one platform-wide row (all clients): shown only with the FDE Inspector on (tenants.can_see_spend_pill). #}
   {% if wb.spend and insp %}
-    <button type="button" class="spend-pill spend-{{ wb.spend.tone }} prg-tabular" data-spend-pill data-spent-usd="{{ wb.spend.spent_usd }}" data-reserved-usd="{{ wb.spend.reserved_usd }}" data-cap-usd="{{ wb.spend.cap_usd }}" data-open-inspector-spend title="Open FDE Inspector cost view"><span class="pill-dot" aria-hidden="true"></span>Platform AI spend (all clients): ${{ wb.spend.spent_usd }} / ${{ wb.spend.cap_usd }} ({{ wb.spend.pct }}%)</button>
+    <button type="button" class="spend-pill spend-{{ wb.spend.tone }} prg-tabular" data-spend-pill data-spent-usd="{{ wb.spend.spent_usd }}" data-reserved-usd="{{ wb.spend.reserved_usd }}" data-cap-usd="{{ wb.spend.cap_usd }}" data-day-usd="{{ wb.spend.day_usd }}" data-day-cap-usd="{{ wb.spend.day_cap_usd }}" data-open-inspector-spend title="Open FDE Inspector cost view"><span class="pill-dot" aria-hidden="true"></span>Platform AI spend (all clients): today ${{ wb.spend.day_usd }} / ${{ wb.spend.day_cap_usd }} · total ${{ wb.spend.spent_usd }} / ${{ wb.spend.cap_usd }}</button>
   {% endif %}
 {% endmacro %}
 {% macro guardrails_ctrl() %}

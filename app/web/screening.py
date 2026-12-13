@@ -368,7 +368,7 @@ def run_page(request: Request, requisition_id: str, run_id: str, persona: Viewer
     show_cost = tenant_config.ui_theme(persona.tenant_id)["show_recruiter_cost"]
     can_retry = (run["finished_at"] is not None and not retrying and run["halted_reason"] not in screening.HALT_CODES
                  # before the filter: any failed or paused row of the run
-                 and any(r["status"] == "failed" or (r["status"], r["reason_code"]) == ("not_screened", "ai_paused")
+                 and any(r["status"] in ("failed", "cap_reached") or (r["status"], r["reason_code"]) == ("not_screened", "ai_paused")
                          for r in all_results))
     total = len(all_results)
     done = sum(r["status"] not in ("pending", "running") for r in all_results)
