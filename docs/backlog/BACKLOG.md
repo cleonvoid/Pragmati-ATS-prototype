@@ -75,6 +75,7 @@ larger is a ROADMAP row and goes to ROADMAP-02 *Parked* instead. Each item has i
 | 48 | [B-64](B-64.md) `screening_advances.shortlist_id`: composite pod foreign key | S | opus | small feature | Row 19 review, Dec 12 (SPEC-19 KL-19-02): plain FK while `run_id` is composite | P2; defence in depth, the only writer checks visibility first | queued |
 | 49 | [B-65](B-65.md) Injection detector misses "rank" phrasing (Data Room's "Rank 99%") | S | opus | small feature | PLAN-20, Dec 12: `IMPERATIVE` has rate/score/grade, not rank | P2; detection gap, no leak (masked text, quotes validated) | done (C-20-007) |
 | 50 | [B-66](B-66.md) Name search sent as a query parameter on background requests | S | opus | small feature | Row 21 PROOF review, Dec 13: `/pool/results?q=` from the form and chips; never in history, links, app or proxy logs | P3; known limit accepted by Hoang, planned: POST search | queued |
+| 51 | [B-67](B-67.md) Order-dependent test: blank-seniority test in test_first_look_ux fails right after test_erasure | S | sonnet | bug | Reported by Hoang, Dec 13; cause not found | P3; test order only, no app behaviour | queued |
 
 <!-- Status: queued → pulled (named roadmap row or card) → done. Pulled only per WORKFLOW.md "The backlog". -->
 
