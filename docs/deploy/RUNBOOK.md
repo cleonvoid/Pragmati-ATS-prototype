@@ -362,7 +362,7 @@ You see what sections 3 and 4 show. Then click through section 7.2.
 
 ### 7.2 After a deploy: click through
 
-On https://prats.uspark.space, after `scripts/demo_reset.sh` (the first dress rehearsal, Dec 13, passed items 1 to 7; 8 to 10 have not been run yet). Sign in with the demo login, then:
+On https://prats.uspark.space, after `scripts/demo_reset.sh` (the first dress rehearsal, Dec 13, passed items 1 to 7 and 9, checked by Hoang; 8 has not been run yet; 10 is the cleanup). Sign in with the demo login, then:
 
 1. **Run pages with names.** Carbon Bank · Recruiter → Requisitions → "Corporate Credit Director" → its run: 5 of 5 done, a name on every row and card, one "Held for review: possible hidden contact". Silico · Pod A → Pod Demands → "Principal Java Architect" → its run: names, "possible instructions in CV", no phone or GitHub address in a quote.
 2. **Guest link, no login box.** Carbon Bank · Recruiter → Shortlists → add a candidate → Share with hiring manager → open the link in a private window: "Candidates to review" at once. A link with one letter changed: the 404 page.
@@ -374,7 +374,7 @@ On https://prats.uspark.space, after `scripts/demo_reset.sh` (the first dress re
 8. **Pre-flight.** Carbon Bank · HR exec → open the FDE Inspector (drawer): **No fault**, "Scorer: sim", "AI screening: On". Same as Silico · Delivery lead. If a fault shows, press **Clear**.
 9. **Panelists can sign in.** First, on the server, prove both database logins work (prints role names only):
    `dc exec -T app python -c "import os, psycopg; [print(psycopg.connect(host=os.environ['DB_HOST'], dbname=os.environ['DB_NAME'], user=f'pragmati_panelist_{n}', password=os.environ[f'PANELIST_{n}_DB_PASSWORD']).execute('select current_user').fetchone()[0]) for n in (1, 2)]"`
-   You see `pragmati_panelist_1` and `pragmati_panelist_2`. Then in the browser: Carbon Bank · Recruiter → Interviews → create an interview with Branch interviewer and Technical interviewer, offer two slots, **Confirm slot**. Switch to **Carbon Bank · Branch interviewer**: you land on Interviews (no 403), open the interview, see "Submit your scorecard to view the rest of the panel.", submit a scorecard, and both scorecards show. Repeat as **Carbon Bank · Technical interviewer**. The console shows `interview_scorecard_submitted`.
+   You see `pragmati_panelist_1` and `pragmati_panelist_2`. Then in the browser: Carbon Bank · Recruiter → Interviews → create an interview with Branch interviewer and Technical interviewer, offer two slots, **Confirm slot**. Switch to **Carbon Bank · Branch interviewer**: you land on Interviews (no 403), open the interview, see "Submit your scorecard to view the rest of the panel.", submit a scorecard, and both scorecards show. Repeat as **Carbon Bank · Technical interviewer**. The console shows `interview_scorecard_submitted`. A panelist who opens any other page (the home page `/`, say) gets `{"detail":"Panelists see only interviews."}` with a 403: that is the gate working. Go to `/interviews`, or open `/login` to pick another persona.
 10. **Clean up.** Item 9 leaves an interview behind: run `scripts/demo_reset.sh` again before a demo.
 
 Any failure: `dc logs --tail=50 app worker caddy` (section 5). A panelist page that answers 500 and a log line with `password authentication failed` means that login's password and the database disagree: run `dc up -d` (the `init` service restates every login) and try again.
