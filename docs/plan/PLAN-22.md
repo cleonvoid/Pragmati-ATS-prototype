@@ -1,6 +1,6 @@
 # PLAN-22: Guarded live AI on the hosted demo
 
-**Status:** Building (C-22-007) — next: PROOF (delete MIGRATIONS_MAX, proof_22, full suite without -q, all proofs, H-22-006-1)
+**Status:** Proof — checks run, PROOF fixes in, H-22-006-1 PASS; next: commit, merge --no-ff, push, release/final, server commands (H-22-007-1, 2 on the server)
 **Spec:** [SPEC-22](../spec/SPEC-22.md) (approved Dec 13, Hoang) · **Branch:** `feat/22-live-ai` (from `full-app`) · **Mode:** fast lane (PLAN and PROOF keep their own STOPs; a STOP after each card)
 **Migrations:** one, `038_live_ai_guard.sql`. While it is unproven, `docker-compose.yml` sets `MIGRATIONS_MAX: "037"` (database rules); PROOF deletes the line.
 **Cut order (if late):** C-22-006's Inspector detail lines (keep the pill), then the run banner in C-22-006 (keep the per-card label). **Never cut** C-22-002 to C-22-005 or C-22-007's proof_deploy and RUNBOOK.
@@ -60,7 +60,7 @@
 ## Human checks
 ### C-22-006 Fallback label and spend pill (steps: `docs/plan/cards/C-22-006.md`)
 - **H-22-006-1** Local demo mode, run with `OPENROUTER_URL` pointed at the test fake and 3 faults planted: the run page shows the fallback banner and the cards say "Scored by fallback model"; the pill shows today and total. ACs: AC-22-07, 09. Run it at PROOF, after `MIGRATIONS_MAX` is deleted (the demo DB needs migration 038). Steps (no real model, $0): (1) `scripts/fullapp_up.sh`; (2) `AI_SCORING=sim DEMO_INSPECTOR=1 AI_SCORING_LIVE=1 OPENROUTER_URL=http://sims:8001/sim/openrouter/api/v1 OPENROUTER_API_KEY=local-fake-not-a-real-key SCORING_CAP_USD=3.00 SCORING_DAILY_CAP_USD=0.50 docker compose -p ats-fullapp up -d --no-deps app worker`; (3) as Carbon Bank · HR exec, FDE Inspector: Fault `http_500`, Calls 3, Apply (demo faults never reach the provider); (4) as Carbon Bank · Recruiter, screen 4+ CVs on a requisition and Start; (5) run page: banner + labelled cards; pill today / total; click it for the Inspector lines; (6) a second Start without faults: no banner, no labels; (7) back: `scripts/fullapp_mode.sh demo`, then the key check prints `absent`.
-  Result:
+  Result: PASS (Hoang, Dec 13, 2026): banner, "Scored by fallback model" labels and pill in the browser, against the fake model.
 
 ### C-22-007 On the server, after Hoang adds the key (steps: RUNBOOK section 9)
 - **H-22-007-1** `check_env_prod.sh` says `RESULT: ok` with the key `ok` and both caps. Press Start once as the CB recruiter: real scores (model shown as the DeepSeek id); the pill moves by cents; `scoring_evaluated` events in the console. ACs: AC-22-09, 12.
@@ -69,9 +69,31 @@
   Result:
 
 ## PROOF log
+Run Dec 13, 2026, on `feat/22-live-ai` after deleting `MIGRATIONS_MAX` (migration 038 on the demo DB). Logs (gitignored): `docs/proof-logs/full_suite_22.log`, `run_proofs_22.log`, `22/`, `break22.log`.
+- **Full suite:** `2264 passed, 12 skipped, 1 warning in 676.33s` (0 failed; the 12 skipped are the dashboard tests held for B-43).
+- **Proofs:** `scripts/run_proofs.sh` (all 22 scripts): 01–21 and deploy 0 FAIL (deploy 58 PASS, section 6 new). PROOF-22 first run 18 PASS / 2 FAIL, both in the script (the pill is in the page twice; `reserved_usd` reads `0.000000`): fixed, rerun alone **20 PASS / 0 FAIL**.
+- **`scan_logs.py`** over `app worker sims` logs: 304 lines, 719 personal values, **0 found**, 0 `sk-or-` prefixes; over the live-mode logs: 308 lines, 0 found, 0 prefixes. The fake key is in no log line and no env of `sims` or `db`.
+- **Break-it** (`break22.log`, live mode against the fake model): **14 PASS / 0 FAIL**: no cookie → 401 on `/inspector/faults`; a recruiter flipping the AI switch → 403; Carbon Bank's run and its Retry as Silico Pod A → 404; pre-runs `sim-v1` with 0 live requests; daily cap 0.001 → the cap banner for Silico with no `$`; the key in the worker, not in `sims` or `db`.
+- **Found while breaking it, fixed in PROOF (Hoang, Dec 13):** (a) the Inspector drawer's spend box showed platform dollars to every persona, Silico recruiters included: it now follows the pill's rule (`can_see_spend_pill`); `test_spend_pill_visibility_and_inspector_cost_view_when_inspector_on` now asserts no `#inspector-spend`, no `$2.50`, no "Platform cap" for Silico Pods. (b) The dev Compose gave the key to `app` and `init` (one shared env block): the key is now on `worker` only, as in prod (`test_dev_compose_key_goes_to_the_worker_only`; `docker compose config` renders it for `worker` only). The local live scripts are unaffected: `live_smoke_15.sh --dry-run` exit 0, and the key sent with `exec -e` reaches the exec'd process only (no container holds it afterwards). `fullapp_mode.sh` never read `.env.live`. After both: targeted tests (167 passed), proof_21 24/0 (after a `--reset`: it refuses while the demo pack is loaded), proof_22 20/0. **Not rerun after these two changes:** the full suite and the other proofs (Hoang limited the reruns).
+- **Human check H-22-006-1: PASS** (Hoang, Dec 13): banner, labels and pill in the browser against the fake model. H-22-007-1 and 2 stay open until the server redeploy.
+
 | AC | Pass / fail | Evidence |
 | --- | --- | --- |
-| AC-22-01 … AC-22-15 | | |
+| AC-22-01 | pass | `test_start_prod_*` (6 tests: sim needs nothing; each missing cap, daily > total, total > 5, no key, placeholder key refuse; key and caps start; worker process exits 2 naming the variable); proof_deploy §6 (worker exit 2 with no caps, placeholder key, no key; app startup failed; the refusals never print the key) |
+| AC-22-02 | pass | `test_key_app_scorer_builds_without_a_key_and_never_sends`; `test_dev_compose_key_goes_to_the_worker_only`; proof_deploy §6b `present absent absent` (worker, app, sims) and init 0; break-it B2: key in worker, not in `sims`/`db`; the dev render has it for `worker` only |
+| AC-22-03 | pass | `test_daily_cap_refuses_a_reservation_past_it`, `_rolls_over_at_midnight_ict`, `_settle_and_release_adjust_today_only`, `test_daily_race_two_reservations_room_for_one` (shows the wait), `test_daily_total_cap_still_holds`; proof_22 §2 (spent up, reserved 0, today counted) |
+| AC-22-04 | pass | `test_reset_keeps_the_ledger`; proof_22 ends with a reset, the ledger kept (break-it B6 read `0.001600` after the reset) |
+| AC-22-05 | pass | `test_cap_daily_pauses_with_a_banner_and_retries_later`, `test_cap_total_names_the_cap_and_no_banner_with_room`; break-it B6: banner for Silico, no `$`, ledger and live requests unchanged |
+| AC-22-06 | pass | `test_fallback_three_different_cvs_in_a_row` (exact counts: 3 live, 3 sim, all `sim-v1`, ledger 0); `test_fallback_one_stubborn_cv_fails_as_today`; `test_fallback_fail_success_fail_does_not_switch`; proof_22 §1 (engaged once, `http_500`, 3) |
+| AC-22-07 | pass | `test_label_fallback_cards_and_run_banner`, `test_label_absent_on_a_normal_live_run`; proof_22 §1 and §2 (banner + 3 labels; none on a normal live run). **Browser look: H-22-006-1 PASS (Hoang, Dec 13)** |
+| AC-22-08 | pass | `test_fallback_malformed_answers_never_switch`, `test_fallback_never_on_a_halt`, `test_pause_kill_switch_stops_a_fallback_run` |
+| AC-22-09 | pass | `test_pill_shows_today_and_total`, `test_pill_confirm_remaining_is_the_smaller_one`; proof_21 (24/0) and proof_22 §0 (pill attributes, Inspector says live). Silico: no pill, no ledger attribute, no `$` anywhere, drawer included (`test_spend_pill_visibility_and_inspector_cost_view_when_inspector_on`; break-it B3); proof_21 24/0 and proof_22 20/0 rerun after the drawer fix |
+| AC-22-10 | pass | `test_prerun_demo_pack_runs_use_the_simulator_when_live`; proof_deploy §6b (pre-runs `sim-v1`, 0 live requests); break-it B5 |
+| AC-22-11 | pass | `check_env_prod.sh` on 12 crafted files (each case: right status, exit code, 0 key leaks; see C-22-007 STOP); proof_deploy 58 PASS / 0 FAIL |
+| AC-22-12 | partly | RUNBOOK §9 present; 32 commands, all `dc …`, `scripts/…`, `nano`, `chmod`, `cd`, `grep`; none prints the key (`printenv` only for the two flags, the key check prints `absent`/`present`). **Human check H-22-007-1 open** (Hoang on the server) |
+| AC-22-13 | pass | `docs/adr/ADR-2026-002.md` carries "Amendment (Dec 13, 2026, row 22"; CLAUDE.md's ScoringPort line names the gate |
+| AC-22-14 | pass | `test_switch_back_prod_flag_off_with_the_key_left_in_is_sim`; proof_deploy §6c (`sim-v1` with the key left in, the worker names the key unused and never prints it; then no key, no warning; 0 live requests all along). **Human check H-22-007-2 open** |
+| AC-22-15 | pass | `test_demo_fault_on_live_makes_no_provider_call_and_spends_nothing`, `test_demo_fault_off_without_the_inspector`, `test_inspector_fault_form_in_live_mode`; proof_22 §1 (0 live requests, ledger unchanged, fallback with `http_500`) |
 
 ## Done check
 - [ ] PROOF approved by the human.

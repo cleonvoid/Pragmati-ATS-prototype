@@ -14,7 +14,7 @@ from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse
 
 from app import settings
-from app.config.tenants import approver_db_role, panelist_db_role
+from app.config.tenants import approver_db_role, can_see_spend_pill, panelist_db_role
 from app.core.events import FAULT_KINDS, emit
 from app.db.session import tenant_tx
 from app.web.auth import Persona
@@ -47,7 +47,8 @@ def drawer(persona: Persona | None) -> dict | None:
         return None
     with tenant_tx(persona) as conn:
         ai = switch_view(conn, persona)
-        spend_info = spend_summary(conn)
+        # The platform total includes other clients' spend: the box follows the pill's rule (row 21, FR-21-01; Hoang Dec 13)
+        spend_info = spend_summary(conn) if can_see_spend_pill(persona.tenant_id, persona.role, True) else None
     return {"ai": ai, "spend": spend_info, "scorer": scorer_label(), "fault_kinds": sorted(FAULT_KINDS - {"none"})}
 
 

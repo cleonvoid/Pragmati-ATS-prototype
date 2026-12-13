@@ -68,7 +68,8 @@ check "worker: live, logs both caps, never the key" "1 present 0" "$(docker comp
 reset
 for p in "pa silico_pod_a" "hr cb_hr_exec"; do login $p; done
 curl -s -b "$J/hr" "$BASE/" > "$J/home"
-check "HR exec: pill with today and total; Inspector says live and offers the fault form" "1 1 1 1" "$(grep -c 'data-day-cap-usd="0.50"' "$J/home") $(grep -c 'data-cap-usd="3.00"' "$J/home") $(grep -c 'data-scorer="live"' "$J/home") $(grep -c 'data-form="faults"' "$J/home")"
+present() { [ "$(grep -c "$1" "$J/home")" -ge 1 ] && echo 1 || echo 0; }  # the pill is in the page twice (both top bars): at least once
+check "HR exec: pill with today and total; Inspector says live and offers the fault form" "1 1 1 1" "$(present 'data-day-cap-usd="0.50"') $(present 'data-cap-usd="3.00"') $(present 'data-scorer="live"') $(present 'data-form="faults"')"
 
 echo "== 1. Demo faults on a live run: a 500 for 3 calls, 3 CVs (AC-22-06, 07, 15)"
 RA=$(mkreq); setcrit "$RA" >/dev/null
@@ -90,7 +91,7 @@ L1=$(live_reqs); S1=$(sql "select spent_usd from scoring_ledger where id = 1")
 S=$(start "$RA" Live22); RUN2=$(echo "$S" | cut -d' ' -f2); check "Start: 303" 303 "$(echo "$S" | cut -d' ' -f1)"
 check "the run finishes within 30 s" t "$(finished "$RUN2" 30)"
 check "2 requests with the live model; every row scored by it" "$((L1 + 2)) 0" "$(live_reqs) $(sql "select count(*) from screening_results where run_id = '$RUN2' and model_code = 'sim-v1'")"
-check "spent went up, nothing left reserved, today counted" "t 0.00 t" "$(sql "select spent_usd > $S1 from scoring_ledger where id = 1") $(sql "select reserved_usd from scoring_ledger where id = 1") $(sql "select day_usd > 0 from scoring_ledger where id = 1")"
+check "spent went up, nothing left reserved, today counted" "t t t" "$(sql "select spent_usd > $S1 from scoring_ledger where id = 1") $(sql "select reserved_usd = 0 from scoring_ledger where id = 1") $(sql "select day_usd > 0 from scoring_ledger where id = 1")"
 page "$RA" "$RUN2" > "$J/run2"
 check "run page: no banner, no fallback label" "0 0" "$(hooks 'data-run-fallback' < "$J/run2") $(hooks 'data-fallback[ >]' < "$J/run2")"
 

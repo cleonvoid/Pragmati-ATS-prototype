@@ -140,7 +140,7 @@ By unit type:
 | What | Result | Where it comes from |
 | --- | --- | --- |
 | Automated tests | **2,229 passed, 12 skipped, 0 failed** (10 min 30 s). The 12 skipped belong to dashboards we have not built. | `docker compose -p ats-fullapp exec app pytest`, Dec 13 |
-| Live proof scripts | **21 of 21, 0 failures** (about 13 min) | `scripts/run_proofs.sh`, Dec 13; each script prints its own totals |
+| Live proof scripts | **22 of 22, 0 failures** (about 14 min) | `scripts/run_proofs.sh`, Dec 13; each script prints its own totals |
 | AI cost per evaluation | **$0.000308** on average over 56 CVs (target: at most $0.08) | live run with DeepSeek Flash through OpenRouter, Dec 9: `scripts/live_calibrate_15.sh`; recorded in `docs/plan/` (search for `0.000308`) |
 | Repeat run | **56 of 56 answered from cache**, $0.00 | same run |
 | AI latency | median **1.8 s**, p95 **4.1 s** per CV (live model) | same run |

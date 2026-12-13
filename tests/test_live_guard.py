@@ -570,3 +570,13 @@ def test_inspector_fault_form_in_live_mode(fresh_db, client, inspector, monkeypa
     login(client, "cb_hr_exec")
     page = client.get("/").text
     assert 'data-scorer="live"' in page and 'data-form="faults"' in page
+
+
+# Key only in the worker, in dev Compose as in prod (Hoang, Dec 13) ---------------------------------------------------
+
+
+def test_dev_compose_key_goes_to_the_worker_only():
+    from test_fix06_privacy import ROOT, _env_keys
+
+    has_key = {s: "OPENROUTER_API_KEY" in _env_keys(ROOT / "docker-compose.yml", s) for s in ("app", "init", "sims", "worker")}
+    assert has_key == {"app": False, "init": False, "sims": False, "worker": True}
