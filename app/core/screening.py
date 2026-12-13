@@ -4,6 +4,7 @@ of a model's answer, the band, and suspicious-line detection. No database, no ne
 The model's answer is untrusted (a CV is text the candidate wrote): validate() keeps a quote only if it is an exact
 substring of the masked text and touches no flagged line, and band() is computed here, never by the model."""
 
+import dataclasses
 import hashlib
 import json
 import math
@@ -342,6 +343,13 @@ def start_run(conn, plan: RunPlan, scorer) -> str:
     """The run, one pending result and one outbox row per candidate, in the caller's transaction. The same requisition,
     criteria and candidates while a run is unfinished: that run (two Starts at once wait on the requisition row)."""
     lock_for_update(conn, requisition_id=plan.requisition_id)
+    # FIX-14: lock each candidate (rank 8, in the plan's id order) so an erasure in flight commits first; an erased one
+    # is gone (None) and is left out, and a run with none left is refused.
+    kept = [cid for cid in plan.candidate_ids if lock_for_update(conn, candidate_id=cid) is not None]
+    if not kept:
+        emit(conn, "screening_refused", "screening_start", {"requisition_id": plan.requisition_id, "code": "no_candidates"})
+        raise Refused("no_candidates")
+    plan = dataclasses.replace(plan, candidate_ids=kept)
     sha = criteria_sha256(plan.criteria)
     existing = conn.execute(
         "select id::text from screening_runs where requisition_id = %s and finished_at is null and criteria_sha256 = %s "
