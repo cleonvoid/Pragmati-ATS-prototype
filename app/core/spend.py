@@ -27,22 +27,35 @@ def usd_up(amount: Decimal) -> Decimal:
     return amount.quantize(CENT_PLACES, rounding=ROUND_CEILING)  # never round money down into a bound
 
 
-def cap() -> Decimal:
-    """min(HARD_CAP_USD, SCORING_CAP_USD). Above the hard cap: ignored with a log line. Unparsable: ValueError (the live
-    worker refuses to start)."""
-    raw = settings.scoring_cap_usd()
+def parse_usd(raw: str | None, name: str) -> Decimal | None:
+    """An env amount, or None if unset. Unparsable or negative: ValueError naming the variable (start-up refuses)."""
     if raw is None:
-        return HARD_CAP_USD
+        return None
     try:
         value = Decimal(raw)
     except InvalidOperation:
-        raise ValueError("SCORING_CAP_USD must be a number such as 5.00") from None
+        raise ValueError(f"{name} must be a number such as 5.00") from None
     if not value.is_finite() or value < 0:
-        raise ValueError("SCORING_CAP_USD must be a number such as 5.00")
+        raise ValueError(f"{name} must be a number such as 5.00")
+    return value
+
+
+def cap() -> Decimal:
+    """min(HARD_CAP_USD, SCORING_CAP_USD). Above the hard cap: ignored with a log line. Unparsable: ValueError (the live
+    worker refuses to start)."""
+    value = parse_usd(settings.scoring_cap_usd(), "SCORING_CAP_USD")
+    if value is None:
+        return HARD_CAP_USD
     if value > HARD_CAP_USD:
         print(f"spend: SCORING_CAP_USD is above the hard cap and is ignored; the cap is {HARD_CAP_USD}", flush=True)
         return HARD_CAP_USD
     return value
+
+
+def daily_cap() -> Decimal:
+    """min(cap(), SCORING_DAILY_CAP_USD); unset = cap(), so outside the hosted demo nothing changes (SPEC-22 FR-22-03)."""
+    value = parse_usd(settings.scoring_daily_cap_usd(), "SCORING_DAILY_CAP_USD")
+    return cap() if value is None else min(value, cap())
 
 
 def worst(request_bytes: int, price_prompt: Decimal, price_completion: Decimal, max_tokens: int = 2000) -> Decimal:

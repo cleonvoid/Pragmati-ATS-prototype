@@ -208,6 +208,11 @@ def scoring_cap_usd() -> str | None:
     return os.environ.get("SCORING_CAP_USD", "").strip() or None
 
 
+def scoring_daily_cap_usd() -> str | None:
+    """The daily spend cap from the env, as given (app/core/spend.py daily_cap() parses it; unset = the total cap)."""
+    return os.environ.get("SCORING_DAILY_CAP_USD", "").strip() or None
+
+
 def openrouter_url() -> str:
     return os.environ.get("OPENROUTER_URL", "https://openrouter.ai/api/v1")
 
@@ -231,18 +236,18 @@ def refuse_placeholder_secrets() -> None:
     "…dev_only" / "dev-only…") stops the app and the worker from starting. The message names the variables, never a value."""
     if not is_prod():
         return
-    bad = [name for name in SECRET_ENV if _placeholder(os.environ.get(name, ""))]
+    bad = [name for name in SECRET_ENV if placeholder(os.environ.get(name, ""))]
     if bad:
         raise RuntimeError(f"DEPLOY_ENV=prod with placeholder secrets: {', '.join(bad)} (set real values in .env.prod)")
 
 
-def _placeholder(value: str) -> bool:
+def placeholder(value: str) -> bool:
     v = value.strip().lower()
     return v in ("", "change-me", "changeme") or "dev_only" in v or "dev-only" in v
 
 
 def is_prod() -> bool:
-    """Only docker-compose.prod.yml sets DEPLOY_ENV=prod (the hosted demo): stand-in scoring only."""
+    """Only docker-compose.prod.yml sets DEPLOY_ENV=prod (the hosted demo): sim, or live behind the gate (SPEC-22)."""
     return os.environ.get("DEPLOY_ENV") == "prod"
 
 

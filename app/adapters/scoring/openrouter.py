@@ -81,7 +81,7 @@ def _content(data) -> str:
 
 
 class OpenRouterScorer:
-    def __init__(self, url: str, api_key: str, model: str = DEFAULT_MODEL, timeout: float = 30.0):
+    def __init__(self, url: str, api_key: str | None, model: str = DEFAULT_MODEL, timeout: float = 30.0):
         if model not in MODELS:
             raise ValueError("model must be one of MODELS")
         self._url = url.rstrip("/") + "/chat/completions"
@@ -120,6 +120,8 @@ class OpenRouterScorer:
         return json.dumps(body, ensure_ascii=False).encode("utf-8")
 
     def send(self, body: bytes) -> RawScore:
+        if not self._key:  # the app's scorer: it plans a live run (build, prices) and never sends (SPEC-22 FR-22-02)
+            raise RuntimeError("no OpenRouter key in this process: only the worker sends")
         headers = {"Authorization": f"Bearer {self._key}", "Content-Type": "application/json"}
         try:
             with httpx.Client(timeout=self._timeout) as client:
