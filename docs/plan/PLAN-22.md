@@ -1,6 +1,6 @@
 # PLAN-22: Guarded live AI on the hosted demo
 
-**Status:** Building (C-22-006) — next: C-22-007 RUNBOOK, proof_deploy, proof_22
+**Status:** Building (C-22-008) — next: C-22-007 RUNBOOK, proof_deploy, proof_22
 **Spec:** [SPEC-22](../spec/SPEC-22.md) (approved Dec 13, Hoang) · **Branch:** `feat/22-live-ai` (from `full-app`) · **Mode:** fast lane (PLAN and PROOF keep their own STOPs; a STOP after each card)
 **Migrations:** one, `038_live_ai_guard.sql`. While it is unproven, `docker-compose.yml` sets `MIGRATIONS_MAX: "037"` (database rules); PROOF deletes the line.
 **Cut order (if late):** C-22-006's Inspector detail lines (keep the pill), then the run banner in C-22-006 (keep the per-card label). **Never cut** C-22-002 to C-22-005 or C-22-007's proof_deploy and RUNBOOK.
@@ -46,11 +46,12 @@
 | [C-22-004](cards/C-22-004.md) | Cap = paused: `cap` on the event, `cap_reached` retryable, `ai-cap` banner (no amounts) | AC-22-05 | `-k cap` + `test_screening_retry.py`, `test_workbench_controls.py` | done | opus |
 | [C-22-005](cards/C-22-005.md) | Per-run scorer picker, fallback counter + `scoring_fallback_engaged`, tripping CV not failed, pack runs on sim, kill-switch still wins | AC-22-06, 08, 10 | `-k "fallback or pause or prerun"` + `test_screening_worker.py`, `test_lock_order.py`, `test_sim_scorer.py`; full suite (locks) | done | opus |
 | [C-22-006](cards/C-22-006.md) | "Scored by fallback model" label, run banner, pill and Inspector with today + total, confirm remaining = min | AC-22-07, 09 | `-k "label or pill"` + `test_inspector.py`, `test_workbench_controls.py`, `test_screening_pages.py`; proofs 15, 16, 21 | done (awaiting OK) | sonnet |
+| [C-22-008](cards/C-22-008.md) | Demo faults on a live run (Hoang, Dec 13): answered by the sims, never the provider; Inspector fault form in live; `scorer_label` live first | AC-22-15 | `-k "demo_fault or fault_form_in_live"` + inspector, sim, worker, no-db, no-branching, lock-order files; full suite | done | opus |
 | [C-22-007](cards/C-22-007.md) | `check_env_prod.sh`, `.env.prod.example`, `proof_deploy.sh` section 6 (+ switch back), `proof_22.sh`, RUNBOOK section 9, ADR amendment, CLAUDE.md, README, HOW-TO | AC-22-11, 12, 13, 14 | `check_env_prod.sh` on crafted files; `proof_deploy.sh` 0 FAIL; `proof_22.sh` 0 FAIL | todo | opus |
 | PROOF | Full suite, all proofs (incl. deploy), `scan_logs.py`, break-it checks (key in no container but the worker, no `$` for Silico, no request to the live endpoint from pre-runs); delete `MIGRATIONS_MAX`; merge `--no-ff`, push, fast-forward `release/final` | all | quoted `N failed, M passed`, every proof 0 FAIL | todo | opus |
 
 ## Trace check
-- [x] Every AC has at least one card (01–02, 14: 002 + 007; 03–04: 003; 05: 004; 06, 08, 10: 005; 07, 09: 006; 11–13: 007).
+- [x] Every AC has at least one card (01–02, 14: 002 + 007; 03–04: 003; 05: 004; 06, 08, 10: 005; 07, 09: 006; 11–13: 007; 15: 008).
 - [x] Every card names its ACs.
 - [x] C-22-001 is the acceptance tests.
 - [x] The plan follows the Stack, Architecture and Rules in CLAUDE.md: no new dependency; the core stays client-neutral (the picker comes from the adapter layer); the lock order (result → reservation → ledger → run); a new migration, never an edit; spend in Postgres; masked text only; the stand-in and the fake endpoint in tests. One rule changes, by ADR amendment: prod may run live behind the gate.
@@ -58,7 +59,7 @@
 
 ## Human checks
 ### C-22-006 Fallback label and spend pill (steps: `docs/plan/cards/C-22-006.md`)
-- **H-22-006-1** Local demo mode, run with `OPENROUTER_URL` pointed at the test fake and 3 faults planted: the run page shows the fallback banner and the cards say "Scored by fallback model"; the pill shows today and total. ACs: AC-22-07, 09.
+- **H-22-006-1** Local demo mode, run with `OPENROUTER_URL` pointed at the test fake and 3 faults planted: the run page shows the fallback banner and the cards say "Scored by fallback model"; the pill shows today and total. ACs: AC-22-07, 09. Run it at PROOF, after `MIGRATIONS_MAX` is deleted (the demo DB needs migration 038). Steps (no real model, $0): (1) `scripts/fullapp_up.sh`; (2) `AI_SCORING=sim DEMO_INSPECTOR=1 AI_SCORING_LIVE=1 OPENROUTER_URL=http://sims:8001/sim/openrouter/api/v1 OPENROUTER_API_KEY=local-fake-not-a-real-key SCORING_CAP_USD=3.00 SCORING_DAILY_CAP_USD=0.50 docker compose -p ats-fullapp up -d --no-deps app worker`; (3) as Carbon Bank · HR exec, FDE Inspector: Fault `http_500`, Calls 3, Apply (demo faults never reach the provider); (4) as Carbon Bank · Recruiter, screen 4+ CVs on a requisition and Start; (5) run page: banner + labelled cards; pill today / total; click it for the Inspector lines; (6) a second Start without faults: no banner, no labels; (7) back: `scripts/fullapp_mode.sh demo`, then the key check prints `absent`.
   Result:
 
 ### C-22-007 On the server, after Hoang adds the key (steps: RUNBOOK section 9)
@@ -70,7 +71,7 @@
 ## PROOF log
 | AC | Pass / fail | Evidence |
 | --- | --- | --- |
-| AC-22-01 … AC-22-14 | | |
+| AC-22-01 … AC-22-15 | | |
 
 ## Done check
 - [ ] PROOF approved by the human.

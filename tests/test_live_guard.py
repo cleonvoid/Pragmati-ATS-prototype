@@ -533,3 +533,40 @@ def test_pill_confirm_remaining_is_the_smaller_one(client, live_fb, monkeypatch)
     with admin() as a:
         set_spent(a, "0")
         set_day(a, "0")
+
+
+# AC-22-15: demo faults on a live run (DEMO_INSPECTOR=1) never reach the provider ----------------------------------------
+
+
+def test_demo_fault_on_live_makes_no_provider_call_and_spends_nothing(client, live_fb, monkeypatch):
+    # Hoang, Dec 13: an injected fault short-circuits before any provider request: no call, no reservation, no spend,
+    # and the same failure the provider would give, so the fallback and its banner can be shown on stage.
+    monkeypatch.setenv("DEMO_INSPECTOR", "1")
+    with admin() as a:
+        before = ledger(a), a.execute("select count(*) from scoring_reservations").fetchone()[0]
+    rid, run_id, ids = run_with(client, 3)
+    set_fault("http_500", 3)
+    run_worker(skip_backoff=True)
+    assert live_bodies(live_fb) == [], "no request with the live model: the faults were answered by the simulator"
+    with admin() as a:
+        assert (ledger(a), a.execute("select count(*) from scoring_reservations").fetchone()[0]) == before, \
+            "the ledger doesn't move and nothing is reserved"
+    fallback_at, streak, engaged = fallback_state(run_id)
+    assert fallback_at is not None and len(engaged) == 1 and engaged[0]["code"] == "http_500", "counts as the provider's 500"
+    assert "data-run-fallback" in run_page(client, rid, run_id).text
+
+
+def test_demo_fault_off_without_the_inspector(client, live_fb):
+    # DEMO_INSPECTOR off: the live path is unchanged (the fault plan is the fake provider's own, as in the tests above)
+    rid, run_id, ids = run_with(client, 1)
+    set_fault("http_500", 1)
+    run_worker(skip_backoff=True)
+    assert len(live_bodies(live_fb)) == 2, "one 500 from the provider, then the retry"
+
+
+def test_inspector_fault_form_in_live_mode(fresh_db, client, inspector, monkeypatch):
+    monkeypatch.setenv("AI_SCORING", "sim")
+    monkeypatch.setenv("AI_SCORING_LIVE", "1")
+    login(client, "cb_hr_exec")
+    page = client.get("/").text
+    assert 'data-scorer="live"' in page and 'data-form="faults"' in page

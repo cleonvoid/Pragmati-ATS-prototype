@@ -644,7 +644,9 @@ def score(tx, payload: dict, pick, profile: dict, outbox_id: str | None = None):
             finish_run_if_done(conn, run_id)
             return outbox.Done()
 
+    scorer = scorer.this_call()  # a demo fault on a live run: the sims answer it, nothing reserved (SPEC-22 FR-22-15)
     text, parts, live = masked.text, chunks(masked.text), is_live(scorer)
+    live_like = live or scorer.counts_as_live  # the fallback streak counts a demo fault like the provider's failure
     results, cost, latency_ms, last, cacheable = [], Decimal(0), 0, None, True
     # The reservation not yet closed, as [id, worst, sent, actual]. The finally closes it on any path that didn't (an
     # error that isn't a ScoringError): settled if the call was sent (actual, else the whole reservation: fail closed),
@@ -670,7 +672,7 @@ def score(tx, payload: dict, pick, profile: dict, outbox_id: str | None = None):
             except ScoringError as exc:
                 if unclosed:
                     unclosed[2] = exc.cost_unknown  # if _call_failed can't close it, the finally does the same
-                return _call_failed(tx, ids, scorer, reservation, exc, outbox_id, live)
+                return _call_failed(tx, ids, scorer, reservation, exc, outbox_id, live_like)
             if unclosed:
                 unclosed[2] = True
             latency_ms += round((time.monotonic() - started) * 1000)
@@ -713,7 +715,7 @@ def score(tx, payload: dict, pick, profile: dict, outbox_id: str | None = None):
                     (key, cid, Jsonb(fields), scorer.model_code, full_prompt_version(scorer), cost))
             if last:
                 _settle(conn, *last, ids)
-            if live:  # a usable live answer ends the streak (FR-22-06); the run row is rank 14, after the ledger
+            if live_like:  # a usable live answer ends the streak (FR-22-06); the run row is rank 14, after the ledger
                 note_locks(conn, ("screening run", run_id))
                 conn.execute("update screening_runs set live_failed_cvs = '{}' where id = %s and live_failed_cvs <> '{}'",
                              (run_id,))

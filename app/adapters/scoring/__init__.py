@@ -71,6 +71,8 @@ def for_run(model_code: str, in_fallback: bool):
         return fallback()
     current = select()
     if current.model_code == model_code:
+        if settings.demo_inspector() and settings.ai_scoring_live():  # demo faults never reach the provider (FR-22-15)
+            current.demo_faults = fallback().base_url
         return current
     if model_code == "sim-v1":
         return fallback()

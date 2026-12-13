@@ -23,6 +23,7 @@ class SimScorer(OpenRouterScorer):
         if parts.scheme != "http" or parts.hostname not in SIM_HOSTS:
             raise ValueError("SimScorer calls only the sims service")
         super().__init__(url=url, api_key="sim-not-a-key")
+        self.base_url = url
         self._timeout = httpx.Timeout(3.0, connect=1.0)
         self.model_code = "sim-v1"
         self.price_prompt = Decimal(0)

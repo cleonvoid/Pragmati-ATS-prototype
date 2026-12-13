@@ -97,6 +97,18 @@ class OpenRouterScorer:
     def __repr__(self) -> str:  # never the key
         return f"OpenRouterScorer(model={self.model_code!r})"
 
+    demo_faults: str | None = None  # the sims fake model URL on a live run with DEMO_INSPECTOR=1 (for_run sets it)
+    counts_as_live = False
+
+    def this_call(self):
+        """The scorer for the next call, asked with no transaction open: itself, or the sims when a demo fault is planned
+        (SPEC-22 FR-22-15: no provider request, no reservation)."""
+        if self.demo_faults:
+            from app.adapters.scoring.injected import InjectedFault, planned
+            if planned(self.demo_faults):
+                return InjectedFault(self.demo_faults, self.model_code)
+        return self
+
     def build(self, masked_text: str, criteria: list[str]) -> bytes:
         nonce = secrets.token_hex(12)
         cv = CV_TAG.sub(lambda m: "&lt;" + m.group(1) + "cv_data", masked_text)  # no tag from the CV can open or close the block

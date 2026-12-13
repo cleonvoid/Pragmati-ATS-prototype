@@ -550,7 +550,7 @@ Walked over HTTP by `scripts/proof_16.sh` (steps 1–5, the refusals; a 20-CV ru
 2. Inside, top to bottom: "**AI screening: On**" (with the Pause button for the HR exec or the Delivery lead, as in 3.15), "**Scorer: stand-in**" (or `sim`, or `live`), the fault controls (3.17), then the **event console** as before.
 3. Approvers (Branch manager, HQ/Risk) get the plain console, no drawer. A guest link page has neither.
 
-**Failure path:** with `AI_SCORING` not `sim`, the drawer says "**Faults need AI_SCORING=sim; now: stand-in**" and shows no fault form.
+**Failure path:** with neither `AI_SCORING=sim` nor live on, the drawer says "**Faults need AI_SCORING=sim or live; now: stand-in**" and shows no fault form. With live on (row 22), the form works too: a planned fault is answered by the simulator, never the real model, so it costs nothing.
 
 Checked in a browser by Hoang, Dec 10, 2026: opens and closes on every internal page, events land while open, no drawer or console on a guest link.
 

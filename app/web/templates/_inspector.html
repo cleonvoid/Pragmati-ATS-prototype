@@ -11,8 +11,8 @@
   </div>
   {% endif %}
   <p data-scorer="{{ insp.scorer }}">Scorer: {{ insp.scorer }}</p>
-  {% if insp.scorer == "sim" %}
-    <p class="muted">Faults are global: a fault plan affects both demo tenants. N counts model calls: one CV tries up to 3 times, so 3 calls fail one CV.</p>
+  {% if insp.scorer in ("sim", "live") %}
+    <p class="muted">Faults are global: a fault plan affects both demo tenants. N counts model calls: one CV tries up to 3 times, so 3 calls fail one CV.{% if insp.scorer == "live" %} Live: a planned fault is answered by the simulator, never the provider: no call, no spend.{% endif %}</p>
     <form data-form="faults" hx-post="/inspector/faults" hx-target="#fault-status">
       <select name="kind" aria-label="Fault">
         {% for kind in insp.fault_kinds %}<option value="{{ kind }}">{{ kind }}</option>{% endfor %}
@@ -29,6 +29,6 @@
       <span class="muted">Loading fault status…</span>
     </div>
   {% else %}
-    <p class="muted">Faults need AI_SCORING=sim; now: {{ insp.scorer }}</p>
+    <p class="muted">Faults need AI_SCORING=sim or live; now: {{ insp.scorer }}</p>
   {% endif %}
 </div>

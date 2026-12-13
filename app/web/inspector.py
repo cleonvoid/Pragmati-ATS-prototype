@@ -36,9 +36,9 @@ Viewer = Annotated[Persona, Depends(current_persona)]
 
 def scorer_label() -> str:
     """The scorer the worker picks (app.adapters.scoring.select reads the same settings)."""
-    if settings.ai_scoring() == "sim":
-        return "sim"
-    return "live" if settings.ai_scoring_live() else "stand-in"
+    if settings.ai_scoring_live():  # select() checks live first too
+        return "live"
+    return "sim" if settings.ai_scoring() == "sim" else "stand-in"
 
 
 def drawer(persona: Persona | None) -> dict | None:
