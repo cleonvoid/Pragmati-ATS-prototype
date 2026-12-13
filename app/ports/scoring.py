@@ -52,3 +52,9 @@ class ScoringPort(Protocol):
     def score(self, masked_text: str, criteria: list[str]) -> RawScore:
         """= send(build(masked_text, criteria))."""
         ...
+
+    counts_as_live: bool  # a demo fault on a live run: counts towards the fallback like the provider's own failure
+
+    def this_call(self) -> "ScoringPort":
+        """The scorer for the next call (asked with no transaction open): itself, or a free stand-in for a demo fault."""
+        ...

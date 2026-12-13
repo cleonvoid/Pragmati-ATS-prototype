@@ -15,7 +15,8 @@
 #   3. The persona cookie: Domain=prats.uspark.space, Secure; the sims' page needs it.
 #   4. Guests: /g/<valid token> works with no password, through to the decision form; /g/<random> -> 404.
 #   5. Nothing but Caddy listens on the host: 8000 and 8001 refused.
-#   6. A live AI key or flag: the worker and the app refuse to start.
+#   6. Live AI is guarded (SPEC-22): refused without caps or with a placeholder key; with both caps and a fake key the
+#      key is in the worker only and the pre-runs are sim-v1; back to sim by env only. Never presses Start.
 # Bash 3.2 (macOS) compatible. Prints codes and counts, never a password, token or value.
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -129,13 +130,54 @@ echo "== 5. Nothing else listens"
 check "localhost:8000 refused" 000 "$(curl -s -m 3 -o /dev/null -w '%{http_code}' http://localhost:8000/healthz)"
 check "localhost:8001 refused" 000 "$(curl -s -m 3 -o /dev/null -w '%{http_code}' http://localhost:8001/)"
 
-echo "== 6. A live AI key or flag"
-"${PROD[@]}" run --rm --no-deps -T -e OPENROUTER_API_KEY=sk-or-proof worker > "$T/w.txt" 2>&1; WEXIT=$?
-check "worker with a key: exit" 2 "$WEXIT"
-check "worker with a key: says why" 1 "$(grep -c 'refusing to start: DEPLOY_ENV=prod' "$T/w.txt")"
-check "worker with a key: never prints it" 0 "$(grep -c 'sk-or-proof' "$T/w.txt")"
-"${PROD[@]}" run --rm --no-deps -T -e AI_SCORING_LIVE=1 app > "$T/a.txt" 2>&1
-check "app with the flag: startup failed" 1 "$(grep -c 'Application startup failed' "$T/a.txt")"
+echo "== 6. Live AI is guarded (a fake key; OPENROUTER_URL is the sims' fake model, so nothing can reach the provider; nothing presses Start)"
+FAKE="sk-or-v1-proof$(openssl rand -hex 16)"  # real-looking, never a real key
+LIVE=(-e AI_SCORING_LIVE=1 -e OPENROUTER_URL=http://sims:8001/sim/openrouter/api/v1)
+CAPS=(-e SCORING_CAP_USD=3.00 -e SCORING_DAILY_CAP_USD=0.50)
+"${PROD[@]}" run --rm --no-deps -T "${LIVE[@]}" -e OPENROUTER_API_KEY="$FAKE" worker > "$T/w1.txt" 2>&1; WEXIT=$?
+check "worker, flag on, a key, no caps: exit" 2 "$WEXIT"
+check "worker, no caps: names the variable" 1 "$(grep -c 'refusing to start: AI_SCORING_LIVE=1 in prod needs SCORING_CAP_USD' "$T/w1.txt")"
+"${PROD[@]}" run --rm --no-deps -T "${LIVE[@]}" app > "$T/a1.txt" 2>&1
+check "app, flag on, no caps: startup failed" 1 "$(grep -c 'Application startup failed' "$T/a1.txt")"
+"${PROD[@]}" run --rm --no-deps -T "${LIVE[@]}" "${CAPS[@]}" -e OPENROUTER_API_KEY=sk-or-placeholder-0000000000000000 worker > "$T/w2.txt" 2>&1; WEXIT=$?
+check "worker, caps, a placeholder key: exit" 2 "$WEXIT"
+check "worker, placeholder key: says why" 1 "$(grep -c 'OPENROUTER_API_KEY is a placeholder' "$T/w2.txt")"
+"${PROD[@]}" run --rm --no-deps -T "${LIVE[@]}" "${CAPS[@]}" worker > "$T/w3.txt" 2>&1; WEXIT=$?
+check "worker, caps, no key: exit" 2 "$WEXIT"
+check "the refusals never print a key" 0 "$(cat "$T"/w?.txt "$T/a1.txt" | grep -cE "$FAKE|sk-or-placeholder")"
+
+echo "== 6b. Live with both caps and the key in the env file, AI_SCORING='sim' as on the server: up -d app worker (RUNBOOK section 9)"
+{ echo "AI_SCORING='sim'"; echo "AI_SCORING_LIVE='1'"; echo "SCORING_CAP_USD='3.00'"; echo "SCORING_DAILY_CAP_USD='0.50'"
+  echo "OPENROUTER_API_KEY='$FAKE'"; echo "OPENROUTER_URL='http://sims:8001/sim/openrouter/api/v1'"; } >> "$ENV_FILE"
+"${PROD[@]}" up -d app worker > "$T/up2.txt" 2>&1 || cat "$T/up2.txt"
+for _ in $(seq 1 60); do [ "$(c -u "demo:$PW" $A/login)" == 200 ] && break; sleep 0.5; done
+check "live: the app answers" 200 "$(c -u "demo:$PW" $A/login)"
+haskey() { "${PROD[@]}" exec -T "$1" sh -c '[ -z "$OPENROUTER_API_KEY" ] && echo absent || echo present' | tr -d '\r'; }
+check "live: the key is in the worker, nowhere else (app, sims)" "present absent absent" "$(haskey worker) $(haskey app) $(haskey sims)"
+INIT=$("${PROD[@]}" ps -aq init)
+check "live: init has no key" 0 "$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' $INIT | grep -c '^OPENROUTER_API_KEY=.')"
+for _ in $(seq 1 30); do "${PROD[@]}" logs worker 2>&1 | grep -q 'spend cap' && break; sleep 0.5; done
+check "live: the worker is running and logs both caps" "1 1" "$("${PROD[@]}" ps --status running --services | grep -cx worker) $("${PROD[@]}" logs worker 2>&1 | grep -c 'spend cap 3.00 USD, 0.50 USD a day')"
+DEMO_PROJECT="$DP" scripts/demo_reset.sh > "$T/reset-live.txt" 2>&1
+check "live: demo_reset started both pre-runs" 2 "$(grep -c '^demo pack: [a-z_]* run started' "$T/reset-live.txt")"
+psql_dp() { "${PROD[@]}" exec -T db psql -U postgres -d pragmati -tAc "$1" | tr -d '\r'; }
+for _ in $(seq 1 60); do [ "$(psql_dp "select count(*) from screening_runs where finished_at is null")" == 0 ] && break; sleep 1; done
+check "live: the pre-runs are sim-v1 and finished" "sim-v1 0" "$(psql_dp "select string_agg(distinct model_code, ','), count(*) filter (where finished_at is null) from screening_runs" | tr '|' ' ')"
+check "live: 0 requests with the live model" 0 "$(psql_dp "select count(*) from sim_openrouter_requests where body::jsonb ->> 'model' <> 'sim-v1'")"
+
+echo "== 6c. Back to sim by env only: AI_SCORING_LIVE=0 with the key line left in, then without it"
+sed -i.bak "s/^AI_SCORING_LIVE='1'$/AI_SCORING_LIVE='0'/" "$ENV_FILE"
+"${PROD[@]}" up -d app worker > /dev/null 2>&1
+for _ in $(seq 1 60); do [ "$(c -u "demo:$PW" $A/login)" == 200 ] && break; sleep 0.5; done
+for _ in $(seq 1 30); do "${PROD[@]}" logs worker 2>&1 | grep -q 'migrations:' && break; sleep 0.5; done
+pick() { "${PROD[@]}" exec -T "$1" python -c 'from app.adapters import scoring; print(scoring.select().model_code)' | tr -d '\r'; }
+check "sim again: the app answers; app and worker pick sim-v1" "200 sim-v1 sim-v1" "$(c -u "demo:$PW" $A/login) $(pick app) $(pick worker)"
+check "sim again: the worker names the unused key, never its value" "1 0" "$("${PROD[@]}" logs worker 2>&1 | grep -c 'OPENROUTER_API_KEY is set but unused') $("${PROD[@]}" logs worker 2>&1 | grep -c "$FAKE")"
+sed -i.bak "/^OPENROUTER_API_KEY=/d" "$ENV_FILE"; rm -f "$ENV_FILE.bak"
+"${PROD[@]}" up -d app worker > /dev/null 2>&1
+for _ in $(seq 1 30); do "${PROD[@]}" logs worker 2>&1 | grep -q 'migrations:' && break; sleep 0.5; done
+check "key line removed: worker has no key, no warning" "absent 0" "$(haskey worker) $("${PROD[@]}" logs worker 2>&1 | grep -c 'is set but unused')"
+check "no request with the live model all along" 0 "$(psql_dp "select count(*) from sim_openrouter_requests where body::jsonb ->> 'model' <> 'sim-v1'")"
 
 echo "PROOF-deploy: $PASSES PASS / $FAILS FAIL"
 [ "$FAILS" == 0 ]

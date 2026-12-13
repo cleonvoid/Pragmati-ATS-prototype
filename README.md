@@ -140,7 +140,7 @@ By unit type:
 | What | Result | Where it comes from |
 | --- | --- | --- |
 | Automated tests | **2,229 passed, 12 skipped, 0 failed** (10 min 30 s). The 12 skipped belong to dashboards we have not built. | `docker compose -p ats-fullapp exec app pytest`, Dec 13 |
-| Live proof scripts | **21 of 21, 0 failures** (about 13 min) | `scripts/run_proofs.sh`, Dec 13; each script prints its own totals |
+| Live proof scripts | **22 of 22, 0 failures** (about 14 min) | `scripts/run_proofs.sh`, Dec 13; each script prints its own totals |
 | AI cost per evaluation | **$0.000308** on average over 56 CVs (target: at most $0.08) | live run with DeepSeek Flash through OpenRouter, Dec 9: `scripts/live_calibrate_15.sh`; recorded in `docs/plan/` (search for `0.000308`) |
 | Repeat run | **56 of 56 answered from cache**, $0.00 | same run |
 | AI latency | median **1.8 s**, p95 **4.1 s** per CV (live model) | same run |
@@ -172,7 +172,7 @@ docker compose -p ats-fullapp down              # stop; never add -v unless you 
 
 Every command names the project `ats-fullapp`. A clean slate is `docker compose -p ats-fullapp exec app python -m app.seed --reset`; use it on purpose, it deletes everything.
 
-**Real AI (optional, costs money).** Put `AI_SCORING_LIVE=1` and `OPENROUTER_API_KEY=…` in a file named `.env.live`, which git ignores. Only `scripts/live_smoke_15.sh` and `scripts/live_calibrate_15.sh` read it, against the test database, with masked text only and a $4.00 total limit on top of the $5.00 database cap; `--dry-run` shows what would be sent without sending anything. Never put the key in `.env`: the hosted server refuses to start with a live key, and the live scripts check afterwards that the app and worker never received one.
+**Real AI (optional, costs money).** Put `AI_SCORING_LIVE=1` and `OPENROUTER_API_KEY=…` in a file named `.env.live`, which git ignores. Only `scripts/live_smoke_15.sh` and `scripts/live_calibrate_15.sh` read it, against the test database, with masked text only and a $4.00 total limit on top of the $5.00 database cap; `--dry-run` shows what would be sent without sending anything. Never put the key in `.env`: the live scripts check afterwards that the app and worker never received one. The hosted server runs live only when its operator turns it on with both spend caps and the key, which reaches the worker only ([RUNBOOK](docs/deploy/RUNBOOK.md) section 9).
 
 ## 9. Known limits and Phase 2
 

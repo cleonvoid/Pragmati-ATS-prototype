@@ -17,9 +17,8 @@ from conftest import (FAKE_KEY, SIM_FAKE, admin_dsn, events_named, ledger, need,
 from test_standin_scorer import worker_output
 
 SPEND_FILE = Path(__file__).resolve().parent.parent / ".live_spend.json"  # scripts/live_15.py SPEND_FILE
-REFUSED_ENVS = [  # FR-16-01: each makes the app and the worker refuse to start
-    {"AI_SCORING": "sim", "AI_SCORING_LIVE": "1", "OPENROUTER_API_KEY": FAKE_KEY},
-    {"AI_SCORING": "foo"},
+REFUSED_ENVS = [  # FR-16-01: makes the app and the worker refuse to start (sim with live is allowed since SPEC-22: live
+    {"AI_SCORING": "foo"},  # with the sim fallback, test_live_guard.py)
 ]
 
 
@@ -61,22 +60,22 @@ def test_sim_scorer_selected_by_the_flag(monkeypatch):
     assert scoring().select().model_code == "standin-v1"
 
 
-def test_sim_scorer_prod_allows_sim_and_still_refuses_live(monkeypatch):
+def test_sim_scorer_prod_allows_sim_and_refuses_live_without_caps(monkeypatch):
     env(monkeypatch, DEPLOY_ENV="prod", AI_SCORING="sim", AI_SCORING_LIVE="0")
     assert scoring().select().model_code == "sim-v1"
     env(monkeypatch, DEPLOY_ENV="prod", AI_SCORING="sim", AI_SCORING_LIVE="1", OPENROUTER_API_KEY=FAKE_KEY)
-    with pytest.raises(RuntimeError):
-        scoring().select()
+    with pytest.raises(RuntimeError, match="SCORING_CAP_USD"):
+        scoring().check_mode()
 
 
-@pytest.mark.parametrize("changes", REFUSED_ENVS, ids=["sim_and_live", "unknown_mode"])
+@pytest.mark.parametrize("changes", REFUSED_ENVS, ids=["unknown_mode"])
 def test_sim_scorer_bad_mode_selector_refuses(monkeypatch, changes):
     env(monkeypatch, **changes)
     with pytest.raises(Exception, match="AI_SCORING"):
         scoring().select()
 
 
-@pytest.mark.parametrize("changes", REFUSED_ENVS, ids=["sim_and_live", "unknown_mode"])
+@pytest.mark.parametrize("changes", REFUSED_ENVS, ids=["unknown_mode"])
 def test_sim_scorer_bad_mode_worker_refuses_to_start(seeded_db, changes):
     code, out = worker_output(changes)
     assert code == 2, f"exit {code}: {out[-300:]}"
@@ -84,7 +83,7 @@ def test_sim_scorer_bad_mode_worker_refuses_to_start(seeded_db, changes):
     assert FAKE_KEY not in out
 
 
-@pytest.mark.parametrize("changes", REFUSED_ENVS, ids=["sim_and_live", "unknown_mode"])
+@pytest.mark.parametrize("changes", REFUSED_ENVS, ids=["unknown_mode"])
 def test_sim_scorer_bad_mode_app_refuses_to_start(seeded_db, monkeypatch, changes):
     from fastapi.testclient import TestClient
 

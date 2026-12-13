@@ -88,7 +88,7 @@ class ScreeningScore:
     outside_transaction = True
 
     def run_job(self, tx, payload: dict, tenant_id: str, outbox_id: str | None = None):
-        return screening.score(tx, payload, scoring.select(), tenant_config.masking_profile(tenant_id), outbox_id)
+        return screening.score(tx, payload, scoring.for_run, tenant_config.masking_profile(tenant_id), outbox_id)
 
     def on_dead(self, conn: psycopg.Connection, payload: dict, outbox_id: str | None = None) -> None:
         screening.on_dead(conn, payload, outbox_id)
@@ -359,9 +359,10 @@ def main(once: bool = False) -> None:
     log("started")
     try:
         settings.refuse_placeholder_secrets()  # prod with a placeholder or dev secret: refuse to start (FIX-07)
-        scoring.select()  # flag on and no key: refuse to start, never fall back to the stand-in (FR-15-08)
+        scoring.check_mode(worker=True)  # live without both caps or a real key: refuse to start (SPEC-22 FR-22-01)
+        scoring.select()
         if settings.ai_scoring_live():
-            log(f"spend cap {spend.cap()} USD")  # an unparsable SCORING_CAP_USD refuses to start (FR-15-13)
+            log(f"spend cap {spend.cap()} USD, {spend.daily_cap()} USD a day")  # amounts are not secrets
     except (RuntimeError, ValueError) as exc:  # our own fixed messages, no values
         log(f"refusing to start: {exc}")
         sys.exit(2)

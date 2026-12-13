@@ -90,7 +90,7 @@ def test_inspector_shows_switch_state_control_and_scorer(fresh_db, client, inspe
     login(client, "cb_hr_exec")
     page = client.get("/").text
     assert 'data-ai-screening="on"' in page and 'data-form="ai-switch"' in page
-    assert 'data-scorer="stand-in"' in page and "Faults need AI_SCORING=sim; now: stand-in" in page
+    assert 'data-scorer="stand-in"' in page and "Faults need AI_SCORING=sim or live; now: stand-in" in page
     login(client, "cb_recruiter")
     page = client.get("/").text
     assert 'data-ai-screening="on"' in page and 'data-form="ai-switch"' not in page

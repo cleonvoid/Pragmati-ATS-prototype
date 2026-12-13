@@ -113,13 +113,15 @@ def test_spend_pill_visibility_and_inspector_cost_view_when_inspector_on(fresh_d
         assert 'id="inspector-spend"' in page
         assert "$2.50" in page and "$0.50" in page and "$5.00" in page
 
-    # Silico recruiters NEVER see top-bar spend pill even when DEMO_INSPECTOR=1 (FinOps silence rule);
-    # cost stays inside the FDE Inspector drawer only.
+    # Silico recruiters NEVER see the top-bar spend pill, and (row 22, Hoang Dec 13) not the Inspector's spend box either:
+    # the platform total includes Carbon Bank's spend, so the box follows the same rule as the pill.
     for persona in ("silico_pod_a", "silico_pod_b"):
         login(client, persona)
         page = client.get("/pool").text
         assert "data-spend-pill" not in page, f"{persona} must NEVER see top-bar spend pill"
-        assert "data-spend-ledger" in page, "cost telemetry must remain available inside FDE Inspector"
+        assert "data-spend-ledger" not in page and 'id="inspector-spend"' not in page, f"{persona}: no spend box in the drawer"
+        assert "$2.50" not in page and "Platform cap" not in page, f"{persona}: no platform dollars anywhere"
+        assert "data-inspector" in page, "the drawer itself (switch, scorer, faults) stays"
 
 
 # AC-21-03 & AC-21-04: Top-bar Guardrails switch & read-only status chip -------------------------------------------

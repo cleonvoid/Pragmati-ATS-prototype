@@ -334,8 +334,8 @@ def plan_run(conn, requisition_id: str, scorer, *, skill: str = "", seniority: s
 
 
 def remaining_usd(conn) -> Decimal:
-    spent, reserved = conn.execute("select spent_usd, reserved_usd from scoring_budget()").fetchone()
-    return max(Decimal(0), spend.cap() - spent - reserved)
+    """What the next calls may still spend: the smaller of what is left in total and today (SPEC-22 FR-22-09)."""
+    return min(spend.remaining(conn))
 
 
 def start_run(conn, plan: RunPlan, scorer) -> str:
@@ -369,7 +369,8 @@ def start_run(conn, plan: RunPlan, scorer) -> str:
 
 
 RETRY_KIND = "screening.retry"
-RETRYABLE = "(status = 'failed' or (status = 'not_screened' and reason_code = 'ai_paused'))"  # SPEC-16 FR-16-10
+# SPEC-16 FR-16-10; cap_reached too (SPEC-22 FR-22-05): retried after the day turns over or the cap is raised
+RETRYABLE = "(status in ('failed', 'cap_reached') or (status = 'not_screened' and reason_code = 'ai_paused'))"
 
 
 def request_retry(conn, requisition_id: str, run_id: str) -> str | None:
@@ -440,8 +441,10 @@ def list_runs(conn, requisition_id: str) -> list[dict]:
 def load_run(conn, requisition_id: str, run_id: str) -> dict | None:
     """A run and its results as the caller may see them (RLS: another pod's or tenant's run is None; an L9 result only
     for hr_exec). Order: scored by band A→D then score, then the rest."""
-    cur = conn.execute("select id::text, criteria, candidates, created_at, finished_at, halted_reason, model_code from screening_runs "
-                       "where id = %s and requisition_id = %s", (run_id, requisition_id))
+    cur = conn.execute("select id::text, criteria, candidates, created_at, finished_at, halted_reason, model_code, "
+                       "to_jsonb(r) ->> 'fallback_at' as fallback_at, "  # jsonb reads: no error below migration 038
+                       "coalesce(jsonb_array_length(to_jsonb(r) -> 'live_failed_cvs'), 0) as fallback_failures "
+                       "from screening_runs r where id = %s and requisition_id = %s", (run_id, requisition_id))
     row = cur.fetchone()
     if row is None:
         return None
@@ -596,10 +599,11 @@ def _store_fields(conn, run_id, cid, scorer, fields: dict, cache_hit: bool, cost
         flagged=fields["citations_flagged"], flagged_lines=fields["flagged_lines"])
 
 
-def score(tx, payload: dict, scorer, profile: dict, outbox_id: str | None = None):
+def score(tx, payload: dict, pick, profile: dict, outbox_id: str | None = None):
     """Score one result row (outbox kind screening.score). `tx()` opens a short transaction in the worker's tenant
     context; this function opens several and never holds one during a model call. Returns outbox.Done; raises
-    outbox.Retry for a failure worth another try (the row goes back to pending; the worker counts the attempt)."""
+    outbox.Retry for a failure worth another try (the row goes back to pending; the worker counts the attempt).
+    pick(model_code, in_fallback) gives the scorer for this try (the adapters' for_run; SPEC-22 FR-22-06, 10)."""
     run_id, cid = payload["run_id"], payload["candidate_id"]
     ids = {"run_id": run_id, "candidate_id": cid}
     with tx() as conn:  # 1. claim, then L9, mask, cache: all reads and this row
@@ -608,8 +612,11 @@ def score(tx, payload: dict, scorer, profile: dict, outbox_id: str | None = None
                                   (run_id, cid)).fetchone()
             # still running: come back when the claim is stale, so a worker that died mid-call isn't lost (FIX-05)
             return outbox.HELD if status and status[0] == "running" else outbox.Done()
-        criteria, criteria_sha, halted = conn.execute(
-            "select criteria, criteria_sha256, halted_reason from screening_runs where id = %s", (run_id,)).fetchone()
+        criteria, criteria_sha, halted, model_code, fallback_at = conn.execute(
+            "select criteria, criteria_sha256, halted_reason, model_code, to_jsonb(r) ->> 'fallback_at' "
+            "from screening_runs r where id = %s",  # jsonb read: no error on a DB below migration 038 (ceiling)
+            (run_id,)).fetchone()
+        scorer = pick(model_code, fallback_at is not None)
         if not halted and not ai_switch.is_enabled(conn):  # paused: this CV and every pending one, before mask or cache
             _halt(conn, run_id, cid, "ai_paused")
             finish_run_if_done(conn, run_id)
@@ -637,7 +644,9 @@ def score(tx, payload: dict, scorer, profile: dict, outbox_id: str | None = None
             finish_run_if_done(conn, run_id)
             return outbox.Done()
 
+    scorer = scorer.this_call()  # a demo fault on a live run: the sims answer it, nothing reserved (SPEC-22 FR-22-15)
     text, parts, live = masked.text, chunks(masked.text), is_live(scorer)
+    live_like = live or scorer.counts_as_live  # the fallback streak counts a demo fault like the provider's failure
     results, cost, latency_ms, last, cacheable = [], Decimal(0), 0, None, True
     # The reservation not yet closed, as [id, worst, sent, actual]. The finally closes it on any path that didn't (an
     # error that isn't a ScoringError): settled if the call was sent (actual, else the whole reservation: fail closed),
@@ -654,7 +663,7 @@ def score(tx, payload: dict, scorer, profile: dict, outbox_id: str | None = None
                         return outbox.Done()  # no longer ours: stop before paying for another call
                     reservation = spend.reserve(conn, worst) if live else None
                 if live and reservation is None:
-                    return _cap_reached(tx, ids, scorer)
+                    return _cap_reached(tx, ids, scorer, worst)
                 if reservation:
                     unclosed = [reservation, worst, False, None]
             started = time.monotonic()
@@ -663,7 +672,7 @@ def score(tx, payload: dict, scorer, profile: dict, outbox_id: str | None = None
             except ScoringError as exc:
                 if unclosed:
                     unclosed[2] = exc.cost_unknown  # if _call_failed can't close it, the finally does the same
-                return _call_failed(tx, ids, scorer, reservation, exc, outbox_id)
+                return _call_failed(tx, ids, scorer, reservation, exc, outbox_id, live_like)
             if unclosed:
                 unclosed[2] = True
             latency_ms += round((time.monotonic() - started) * 1000)
@@ -706,6 +715,10 @@ def score(tx, payload: dict, scorer, profile: dict, outbox_id: str | None = None
                     (key, cid, Jsonb(fields), scorer.model_code, full_prompt_version(scorer), cost))
             if last:
                 _settle(conn, *last, ids)
+            if live_like:  # a usable live answer ends the streak (FR-22-06); the run row is rank 14, after the ledger
+                note_locks(conn, ("screening run", run_id))
+                conn.execute("update screening_runs set live_failed_cvs = '{}' where id = %s and live_failed_cvs <> '{}'",
+                             (run_id,))
             if stored:
                 _evaluated(conn, ids, scorer, status, False, cost, latency_ms, fields)
             finish_run_if_done(conn, run_id)
@@ -721,20 +734,39 @@ def score(tx, payload: dict, scorer, profile: dict, outbox_id: str | None = None
                     spend.release(conn, reservation)
 
 
-def _cap_reached(tx, ids: dict, scorer):
+def _cap_reached(tx, ids: dict, scorer, worst: Decimal):
     with tx() as conn:
         if store_result(conn, ids["run_id"], ids["candidate_id"], "cap_reached", model_code=scorer.model_code):
-            spent, reserved = conn.execute("select spent_usd, reserved_usd from scoring_budget()").fetchone()
-            emit(conn, "scoring_cap_reached", "worker", {**ids, "cap_usd": float(spend.cap()),
+            spent, reserved, _ = spend.budget(conn)
+            which = "daily" if spent + reserved + worst <= spend.cap() else "total"  # the total had room: today's refused
+            emit(conn, "scoring_cap_reached", "worker", {**ids, "cap": which, "cap_usd": float(spend.cap()),
                                                           "spent_usd": float(min(spent, Decimal(10))),
                                                           "reserved_usd": float(min(reserved, Decimal(10)))})
         finish_run_if_done(conn, ids["run_id"])
     return outbox.Done()
 
 
-def _call_failed(tx, ids: dict, scorer, reservation, exc: ScoringError, outbox_id):
+PROVIDER_FAILURES = {"timeout", "connect_error", "connection_lost"}  # + http_5NN: the provider, not one CV's answer
+FALLBACK_AFTER = 3  # different CVs in a row (SPEC-22 FR-22-06)
+
+
+def _count_provider_failure(conn, ids: dict, code: str) -> None:
+    """Add this CV to the run's streak (once), and switch the run to the fallback when 3 different CVs are in it. One
+    atomic UPDATE on the run row (rank 14, last in the transaction); only the update that sets fallback_at emits."""
+    note_locks(conn, ("screening run", ids["run_id"]))
+    streak = "(case when %(cid)s::uuid = any(live_failed_cvs) then live_failed_cvs else array_append(live_failed_cvs, %(cid)s::uuid) end)"
+    row = conn.execute(  # SET reads the row as locked (a concurrent failure's append is kept), RETURNING the new values
+        f"update screening_runs set live_failed_cvs = {streak}, "
+        f"fallback_at = case when cardinality({streak}) >= %(n)s then clock_timestamp() end "
+        "where id = %(run)s and fallback_at is null returning fallback_at is not null, cardinality(live_failed_cvs)",
+        {"n": FALLBACK_AFTER, "cid": ids["candidate_id"], "run": ids["run_id"]}).fetchone()
+    if row and row[0]:
+        emit(conn, "scoring_fallback_engaged", "worker", {"run_id": ids["run_id"], "failures": row[1], "code": code})
+
+
+def _call_failed(tx, ids: dict, scorer, reservation, exc: ScoringError, outbox_id, live: bool = False):
     """The row first (halt, back to pending, or failed), then the reservation: settled in full if the outcome is unknown
-    (fail closed), else released (SPEC-15 FR-15-17)."""
+    (fail closed), else released (SPEC-15 FR-15-17); last, a live provider-level failure counts towards the fallback."""
     run_id, cid = ids["run_id"], ids["candidate_id"]
     with tx() as conn:
         if exc.code in HALT_CODES:
@@ -745,6 +777,8 @@ def _call_failed(tx, ids: dict, scorer, reservation, exc: ScoringError, outbox_i
             emit(conn, "screening_failed", "worker", {**ids, "code": exc.code, "attempts": _attempts(conn, outbox_id)})
         if reservation:
             spend.settle(conn, reservation, None) if exc.cost_unknown else spend.release(conn, reservation)
+        if live and (exc.code in PROVIDER_FAILURES or re.fullmatch(r"http_5\d\d", exc.code)):
+            _count_provider_failure(conn, ids, exc.code)
         if exc.code in HALT_CODES or not exc.retryable:
             finish_run_if_done(conn, run_id)
     if exc.retryable and exc.code not in HALT_CODES:

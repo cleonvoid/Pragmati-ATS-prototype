@@ -53,19 +53,26 @@ templates.env.filters["ict_time"] = ict_time
 
 
 def spend_summary(conn) -> dict | None:
-    """Read real (spent_usd, reserved_usd) from scoring_budget() + spend.cap() (row 21, FR-21-01/02)."""
+    """Spent, reserved and today's spend + holds (spend.budget) against both caps (row 21; SPEC-22 FR-22-09)."""
     if not conn.execute("select to_regclass('scoring_ledger')").fetchone()[0]:
         return None
-    spent, reserved = conn.execute("select spent_usd, reserved_usd from scoring_budget()").fetchone()
-    cap_usd = spend.cap()
-    remaining = max(Decimal(0), cap_usd - spent - reserved)
-    pct = min(100, int((spent * 100 / cap_usd).to_integral_value(rounding=ROUND_HALF_UP))) if cap_usd > 0 else 100
-    tone = "red" if pct >= 95 else "amber" if pct >= 70 else "green"
+    spent, reserved, day = spend.budget(conn)
+    cap_usd, day_cap = spend.cap(), spend.daily_cap()
+
+    def pct_of(used, limit):
+        return min(100, int((used * 100 / limit).to_integral_value(rounding=ROUND_HALF_UP))) if limit > 0 else 100
+
+    pct = pct_of(spent, cap_usd)
+    tone_pct = max(pct, pct_of(day, day_cap))  # the tighter of the two caps sets the tone
+    tone = "red" if tone_pct >= 95 else "amber" if tone_pct >= 70 else "green"
     return {
         "spent_usd": f"{spent:.2f}",
         "reserved_usd": f"{reserved:.2f}",
-        "remaining_usd": f"{remaining:.2f}",
+        "remaining_usd": f"{max(Decimal(0), cap_usd - spent - reserved):.2f}",
         "cap_usd": f"{cap_usd:.2f}",
+        "day_usd": f"{day:.2f}",
+        "day_cap_usd": f"{day_cap:.2f}",
+        "day_remaining_usd": f"{max(Decimal(0), day_cap - day):.2f}",
         "pct": pct,
         "tone": tone,
     }
@@ -107,9 +114,24 @@ def workbench_bar(persona: Persona | None) -> dict:
                     "tone": "red",
                     "text": "Payroll lock active — hand-offs held until lock lifts.",
                 })
+        if settings.ai_scoring_live() and conn.execute("select to_regclass('scoring_ledger')").fetchone()[0] \
+                and min(spend.remaining(conn)) < min_call_usd():
+            banners.append({  # no amounts: every internal role sees it, Silico's FinOps rule included (SPEC-22 FR-22-05)
+                "kind": "ai-cap",
+                "tone": "amber",
+                "text": "AI screening paused: the AI spend limit is reached. Nothing more is spent; CVs can be retried later.",
+            })
         if show_spend:
             spend_info = spend_summary(conn)
     return {"banners": banners, "ai": ai_info, "spend": spend_info}
+
+
+def min_call_usd() -> Decimal:
+    """The worst case of the smallest live call (an empty CV, one criterion): with less left than this, nothing fits."""
+    from app.adapters.scoring.openrouter import OpenRouterScorer
+
+    scorer = OpenRouterScorer(url=settings.openrouter_url(), api_key=None)
+    return spend.worst(len(scorer.build("", ["x"])), scorer.price_prompt, scorer.price_completion, scorer.max_tokens)
 
 
 def system_banners(persona: Persona | None) -> list[dict]:

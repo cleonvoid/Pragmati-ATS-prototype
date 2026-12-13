@@ -271,7 +271,11 @@ ALLOWED = {
     "screening_not_screened": {"run_id": ID, "candidate_id": ID, "reason": _code(NOT_SCREENED_REASONS)},
     "screening_failed": {"run_id": ID, "candidate_id": ID, "code": lambda v: _code(SCREENING_FAILURES)(v) or (isinstance(v, str) and HTTP_ERROR_CODE.fullmatch(v) is not None),
                          "attempts": COUNT},
-    "scoring_cap_reached": {"run_id": ID, "candidate_id": ID, "cap_usd": USD, "spent_usd": USD, "reserved_usd": USD},
+    "scoring_cap_reached": {"run_id": ID, "candidate_id": ID, "cap": _code({"daily", "total"}), "cap_usd": USD,
+                            "spent_usd": USD, "reserved_usd": USD},
+    # Row 22 (SPEC-22 FR-22-06): 3 different CVs failed at the provider in a row; the rest of the run is on the simulator.
+    "scoring_fallback_engaged": {"run_id": ID, "failures": _int_between(1, 150),
+                                 "code": lambda v: v in {"timeout", "connect_error", "connection_lost"} or (isinstance(v, str) and re.fullmatch(r"http_5\d\d", v) is not None)},
     "llm_cost_overrun": {"run_id": ID, "candidate_id": ID, "reserved_usd": USD, "actual_usd": USD},
     "scoring_run_halted": {"run_id": ID, "reason": _code(HALT_REASONS)},
     # Row 16 (SPEC-16 FR-16-16): the AI switch, Retry failed CVs, the Inspector's fault plan.

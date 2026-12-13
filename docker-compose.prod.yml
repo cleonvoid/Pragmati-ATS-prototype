@@ -2,7 +2,8 @@
 #   docker compose -p ats-fullapp -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod <command>
 # What it changes: no --reload and no code mount (the image holds the code), nothing published but Caddy on 80/443,
 # every secret required (no dev default can slip through), restart after a crash or reboot, capped log files.
-# Stand-in scoring only: DEPLOY_ENV=prod makes the app and the worker refuse to start with a live AI flag or key.
+# AI: sim with no key and no caps, or live (AI_SCORING_LIVE=1) only with both caps set here and a real key, which reaches
+# the worker only (SPEC-22 FR-22-01, 02). The caps get no default in prod, so a missing one refuses to start.
 
 x-secrets: &secrets
   POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env.prod}
@@ -32,6 +33,10 @@ x-sims-secrets: &sims-secrets
   BENCH_ERP_WEBHOOK_SECRET: ${BENCH_ERP_WEBHOOK_SECRET:?set it in .env.prod}
   BENCH_ERP_EVENTS_SECRET: ${BENCH_ERP_EVENTS_SECRET:?set it in .env.prod}
 
+x-ai: &ai
+  SCORING_CAP_USD: ${SCORING_CAP_USD:-}
+  SCORING_DAILY_CAP_USD: ${SCORING_DAILY_CAP_USD:-}
+
 x-eraser: &eraser
   ERASER_DB_PASSWORD: ${ERASER_DB_PASSWORD:?set it in .env.prod}
 
@@ -50,7 +55,8 @@ services:
   init:
     volumes: !reset []
     environment:
-      <<: [*secrets, *eraser]
+      <<: [*secrets, *eraser, *ai]
+      OPENROUTER_API_KEY: ""
 
   app:
     <<: *prod
@@ -58,7 +64,8 @@ services:
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --no-access-log --proxy-headers --forwarded-allow-ips=*
     ports: !reset []
     environment:
-      <<: [*secrets, *eraser]
+      <<: [*secrets, *eraser, *ai]
+      OPENROUTER_API_KEY: ""     # the key reaches the worker only
 
   sims:
     <<: *prod
@@ -70,7 +77,8 @@ services:
   worker:
     <<: *prod
     environment:
-      <<: [*secrets, *eraser]
+      <<: [*secrets, *eraser, *ai]
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
 
   caddy:
     image: caddy:2.11.1-alpine
