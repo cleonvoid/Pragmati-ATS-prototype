@@ -99,6 +99,7 @@ def _results_ctx(persona: Persona, hits: list[pool.PoolHit], *, chips: list[dict
         "hits": hits,
         "capped": len(hits) == pool.SEARCH_LIMIT,
         "podless": not persona.pod_id,
+        "theme": ui_theme(persona.tenant_id),  # the fragment has no base.html to set it
         "status_labels": status_labels(persona.tenant_id),
         "view_offer_label": "View placement" if locks else "View offer",
         "chips": chips or [],

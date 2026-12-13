@@ -11,7 +11,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
-from app.config.tenants import PERSONAS, erasure_roles, system_name
+from app.config.tenants import PERSONAS, erasure_roles, system_name, ui_theme
 from app.core import erasure
 from app.db.session import tenant_tx
 from app.web.auth import Persona
@@ -73,7 +73,7 @@ def erase_api(candidate_id: str, persona: Annotated[Persona, Depends(current_per
 def page(request: Request, persona: Persona, cid: str, state: dict, status_code: int = 200) -> HTMLResponse:
     """The whole confirm page, or only its panel for an htmx request (htmx 4 swaps a 409 in too: that is the point)."""
     name = "_erase_panel.html" if "HX-Request" in request.headers else "erase_confirm.html"
-    return templates.TemplateResponse(request, name, {"persona": persona, "personas": PERSONAS, "cid": cid, **state},
+    return templates.TemplateResponse(request, name, {"persona": persona, "personas": PERSONAS, "cid": cid, "theme": ui_theme(persona.tenant_id), **state},
                                       status_code=status_code)
 
 
