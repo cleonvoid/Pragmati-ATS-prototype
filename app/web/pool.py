@@ -9,7 +9,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
-from app.config.tenants import (PERSONAS, TENANTS, erasure_roles, locks_candidate, masking_profile,
+from app.config.tenants import (PERSONAS, TENANTS, erasure_roles, locks_candidate, masking_profile, ui_theme,
                                 withdrawn_banner_days, withdrawn_row_text)
 from app.core import erasure, masking, placements, pool
 from app.core.events import emit
@@ -29,6 +29,11 @@ STATUS_LABELS = {
     "submitted_elsewhere": "Submitted in another pod",
     "in_pool": "In pool",
 }
+
+
+def status_labels(tenant_id: str) -> dict[str, str]:
+    """STATUS_LABELS with the tenant's own word for the pool (Carbon Bank "In pool", Silico "In internal bench (rolling off)")."""
+    return {**STATUS_LABELS, "in_pool": f"In {ui_theme(tenant_id)['terms']['bench'].lower()}"}
 
 
 POOL_SENIORITIES = ("junior", "mid", "senior")
@@ -94,7 +99,8 @@ def _results_ctx(persona: Persona, hits: list[pool.PoolHit], *, chips: list[dict
         "hits": hits,
         "capped": len(hits) == pool.SEARCH_LIMIT,
         "podless": not persona.pod_id,
-        "status_labels": STATUS_LABELS,
+        "theme": ui_theme(persona.tenant_id),  # the fragment has no base.html to set it
+        "status_labels": status_labels(persona.tenant_id),
         "view_offer_label": "View placement" if locks else "View offer",
         "chips": chips or [],
         "oob_chips": oob_chips,
@@ -238,7 +244,7 @@ def profile_page(request: Request, candidate_id: str, persona: Annotated[Persona
     return templates.TemplateResponse(
         request, "candidate.html",
         {"persona": persona, "personas": PERSONAS, "p": found, "offer": offer, "journey": journey, "tab": tab,
-         "multi_pod": len(TENANTS[persona.tenant_id]["pods"]) > 1, "status_labels": STATUS_LABELS,
+         "multi_pod": len(TENANTS[persona.tenant_id]["pods"]) > 1, "status_labels": status_labels(persona.tenant_id),
          "collision_age": placements.age_phrase(found.collision_age_days) if found.collision_age_days is not None else None,
          # row 14: the button only for an erasing role, and never on a client system's own record (always refused)
          "can_erase": persona.role in erasure_roles(persona.tenant_id)

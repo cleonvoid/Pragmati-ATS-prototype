@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Impact · Pragmati ATS{% endblock %}
+{% block title %}Impact · {{ tenant_theme(persona).brand_name }}{% endblock %}
 
 {# One figure: its exact value in data-raw (the tests and proof_07.sh read it), or "no events yet". #}
 {% macro fig(key, value) -%}
@@ -42,7 +42,7 @@
       {% if tile == "import" %}
         <h2>Imports</h2>
         {% if f is none %}<p class="muted">no events yet</p>{% else %}
-          <p>Rows merged into a candidate already in the pool: {{ fig("import.merge_pct", f.merge_pct) }}
+          <p>Rows merged into a candidate already in the {{ theme.terms.bench | lower }}: {{ fig("import.merge_pct", f.merge_pct) }}
              ({{ fig("import.merged", f.merged) }} of {{ fig("import.rows", f.rows) }} rows,
              {{ fig("import.jobs", f.jobs) }} imports).</p>
           <p>{{ fig("import.needs_review", f.needs_review) }} {{ "row needs" if f.needs_review[0] == "1" else "rows need" }} review.</p>

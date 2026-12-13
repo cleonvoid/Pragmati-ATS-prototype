@@ -16,7 +16,7 @@
     </div>
   {% elif state == "erased" %}
     <p class="callout" data-erased data-erasure-id="{{ erasure_id }}">Personal data erased. Erasure id: {{ erasure_id }}</p>
-    <p><a href="/pool">← Pool</a></p>
+    <p><a href="/pool">← {{ theme.terms.bench }}</a></p>
   {% elif state == "refused" %}
     <p class="callout amber" data-erase-refused="{{ code }}">{{ message }} Nothing was changed.</p>
     <p><a href="/candidates/{{ cid }}">← Back to the candidate</a></p>

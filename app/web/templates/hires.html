@@ -8,7 +8,7 @@
     {% for h in hires %}
       {% include "_hire_row.html" %}
     {% else %}
-      <p class="muted">No {{ ui.nav | lower }} yet. <a href="/pool">Open the pool</a> to record one on a candidate's page.</p>
+      <p class="muted">No {{ ui.nav | lower }} yet. <a href="/pool">Open the {{ theme.terms.bench | lower }}</a> to record one on a candidate's page.</p>
     {% endfor %}
   </section>
 {% endblock %}

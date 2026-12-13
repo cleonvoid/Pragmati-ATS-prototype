@@ -128,8 +128,8 @@ scripts/fullapp_mode.sh demo                    # switch back to sim scorer + in
 
 | Suite | Result | Source |
 | --- | --- | --- |
-| Full pytest suite (`full-app`) | **2224 passed, 12 skipped, 0 failed** in 610 s (12 skipped = deferred dashboard tests) | Rerun Dec 13 after row 21 |
-| All 21 proof scripts (`full-app`) | **0 FAIL** across all 21 — PASS lines: `01` (61), `02` (63), `03` (129, includes `02`), `05` (27), `06` (37), `07` (78), `08` (78), `09` (144), `10` (113), `11` (47), `12` (41), `13` (39), `14` (62), `15` (90), `17` (30), `18` (30), `19` (24), `21` (24), `16` (63), `20` (49), `deploy` (44) | Rerun Dec 13 after row 21 (`scripts/run_proofs.sh`) |
+| Full pytest suite (`full-app`) | **2229 passed, 12 skipped, 0 failed** in 630 s (12 skipped = deferred dashboard tests) | Rerun Dec 13 after FIX-11 |
+| All 21 proof scripts (`full-app`) | **0 FAIL** across all 21 — PASS lines: `01` (61), `02` (63), `03` (129, includes `02`), `05` (27), `06` (37), `07` (78), `08` (78), `09` (144), `10` (113), `11` (47), `12` (41), `13` (39), `14` (62), `15` (90), `17` (30), `18` (30), `19` (24), `21` (24), `16` (63), `20` (49), `deploy` (44) | Rerun Dec 13 after FIX-11 (`scripts/run_proofs.sh`) |
 | Frozen `main` (`week3-submission`) | **768 passed** in 124 s; proofs `01`, `03` (includes `02`), `05`, `06`, `07` all PASS | `docs/guide/HOW-TO.md` |
 
 ## Where to read more
