@@ -708,7 +708,7 @@ def score(tx, payload: dict, pick, profile: dict, outbox_id: str | None = None):
                   "citations_flagged": sum(r.citations_flagged for r in results), "flagged_lines": len(flag_lines(text))}
         with tx() as conn:  # 3. store the result → cache insert → settle (ranks 11 → 12 → 13)
             stored = _store_fields(conn, run_id, cid, scorer, fields, False, cost)
-            if cacheable:
+            if stored and cacheable:  # FIX-12: no result row = erased (or finished elsewhere): its quotes are not cached
                 conn.execute(
                     "insert into scoring_cache (tenant_id, cache_key, candidate_id, result, model_code, prompt_version, cost_usd) "
                     "values (nullif(current_setting('app.tenant_id', true), ''), %s, %s, %s, %s, %s, %s) on conflict do nothing",
