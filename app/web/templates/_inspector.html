@@ -3,10 +3,11 @@
 <div class="inspector-body">
   {% if insp.ai %}{% with ai = insp.ai %}{% include "_inspector_ai.html" %}{% endwith %}{% endif %}
   {% if insp.spend %}
-  <div id="inspector-spend" class="inspector-spend prg-tabular" data-spend-ledger data-spent-usd="{{ insp.spend.spent_usd }}" data-reserved-usd="{{ insp.spend.reserved_usd }}" data-cap-usd="{{ insp.spend.cap_usd }}">
+  <div id="inspector-spend" class="inspector-spend prg-tabular" data-spend-ledger data-spent-usd="{{ insp.spend.spent_usd }}" data-reserved-usd="{{ insp.spend.reserved_usd }}" data-cap-usd="{{ insp.spend.cap_usd }}" data-day-usd="{{ insp.spend.day_usd }}" data-day-cap-usd="{{ insp.spend.day_cap_usd }}">
     <div class="inspector-spend-title">Platform AI spend (all clients)</div>
     <div>Spent: <strong>${{ insp.spend.spent_usd }}</strong> / Platform cap ${{ insp.spend.cap_usd }} ({{ insp.spend.pct }}%)</div>
-    <div class="muted">Reserved: ${{ insp.spend.reserved_usd }} · Remaining: ${{ insp.spend.remaining_usd }}</div>
+    <div>Today (ICT): <strong>${{ insp.spend.day_usd }}</strong> / Daily cap ${{ insp.spend.day_cap_usd }}</div>
+    <div class="muted">Reserved: ${{ insp.spend.reserved_usd }} · Remaining today: ${{ insp.spend.day_remaining_usd }} · Remaining in total: ${{ insp.spend.remaining_usd }}</div>
   </div>
   {% endif %}
   <p data-scorer="{{ insp.scorer }}">Scorer: {{ insp.scorer }}</p>

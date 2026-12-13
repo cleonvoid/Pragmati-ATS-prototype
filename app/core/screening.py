@@ -441,8 +441,10 @@ def list_runs(conn, requisition_id: str) -> list[dict]:
 def load_run(conn, requisition_id: str, run_id: str) -> dict | None:
     """A run and its results as the caller may see them (RLS: another pod's or tenant's run is None; an L9 result only
     for hr_exec). Order: scored by band A→D then score, then the rest."""
-    cur = conn.execute("select id::text, criteria, candidates, created_at, finished_at, halted_reason, model_code from screening_runs "
-                       "where id = %s and requisition_id = %s", (run_id, requisition_id))
+    cur = conn.execute("select id::text, criteria, candidates, created_at, finished_at, halted_reason, model_code, "
+                       "to_jsonb(r) ->> 'fallback_at' as fallback_at, "  # jsonb reads: no error below migration 038
+                       "coalesce(jsonb_array_length(to_jsonb(r) -> 'live_failed_cvs'), 0) as fallback_failures "
+                       "from screening_runs r where id = %s and requisition_id = %s", (run_id, requisition_id))
     row = cur.fetchone()
     if row is None:
         return None
@@ -611,7 +613,8 @@ def score(tx, payload: dict, pick, profile: dict, outbox_id: str | None = None):
             # still running: come back when the claim is stale, so a worker that died mid-call isn't lost (FIX-05)
             return outbox.HELD if status and status[0] == "running" else outbox.Done()
         criteria, criteria_sha, halted, model_code, fallback_at = conn.execute(
-            "select criteria, criteria_sha256, halted_reason, model_code, fallback_at from screening_runs where id = %s",
+            "select criteria, criteria_sha256, halted_reason, model_code, to_jsonb(r) ->> 'fallback_at' "
+            "from screening_runs r where id = %s",  # jsonb read: no error on a DB below migration 038 (ceiling)
             (run_id,)).fetchone()
         scorer = pick(model_code, fallback_at is not None)
         if not halted and not ai_switch.is_enabled(conn):  # paused: this CV and every pending one, before mask or cache
