@@ -1,6 +1,6 @@
 # FIX-11: a pod note on an exec_band_L9 candidate shows to a recruiter on the home page
 
-**Status:** todo (failing tests written Dec 13; fix waits for Hoang's OK)
+**Status:** doing (fix built Dec 13, waits for Hoang's OK to commit)
 **Found:** Dec 13, 2026, by the Gemini codebase review (H-1), then reproduced here with two tests. **Breaks:** CLAUDE.md "isolation is enforced in the database"; "hires and notes are pod-private"; the `exec_band_L9` tier hidden from recruiters (row 08).
 **Branch:** `fix/11-exec-tier-notes` from `full-app`. **Model:** opus (RLS, a migration).
 
@@ -12,11 +12,11 @@
 ## Cause
 `pod_notes` has one policy, `tenant_and_pod` (tenant and pod only). The HR exec and the recruiter share pod `cb-ta`, and `home()` reads `pod_notes` with no join to `candidates`. `candidate_sources` already has `tenant_and_candidate_visible`; `pod_notes` never got the same check.
 
-## Fix (proposed, not built)
-- New migration `039_fix11_pod_notes_visibility.sql`: the `pod_notes` policy also requires `exists (select 1 from candidates c where c.id = candidate_id)` (the same predicate as `candidate_sources`). The eraser policy is separate and untouched.
-- Check the other readers of `pod_notes` (`pool.py` profile, `candidates_last_activity()`, the `impact` and erasure code) still see what they need under their own roles.
+## Fix
+- New migration `039_fix11_pod_notes_visibility.sql`: the `pod_notes` policy also requires `candidate_id is null or exists (select 1 from candidates c where c.id = candidate_id)` (the predicate of `candidate_sources`; the null case keeps the seeded demo notes, which have no candidate). The eraser policy is separate and untouched.
+- The other readers of `pod_notes` (profile, `candidates_last_activity()`, erasure) are covered by the full suite below.
 - Same predicate for the other tables the review lists (offers, interviews, their children, submittals): not in this fix. They are proven one by one in B-79 first.
-- Runs only on the test DB (`MIGRATIONS_MAX`) until the proof, per the database rules.
+- `docker-compose.yml` sets `MIGRATIONS_MAX: "038"`, so 039 runs only on the test DB until the fix is proven; deleting that line is the last step before the merge.
 
 ## Tests (`tests/test_fix11_exec_tier_notes.py`), failing before the fix
 - `recruiter_home_does_not_show_the_hr_execs_note_on_an_exec_candidate`: HTTP, as the two personas.
@@ -24,5 +24,5 @@
 
 ## Result
 - Before the fix (Dec 13): 2 failed, 0 passed. The second one: `assert 1 == 0` (the recruiter role reads the note).
-- After: to fill in.
+- After: the two FIX-11 tests pass (2 passed). Full suite (migration + RLS): `2268 passed, 12 skipped` (0 failed).
 - Not changed: the other tables in the review's H-1 (see B-79).

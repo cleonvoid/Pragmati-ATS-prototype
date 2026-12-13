@@ -180,7 +180,7 @@ Dropdown at the top left of every page. Anyone may pick anyone (it is a dev stub
 | Silico · Delivery lead | silico · (no pod) · delivery_lead | full-app | The whole Silico pool, candidate pages read only ("active in N pods"), the blind CV, Overview, Impact, the event console. Erasing a board-imported candidate (row 14, section 3.14) | Every pod action (log contact, note, shortlist, import, requisition, screening, placement): **403 "Pick a pod persona for this."**; any pod's notes, hires, shortlists or requisitions (it sees none) |
 
 Notes:
-- Recruiter and HR exec share one pod (`cb-ta`), so they share notes and import review rows. The hidden candidate is the one thing HR sees and the recruiter does not.
+- Recruiter and HR exec share one pod (`cb-ta`), so they share notes and import review rows, except notes on the hidden candidate (FIX-11: a note is visible only to who can see its candidate). The hidden candidate is the one thing HR sees and the recruiter does not.
 - The persona is a cookie (8 hours). It is shared by ports 8000 and 8001, so the sims know who you are too (on the hosted demo, by both names: 1.6).
 - Approvers use their own database login. That is why they get 403 on pages the others use.
 - The page "Start here" (`/`, called "Overview" on main) shows 2–3 next tasks for your persona with live counts, followed by your RLS-filtered access scope (pod notes and visible candidates).

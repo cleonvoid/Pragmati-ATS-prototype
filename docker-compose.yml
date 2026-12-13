@@ -4,6 +4,7 @@
 name: ats-fullapp
 
 x-app-env: &app-env
+  MIGRATIONS_MAX: "038"  # FIX-11: migration 039 runs only on the test DB until its proof deletes this line
   DB_HOST: db
   DB_NAME: pragmati
   POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres_dev_only}
