@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}{{ view.current.role_title }} (v{{ view.current_version_no }}) · Offers · Pragmati ATS{% endblock %}
+{% block title %}{{ view.current.role_title }} (v{{ view.current_version_no }}) · Offers · {{ tenant_theme(persona).brand_name }}{% endblock %}
 {% block content %}
   <p class="crumbs"><a href="/offers">Offers</a></p>
   <div data-testid="offer-detail" data-offer-id="{{ view.id }}" data-offer-status="{{ view.status }}">

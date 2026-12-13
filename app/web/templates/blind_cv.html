@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Blind CV · Pragmati ATS{% endblock %}
+{% block title %}Blind CV · {{ tenant_theme(persona).brand_name }}{% endblock %}
 {% block content %}
   {# Row 08: what a guest will see. This page gets only mask()'s result and the candidate id, nothing else from the
      record, so no name, contact or raw CV text can reach it. Withheld has no text, so it can only show the message. #}

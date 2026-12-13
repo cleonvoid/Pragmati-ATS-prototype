@@ -1,8 +1,8 @@
 {% extends "base.html" %}
-{% block title %}Withdrawn submittals · Pragmati ATS{% endblock %}
+{% block title %}Withdrawn submittals · {{ tenant_theme(persona).brand_name }}{% endblock %}
 {% block content %}
   <header class="page-head">
-    <p class="crumbs"><a href="/pool">Pool</a></p>
+    <p class="crumbs"><a href="/pool">{{ theme.terms.bench }}</a></p>
     <h1>Withdrawn submittals</h1>
   </header>
   <div data-withdrawn-list>

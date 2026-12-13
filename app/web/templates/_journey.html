@@ -18,7 +18,7 @@
   {% set checked = "done" if s in ("queued", "held", "failed", "sent") else ("stop" if s == "rejected" else "") %}
   {% set sent = "done" if s == "sent" else ("now" if s in ("queued", "held") else ("stop" if s == "failed" else "")) %}
   <ol class="journey" aria-label="Where this {{ j.ui.tab | lower }} is">
-    <li class="done"><b>In the pool</b></li>
+    <li class="done"><b>In the {{ theme.terms.bench | lower }}</b></li>
     <li class="done"><b>{{ j.ui.tab }} recorded</b>Starts {{ j.start_date }}</li>
     <li class="{{ checked }}"><b>Checked</b>{% if s == "rejected" %}Rejected{% elif checked == "done" %}Valid{% else %}Not yet{% endif %}</li>
     <li class="{{ sent }}"><b>Sent to {{ j.system }}</b>{% if s == "held" %}Held{% elif s == "queued" %}Queued{% elif s == "failed" %}Failed{% elif s == "sent" %}Done{% else %}Not yet{% endif %}</li>

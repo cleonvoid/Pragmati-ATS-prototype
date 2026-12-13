@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block content %}
   <header class="page-head">
-    <p><a href="/requisitions">← Requisitions</a></p>
+    <p><a href="/requisitions">← {{ theme.terms.requisitions }}</a></p>
     <h1>{{ r.title }}</h1>
     <p class="status" data-requisition-status="{{ r.status }}">{{ r.status_label }}</p>
     <p class="muted">Headcount {{ r.headcount }}{% if r.branch_code %} · branch {{ r.branch_code }}{% endif %}

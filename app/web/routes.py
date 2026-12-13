@@ -253,16 +253,18 @@ def home(request: Request, persona: Persona = Depends(current_persona)):
             "select count(*) from hires where status = any(%s)", (list(hires.HIRE_IN_PROGRESS),)
         ).fetchone()[0]
     visible_count = len(candidates) + len(restricted)
+    terms = ui_theme(persona.tenant_id)["terms"]  # the tenant's words: Carbon Bank "pool", Silico "internal bench (rolling off)"
+    bench, req, reqs = terms["bench"].lower(), terms["requisition"].lower(), terms["requisitions"].lower()
     if not persona.pod_id:
         tasks = [
-            {"key": "pool", "href": "/pool", "title": "Browse the shared pool",
+            {"key": "pool", "href": "/pool", "title": f"Browse the shared {bench}",
              "detail": f"{visible_count} candidates visible across pods (read-only)."},
             {"key": "impact", "href": "/impact", "title": "Review recruiting impact",
              "detail": "Check live pipeline metrics and zero-PII event verification."},
         ]
     elif locks_candidate(persona.tenant_id):
         tasks = [
-            {"key": "pool", "href": "/pool", "title": "Search the shared pool",
+            {"key": "pool", "href": "/pool", "title": f"Search the shared {bench}",
              "detail": f"{visible_count} engineers visible; check availability and pod activity."},
             {"key": "shortlists", "href": "/shortlists", "title": "Share a blind shortlist",
              "detail": f"{shortlists_n} shortlist(s) in your pod; create a 1-click guest review link."},
@@ -273,13 +275,13 @@ def home(request: Request, persona: Persona = Depends(current_persona)):
         tasks = [
             {"key": "imports", "href": "/imports", "title": "Import a board export",
              "detail": f"{imports_n} import job(s) so far; upload ITviec, TopDev, or LinkedIn files."},
-            {"key": "pool", "href": "/pool", "title": "Review the pool and shortlist candidates",
+            {"key": "pool", "href": "/pool", "title": f"Review the {bench} and shortlist candidates",
              "detail": f"{visible_count} candidates visible; check status and take the next step."},
         ]
         if persona.role == "hr_exec":
             tasks.append({
-                "key": "requisitions", "href": "/requisitions", "title": "Manage requisitions and AI screening",
-                "detail": f"{open_reqs} open requisition(s); flip the AI switch or erase unhired candidates.",
+                "key": "requisitions", "href": "/requisitions", "title": f"Manage {reqs} and AI screening",
+                "detail": f"{open_reqs} open {req}(s); flip the AI switch or erase unhired candidates.",
             })
         else:
             tasks.append({
