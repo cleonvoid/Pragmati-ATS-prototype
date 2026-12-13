@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # PROOF-06: real calls against the running stack for row 06 (show a pod its withdrawn submittals), for the PLAN-06 PROOF log.
-# Run on the host after `docker compose up --build -d`:   scripts/proof_06.sh
+# Run on the host after `scripts/fullapp_up.sh`:   scripts/proof_06.sh
 #
 # It RESETS the demo database before and after (`app.seed --reset`), like proof_01/03/05: every live check that writes runs
 # between two resets. Do not run it while someone is using the demo data. It leaves the stack freshly seeded.
@@ -12,6 +12,8 @@
 # templates in the log, the personal-data scan). AC-06-04 to 07, 11 to 13 are pytest ACs.
 set -uo pipefail
 cd "$(dirname "$0")/.."
+source scripts/fullapp_env.sh  # the ats-fullapp project, explicitly; refuses if main's stack runs
+source scripts/require_proof_env.sh  # refuses unless the stack runs AI_SCORING=standin and DEMO_INSPECTOR=0
 
 BASE=http://localhost:8000; J=$(mktemp -d); trap 'rm -rf "$J"' EXIT; FAILS=0; PASSES=0
 check() { if [ "$2" == "$3" ]; then echo "  PASS  $1 (= $3)"; PASSES=$((PASSES+1)); else echo "  FAIL  $1: expected $2, got $3"; FAILS=$((FAILS+1)); fi; }
@@ -110,9 +112,10 @@ scan_page() { # scan_page <label> <expected: clean|names>  (the page text on std
   echo "  $1: $out"
   if [ "$2" == clean ]; then check "$1 holds no personal data" 0 "$st"; else check "$1 does show the name, and the scan sees it (the control)" 1 "$st"; fi
 }
-curl -s -b "$J/pb" "$BASE/pool" | scan_page "Pod B's /pool (the banner: a count only)" clean
-curl -s -b "$J/pb" "$BASE/pool/withdrawn" | scan_page "Pod B's /pool/withdrawn (it names the engineer: its job)" names
-curl -s -b "$J/pc" "$BASE/pool/withdrawn" | scan_page "Pod C's /pool/withdrawn" clean
+# Not "curl | scan_page": the last part of a pipeline runs in a subshell, so its PASSES/FAILS were lost (34 counted of 37; B-29).
+scan_page "Pod B's /pool (the banner: a count only)" clean < <(curl -s -b "$J/pb" "$BASE/pool")
+scan_page "Pod B's /pool/withdrawn (it names the engineer: its job)" names < <(curl -s -b "$J/pb" "$BASE/pool/withdrawn")
+scan_page "Pod C's /pool/withdrawn" clean < <(curl -s -b "$J/pc" "$BASE/pool/withdrawn")
 
 echo "== Reset the demo database"
 reset

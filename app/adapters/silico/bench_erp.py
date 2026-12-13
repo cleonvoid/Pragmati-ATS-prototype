@@ -43,6 +43,9 @@ class NoHcmDirectory:
     def check_hire(self, national_id: str | None, branch_code: str | None, hire_ref: str) -> HireCheck:
         return HireCheck(True)
 
+    def check_branch(self, branch_code: str | None) -> HireCheck:
+        return HireCheck(True)
+
 
 class BenchErpEvents:
     """HiringEventsPort for Silico: a confirmed placement, as a signed webhook to the Bench ERP.

@@ -1,0 +1,123 @@
+{% extends "guest_base.html" %}
+{% block content %}
+  {# mask()'s result only: a guest never sees raw CV text, a name or a contact. Withheld has no text to show. #}
+  <div class="guest-grid">
+  <section class="card">
+    <div class="card-head card-head-id">
+      <div>
+        <div class="card-title">Candidate{% if number %} {{ number }}{% endif %} <span class="muted">(name masked)</span></div>
+        <div class="mono-note">Name, email, phone and employers: [masked]</div>
+      </div>
+      {% if masked %}<span class="cv-ingest-badge prg-tabular">{{ "{:,}".format(result.text | length) }} chars</span>{% endif %}
+    </div>
+  {% if masked %}
+    <div class="cv" data-mask="masked">{{ result.text }}</div>
+  {% else %}
+    <p data-mask="withheld">This CV couldn't be masked safely, so it isn't shown. Nothing was shared.</p>
+  {% endif %}
+  </section>
+  <section class="card">
+    <div class="card-title">Reviewer decision</div>
+  <form id="guest-decision-form" method="post" action="/v1/shortlists/{{ shortlist_ref }}/approve" class="guest-decision">
+    <input type="hidden" name="item_id" value="{{ item_ref }}">
+    <fieldset>
+      <legend>Your decision</legend>
+      <label><input type="radio" name="decision" value="approve" required> Approve</label>
+      <label><input type="radio" name="decision" value="reject"> Reject</label>
+    </fieldset>
+    <label>Reason
+      <select name="reason" required>
+        {% for decision, codes in reasons | dictsort %}
+          <optgroup label="{{ decision | capitalize }}">
+            {% for code in codes | sort %}<option value="{{ code }}">{{ code | replace('_', ' ') }}</option>{% endfor %}
+          </optgroup>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Comment (optional, at most 500 characters)
+      <textarea name="comment" maxlength="500" rows="3"></textarea>
+    </label>
+    <button type="submit" class="btn primary">Send</button>
+  </form>
+  </section>
+  </div>
+  <div class="guest-action-bar" data-guest-action-bar>
+    <span class="muted">Reviewer scope: <strong>Candidate{% if number %} {{ number }}{% endif %} (guest link)</strong> · read-only, masked</span>
+    <span class="guest-action-buttons">
+      <a href="/guest" class="btn">All candidates</a>
+      <a href="#guest-decision-form" class="btn primary">Approve / Reject</a>
+    </span>
+  </div>
+
+  {% if interviews %}
+    <section data-testid="guest-interviews">
+      <h2>Interview scheduling</h2>
+      <form method="get" action="/guest/items/{{ item_ref }}">
+        <label>Your timezone
+          <select name="tz">
+            {% for z in timezones %}
+              <option value="{{ z }}" {% if tz == z %}selected{% endif %}>{{ z }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <button type="submit">Update timezone</button>
+      </form>
+
+      {% for iv in interviews %}
+        <div data-guest-interview-id="{{ iv.id }}" data-status="{{ iv.status }}">
+          <h3>{{ iv.title }} <span class="muted">· {{ iv.status | replace('_', ' ') }}</span></h3>
+          {% if iv.slots %}
+            <ul>
+              {% for slot in iv.slots %}
+                <li data-slot-id="{{ slot.id }}" data-slot-status="{{ slot.status }}">
+                  <strong>{{ slot.display }}</strong> · {{ slot.status | replace('_', ' ') }}
+                  {% if slot.status == "offered" and iv.status not in ("scheduled", "completed", "cancelled") %}
+                    <form method="post" action="/guest/items/{{ item_ref }}/slots/{{ slot.id }}/pick" class="inline">
+                      <input type="hidden" name="tz" value="{{ tz }}">
+                      <button type="submit">Pick this slot</button>
+                    </form>
+                  {% endif %}
+                </li>
+              {% endfor %}
+            </ul>
+          {% endif %}
+
+          {% if iv.status == "scheduled" %}
+            <form method="post" action="/guest/items/{{ item_ref }}/reschedule">
+              <input type="hidden" name="tz" value="{{ tz }}">
+              <button type="submit">Request reschedule</button>
+            </form>
+          {% endif %}
+
+          {% if iv.feedback %}
+            <p>Submitted feedback:</p>
+            <ul>
+              {% for fb in iv.feedback %}
+                <li>{{ fb.recommendation_label }} ({{ fb.recommendation }}) · Role fit {{ fb.role_fit }}/5, Problem solving {{ fb.problem_solving }}/5, Communication {{ fb.communication }}/5</li>
+              {% endfor %}
+            </ul>
+          {% endif %}
+
+          <form method="post" action="/guest/items/{{ item_ref }}/feedback" class="guest-feedback">
+            <input type="hidden" name="tz" value="{{ tz }}">
+            <h4>Client interview feedback</h4>
+            <label>Role / technical fit (1–5) <input type="number" name="role_fit" min="1" max="5" required></label>
+            <label>Problem solving (1–5) <input type="number" name="problem_solving" min="1" max="5" required></label>
+            <label>Communication (1–5) <input type="number" name="communication" min="1" max="5" required></label>
+            <label>Recommendation
+              <select name="recommendation" required>
+                {% for code, label in recommendations.items() %}
+                  <option value="{{ code }}">{{ label }}</option>
+                {% endfor %}
+              </select>
+            </label>
+            <label>Comment (optional, at most 500 characters; visible to your recruiting pod only)
+              <textarea name="comment" maxlength="500" rows="3"></textarea>
+            </label>
+            <button type="submit">Submit feedback</button>
+          </form>
+        </div>
+      {% endfor %}
+    </section>
+  {% endif %}
+{% endblock %}

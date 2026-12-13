@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Job Board Simulators · Pragmati</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 960px; margin: 2rem auto; padding: 0 1rem; color: #1f2937; }
+    table { width: 100%; border-collapse: collapse; margin: 1rem 0; }
+    th, td { border: 1px solid #d1d5db; padding: 0.45rem 0.6rem; text-align: left; font-size: 0.9rem; }
+    th { background: #f3f4f6; }
+    .live { color: #065f46; font-weight: 600; }
+    .removed { color: #6b7280; }
+    .faults { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.75rem; margin: 1rem 0; }
+    .card { border: 1px solid #d1d5db; border-radius: 6px; padding: 0.75rem; }
+    code { background: #f3f4f6; padding: 0.1rem 0.3rem; border-radius: 3px; }
+  </style>
+</head>
+<body>
+  <p><a href="/">← Simulators</a></p>
+  <h1>Job Board Simulators</h1>
+  <p>Simulated outbound boards (ITviec, TopDev, LinkedIn, Careers). Test data only.</p>
+
+  <h2>Postings ({{ postings | length }})</h2>
+  {% if postings %}
+  <table data-sim-postings>
+    <thead>
+      <tr><th>Channel</th><th>Account</th><th>Title</th><th>Source tag</th><th>Status</th><th>Posted</th><th>Sample export</th></tr>
+    </thead>
+    <tbody>
+      {% for p in postings %}
+      <tr data-sim-channel="{{ p.channel }}" data-sim-status="{{ p.status }}">
+        <td>{{ p.channel }}</td>
+        <td>{{ p.account_id }}</td>
+        <td>{{ p.title }} (×{{ p.headcount }}{% if p.branch_code %}, {{ p.branch_code }}{% endif %})</td>
+        <td><code>{{ p.source_tag }}</code></td>
+        <td class="{{ p.status }}">{{ p.status }}{% if p.removed_at %} ({{ p.removed_at }}){% endif %}</td>
+        <td>{{ p.posted_at }}</td>
+        <td>{% if p.can_export %}<a href="/sim/boards/{{ p.channel }}/jobs/{{ p.id }}/sample-export">Download sample</a>{% else %}–{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p>No board postings yet.</p>
+  {% endif %}
+
+  <h2>Fault injection</h2>
+  <div class="faults">
+    {% for f in faults %}
+    <div class="card">
+      <strong>{{ f.channel }}</strong> · remaining: {{ f.fail_next }} (HTTP {{ f.status_code }})
+      <form method="post" action="/sim/boards/{{ f.channel }}/fail-next" style="margin-top:0.5rem;">
+        <label>Next <input type="number" name="count" min="0" max="10" value="3" style="width:3.5rem;"></label>
+        <select name="status_code">
+          <option value="503">503</option>
+          <option value="500">500</option>
+          <option value="429">429</option>
+          <option value="400">400</option>
+        </select>
+        <button type="submit">Set</button>
+      </form>
+    </div>
+    {% endfor %}
+  </div>
+</body>
+</html>

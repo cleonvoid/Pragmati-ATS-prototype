@@ -2,7 +2,7 @@
 
 Run from the host, so the logs of the running services are checked against the people in the demo database:
 
-    docker compose logs --no-color app worker | docker compose exec -T app python tests/scan_logs.py
+    docker compose -p ats-fullapp logs --no-color app worker | docker compose -p ats-fullapp exec -T app python tests/scan_logs.py
 
 It reads the log text from stdin and looks for every name, email, phone (all forms) and national ID that is in the database
 right now (the same list `pii_scan` uses for events). It prints only how many values it found, never the values, so a
@@ -19,6 +19,8 @@ import psycopg  # noqa: E402
 
 import pii_scan  # noqa: E402
 
+KEY_PREFIX = "sk-or-"  # OpenRouter API keys start with it (row 15, SPEC-15 Security)
+
 
 def main() -> int:
     logs = sys.stdin.read()
@@ -30,8 +32,10 @@ def main() -> int:
     with psycopg.connect(dsn, autocommit=True) as conn:
         pii = pii_scan.current_pii(conn)
     found = sorted(value for value in pii if value in logs)
-    print(f"scan_logs: {len(logs.splitlines())} log lines, {len(pii)} personal values checked, {len(found)} found")
-    return 1 if found else 0
+    keys = logs.count(KEY_PREFIX)  # row 15: an OpenRouter key must never reach a log
+    print(f"scan_logs: {len(logs.splitlines())} log lines, {len(pii)} personal values checked, {len(found)} found, "
+          f"{keys} API key prefixes ({KEY_PREFIX!r}) found")
+    return 1 if found or keys else 0
 
 
 if __name__ == "__main__":

@@ -49,21 +49,19 @@ def fields(national_id, branch_code="CB-HN-01", start_date=START):
 
 def confirm(hire_id, national_id, **kw):
     """hires.confirm as the web layer calls it: the tenant's own adapters, in one transaction that commits."""
-    from app.adapters.auto_approve import AutoApprove
-    from app.adapters.carbon_bank import PeopleCoreDirectory
+    from app.adapters.carbon_bank import MatrixApproval, PeopleCoreDirectory
     from app.core import hires
 
     with core() as conn:
-        return hires.confirm(conn, hire_id, fields(national_id, **kw), PeopleCoreDirectory(), AutoApprove())
+        return hires.confirm(conn, hire_id, fields(national_id, **kw), PeopleCoreDirectory())
 
 
 def record_offer(candidate_id, national_id, **kw):
-    from app.adapters.auto_approve import AutoApprove
-    from app.adapters.carbon_bank import PeopleCoreDirectory
+    from app.adapters.carbon_bank import MatrixApproval, PeopleCoreDirectory
     from app.core import hires
 
     with core() as conn:
-        return hires.record_offer(conn, candidate_id, fields(national_id, **kw), PeopleCoreDirectory(), AutoApprove())
+        return hires.record_offer(conn, candidate_id, fields(national_id, **kw), PeopleCoreDirectory())
 
 
 def an_accepted_hire(conn, candidate_id, national_id=None, branch_code="CB-HN-01") -> str:
@@ -292,23 +290,6 @@ def test_confirm_unknown_or_invisible_hire_is_not_found(unlocked, admin_conn):
     hid = an_accepted_hire(admin_conn, l9)
     with pytest.raises(HireNotFound):
         confirm(hid, new_cccd())
-
-
-def test_confirm_needs_the_approval_port_to_say_yes(unlocked, admin_conn):
-    """The core step "confirm to offer after the approval says yes": a no leaves the hire untouched."""
-    from app.adapters.carbon_bank import PeopleCoreDirectory
-    from app.core import hires
-
-    class Never:
-        def is_approved(self, tenant_id, subject_id):
-            return False
-
-    hid = seeded_hire_id(admin_conn, "valid")
-    before = hire(admin_conn, hid)
-    with pytest.raises(hires.HireConflict):
-        with core() as conn:
-            hires.confirm(conn, hid, fields(new_cccd()), PeopleCoreDirectory(), Never())
-    assert hire(admin_conn, hid) == before
 
 
 # AC-02-20, 22, 23: record_offer and the one-open-hire rule ----------------------------------------

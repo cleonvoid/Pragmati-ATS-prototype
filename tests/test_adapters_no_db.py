@@ -42,7 +42,14 @@ def find_db_use(folder: Path) -> list[tuple[str, int, str]]:
 def test_adapters_outbound_ones_exist():
     """Row 02 builds the first outbound adapters, row 03 Silico's; an empty scan would prove nothing."""
     names = {p.name for p in outbound_modules(ADAPTERS)}
-    assert {"peoplecore.py", "auto_approve.py", "bench_erp.py"} <= names
+    assert {"peoplecore.py", "approval.py", "bench_erp.py"} <= names
+
+
+
+def test_adapters_scoring_ones_exist():
+    """Row 15 (FR-15-06): the scoring adapters are outbound too, so the scan below covers them; it must find them."""
+    names = {p.relative_to(ADAPTERS).as_posix() for p in outbound_modules(ADAPTERS)}
+    assert {"scoring/standin.py", "scoring/openrouter.py"} <= names, "app/adapters/scoring/ arrives with C-15-003, 005"
 
 
 def test_adapters_outbound_never_touch_the_database():

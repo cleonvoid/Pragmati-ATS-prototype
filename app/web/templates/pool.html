@@ -1,30 +1,34 @@
 {% extends "base.html" %}
-{% block title %}Pool · Pragmati ATS{% endblock %}
+{% block title %}{{ tenant_theme(persona).terms.bench }} · {{ tenant_theme(persona).brand_name }}{% endblock %}
 {% block content %}
-  <h1>Pool</h1>
+  {% set theme = tenant_theme(persona) %}
+  <header class="page-head">
+    <h1>{{ theme.terms.bench }}</h1>
+    <p class="muted" data-page-hint>One search covers every pod in your organisation. Check each candidate's stage and take the next step.</p>
+  </header>
   {# Row 06: plain server-rendered markup, no hx-*: it is read once, when the page loads. #}
   {% if withdrawn_count %}
     <p class="callout amber" data-withdrawn-banner data-count="{{ withdrawn_count }}">{{ withdrawn_count }} of your pod's submittals were withdrawn in the last {{ withdrawn_days }} days → <a href="/pool/withdrawn">view</a></p>
   {% endif %}
-  <p class="muted">One search covers every pod in your organisation. Leave a box empty to ignore it.</p>
   {# htmx 4: the form fires the request, so hx-get / hx-target sit on the form itself (no inheritance). #}
-  <form id="pool-search" class="search-bar" hx-get="/pool/results" hx-target="#pool-results" hx-trigger="submit">
-    <label class="grow">Skill <input name="skill" placeholder="Go"></label>
+  <form id="pool-search" class="search-bar" method="get" action="/pool" hx-get="/pool/results" hx-target="#pool-results" hx-trigger="submit">
+    <label class="grow">Skill <input name="skill" placeholder="Go" value="{{ filters.skill if filters else '' }}"></label>
     <label>Seniority
       <select name="seniority">
         <option value="">Any</option>
-        {% for level in ("junior", "mid", "senior") %}<option value="{{ level }}">{{ level | capitalize }}</option>{% endfor %}
+        {% for level in ("junior", "mid", "senior") %}<option value="{{ level }}"{% if filters and filters.seniority == level %} selected{% endif %}>{{ level | capitalize }}</option>{% endfor %}
       </select>
     </label>
     <label>Availability
       <select name="availability">
         <option value="">Any</option>
-        <option value="available">Available</option>
-        <option value="assigned">Assigned</option>
+        <option value="available"{% if filters and filters.availability == "available" %} selected{% endif %}>Available</option>
+        <option value="assigned"{% if filters and filters.availability == "assigned" %} selected{% endif %}>Assigned</option>
       </select>
     </label>
     <label class="grow">Name contains <input name="q"></label>
     <button type="submit" class="primary">Search</button>
   </form>
-  <div id="pool-results" aria-live="polite"><p class="muted">Search to see candidates.</p></div>
+  {% set oob = false %}{% include "_pool_chips.html" %}
+  <div id="pool-results" aria-live="polite" hx-get="{{ initial_results_url or '/pool/results?initial=1' }}" hx-trigger="load"><p class="muted">Loading candidates…</p></div>
 {% endblock %}

@@ -22,3 +22,7 @@ class HcmDirectoryPort(Protocol):
     Raises DirectoryUnavailable if the system can't be reached."""
 
     def check_hire(self, national_id: str | None, branch_code: str | None, hire_ref: str) -> HireCheck: ...
+
+    def check_branch(self, branch_code: str | None) -> HireCheck:
+        """Is this branch one the client's HR system knows? (row 10, a requisition's branch). Raises DirectoryUnavailable."""
+        ...

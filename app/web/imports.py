@@ -12,24 +12,28 @@ shown only to the pod that uploaded it. Pod ids never reach a template.
 """
 
 import uuid
+from pathlib import Path
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse
 
+from app import settings
 from app.adapters.inbound import boards
-from app.core import imports
+from app.core import imports, postings
 from app.core.identity import phone_unrecognised
 from app.core.events import emit
 from app.core.locks import lock_for_update
 from app.db.session import tenant_tx
 from app.web.auth import Persona
+from app.web.inspector import inspector_on
 from app.web.routes import current_persona, templates
 
 router = APIRouter(tags=["import pages"])
 
 BOARDS = ("itviec", "topdev", "linkedin")
+TRICKY_CSV = Path(__file__).resolve().parents[2] / "fixtures" / "demo" / "tricky_cvs.csv"  # SPEC-16 FR-16-13
 FIELD_CHARS = 200  # a raw field longer than this is cut when shown (a CV is pages long)
 
 JOB_SELECT = """
@@ -54,12 +58,16 @@ def load_jobs(conn, job_id=None, limit=10) -> list[dict]:
     return jobs
 
 
-def panel_response(request: Request, job: dict | None = None, error: str | None = None, status_code: int = 200):
+def panel_response(request: Request, job: dict | None = None, error: str | None = None,
+                   postings_list: list[dict] | None = None, *, postings: list[dict] | None = None,
+                   status_code: int = 200):
     """The upload panel: the form (with a key that is new on every render), a message, and the job just queued.
     The form's reply replaces the whole panel, which is how the key is renewed after every upload."""
     return templates.TemplateResponse(
         request, "_import_panel.html",
-        {"key": str(uuid.uuid4()), "boards": BOARDS, "job": job, "error": error}, status_code=status_code,
+        {"key": str(uuid.uuid4()), "boards": BOARDS, "job": job, "error": error,
+         "postings": postings if postings is not None else (postings_list or [])},
+        status_code=status_code,
     )
 
 
@@ -76,11 +84,28 @@ def fragment_404(what: str) -> HTMLResponse:
 def imports_page(request: Request, persona: Annotated[Persona, Depends(current_persona)]):
     with tenant_tx(persona) as conn:
         jobs = load_jobs(conn)
+        pod_postings = postings.list_for_pod(conn)
     return templates.TemplateResponse(
         request, "imports.html",
         {"persona": persona, "personas": _personas(), "key": str(uuid.uuid4()), "boards": BOARDS, "job": None,
-         "error": None, "jobs": jobs},
+         "error": None, "jobs": jobs, "postings": pod_postings, "tricky": settings.demo_inspector()},
     )
+
+
+@router.post(
+    "/imports/sample/tricky",
+    response_class=HTMLResponse,
+    status_code=202,
+    dependencies=[Depends(inspector_on)],
+    summary="Load sample: tricky CVs (DEMO_INSPECTOR=1 only): the same import as an upload of fixtures/demo/tricky_cvs.csv",
+    responses={202: {"description": "The upload panel with the queued job"}, 404: {"description": "DEMO_INSPECTOR is off"}},
+)
+def load_tricky_sample(request: Request, persona: Annotated[Persona, Depends(current_persona)]):
+    with tenant_tx(persona) as conn:  # a fresh key every click: a new job, which merges into the first one's candidates
+        job = imports.create_job(conn, "topdev", TRICKY_CSV.name, TRICKY_CSV.read_bytes(), str(uuid.uuid4()),
+                                 ui_trigger="load_sample")
+        shown = load_jobs(conn, job_id=job.id)[0]
+    return panel_response(request, job=shown, status_code=202)
 
 
 def _personas():
@@ -94,10 +119,13 @@ def _personas():
 REVIEW_STATUSES = ("needs_review", "discarded", "fix_queued", "imported_after_edit")
 ROW_SELECT = """
     select r.id::text, r.row_no, r.status, r.reason, r.raw, r.edited, r.candidate_id::text, r.fix_outcome,
-           j.board, j.uploaded_by_pod
+           j.board, j.uploaded_by_pod,
+           r.candidate_id is not null and not exists (select 1 from candidates c where c.id = r.candidate_id) as hidden
       from import_rows r join import_jobs j on j.id = r.job_id
 """
-ROW_KEYS = ("id", "row_no", "status", "reason", "raw", "edited", "candidate_id", "fix_outcome", "board", "uploaded_by_pod")
+# hidden: the row went to a candidate this viewer's RLS hides (an HR exec's fix merged into exec_band_L9): shown as held.
+ROW_KEYS = ("id", "row_no", "status", "reason", "raw", "edited", "candidate_id", "fix_outcome", "board", "uploaded_by_pod",
+            "hidden")
 FIELD_MAX, SKILLS_MAX = 200, 500  # characters, per field of the Edit and import form (FR-05-11)
 PHONE_NOT_RECOGNISED = "Phone not recognised: check the number"  # never followed by the value (FIX-03)
 # The 409 note when a fix can't be queued, by the row's status now (SPEC-05 API contract).
@@ -135,7 +163,9 @@ def _shown(fields: dict | None) -> list[tuple[str, str]]:
 
 def review_view(row: dict, typed: dict | None = None) -> dict:
     """What _review_row.html shows. `typed`: the form as just submitted (a 422 re-shows it, filled in)."""
-    view = {k: row[k] for k in ("id", "row_no", "status", "reason", "candidate_id", "fix_outcome")}
+    view = {k: row[k] for k in ("id", "row_no", "status", "reason", "candidate_id", "fix_outcome", "hidden")}
+    if row["hidden"]:
+        return view  # rendered as a held row: nothing else of it is shown
     view["fields"] = _shown(row["raw"])
     view["editable"] = can_edit(row)
     view["form"], view["edited_fields"] = [], []
@@ -181,9 +211,13 @@ def import_job_page(request: Request, job_id: UUID, persona: Annotated[Persona, 
                 (str(job_id), list(REVIEW_STATUSES)),
             )]
             # "Fixed later": from the pod-private status table, so a row held for HR is counted without being shown.
+            # A fix merged into a candidate this viewer can't see counts as held, as its row shows (B-30).
             imported, held, total = conn.execute(
-                "select count(*) filter (where status = 'imported_after_edit'), count(*) filter (where status = 'held_for_hr'),"
-                " count(*) from import_row_status where job_id = %s",
+                "select count(*) filter (where s.status = 'imported_after_edit' and not coalesce(h.hidden, false)),"
+                " count(*) filter (where s.status = 'held_for_hr' or coalesce(h.hidden, false)), count(*)"
+                " from import_row_status s left join lateral (select r.candidate_id is not null and not exists"
+                " (select 1 from candidates c where c.id = r.candidate_id) as hidden from import_rows r where r.id = s.row_id) h"
+                " on true where s.job_id = %s",
                 (str(job_id),),
             ).fetchone()
             fixed = {"imported": imported, "held": held} if total else None
@@ -339,4 +373,6 @@ def fix_row_status(request: Request, job_id: UUID, row_id: UUID, persona: Annota
         return fix_status_response(request, job_id, row_id, found[0])
     if row is None:
         return fragment_404("This row is not available.")
+    if row["hidden"]:  # merged into a candidate this viewer can't see: the same answer as a held row (B-30)
+        return fix_status_response(request, job_id, row_id, "held_for_hr")
     return review_response(request, job_id, row)

@@ -1,0 +1,16 @@
+{# Band C / D / insufficient_evidence HITL justification box (row 19, SPEC-19 FR-19-06).
+   Never echoes the submitted reason.
+   Context:
+     band_info — dict with keys: run_id, band, is_409, problem #}
+<section class="callout amber" data-needs-band-justification{% if band_info.is_409 %} data-code="band_justification_required"{% endif %}>
+  <p>
+    Latest AI screening rated this candidate
+    <strong>{% if band_info.band == "C" %}Band C — Low Alignment — Hold{% elif band_info.band == "D" %}Band D — Manual Review Required{% else %}Manual Review Required (insufficient evidence){% endif %}</strong>.
+    Advancing requires a human justification (20–500 characters, private to your pod).
+  </p>
+  {% if band_info.problem %}<p class="error" data-band-error>{{ band_info.problem }}</p>{% endif %}
+  {% if band_info.run_id %}<input type="hidden" name="run_id" value="{{ band_info.run_id }}">{% endif %}
+  <label>Justification for advancing (20–500 characters, never logged in events)
+    <textarea name="band_reason" rows="2" maxlength="500" placeholder="Explain why this candidate should advance despite low alignment"></textarea>
+  </label>
+</section>

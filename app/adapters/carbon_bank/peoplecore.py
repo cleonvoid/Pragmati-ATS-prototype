@@ -65,6 +65,20 @@ class PeopleCoreDirectory:
             return HireCheck(False, "national_id_duplicate_hcm")
         return HireCheck(True)
 
+    def check_branch(self, branch_code: str | None) -> HireCheck:
+        """A requisition's branch (row 10): the same directory read, with no national ID to check."""
+        branch_code = (branch_code or "").strip()
+        if not branch_code:
+            return HireCheck(False, "branch_code_missing")
+        try:
+            with http_client() as client:
+                response = client.post("/api/directory/check", json={"branch_code": branch_code})
+        except httpx.HTTPError:
+            raise DirectoryUnavailable("PeopleCore did not answer") from None
+        if response.status_code != 200:
+            raise DirectoryUnavailable(f"PeopleCore answered {response.status_code}")
+        return HireCheck(True) if response.json()["branch_known"] else HireCheck(False, "branch_code_unknown")
+
 
 class PeopleCoreHandoff:
     """HiringEventsPort for Carbon Bank: send an accepted hire to PeopleCore. Held while payroll is locked."""

@@ -1,0 +1,5 @@
+# Secrets never go into the image (Dockerfile: COPY . .): the containers get them from Compose at run time.
+.env
+.env.live
+.env.prod
+.live_spend.json

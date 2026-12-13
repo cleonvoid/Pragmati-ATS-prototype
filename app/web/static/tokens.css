@@ -1,0 +1,186 @@
+/* Pragmati Design System Tokens (PRG-DS-2026-v2.0 §6.1).
+   Vendored local .woff2 fonts only (zero CDN calls; offline / Citrix VDI safe). */
+
+/* ---------- Vendored local fonts (OFL licences in /static/fonts/) ---------- */
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/static/fonts/inter-vietnamese-400.woff2") format("woff2"),
+       url("/static/fonts/inter-latin-400.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("/static/fonts/inter-vietnamese-500.woff2") format("woff2"),
+       url("/static/fonts/inter-latin-500.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("/static/fonts/inter-vietnamese-600.woff2") format("woff2"),
+       url("/static/fonts/inter-latin-600.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("/static/fonts/inter-vietnamese-700.woff2") format("woff2"),
+       url("/static/fonts/inter-latin-700.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Be Vietnam Pro";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/static/fonts/be-vietnam-pro-vietnamese-400.woff2") format("woff2"),
+       url("/static/fonts/be-vietnam-pro-latin-400.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Be Vietnam Pro";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("/static/fonts/be-vietnam-pro-vietnamese-500.woff2") format("woff2"),
+       url("/static/fonts/be-vietnam-pro-latin-500.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Be Vietnam Pro";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("/static/fonts/be-vietnam-pro-vietnamese-600.woff2") format("woff2"),
+       url("/static/fonts/be-vietnam-pro-latin-600.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Be Vietnam Pro";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("/static/fonts/be-vietnam-pro-vietnamese-700.woff2") format("woff2"),
+       url("/static/fonts/be-vietnam-pro-latin-700.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/static/fonts/jetbrains-mono-vietnamese-400.woff2") format("woff2"),
+       url("/static/fonts/jetbrains-mono-latin-400.woff2") format("woff2");
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("/static/fonts/jetbrains-mono-latin-500.woff2") format("woff2");
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("/static/fonts/jetbrains-mono-latin-600.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("/static/fonts/plus-jakarta-sans-vietnamese-600.woff2") format("woff2"),
+       url("/static/fonts/plus-jakarta-sans-latin-600.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("/static/fonts/plus-jakarta-sans-vietnamese-700.woff2") format("woff2"),
+       url("/static/fonts/plus-jakarta-sans-latin-700.woff2") format("woff2");
+}
+
+/* ---------- Core Design Tokens (PRG-DS-2026-v2.0 §6.1) ---------- */
+:root {
+  /* Brand (Deep Teal) */
+  --prg-brand: #0F766E;
+  --prg-brand-hover: #0D9488;
+  --prg-brand-active: #115E59;
+  --prg-brand-soft: #F0FDFA;
+  --prg-brand-border: #99F6E4;
+
+  /* Neutrals (Blue-Slate) */
+  --prg-bg: #F8FAFC;
+  --prg-surface: #FFFFFF;
+  --prg-surface-muted: #F1F5F9;
+  --prg-border: #E2E8F0;
+  --prg-border-strong: #CBD5E1;
+  --prg-text-primary: #0F172A;
+  --prg-text-secondary: #334155;
+  --prg-text-muted: #64748B;
+
+  /* AI Reasoning Accent (Slate-Indigo — zero gradients, zero sparkles) */
+  --prg-ai-accent: #4338CA;
+  --prg-ai-bg: #EEF2FF;
+  --prg-ai-border: #C7D2FE;
+
+  /* Locked AI Screening Bands (NEVER overridden by white-label themes) */
+  --prg-band-a-bg: #ECFDF5;
+  --prg-band-a-text: #047857;
+  --prg-band-a-border: #A7F3D0;
+  --prg-band-b-bg: #FFFBEB;
+  --prg-band-b-text: #B45309;
+  --prg-band-b-border: #FDE68A;
+  --prg-band-c-bg: #F1F5F9;
+  --prg-band-c-text: #334155;
+  --prg-band-c-border: #CBD5E1;
+  --prg-band-d-bg: #FEF2F2;
+  --prg-band-d-text: #B91C1C;
+  --prg-band-d-border: #FECACA;
+
+  /* Info & Lock Semantics */
+  --prg-info-bg: #EFF6FF;
+  --prg-info-text: #1D4ED8;
+  --prg-info-border: #BFDBFE;
+  --prg-lock-bg: #FEF2F2;
+  --prg-lock-text: #991B1B;
+  --prg-lock-border: #FCA5A5;
+
+  /* Typography */
+  --prg-font-sans: "Inter", "Be Vietnam Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --prg-font-display: "Inter", "Be Vietnam Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --prg-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Radii & Motion (flat VDI-safe elevation; zero backdrop-filter blur) */
+  --prg-radius-sm: 4px;
+  --prg-radius-md: 6px;
+  --prg-radius-lg: 8px;
+  --prg-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --prg-shadow-md: 0 2px 6px rgba(15, 23, 42, 0.08);
+  --prg-motion: 120ms ease-out;
+
+  /* Density defaults (Pragmati compact workbench) */
+  --prg-row-h: 38px;
+  --prg-ctrl-h: 32px;
+  --prg-gutter: 16px;
+  --prg-rail-w: 220px;
+  --prg-rail-collapsed-w: 56px;
+  --prg-topbar-h: 48px;
+}
+
+.prg-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.prg-focus-ring:focus-visible {
+  outline: 2px solid var(--prg-brand);
+  outline-offset: 2px;
+}

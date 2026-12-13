@@ -9,7 +9,8 @@ The rules, in this order (CLAUDE.md Rules: Dedupe):
   2. find every candidate whose normalized email OR phone matches the row's, on the candidate itself or on ANY
      source it ever had (so an old email still finds the person after the email changed). Never match on a name.
   3. a match the uploader couldn't see (exec_band_L9)  -> needs_review  restricted_match. Nothing else is written.
-     This comes before step 4, so the reason never hints that two records exist.
+     This comes before step 4, so the reason never hints that two records exist. Also for an uploader who can see
+     it, when the row matches it and someone else: the review row is listed to the whole pod (B-35).
   4. two or more candidates                        -> needs_review  matches_two_candidates (never auto-merged)
   5. no match: no name -> needs_review missing_name; otherwise create the candidate
   6. one match: merge into it
@@ -35,7 +36,7 @@ from dataclasses import dataclass
 import psycopg
 from psycopg.types.json import Jsonb
 
-from app.core import placements
+from app.core import hires, placements
 from app.core.locks import lock_for_update
 from app.core.identity import normalize_email, normalize_phone
 
@@ -51,6 +52,8 @@ class ImportJob:
     id: str
     board: str
     uploaded_by_role: str
+    uploaded_by_pod: str | None = None
+    source_tag: str | None = None
 
 
 @dataclass(frozen=True)
@@ -58,6 +61,12 @@ class RowResult:
     status: str  # imported (a new candidate) | merged | needs_review
     reason: str | None  # a code, only for needs_review
     candidate_id: str | None
+
+
+def sees_restricted(role: str) -> bool:
+    """Whether this role may see a candidate who isn't standard tier (exec_band_L9). This mirrors the candidates policy;
+    import_row, a fix's event and the event console all ask here."""
+    return role == "hr_exec"
 
 
 def import_row(conn: psycopg.Connection, job: ImportJob, row: dict, fix_of: str | None = None) -> RowResult:
@@ -72,8 +81,11 @@ def import_row(conn: psycopg.Connection, job: ImportJob, row: dict, fix_of: str 
 
     matches = _find_matches(conn, email_norm, phone_norm)
 
-    # The uploader may only be told about people they could see. This mirrors the candidates policy.
-    if job.uploaded_by_role != "hr_exec" and any(tier != "standard" for _, tier in matches):
+    # The uploader may only be told about people they could see. This mirrors the candidates policy. A row matching a
+    # restricted candidate and someone else is restricted_match for anyone: its review row (contacts, reason) is listed
+    # to the whole uploading pod, which may hold roles that can't see that candidate (B-35).
+    restricted = any(tier != "standard" for _, tier in matches)
+    if restricted and (not sees_restricted(job.uploaded_by_role) or len(matches) >= 2):
         return _review(conn, job, row, "restricted_match", fix_of)
     if len(matches) >= 2:
         return _review(conn, job, row, "matches_two_candidates", fix_of)
@@ -85,7 +97,8 @@ def import_row(conn: psycopg.Connection, job: ImportJob, row: dict, fix_of: str 
         status = IMPORTED
     else:
         candidate_id = matches[0][0]
-        _merge(conn, candidate_id, row, name, email_norm, phone_norm)
+        if not _merge(conn, candidate_id, row, name, email_norm, phone_norm):
+            return import_row(conn, job, row, fix_of)  # erased while we waited (row 14): match again, now without it
         status = MERGED
 
     _add_source(conn, job, candidate_id, row, email_norm, phone_norm)
@@ -131,11 +144,13 @@ def _create(conn, row, name, email_norm, phone_norm) -> str:
     return str(created[0])
 
 
-def _merge(conn, candidate_id, row, name, email_norm, phone_norm) -> None:
+def _merge(conn, candidate_id, row, name, email_norm, phone_norm) -> bool:
     """Overwrite with what the row has. Contacts only when they are new to this person. Consent is not in the update.
     The candidate's row is locked first through locks.lock_for_update (CLAUDE.md: an UPDATE on candidates or hires only
-    after it), so a merge and a placement or Log contact on the same person queue up instead of interleaving."""
-    lock_for_update(conn, candidate_id)
+    after it), so a merge and a placement or Log contact on the same person queue up instead of interleaving.
+    False, with nothing written, if the candidate is gone once the lock is ours (erased meanwhile: RLS hides it)."""
+    if lock_for_update(conn, candidate_id) is None:
+        return False
     known_emails, known_phones = _known_contacts(conn, candidate_id)
     new_email = email_norm is not None and email_norm not in known_emails
     new_phone = phone_norm is not None and phone_norm not in known_phones
@@ -162,6 +177,7 @@ def _merge(conn, candidate_id, row, name, email_norm, phone_norm) -> None:
             "new_phone": new_phone, "phone": row["phone"], "phone_norm": phone_norm,
         },
     )
+    return True
 
 
 def _known_contacts(conn, candidate_id) -> tuple[set[str], set[str]]:
@@ -178,12 +194,26 @@ def _known_contacts(conn, candidate_id) -> tuple[set[str], set[str]]:
 
 
 def _add_source(conn, job, candidate_id, row, email_norm, phone_norm) -> None:
+    raw_tag = row.get("source_tag") or job.source_tag
+    tag = None
+    posting_id = None
+    if raw_tag and job.uploaded_by_pod:
+        # Scope lookup to the uploading pod; drop the tag completely if no posting in this pod matches
+        # so another pod's requisition prefix never lands on this pod's candidate_sources row.
+        found = conn.execute(
+            "select id::text from job_postings where source_tag = %s and pod_id = %s",
+            (raw_tag, job.uploaded_by_pod),
+        ).fetchone()
+        if found is not None:
+            tag, posting_id = raw_tag, found[0]
     conn.execute(
         """
-        insert into candidate_sources (tenant_id, candidate_id, board, external_ref, email, phone, email_norm, phone_norm)
-        values (nullif(current_setting('app.tenant_id', true), ''), %s, %s, %s, %s, %s, %s, %s)
+        insert into candidate_sources
+            (tenant_id, candidate_id, board, external_ref, email, phone, email_norm, phone_norm, source_tag, posting_id)
+        values (nullif(current_setting('app.tenant_id', true), ''), %s, %s, %s, %s, %s, %s, %s, %s, %s)
         """,
-        (candidate_id, job.board, row["external_ref"], row["email"] or None, row["phone"] or None, email_norm, phone_norm),
+        (candidate_id, job.board, row["external_ref"], row["email"] or None, row["phone"] or None,
+         email_norm, phone_norm, tag, posting_id),
     )
 
 
@@ -212,6 +242,31 @@ def _review(conn, job, row, reason, fix_of=None) -> RowResult:
 # ---------------------------------------------------------------------------------------------
 
 SEARCH_LIMIT = 100  # a prototype pool is under 100 per tenant; the cap only stops an empty search from growing forever
+_HIRE_IN_PROGRESS = hires.HIRE_IN_PROGRESS
+
+
+def _pipeline_status(has_sent_hire: bool, has_in_progress_hire: bool, availability: str | None,
+                     has_shortlist: bool, active_in_my_pod: bool, *, placement_locks_candidate: bool,
+                     podless: bool, active_in_other_pods: int = 0) -> str:
+    """Single highest stage for this candidate in the caller's pod (SPEC-17 FR-17-02, SPEC-18 FR-18-08).
+
+    When `placement_locks_candidate` is True, a past `sent` hire does not outlive a roll-off: live placement comes from
+    `availability == 'placed'`, so a rolled-off candidate returns to `in_pool` (Q2)."""
+    if podless:
+        return "placed" if availability == "placed" else "in_pool"
+    if not placement_locks_candidate and has_sent_hire:
+        return "hired"
+    if has_in_progress_hire:
+        return "offer_in_progress"
+    if availability == "placed":
+        return "placed"
+    if has_shortlist:
+        return "shortlisted"
+    if active_in_my_pod:
+        return "submitted"
+    if active_in_other_pods:
+        return "submitted_elsewhere"
+    return "in_pool"
 
 
 @dataclass(frozen=True)
@@ -228,10 +283,13 @@ class PoolHit:
     active_in_other_pods: int
     contacted_by_my_pod: bool  # a submittal of this pod with contacted_at in the last 7 days (any status)
     contacted_by_other_pod: bool  # the same for any other pod: one flag however many pods
+    pipeline_status: str = "in_pool"
+    primary_shortlist_id: str | None = None
+    restricted: bool = False
 
 
 def search(conn: psycopg.Connection, my_pod_id: str, skill: str = "", seniority: str = "",
-           availability: str = "", q: str = "") -> list[PoolHit]:
+           availability: str = "", q: str = "", *, placement_locks_candidate: bool = False) -> list[PoolHit]:
     """Candidates matching every filter that is not empty, across the WHOLE tenant: there is no pod filter on
     purpose. Row-level security supplies the tenant and hides exec_band_L9 from a recruiter. `skill` must equal one
     skill (so "Go" does not find "Django"), in any case; `q` is a part of the name, in any case.
@@ -244,7 +302,13 @@ def search(conn: psycopg.Connection, my_pod_id: str, skill: str = "", seniority:
                coalesce(bool_or(s.status = 'active' and s.pod_id = %(pod)s), false) as active_in_my_pod,
                count(distinct s.pod_id) filter (where s.status = 'active' and s.pod_id <> %(pod)s) as active_in_other_pods,
                coalesce(bool_or(s.pod_id = %(pod)s and s.contacted_at > now() - interval '7 days'), false) as contacted_by_my_pod,
-               coalesce(bool_or(s.pod_id <> %(pod)s and s.contacted_at > now() - interval '7 days'), false) as contacted_by_other_pod
+               coalesce(bool_or(s.pod_id <> %(pod)s and s.contacted_at > now() - interval '7 days'), false) as contacted_by_other_pod,
+               c.confidentiality_tier <> 'standard' as restricted,
+               exists (select 1 from hires h where h.candidate_id = c.id and h.status = 'sent') as has_sent_hire,
+               exists (select 1 from hires h where h.candidate_id = c.id and h.status = any(%(in_prog)s)) as has_in_progress_hire,
+               (select si.shortlist_id::text from shortlist_items si join shortlists sl on sl.id = si.shortlist_id
+                 where si.candidate_id = c.id and si.removed_at is null
+                 order by sl.updated_at desc, si.added_at desc limit 1) as primary_shortlist_id
           from candidates c
           left join submittals s on s.candidate_id = c.id
          where (%(skill)s = '' or exists (select 1 from unnest(c.skills) k where lower(k) = lower(%(skill)s)))
@@ -256,9 +320,18 @@ def search(conn: psycopg.Connection, my_pod_id: str, skill: str = "", seniority:
          limit %(limit)s
         """,
         {"pod": my_pod_id, "skill": skill.strip(), "seniority": seniority.strip(), "availability": availability.strip(),
-         "q": q.strip(), "limit": SEARCH_LIMIT},
+         "q": q.strip(), "limit": SEARCH_LIMIT, "in_prog": list(_HIRE_IN_PROGRESS)},
     ).fetchall()
-    return [PoolHit(str(r[0]), *r[1:]) for r in rows]
+    podless = not my_pod_id
+    out = []
+    for r in rows:
+        base, restricted, has_sent, has_in_prog, primary_sl = r[:10], r[10], r[11], r[12], r[13]
+        stage = _pipeline_status(has_sent, has_in_prog, base[4], primary_sl is not None, base[6],
+                                 placement_locks_candidate=placement_locks_candidate, podless=podless,
+                                 active_in_other_pods=base[7])
+        out.append(PoolHit(str(base[0]), *base[1:], pipeline_status=stage, primary_shortlist_id=primary_sl,
+                           restricted=bool(restricted)))
+    return out
 
 
 # ---------------------------------------------------------------------------------------------
@@ -289,9 +362,15 @@ class Profile:
     my_submittal_withdrawn: bool  # this pod's submittal was withdrawn (by another pod's placement)
     sources: list[dict]  # board, seen_at, email, phone: as each board gave them, oldest first
     notes: list[dict]  # this pod's notes only (RLS), newest first: body, created_at
+    pipeline_status: str = "in_pool"
+    primary_shortlist_id: str | None = None
+    restricted: bool = False
+    collision_age_days: int | None = None
+    needs_acknowledgement: bool = False
 
 
-def get_profile(conn: psycopg.Connection, candidate_id: str, my_pod_id: str) -> Profile | None:
+def get_profile(conn: psycopg.Connection, candidate_id: str, my_pod_id: str, *,
+                placement_locks_candidate: bool = False) -> Profile | None:
     """The profile, or None when the viewer can't see this candidate (missing, another tenant's, or exec_band_L9 for a
     recruiter: RLS answers all three the same way). Notes come back through the pod policy, so another pod's are not here."""
     row = conn.execute(
@@ -308,18 +387,34 @@ def get_profile(conn: psycopg.Connection, candidate_id: str, my_pod_id: str) -> 
                exists (select 1 from submittals s where s.candidate_id = c.id and s.pod_id <> %(pod)s
                           and s.contacted_at > now() - interval '7 days'),
                exists (select 1 from submittals s where s.candidate_id = c.id and s.status = 'placed' and s.pod_id = %(pod)s),
-               exists (select 1 from submittals s where s.candidate_id = c.id and s.status = 'withdrawn' and s.pod_id = %(pod)s)
+               exists (select 1 from submittals s where s.candidate_id = c.id and s.status = 'withdrawn' and s.pod_id = %(pod)s),
+               c.confidentiality_tier <> 'standard',
+               exists (select 1 from hires h where h.candidate_id = c.id and h.status = 'sent'),
+               exists (select 1 from hires h where h.candidate_id = c.id and h.status = any(%(in_prog)s)),
+               (select si.shortlist_id::text from shortlist_items si join shortlists sl on sl.id = si.shortlist_id
+                 where si.candidate_id = c.id and si.removed_at is null
+                 order by sl.updated_at desc, si.added_at desc limit 1)
           from candidates c
          where c.id = %(id)s
         """,
-        {"id": candidate_id, "pod": my_pod_id},
+        {"id": candidate_id, "pod": my_pod_id, "in_prog": list(_HIRE_IN_PROGRESS)},
     ).fetchone()
     if row is None:
         return None
+    base, restricted, has_sent, has_in_prog, primary_sl = row[:17], row[17], row[18], row[19], row[20]
+    stage = _pipeline_status(has_sent, has_in_prog, base[6], primary_sl is not None, base[11],
+                             placement_locks_candidate=placement_locks_candidate, podless=not my_pod_id,
+                             active_in_other_pods=base[12])
+    if my_pod_id and not placements.is_placed(base[6]):
+        _other_pods, collision_age_days, needs_ack = placements.collision_info(conn, candidate_id)
+    else:
+        collision_age_days, needs_ack = None, False
     sources = [
-        {"board": board, "seen_at": seen_at, "email": email, "phone": phone}
-        for board, seen_at, email, phone in conn.execute(
-            "select board, to_char(seen_at at time zone 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD'), email, phone"
+        {"board": board, "seen_at": seen_at, "email": email, "phone": phone,
+         "source_tag": source_tag, "posting_id": posting_id}
+        for board, seen_at, email, phone, source_tag, posting_id in conn.execute(
+            "select board, to_char(seen_at at time zone 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD'), email, phone,"
+            "       source_tag, posting_id::text"
             "  from candidate_sources where candidate_id = %s order by candidate_sources.seen_at, id",
             (candidate_id,),
         )
@@ -332,7 +427,9 @@ def get_profile(conn: psycopg.Connection, candidate_id: str, my_pod_id: str) -> 
             (candidate_id,),
         )
     ]
-    return Profile(str(row[0]), *row[1:], sources, notes)
+    return Profile(str(base[0]), *base[1:], sources, notes, pipeline_status=stage, primary_shortlist_id=primary_sl,
+                   restricted=bool(restricted), collision_age_days=collision_age_days,
+                   needs_acknowledgement=needs_ack)
 
 
 def add_note(conn: psycopg.Connection, candidate_id: str, body: str) -> bool:
@@ -360,7 +457,8 @@ CONTACT_MISSING = "missing"
 CONTACT_BLOCKED = "blocked"
 
 
-def log_contact(conn: psycopg.Connection, candidate_id: str) -> str:
+def log_contact(conn: psycopg.Connection, candidate_id: str, *, acknowledge: str | None = None,
+                reason: str | None = None) -> str:
     """Record that the viewer's pod contacted this person: set contacted_at = now() on the pod's active submittal, creating
     one if there isn't one (SPEC FR-01-08). Returns CONTACT_LOGGED, or CONTACT_MISSING when the viewer can't see the
     candidate (RLS: a hidden one is the same as a missing one).
@@ -368,13 +466,18 @@ def log_contact(conn: psycopg.Connection, candidate_id: str) -> str:
     Row 03 (FR-03-07): the candidate's row is locked first (locks.lock_for_update, the one lock order), and a `placed` candidate
     is refused: CONTACT_BLOCKED, no submittal, a `submittal_collision_blocked` event. Because a placement holds the same
     lock, a submit and a placement at the same moment can't leave an active submittal beside a placed one. Data-driven:
-    a tenant whose candidates are never `placed` is never blocked."""
+    a tenant whose candidates are never `placed` is never blocked.
+
+    Row 18 (FR-18-02): after the placed check and still under the candidate lock, `placements.soft_lock` checks for an
+    active submittal in another pod and raises `NeedsAcknowledgement` unless skipped or validly acknowledged."""
     candidate = lock_for_update(conn, candidate_id)
     if candidate is None:
         return CONTACT_MISSING
     if placements.is_placed(candidate.availability):
         placements.block(conn, candidate_id, "log_contact_button")
         return CONTACT_BLOCKED
+    placements.soft_lock(conn, candidate_id, "log_contact", acknowledge=acknowledge, reason=reason,
+                         ui_trigger="log_contact_button")
     row = conn.execute(
         """
         insert into submittals (tenant_id, candidate_id, pod_id, status, contacted_at)

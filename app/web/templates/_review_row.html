@@ -1,7 +1,10 @@
 {# A row that needs a human (row 01), or a fixed one (row 05). Discard keeps it for audit; Edit and import sends the
    edited fields to the worker. Both replace this row with the answer (outerHTML; htmx 4: the hx-* sit on the element
    that fires). Needs: row (review_view in app/web/imports.py), job_id, note, error. A 422 re-shows the form filled in,
-   open, with the error naming the field (never its value). #}
+   open, with the error naming the field (never its value).
+   row.hidden: a fix the HR exec merged into a candidate this viewer can't see (exec_band_L9) shows exactly as a row held
+   for HR review: the same markup, nothing typed, no link (audit, Dec 7, B-30). #}
+{% if row.hidden %}{% include "_held_row.html" %}{% else %}
 <div class="review-row">
   <strong>Row {{ row.row_no }}</strong> · <code>{{ row.reason }}</code> · {{ row.status }}
   <dl class="fields">
@@ -37,3 +40,4 @@
     <p class="muted">Discarded. The row is kept for audit.</p>
   {% endif %}
 </div>
+{% endif %}

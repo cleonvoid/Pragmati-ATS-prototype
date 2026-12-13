@@ -184,7 +184,8 @@ def test_offer_form_ids_never_reach_the_access_log(unlocked, client, admin_conn,
 
 
 def test_offer_form_is_on_the_profile_for_carbon_bank(unlocked, client, admin_conn):
-    """FR-02-07: the Record accepted offer section shows on a Carbon Bank profile (branches from `branches`).
+    """FR-02-07, amended by FIX-10 (Hoang, Dec 12): a Carbon Bank profile points to the offer flow instead of the direct
+    Record accepted offer form (its offers need approval). The route itself stays (KL-F10-01, B-61).
     Silico's profile had no form in row 02; SPEC-03 FR-03-05 gives it "Record placement (client confirmed)", tested in
     test_placement_lock.py::test_elsewhere_placements_nav_and_form_for_silico."""
     cand = str(admin_conn.execute(
@@ -192,7 +193,8 @@ def test_offer_form_is_on_the_profile_for_carbon_bank(unlocked, client, admin_co
         "and not exists (select 1 from hires h where h.candidate_id = c.id) limit 1").fetchone()[0])
     login(client, "cb_recruiter")
     page = client.get(f"/candidates/{cand}").text
-    assert "Record accepted offer" in page and f'action="/candidates/{cand}/hires"' in page and "CB-HN-01" in page
+    assert "data-hire-via-offer" in page and f'action="/candidates/{cand}/hires"' not in page
+    assert f'href="/offers?candidate_id={cand}"' in page
 
 
 def test_offer_form_from_htmx_redirects_with_a_header_not_a_303(unlocked, client, admin_conn):

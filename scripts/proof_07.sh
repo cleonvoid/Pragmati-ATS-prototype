@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # PROOF-07: real calls against the running stack for row 07 (the impact panel, GET /impact), for the PLAN-07 PROOF log.
-# Run on the host after `docker compose up --build -d`:   scripts/proof_07.sh
+# Run on the host after `scripts/fullapp_up.sh`:   scripts/proof_07.sh
 #
 # It RESETS the demo database before and after (`app.seed --reset`), like proof_01/03/05/06: every live check that writes
 # runs between two resets. Do not run it while someone is using the demo data. It leaves the stack freshly seeded, so
@@ -13,6 +13,8 @@
 # 09 (and no new migration), 12 (the access log and page scans), 13, 14, 15 (demo_activity.sh and the showcase cases).
 set -uo pipefail
 cd "$(dirname "$0")/.."
+source scripts/fullapp_env.sh  # the ats-fullapp project, explicitly; refuses if main's stack runs
+source scripts/require_proof_env.sh  # refuses unless the stack runs AI_SCORING=standin and DEMO_INSPECTOR=0
 
 BASE=http://localhost:8000
 SIM=http://localhost:8001/sim/peoplecore
@@ -96,7 +98,7 @@ for who in cb hr; do
   check "$who: no figure shows a 0 on an empty tile" "none none none" "$(raw $who import.merge_pct) $(raw $who handoff.held) $(raw $who pii.found)"
 done
 page pa
-check "pa: tiles from config" "import rolloff pii" "$(tiles pa | sed 's/:[a-z]*//g')"
+check "pa: tiles from config" "import rolloff pitch pii" "$(tiles pa | sed 's/:[a-z]*//g')"
 check "pa: header N and oldest = SQL" "$(header_n silico) $(header_oldest silico)" "$(raw pa header.events_n) $(raw pa header.oldest)"
 check "pa: the header says where the figures come from" 1 "$(main_has pa 'On the demo database these come from scripted or demo activity, not real usage.')"
 
@@ -170,7 +172,10 @@ echo "== 6. Read-only (AC-07-09)"
 BEFORE=$(counts)
 for who in cb hr pa pb pc; do page $who; done
 check "events, outbox, hires, candidates unchanged by five page loads" "$BEFORE" "$(counts)"
-check "no migration added or changed on this branch" "" "$(git diff --name-only main -- db/migrations; git status --porcelain -- db/migrations)"
+# Row 07's own merge (cf26769, "Merge feat/07-impact-panel") against its first parent: what row 07 itself added. Later rows
+# add migrations of their own (row 09: 012), so diffing against main would fail on any of their branches.
+ROW07_MERGE=cf26769
+check "row 07's merge commit added no migration" "" "$(git diff --name-only "$ROW07_MERGE^1" "$ROW07_MERGE" -- db/migrations)"
 
 echo "== 7. No personal data in logs or pages (AC-07-12)"
 EMAIL=$(sql "select email from candidates where tenant_id = 'carbon_bank' and email is not null order by email limit 1")
@@ -193,7 +198,7 @@ scripts/demo_activity.sh > "$J/demo1" 2>&1; st=$?
 check "first run: exit 0" 0 "$st"
 for who in cb hr; do page $who; check "$who: every tile has a figure" "import:filled handoff:filled pii:filled" "$(tiles $who)"; done
 page pa
-check "pa: roll-off and PII tiles have figures; import says no events yet (no Silico board export exists)" "import:empty rolloff:filled pii:filled" "$(tiles pa)"
+check "pa: roll-off and PII tiles have figures; import and pitch say no events yet" "import:empty rolloff:filled pitch:empty pii:filled" "$(tiles pa)"
 check "pa: the import tile's note says why" 1 "$(main_has pa 'No Silico board import in this data \(the fixtures are Carbon Bank board exports\)\.')"
 check "pa: roll-off → searchable and webhook each n = 1" "1 1" "$(raw pa rolloff.searchable_n) $(raw pa rolloff.webhook_n)"
 check "pii found 0 for cb and pa" "0 0" "$(page cb; raw cb pii.found) $(page pa; raw pa pii.found)"

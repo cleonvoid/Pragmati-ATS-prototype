@@ -11,7 +11,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Request, UploadFile
 
 from app.config.tenants import TENANTS
-from app.core import imports
+from app.core import imports, postings
 from app.db.session import tenant_tx
 from app.web import imports as imports_pages
 from app.web.auth import Persona
@@ -42,6 +42,7 @@ def import_candidates(
     persona: Annotated[Persona, Depends(current_persona)],
     board: Annotated[str, Form()] = "",  # checked below, so a bad board is a 422 only after the 401 and 400 checks
     file: Annotated[UploadFile | None, File()] = None,
+    source_tag: Annotated[str, Form()] = "",
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ):
     from_htmx = "HX-Request" in request.headers
@@ -56,6 +57,9 @@ def import_candidates(
         return refuse(400, "Idempotency-Key header is required (1 to 100 characters)")
     if board not in BOARDS:
         return refuse(422, "board must be itviec, topdev or linkedin")
+    cleaned_tag = source_tag.strip().lower() or None
+    if cleaned_tag is not None and not postings.source_tag_ok(cleaned_tag):
+        return refuse(422, "source_tag must be 3 to 48 lowercase letters, digits, - or _ with no 8+ digit runs")
     data = file.file.read(MAX_BYTES + 1) if file is not None else b""
     if not data:
         return refuse(422, "the file is empty" if file is not None else "choose a file to upload")
@@ -67,13 +71,15 @@ def import_candidates(
             job = imports.create_job(
                 conn, board, file.filename or "upload", data, idempotency_key,
                 ui_trigger="import_form" if from_htmx else "import_api",
+                source_tag=cleaned_tag,
             )
             shown = imports_pages.load_jobs(conn, job_id=job.id)[0] if from_htmx else None
+            pod_postings = postings.list_for_pod(conn) if from_htmx else []
     except imports.KeyConflict:
         return refuse(409, "this Idempotency-Key was already used for a different file")
 
     if from_htmx:
-        return imports_pages.panel_response(request, job=shown, status_code=202)
+        return imports_pages.panel_response(request, job=shown, postings=pod_postings, status_code=202)
     return {"job_id": job.id, "status": job.status, "status_url": f"/v1/imports/{job.id}"}
 
 

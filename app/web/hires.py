@@ -181,7 +181,7 @@ def hire_confirm(
         with tenant_tx(persona) as conn:  # an exception below rolls this back: the hire stays as it was
             result = hires.confirm(
                 conn, hid, fields,
-                tenant_config.adapter(persona.tenant_id, "hcm_directory"), tenant_config.adapter(persona.tenant_id, "approval"),
+                tenant_config.adapter(persona.tenant_id, "hcm_directory"),
                 locks_candidate=tenant_config.locks_candidate(persona.tenant_id),
             )
     except hires.HireNotFound:
@@ -271,6 +271,9 @@ def offer_context(conn, persona: Persona, candidate_id: str, typed: dict | None 
         "blocked": blocked,
         "ui": tenant_config.hire_ui(persona.tenant_id),
         "placed": availability is not None and availability[0] == "placed",
+        # FIX-10: offers need approval here (the tenant's ApprovalPort has offer steps), so the hire comes from an approved
+        # offer and the page shows no direct form. shortcut: the POST route still accepts it (KL-F10-01); B-61 refuses it.
+        "via_offer": bool(tenant_config.adapter(persona.tenant_id, "approval").offer_steps(True)),
     }
 
 
@@ -333,7 +336,7 @@ def record_offer(
         with tenant_tx(persona) as conn:  # an exception below rolls this back: nothing is created
             result = hires.record_offer(
                 conn, cid, hires.HireFields(national_id, branch_code, day),
-                tenant_config.adapter(persona.tenant_id, "hcm_directory"), tenant_config.adapter(persona.tenant_id, "approval"),
+                tenant_config.adapter(persona.tenant_id, "hcm_directory"),
                 locks_candidate=tenant_config.locks_candidate(persona.tenant_id),
             )
     except hires.HireNotFound:

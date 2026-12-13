@@ -39,3 +39,8 @@
 | AC | Pass / fail | Evidence |
 | --- | --- | --- |
 | AC-NN-01 | | |
+
+## Done check
+<!-- Status can move to Done only when every box is ticked. -->
+- [ ] PROOF approved by the human.
+- [ ] `docs/guide/HOW-TO.md` updated for this row: section added or edited, new steps walked over HTTP, steps not walked marked UNVERIFIED, known issue added to the recording runbook box if the row adds one.

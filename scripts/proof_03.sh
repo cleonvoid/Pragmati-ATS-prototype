@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # PROOF-03: real calls against the running stack (app + sims + worker + db), for the PLAN-03 PROOF log.
-# Run on the host after `docker compose up --build -d`:   scripts/proof_03.sh
+# Run on the host after `scripts/fullapp_up.sh`:   scripts/proof_03.sh
 #
 # It RESETS the demo database before and after (`app.seed --reset`), as PLAN-01 "Verification plan" decided on Dec 4 and
 # PLAN-03 repeats (the Silico reset is parked, so `--reset-hires` is not enough): every live check that writes runs
@@ -17,6 +17,8 @@
 #   5. the personal-data scans (events, outbox, simulator log; the container logs; the simulator page and a console)
 set -uo pipefail
 cd "$(dirname "$0")/.."
+source scripts/fullapp_env.sh  # the ats-fullapp project, explicitly; refuses if main's stack runs
+source scripts/require_proof_env.sh  # refuses unless the stack runs AI_SCORING=standin and DEMO_INSPECTOR=0
 
 BASE=http://localhost:8000
 ERP=http://localhost:8001/sim/bench-erp
@@ -367,10 +369,11 @@ scan_page() { # scan_page <label> <expected: clean|names>  (the page text on std
   echo "  $1: $out"
   if [ "$2" == clean ]; then check "$1 holds no personal data" 0 "$st"; else check "$1 does show names, and the scan sees them (the control)" 1 "$st"; fi
 }
-curl -s -b "$J/a" "$ERP" | scan_page "the ERP simulator page" clean
-curl -s -b "$J/b" "$BASE/events/recent?all=1" | scan_page "Pod B's event console" clean
-curl -s -b "$J/a" "$BASE/events/recent?all=1" | scan_page "Pod A's event console" clean
-curl -s -b "$J/a" "$BASE/hires" | scan_page "Pod A's Placements page" names
+# Not "curl | scan_page": the last part of a pipeline runs in a subshell, so a FAIL there never reached FAILS (B-29).
+scan_page "the ERP simulator page" clean < <(curl -s -b "$J/a" "$ERP")
+scan_page "Pod B's event console" clean < <(curl -s -b "$J/b" "$BASE/events/recent?all=1")
+scan_page "Pod A's event console" clean < <(curl -s -b "$J/a" "$BASE/events/recent?all=1")
+scan_page "Pod A's Placements page" names < <(curl -s -b "$J/a" "$BASE/hires")
 
 echo "== 11. reset after: the stack is left freshly seeded"
 reset

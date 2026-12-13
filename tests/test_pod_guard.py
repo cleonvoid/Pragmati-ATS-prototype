@@ -5,6 +5,7 @@ as '' on that connection, and a policy comparing `pod_id = current_setting('app.
 Pod-private notes are the "notes don't leak" demo, so this hole matters.
 """
 
+import psycopg
 import pytest
 from psycopg import errors
 
@@ -34,7 +35,191 @@ POD_TABLES = {
         "insert into import_row_status (row_id, tenant_id, pod_id, job_id, status) "
         "select id, %s, %s, job_id, 'fix_queued' from r",
     ),
+    # row 09 (012): all four tables are pod-private. Parents (valid Silico Pod A rows) are made in the same statement.
+    "shortlists": ("pod_id", "insert into shortlists (tenant_id, pod_id, title) values (%s, %s, 't')"),
+    "shortlist_items": (
+        "pod_id",
+        "with s as (insert into shortlists (tenant_id, pod_id, title) values ('silico', 'pod-a', 't') returning id) "
+        "insert into shortlist_items (tenant_id, pod_id, shortlist_id, candidate_id, position) "
+        "select %s, %s, s.id, c.id, 1 from s, (select id from candidates where tenant_id = 'silico' limit 1) c",
+    ),
+    "guest_links": (
+        "pod_id",
+        "with s as (insert into shortlists (tenant_id, pod_id, title) values ('silico', 'pod-a', 't') returning id) "
+        "insert into guest_links (tenant_id, pod_id, shortlist_id, token_sha256, reviewer_label, created_at, expires_at) "
+        "select %s, %s, s.id, sha256(gen_random_uuid()::text::bytea), 'r', now(), now() + interval '72 hours' from s",
+    ),
+    "shortlist_decisions": (
+        "pod_id",
+        "with s as (insert into shortlists (tenant_id, pod_id, title) values ('silico', 'pod-a', 't') returning id), "
+        "     i as (insert into shortlist_items (tenant_id, pod_id, shortlist_id, candidate_id, position) "
+        "           select 'silico', 'pod-a', s.id, c.id, 1 from s, (select id from candidates where tenant_id = 'silico' limit 1) c "
+        "           returning id), "
+        "     l as (insert into guest_links (tenant_id, pod_id, shortlist_id, token_sha256, reviewer_label, created_at, expires_at) "
+        "           select 'silico', 'pod-a', s.id, sha256(gen_random_uuid()::text::bytea), 'r', now(), now() + interval '72 hours' from s "
+        "           returning id) "
+        "insert into shortlist_decisions (tenant_id, pod_id, link_id, item_id, decision, reason) "
+        "select %s, %s, l.id, i.id, 'approve', 'good_match' from l, i",
+    ),
+    # row 10 (013): requisitions and their decisions are pod-private. The decision's parent is a valid Silico Pod A row.
+    "requisitions": ("pod_id", "insert into requisitions (tenant_id, pod_id, title, headcount, source, status) values (%s, %s, 't', 1, 'app', 'open')"),
+    "requisition_decisions": (
+        "pod_id",  # the parent: a Silico Pod A requisition made by the app (fixture below)
+        "insert into requisition_decisions (tenant_id, pod_id, requisition_id, step, decision) "
+        "select %s, %s, id, 'branch', 'approve' from requisitions where title = 'guard parent' and pod_id = 'pod-a'",
+    ),
+    # row 15 (015): runs and results are pod-private. The parents (a Silico Pod A requisition and run) are valid.
+    "screening_runs": (
+        "pod_id",
+        "insert into screening_runs (tenant_id, pod_id, requisition_id, candidate_ids, criteria, criteria_sha256, model_code, prompt_version, candidates, started_by_role) "
+        "select %s, %s, id, array[gen_random_uuid()], array['crit'], 's', 'm', 'p', 1, 'recruiter' "
+        "from requisitions where title = 'guard parent' and pod_id = 'pod-a'",
+    ),
+    "screening_results": (
+        "pod_id",
+        "with r as (insert into screening_runs (tenant_id, pod_id, requisition_id, candidate_ids, criteria, criteria_sha256, model_code, prompt_version, candidates, started_by_role) "
+        "           select 'silico', 'pod-a', id, array[gen_random_uuid()], array['crit'], 's', 'm', 'p', 1, 'recruiter' "
+        "           from requisitions where title = 'guard parent' and pod_id = 'pod-a' returning id) "
+        "insert into screening_results (run_id, tenant_id, pod_id, candidate_id) "
+        "select r.id, %s, %s, c.id from r, (select id from candidates where tenant_id = 'silico' limit 1) c",
+    ),
+    # row 17 (024): pod-private. Valid Silico Pod A run and result are made in the same statement.
+    "screening_disagreements": (
+        "pod_id",
+        "with r as (insert into screening_runs (tenant_id, pod_id, requisition_id, candidate_ids, criteria, criteria_sha256, model_code, prompt_version, candidates, started_by_role) "
+        "           select 'silico', 'pod-a', id, array[gen_random_uuid()], array['crit'], 's', 'm', 'p', 1, 'recruiter' "
+        "           from requisitions where title = 'guard parent' and pod_id = 'pod-a' returning id), "
+        "     sr as (insert into screening_results (run_id, tenant_id, pod_id, candidate_id) "
+        "            select r.id, 'silico', 'pod-a', c.id from r, (select id from candidates where tenant_id = 'silico' limit 1) c "
+        "            returning id, run_id, candidate_id) "
+        "insert into screening_disagreements (result_id, run_id, tenant_id, pod_id, candidate_id, reason, disagreed_by_role) "
+        "select sr.id, sr.run_id, %s, %s, sr.candidate_id, 'other', 'recruiter' from sr",
+    ),
+    # row 11 (024): all six interview tables are pod-private.
+    "interviews": (
+        "pod_id",
+        "insert into interviews (tenant_id, pod_id, candidate_id, title) "
+        "select %s, %s, id, 't' from candidates where tenant_id = 'silico' limit 1",
+    ),
+    "interview_panelists": (
+        "pod_id",
+        "with p as (insert into panelists (tenant_id, panelist_key, db_role, display_label) "
+        "           values ('silico', 'pod_guard_p', 'pod_guard_role', 'Guard') on conflict do nothing), "
+        "     iv as (insert into interviews (tenant_id, pod_id, candidate_id, title) "
+        "            select 'silico', 'pod-a', id, 't' from candidates where tenant_id = 'silico' limit 1 returning id) "
+        "insert into interview_panelists (tenant_id, pod_id, interview_id, panelist_key) "
+        "select %s, %s, iv.id, 'pod_guard_p' from iv",
+    ),
+    "interview_slots": (
+        "pod_id",
+        "with iv as (insert into interviews (tenant_id, pod_id, candidate_id, title) "
+        "            select 'silico', 'pod-a', id, 't' from candidates where tenant_id = 'silico' limit 1 returning id) "
+        "insert into interview_slots (tenant_id, pod_id, interview_id, starts_at, ends_at) "
+        "select %s, %s, iv.id, now(), now() + interval '1 hour' from iv",
+    ),
+    "panelist_bookings": (
+        "pod_id",
+        "with p as (insert into panelists (tenant_id, panelist_key, db_role, display_label) "
+        "           values ('silico', 'pod_guard_p', 'pod_guard_role', 'Guard') on conflict do nothing), "
+        "     iv as (insert into interviews (tenant_id, pod_id, candidate_id, title) "
+        "            select 'silico', 'pod-a', id, 't' from candidates where tenant_id = 'silico' limit 1 returning id), "
+        "     sl as (insert into interview_slots (tenant_id, pod_id, interview_id, starts_at, ends_at) "
+        "            select 'silico', 'pod-a', iv.id, now(), now() + interval '1 hour' from iv returning id, interview_id) "
+        "insert into panelist_bookings (tenant_id, pod_id, interview_id, slot_id, panelist_key, during) "
+        "select %s, %s, sl.interview_id, sl.id, 'pod_guard_p', tstzrange(now(), now() + interval '1 hour', '[)') from sl",
+    ),
+    "interview_scorecards": (
+        "pod_id",
+        "with p as (insert into panelists (tenant_id, panelist_key, db_role, display_label) "
+        "           values ('silico', 'pod_guard_p', 'pod_guard_role', 'Guard') on conflict do nothing), "
+        "     iv as (insert into interviews (tenant_id, pod_id, candidate_id, title) "
+        "            select 'silico', 'pod-a', id, 't' from candidates where tenant_id = 'silico' limit 1 returning id), "
+        "     ip as (insert into interview_panelists (tenant_id, pod_id, interview_id, panelist_key) "
+        "            select 'silico', 'pod-a', iv.id, 'pod_guard_p' from iv returning interview_id, panelist_key) "
+        "insert into interview_scorecards (tenant_id, pod_id, interview_id, panelist_key, role_fit, problem_solving, communication, recommendation) "
+        "select %s, %s, ip.interview_id, ip.panelist_key, 4, 4, 4, 'yes' from ip",
+    ),
+    "interview_client_feedback": (
+        "pod_id",
+        "with s as (insert into shortlists (tenant_id, pod_id, title) values ('silico', 'pod-a', 't') returning id), "
+        "     l as (insert into guest_links (tenant_id, pod_id, shortlist_id, token_sha256, reviewer_label, created_at, expires_at) "
+        "           select 'silico', 'pod-a', s.id, sha256(gen_random_uuid()::text::bytea), 'r', now(), now() + interval '72 hours' from s returning id), "
+        "     iv as (insert into interviews (tenant_id, pod_id, candidate_id, title) "
+        "            select 'silico', 'pod-a', id, 't' from candidates where tenant_id = 'silico' limit 1 returning id) "
+        "insert into interview_client_feedback (tenant_id, pod_id, interview_id, link_id, role_fit, problem_solving, communication, recommendation) "
+        "select %s, %s, iv.id, l.id, 4, 4, 4, 'yes' from iv, l",
+    ),
+    # row 12 (024): offers, versions, decisions are pod-private.
+    "offers": (
+        "pod_id",
+        "insert into offers (tenant_id, pod_id, candidate_id, template_code, status) "
+        "select %s, %s, id, 'si_contractor', 'withdrawn' from candidates where tenant_id = 'silico' limit 1",
+    ),
+    "offer_versions": (
+        "pod_id",
+        "with o as (insert into offers (tenant_id, pod_id, candidate_id, template_code, status) "
+        "           select 'silico', 'pod-a', id, 'si_contractor', 'withdrawn' from candidates where tenant_id = 'silico' limit 1 returning id) "
+        "insert into offer_versions (tenant_id, pod_id, offer_id, version_no, template_code, role_title, grade, currency, "
+        "base_salary, allowance, band_min, band_max, in_band, start_date, probation_days, notice_days, clauses) "
+        "select %s, %s, o.id, 1, 'si_contractor', 'Guard', 'L2', 'USD', 4000, 0, 2500, 5500, true, '2027-02-01', 30, 30, 'c' from o",
+    ),
+    "offer_decisions": (
+        "pod_id",
+        "insert into offer_decisions (tenant_id, pod_id, offer_id, version_id, step, decision) "
+        "select %s, %s, offer_id, id, 'branch', 'approve' from offer_versions where role_title = 'guard parent offer' and pod_id = 'pod-a'",
+    ),
+    # row 13 (024): pod-private job postings; parent requisition is open in silico pod-a.
+    "job_postings": (
+        "pod_id",
+        "with r as (insert into requisitions (tenant_id, pod_id, title, headcount, source, status) "
+        "           values ('silico', 'pod-a', 'post guard', 1, 'app', 'open') returning id) "
+        "insert into job_postings (tenant_id, pod_id, requisition_id, channel, source_tag) "
+        "select %s, %s, r.id, 'linkedin', 'req-grd00002-linkedin' from r",
+    ),
+    # row 18 (036): pod-private soft-lock acknowledgements.
+    "submittal_acknowledgements": (
+        "pod_id",
+        "insert into submittal_acknowledgements (tenant_id, pod_id, candidate_id, action, reason, other_pods) "
+        "select %s, %s, id, 'log_contact', 'Guard test acknowledgement reason of twenty plus chars.', 1 "
+        "from candidates where tenant_id = 'silico' limit 1",
+    ),
+    # row 19 (037): pod-private Band C/D HITL advance justifications.
+    "screening_advances": (
+        "pod_id",
+        "with r as (insert into screening_runs (tenant_id, pod_id, requisition_id, candidate_ids, criteria, criteria_sha256, model_code, prompt_version, candidates, started_by_role) "
+        "           select 'silico', 'pod-a', id, array[gen_random_uuid()], array['crit'], 's', 'm', 'p', 1, 'recruiter' "
+        "           from requisitions where title = 'guard parent' and pod_id = 'pod-a' returning id), "
+        "     sl as (insert into shortlists (tenant_id, pod_id, title) values ('silico', 'pod-a', 'guard sl') returning id) "
+        "insert into screening_advances (tenant_id, pod_id, run_id, candidate_id, shortlist_id, band, reason, actor_role) "
+        "select %s, %s, r.id, c.id, sl.id, 'D', 'Guard test advance justification over twenty characters.', 'recruiter' "
+        "from r, sl, (select id from candidates where tenant_id = 'silico' limit 1) c",
+    ),
 }
+
+
+@pytest.fixture(autouse=True)
+def _a_requisition_made_by_the_app(seeded_db):
+    """requisition_decisions' line needs a parent requisition whose requester isn't the superuser running the insert
+    (the database refuses a requester's own decision, row 10). One made by pragmati_app, created if missing."""
+    from conftest import app_dsn
+
+    with psycopg.connect(app_dsn()) as conn:
+        set_persona(conn, "silico", "pod-a", "recruiter")
+        if conn.execute("select count(*) from requisitions where title = 'guard parent'").fetchone()[0] == 0:
+            conn.execute("insert into requisitions (tenant_id, pod_id, title, headcount, source, status) "
+                         "values ('silico', 'pod-a', 'guard parent', 1, 'app', 'pending_approval')")
+        if conn.execute("select count(*) from offer_versions where role_title = 'guard parent offer'").fetchone()[0] == 0:
+            oid = conn.execute(
+                "insert into offers (tenant_id, pod_id, candidate_id, template_code, status) "
+                "select 'silico', 'pod-a', id, 'si_contractor', 'withdrawn' from candidates "
+                "where tenant_id = 'silico' and confidentiality_tier = 'standard' limit 1 returning id"
+            ).fetchone()[0]
+            conn.execute(
+                "insert into offer_versions (tenant_id, pod_id, offer_id, version_no, template_code, role_title, grade, "
+                "currency, base_salary, allowance, band_min, band_max, in_band, start_date, probation_days, notice_days, clauses) "
+                "values ('silico', 'pod-a', %s, 1, 'si_contractor', 'guard parent offer', 'L2', 'USD', "
+                "4000, 0, 2500, 5500, true, '2027-02-01', 30, 30, 'c')", (oid,)
+            )
 
 
 def test_the_insert_list_covers_every_pod_column(admin_conn):

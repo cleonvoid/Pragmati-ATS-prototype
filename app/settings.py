@@ -37,6 +37,22 @@ def integration_dsn() -> str:
     return _dsn("pragmati_integration", integration_db_password())
 
 
+def guest_dsn() -> str:
+    """Guest review links only (app/web/guest.py, row 09): its own link, shortlist, items and events; no raw CV text or
+    contact column (migration 012)."""
+    return _dsn("pragmati_guest", guest_db_password())
+
+
+def masker_dsn() -> str:
+    """mask(purpose="guest") only (app/core/masking.py): reads raw values, only for a valid link's candidates (migration 012)."""
+    return _dsn("pragmati_masker", masker_db_password())
+
+
+def eraser_dsn() -> str:
+    """erasure.erase() only (app/core/erasure.py, row 14): tenant-wide, sees erased rows, deletes personal rows (migration 018)."""
+    return _dsn("pragmati_eraser", eraser_db_password())
+
+
 def app_db_password() -> str:
     return os.environ["APP_DB_PASSWORD"]
 
@@ -51,6 +67,60 @@ def worker_db_password() -> str:
 
 def integration_db_password() -> str:
     return os.environ["INTEGRATION_DB_PASSWORD"]
+
+
+def guest_db_password() -> str:
+    return os.environ["GUEST_DB_PASSWORD"]
+
+
+def masker_db_password() -> str:
+    return os.environ["MASKER_DB_PASSWORD"]
+
+
+def eraser_db_password() -> str:
+    return os.environ["ERASER_DB_PASSWORD"]  # only app, worker and init have it (docker-compose.yml, SPEC-14 FR-14-07)
+
+
+def branch_approver_db_password() -> str:
+    return os.environ["BRANCH_APPROVER_DB_PASSWORD"]
+
+
+def risk_approver_db_password() -> str:
+    return os.environ["RISK_APPROVER_DB_PASSWORD"]
+
+
+APPROVER_PASSWORDS = {"pragmati_branch_approver": branch_approver_db_password,
+                      "pragmati_risk_approver": risk_approver_db_password}
+
+
+def approver_dsn(login_role: str) -> str:
+    """An approver persona's own login role (row 10, migration 013): requisitions, decisions, requisition events only.
+    A KeyError for any other name: this never connects as a role it doesn't know."""
+    return _dsn(login_role, APPROVER_PASSWORDS[login_role]())
+
+
+def panelist_1_db_password() -> str:
+    return os.environ["PANELIST_1_DB_PASSWORD"]
+
+
+def panelist_2_db_password() -> str:
+    return os.environ["PANELIST_2_DB_PASSWORD"]
+
+
+PANELIST_PASSWORDS = {
+    "pragmati_panelist_1": panelist_1_db_password,
+    "pragmati_panelist_2": panelist_2_db_password,
+}
+
+
+def panelist_dsn(login_role: str) -> str:
+    """A panelist persona's own login role (row 11, migration 024): assigned interviews, blind scorecards, interview events."""
+    return _dsn(login_role, PANELIST_PASSWORDS[login_role]())
+
+
+def guest_jwt_secret() -> str:
+    """Signs guest link tokens. Separate from DEV_JWT_SECRET, so a persona token is never a guest token (FR-09-03)."""
+    return os.environ["GUEST_JWT_SECRET"]
 
 
 def jwt_secret() -> str:
@@ -105,6 +175,77 @@ def bench_erp_events_secret() -> str:
     return os.environ["BENCH_ERP_EVENTS_SECRET"]
 
 
+def ai_scoring_live() -> bool:
+    """Real model calls only when exactly "1" (ADR-2026-002); anything else is the stand-in."""
+    return os.environ.get("AI_SCORING_LIVE", "0") == "1"
+
+
+def ai_scoring() -> str:
+    """The non-live scorer: "standin" (default) or "sim" (SimScorer, the sims fake model; SPEC-16 FR-16-01). Anything else
+    raises, so the app and the worker refuse to start."""
+    mode = os.environ.get("AI_SCORING") or "standin"
+    if mode not in ("standin", "sim"):
+        raise ValueError("AI_SCORING must be standin or sim")
+    return mode
+
+
+def demo_inspector() -> bool:
+    """The FDE Inspector drawer and its /inspector/* routes, only when exactly "1" (SPEC-16 FR-16-11); unset = today's pages."""
+    return os.environ.get("DEMO_INSPECTOR") == "1"
+
+
+def sims_url() -> str:
+    """Where the app sets the sims fault plan, server-side only (SPEC-16 FR-16-12). Never sent to the browser."""
+    return os.environ.get("SIMS_URL") or "http://sims:8001"
+
+
+def openrouter_api_key() -> str | None:
+    return os.environ.get("OPENROUTER_API_KEY") or None
+
+
+def scoring_cap_usd() -> str | None:
+    """The spend cap from the env, as given (app/core/spend.py cap() parses it and never lets it exceed the hard cap)."""
+    return os.environ.get("SCORING_CAP_USD", "").strip() or None
+
+
+def openrouter_url() -> str:
+    return os.environ.get("OPENROUTER_URL", "https://openrouter.ai/api/v1")
+
+
 def secret(env_name: str) -> str | None:
     """A secret by its env var name (tenants.py names it); None if it isn't set, so the caller fails closed."""
     return os.environ.get(env_name) or None
+
+
+# Every secret the app and the worker read (docker-compose.prod.yml x-secrets and x-eraser): prod refuses a placeholder.
+SECRET_ENV = (
+    "POSTGRES_PASSWORD", "APP_DB_PASSWORD", "SIM_DB_PASSWORD", "WORKER_DB_PASSWORD", "INTEGRATION_DB_PASSWORD",
+    "GUEST_DB_PASSWORD", "MASKER_DB_PASSWORD", "ERASER_DB_PASSWORD", "BRANCH_APPROVER_DB_PASSWORD",
+    "RISK_APPROVER_DB_PASSWORD", "PANELIST_1_DB_PASSWORD", "PANELIST_2_DB_PASSWORD", "DEV_JWT_SECRET", "GUEST_JWT_SECRET",
+    "PEOPLECORE_API_KEY", "BENCH_ERP_WEBHOOK_SECRET", "BENCH_ERP_EVENTS_SECRET",
+)
+
+
+def refuse_placeholder_secrets() -> None:
+    """In prod (FIX-07), a secret left empty, as .env.prod.example's placeholder or as a dev default (docker-compose.yml's
+    "…dev_only" / "dev-only…") stops the app and the worker from starting. The message names the variables, never a value."""
+    if not is_prod():
+        return
+    bad = [name for name in SECRET_ENV if _placeholder(os.environ.get(name, ""))]
+    if bad:
+        raise RuntimeError(f"DEPLOY_ENV=prod with placeholder secrets: {', '.join(bad)} (set real values in .env.prod)")
+
+
+def _placeholder(value: str) -> bool:
+    v = value.strip().lower()
+    return v in ("", "change-me", "changeme") or "dev_only" in v or "dev-only" in v
+
+
+def is_prod() -> bool:
+    """Only docker-compose.prod.yml sets DEPLOY_ENV=prod (the hosted demo): stand-in scoring only."""
+    return os.environ.get("DEPLOY_ENV") == "prod"
+
+
+def cookie_domain() -> str | None:
+    """Hosted demo only: prats.uspark.space, so the persona cookie reaches sims.prats.uspark.space. Unset = host-only."""
+    return os.environ.get("COOKIE_DOMAIN") or None

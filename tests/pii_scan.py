@@ -32,6 +32,8 @@ SCANNED = [
     ("outbox", "payload"),
     ("outbox", "last_error"),
     ("sim_webhook_log", "payload"),
+    # Row 15 (SPEC-15 Security): every body the fake OpenRouter endpoint received: only masked text may leave.
+    ("sim_openrouter_requests", "body"),
     # Row 05 (SPEC-05): the pod-private status of a fixed review row. It must never hold personal data.
     ("import_row_status", "tenant_id"),
     ("import_row_status", "pod_id"),
@@ -61,6 +63,56 @@ def clinic_sheet_pii() -> set[str]:
             if line.startswith("|") and cells[0].isdigit():
                 values |= set(cells[1:4])
     return values
+
+
+TRICKY_CSV = Path(__file__).resolve().parent.parent / "fixtures" / "demo" / "tricky_cvs.csv"
+LABELLED = re.compile(r"^(?:.*/ )?(?:Name|Email|Phone): (.+)$", re.MULTILINE)  # "Họ tên / Name: …" too
+DISGUISED_EMAIL = re.compile(r"[\w.]+ ?\[at\] ?[\w.]+(?: ?\[dot\] ?\w+)+|\w+ at example\.vn")  # both forms in the sample
+
+
+def tricky_sample_pii() -> set[str]:
+    """Row 16 (FR-16-16): the tricky CVs sample's names, emails and phones (columns and the CVs' labelled lines) and the
+    disguised email, in every phone form. Personal data from the moment the sample can be loaded, imported or not."""
+    import csv
+
+    values: set[str] = set()
+    if not TRICKY_CSV.exists():
+        return values
+    with TRICKY_CSV.open(newline="", encoding="utf-8") as f:
+        for row in csv.DictReader(f):
+            values |= {row["full_name"], row["email"]}
+            _add_phone(values, row["phone"], None)
+            cv = row["cv_text"]
+            for value in LABELLED.findall(cv):
+                if re.fullmatch(r"[\d +().-]{8,}", value.strip()):
+                    _add_phone(values, value.strip(), None)
+                else:
+                    values.add(value.strip())
+            values |= set(DISGUISED_EMAIL.findall(cv))
+    return {v for v in values if v and len(v) >= 4}
+
+
+DEMO_PACK = Path(__file__).resolve().parent.parent / "fixtures" / "demo" / "demo_pack.json"
+PACK_URL = re.compile(r"\S*github\.com/\S+")
+
+
+def demo_pack_pii() -> set[str]:
+    """Row 20 (SPEC-20 Security): the demo pack's names, emails, phones in every form (the column and the CV's footer
+    form), the GitHub URL and the disguised email. Personal data from the moment the pack can be loaded, loaded or not."""
+    import json
+
+    values: set[str] = set()
+    if not DEMO_PACK.exists():
+        return values
+    data = json.loads(DEMO_PACK.read_text(encoding="utf-8"))
+    for tenant in data.values():
+        for person in tenant["candidates"]:
+            values |= {person["name"], person["email"]}
+            _add_phone(values, person["phone"], "+84" + person["phone"][1:])
+            values.add("+84 " + " ".join((person["phone"][1:4], person["phone"][4:7], person["phone"][7:])))
+            values |= set(PACK_URL.findall(person["cv"]))
+            values |= set(DISGUISED_EMAIL.findall(person["cv"]))
+    return {v for v in values if v and len(v) >= 4}
 
 
 def phone_forms(phone_norm: str) -> set[str]:
@@ -124,7 +176,15 @@ def current_pii(conn) -> set[str]:
         for raw, edited in conn.execute("select raw, edited from import_rows"):
             for fields in (raw, edited):
                 values |= _raw_row_pii(fields)
+    if ("submittal_acknowledgements", "reason") in have:
+        for (reason,) in conn.execute("select reason from submittal_acknowledgements"):
+            values.add(reason)
+    if ("screening_advances", "reason") in have:
+        for (reason,) in conn.execute("select reason from screening_advances"):
+            values.add(reason)
     values |= clinic_sheet_pii()
+    values |= tricky_sample_pii()
+    values |= demo_pack_pii()
     return {v for v in values if v}
 
 
@@ -163,3 +223,69 @@ def find_pii(conn) -> list[tuple[str, str]]:
     """(where, value) for every personal value found in a scanned column. Empty = clean."""
     pii = current_pii(conn)
     return [(where, value) for where, text in scanned_texts(conn) for value in pii if value in text]
+
+
+# Row 14 (SPEC-14 T-1): one person's values, captured before erasure, searched for in every table we own afterwards.
+CV_LINE_MIN = 21  # "CV text lines over 20 characters": shorter lines are too generic to be this person's
+
+
+def person_values(conn, candidate_id: str) -> set[str]:
+    """Everything personal we hold about one candidate (use an admin connection, before erasure): name, emails and
+    phones (every form) from the candidate and its sources, national IDs of its hires, CV lines over 20 characters,
+    and the names, contacts and long texts of its linked import rows."""
+    values: set[str] = set()
+    name, email, phone, email_norm, phone_norm, cv = conn.execute(
+        "select full_name, email, phone, email_norm, phone_norm, cv_text from candidates where id = %s", (candidate_id,)
+    ).fetchone()
+    values |= {name, email, email_norm}
+    _add_phone(values, phone, phone_norm)
+    values |= {line.strip() for line in (cv or "").splitlines() if len(line.strip()) >= CV_LINE_MIN}
+    for email, phone, email_norm, phone_norm in conn.execute(
+        "select email, phone, email_norm, phone_norm from candidate_sources where candidate_id = %s", (candidate_id,)
+    ):
+        values |= {email, email_norm}
+        _add_phone(values, phone, phone_norm)
+    for (nid,) in conn.execute("select national_id from hires where candidate_id = %s", (candidate_id,)):
+        values.add(nid)
+    for raw, edited in conn.execute("select raw, edited from import_rows where candidate_id = %s", (candidate_id,)):
+        for fields in (raw, edited):
+            values |= _raw_row_pii(fields)
+            if isinstance(fields, dict):
+                values |= {v.strip() for v in fields.values() if isinstance(v, str) and len(v.strip()) >= CV_LINE_MIN}
+    if ("submittal_acknowledgements", "reason") in _columns(conn):
+        for (reason,) in conn.execute(
+            "select reason from submittal_acknowledgements where candidate_id = %s", (candidate_id,)
+        ):
+            values.add(reason)
+    if ("screening_advances", "reason") in _columns(conn):
+        for (reason,) in conn.execute(
+            "select reason from screening_advances where candidate_id = %s", (candidate_id,)
+        ):
+            values.add(reason)
+    return {v for v in values if v}
+
+
+def owned_text_columns(conn) -> list[tuple[str, str]]:
+    """(table, column) of every text, text[] and jsonb column of every table in public except the simulators' sim_*
+    tables (outside systems, SPEC-14 Security)."""
+    return conn.execute(
+        """select c.table_name, c.column_name
+             from information_schema.columns c
+             join information_schema.tables t on t.table_schema = c.table_schema and t.table_name = c.table_name
+            where c.table_schema = 'public' and t.table_type = 'BASE TABLE' and c.table_name not like 'sim\\_%%'
+              and (c.data_type in ('text', 'jsonb', 'character varying')
+                   or (c.data_type = 'ARRAY' and c.udt_name in ('_text', '_varchar')))
+            order by 1, 2"""
+    ).fetchall()
+
+
+def find_everywhere(conn, values: set[str]) -> list[tuple[str, str]]:
+    """(table.column, value) for each value found, case-insensitively, in any column owned_text_columns lists. Read as
+    the DB admin, so RLS hides nothing (the tombstone included)."""
+    hits = []
+    for table, column in owned_text_columns(conn):
+        query = sql.SQL("select {}::text from {} where {} is not null").format(
+            sql.Identifier(column), sql.Identifier(table), sql.Identifier(column))
+        texts = [text.lower() for (text,) in conn.execute(query)]
+        hits += [(f"{table}.{column}", v) for v in values if any(v.lower() in text for text in texts)]
+    return hits

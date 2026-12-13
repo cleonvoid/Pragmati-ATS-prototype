@@ -1,0 +1,42 @@
+# Hosted demo (docker-compose.prod.yml): HTTPS in front of the app and the simulators, behind one basic-auth login.
+# Certificates are automatic (Let's Encrypt) once DNS for both names points at the server and ports 80/443 are open.
+# The password is never here: BASIC_AUTH_HASH comes from .env.prod (docs/deploy/RUNBOOK.md, "Set the password").
+{
+	{$CADDY_TEST_OPTIONS}
+	# No site has a `log` directive, so Caddy writes no access log. Its default logger still records the full request
+	# URI when a proxied request fails (e.g. a 502 during a restart): drop the name search (q) from those lines.
+	log default {
+		format filter {
+			wrap json
+			request>uri query {
+				delete q
+			}
+		}
+	}
+}
+
+(login) {
+	basic_auth {
+		{$BASIC_AUTH_USER} {$BASIC_AUTH_HASH}
+	}
+}
+
+{$APP_HOST} {
+	# A guest review link works without the demo password: its own token is the login (row 09). These are every path a
+	# guest uses (app/web/guest.py) plus the stylesheet; nothing else skips the login.
+	@guest path /g/* /guest /guest/* /v1/shortlists/*/approve /static/*
+	handle @guest {
+		reverse_proxy app:8000
+	}
+	handle {
+		import login
+		reverse_proxy app:8000
+	}
+}
+
+{$SIMS_HOST} {
+	import login
+	# The fault plan is set only by the app over the compose network (SPEC-16 FR-16-12), never from outside.
+	respond /sim/openrouter/faults* 404
+	reverse_proxy sims:8001
+}

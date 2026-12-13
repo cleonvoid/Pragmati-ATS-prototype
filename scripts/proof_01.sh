@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # PROOF-01: real calls against the running stack (app + worker + db), for the PLAN-01 PROOF log.
-# Run on the host after `docker compose up --build -d`:   scripts/proof_01.sh
+# Run on the host after `scripts/fullapp_up.sh`:   scripts/proof_01.sh
 #
 # It RESETS the demo database before and after (`app.seed --reset`), as PLAN-01 "Verification plan" decided on Dec 4:
 # every live check that writes runs between two resets. Do not run it while someone is using the demo data.
 # It prints counts, ids and status codes only, never a name, email, phone or national ID.
 set -uo pipefail
 cd "$(dirname "$0")/.."
+source scripts/fullapp_env.sh  # the ats-fullapp project, explicitly; refuses if main's stack runs
+source scripts/require_proof_env.sh  # refuses unless the stack runs AI_SCORING=standin and DEMO_INSPECTOR=0
 
 BASE=http://localhost:8000
 J=$(mktemp -d)
@@ -89,7 +91,7 @@ check "Pod A adds a note" 303 "$(curl -s -b "$J/a" -o /dev/null -w '%{http_code}
 check "Pod A sees its note" 1 "$(curl -s -b "$J/a" "$BASE/candidates/$COLLISION" | grep -c "$NOTE")"
 check "Pod B does not see Pod A's note" 0 "$(curl -s -b "$J/b" "$BASE/candidates/$COLLISION" | grep -c "$NOTE")"
 check "empty note" 422 "$(curl -s -b "$J/a" -o /dev/null -w '%{http_code}' -d "body=" "$BASE/candidates/$COLLISION/notes")"
-check "Pod C Log contact" 303 "$(curl -s -b "$J/c" -o /dev/null -w '%{http_code}' -X POST "$BASE/candidates/$COLLISION/contact")"
+check "Pod C Log contact (acknowledged collision)" 303 "$(curl -s -b "$J/c" -o /dev/null -w '%{http_code}' -d 'acknowledge=yes' --data-urlencode 'ack_reason=Pod C client requested backup coverage for .NET role.' "$BASE/candidates/$COLLISION/contact")"
 # Counts the contacted flags on one search result, by its data-* markers (never the text or the layout: a restyle broke
 # the old text match on Dec 5).
 result_flags() { # result_flags <candidate>  (the results page on stdin) -> how many contacted-by flags that result has

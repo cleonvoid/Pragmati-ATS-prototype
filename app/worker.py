@@ -20,19 +20,24 @@ personal data ("Key (email_norm)=(...)").
 
 import inspect
 import signal
+import sys
 import time
+from contextlib import contextmanager
+from datetime import datetime, timezone
 
 import psycopg
 
 from app import settings
+from app.adapters import scoring
 from app.adapters.inbound import review_fix, unified_import
 from app.config import tenants as tenant_config
 from app.config.tenants import TENANTS
-from app.core import availability, hires, outbox
+from app.core import availability, hires, outbox, postings, requisitions, retention, screening, spend
 from app.db.migrate import status_line
 
 HEARTBEAT_SECONDS = 5
 IDLE_SECONDS = 0.3
+RETENTION_SECONDS = 24 * 3600  # FR-14-10: once at start, then every 24 h
 running = True
 
 class HireHandoff:
@@ -65,16 +70,86 @@ class AvailabilityRelease:
         availability.on_dead(conn, payload, outbox_id)
 
 
+class SeatOpened:
+    """Serves the outbox kind "requisition.seat_opened" (SPEC-10): the client's ERP opened a seat in a pod."""
+
+    def run_job(self, conn: psycopg.Connection, payload: dict, outbox_id: str | None = None):
+        return requisitions.open_from_seat(conn, payload, outbox_id)
+
+    def on_dead(self, conn: psycopg.Connection, payload: dict, outbox_id: str | None = None) -> None:
+        requisitions.on_seat_dead(conn, payload, outbox_id)
+
+
+class ScreeningScore:
+    """Serves the outbox kind "screening.score" (SPEC-15 FR-15-05). It runs OUTSIDE the worker's work transaction: the
+    core opens its own short transactions (`tx`) so none is open, and no row lock is held, during the model call. Two
+    workers can't both call for one result: the result row's claim (pending → running) decides, not the outbox lease."""
+
+    outside_transaction = True
+
+    def run_job(self, tx, payload: dict, tenant_id: str, outbox_id: str | None = None):
+        return screening.score(tx, payload, scoring.select(), tenant_config.masking_profile(tenant_id), outbox_id)
+
+    def on_dead(self, conn: psycopg.Connection, payload: dict, outbox_id: str | None = None) -> None:
+        screening.on_dead(conn, payload, outbox_id)
+
+
+class ScreeningRetry:
+    """Serves the outbox kind "screening.retry" (SPEC-16 FR-16-10): Retry failed CVs, in the worker's transaction."""
+
+    def run_job(self, conn: psycopg.Connection, payload: dict, outbox_id: str | None = None):
+        return screening.retry_run(conn, payload, outbox_id)
+
+    def on_dead(self, conn: psycopg.Connection, payload: dict) -> None:
+        """Nothing to undo: retry_run moves rows in one transaction, so a failed try changed nothing."""
+
+
+class PostingPublish:
+    """Serves the outbox kind "posting.publish" (SPEC-13 FR-13-02): publish an approved requisition to a board."""
+
+    def _port(self, conn: psycopg.Connection):
+        tenant_id = conn.execute("select current_setting('app.tenant_id')").fetchone()[0]
+        return tenant_config.adapter(tenant_id, "job_boards")
+
+    def run_job(self, conn: psycopg.Connection, payload: dict, outbox_id: str | None = None):
+        return postings.run_publish(conn, payload, self._port(conn), outbox_id=outbox_id)
+
+    def on_dead(self, conn: psycopg.Connection, payload: dict, outbox_id: str | None = None) -> None:
+        postings.on_dead(conn, payload, action="publish", outbox_id=outbox_id)
+
+
+class PostingRemove:
+    """Serves the outbox kind "posting.remove" (SPEC-13 FR-13-06): remove an ad after a requisition closes."""
+
+    def _port(self, conn: psycopg.Connection):
+        tenant_id = conn.execute("select current_setting('app.tenant_id')").fetchone()[0]
+        return tenant_config.adapter(tenant_id, "job_boards")
+
+    def run_job(self, conn: psycopg.Connection, payload: dict, outbox_id: str | None = None):
+        return postings.run_remove(conn, payload, self._port(conn), outbox_id=outbox_id)
+
+    def on_dead(self, conn: psycopg.Connection, payload: dict, outbox_id: str | None = None) -> None:
+        postings.on_dead(conn, payload, action="remove", outbox_id=outbox_id)
+
+
 # outbox kind -> handler. Each roadmap row adds its own:
 #   row 01: "import.parse" → app.adapters.inbound.unified_import (C-01-007b)
 #   row 02: "hire.handoff"  → HireHandoff (C-02-007)
 #   row 03: "availability.released" → AvailabilityRelease (C-03-004)
 #   row 05: "import.fix_row" → app.adapters.inbound.review_fix (C-05-004)
+#   row 10: "requisition.seat_opened" → SeatOpened (C-10-005)
+#   row 15: "screening.score" → ScreeningScore (C-15-006)
+#   row 16: "screening.retry" → ScreeningRetry (C-16-005)
 HANDLERS: dict = {
     "import.parse": unified_import,
     "hire.handoff": HireHandoff(),
     "availability.released": AvailabilityRelease(),
     "import.fix_row": review_fix,
+    "requisition.seat_opened": SeatOpened(),
+    "screening.score": ScreeningScore(),
+    "screening.retry": ScreeningRetry(),
+    "posting.publish": PostingPublish(),
+    "posting.remove": PostingRemove(),
 }
 
 
@@ -132,6 +207,9 @@ def process_one(conn: psycopg.Connection, tenant_id: str, handlers: dict) -> int
     if counted is None:
         return 1  # no longer pending: someone finished it first, and nothing was counted
 
+    if getattr(handler, "outside_transaction", False):
+        return run_outside(conn, tenant_id, row, handler, counted)
+
     start_ran = False
     outcome = None
     permanent = None  # a Permanent(code) outcome: the failure won't pass by retrying
@@ -172,6 +250,36 @@ def process_one(conn: psycopg.Connection, tenant_id: str, handlers: dict) -> int
     return 1
 
 
+@contextmanager
+def system_tx(conn: psycopg.Connection, tenant_id: str):
+    """One short transaction in this tenant's system context, for a handler that runs outside the work transaction."""
+    with conn.transaction():
+        set_system_context(conn, tenant_id)
+        yield conn
+
+
+def run_outside(conn: psycopg.Connection, tenant_id: str, row: outbox.Claimed, handler, counted: int) -> int:
+    """2'. The work of a handler that opens its own transactions (row 15). The outbox row is not locked during the work;
+    finishing it is its own transaction. Retry and other exceptions go through fail() as for every handler."""
+    try:
+        outcome = handler.run_job(lambda: system_tx(conn, tenant_id), row.payload, tenant_id, outbox_id=row.id)
+    except outbox.Retry as exc:
+        fail(conn, tenant_id, row, handler, exc.code, attempt=counted, latency_ms=exc.latency_ms)
+        return 1
+    except Exception as exc:
+        fail(conn, tenant_id, row, handler, type(exc).__name__, attempt=counted)
+        return 1
+    with system_tx(conn, tenant_id):
+        if outcome == outbox.HELD:  # another worker's claim on the result: look again once it can be stale (FIX-05)
+            outbox.hold(conn, row.id, screening.STALE_CLAIM_MINUTES * 60)
+            log(f"{row.kind} {row.id} held: its result is claimed by another worker (attempt given back)")
+            return 1
+        outbox.finish(conn, row.id)
+    latency_ms = outcome.latency_ms if isinstance(outcome, outbox.Done) else None
+    log(f"{row.kind} {row.id} done (attempt {counted}{timing(latency_ms)})")
+    return 1
+
+
 def give_back_attempt(conn: psycopg.Connection, tenant_id: str, row: outbox.Claimed) -> None:
     """The handler never ran (the work lock timed out, or the row was finished first): the try it was counted for is returned."""
     try:
@@ -196,7 +304,8 @@ def fail(conn: psycopg.Connection, tenant_id: str, row: outbox.Claimed, handler,
                     call(handler.on_dead, conn, row)
             except Exception as exc:
                 log(f"{row.kind} {row.id} on_dead failed ({type(exc).__name__})")
-    log(f"{row.kind} {row.id} {'dead' if status == 'dead' else 'failed, will retry'} "
+    outcome = {"dead": "dead", "skipped": "failed, already finished elsewhere"}.get(status, "failed, will retry")
+    log(f"{row.kind} {row.id} {outcome} "
         f"(attempt {attempt}, {error_code}{timing(latency_ms)})")
 
 
@@ -209,18 +318,61 @@ def run_once(handlers: dict | None = None) -> int:
     handled = 0
     with psycopg.connect(settings.worker_dsn()) as conn:
         for tenant_id in TENANTS:
+            sweep_tenant(conn, tenant_id)
             handled += process_one(conn, tenant_id, handlers)
     return handled
 
 
-def main() -> None:
+def sweep_tenant(conn: psycopg.Connection, tenant_id: str) -> int:
+    """Reclaim this tenant's stale spend reservations (FR-15-18), in its own short transaction, under its RLS. A sweep that
+    raises is logged (tenant and error class only) and skipped: it must never stop this tenant's outbox work or the next
+    tenants' (run_once calls it before process_one)."""
+    try:
+        with conn.transaction():
+            set_system_context(conn, tenant_id)
+            return spend.sweep(conn)
+    except Exception as exc:
+        log(f"sweep failed for {tenant_id} ({type(exc).__name__})")
+        return 0
+
+
+def sweep_once() -> int:
+    """The sweep alone, for every tenant (run_once does the same each loop). Returns how many reservations it reclaimed."""
+    with psycopg.connect(settings.worker_dsn()) as conn:
+        return sum(sweep_tenant(conn, tenant_id) for tenant_id in TENANTS)
+
+
+def retention_sweep() -> None:
+    """FR-14-10: one sweep at the real clock (no `--now` here). Counts only in the log; a failure is logged by class and
+    retried at the next sweep, never stopping the outbox loop."""
+    try:
+        counts = retention.sweep(datetime.now(timezone.utc))
+        log("retention sweep " + ", ".join(f"{t}: erased {c['erased']}" for t, c in counts.items()))
+    except Exception as exc:
+        log(f"retention sweep failed ({type(exc).__name__})")
+
+
+def main(once: bool = False) -> None:
+    """The loop. once=True (`python -m app.worker --once`): drain the queue, then exit; 1 if the loop hit an error."""
     signal.signal(signal.SIGTERM, stop)  # docker compose stop
     signal.signal(signal.SIGINT, stop)   # Ctrl+C
     log("started")
+    try:
+        settings.refuse_placeholder_secrets()  # prod with a placeholder or dev secret: refuse to start (FIX-07)
+        scoring.select()  # flag on and no key: refuse to start, never fall back to the stand-in (FR-15-08)
+        if settings.ai_scoring_live():
+            log(f"spend cap {spend.cap()} USD")  # an unparsable SCORING_CAP_USD refuses to start (FR-15-13)
+    except (RuntimeError, ValueError) as exc:  # our own fixed messages, no values
+        log(f"refusing to start: {exc}")
+        sys.exit(2)
     log(status_line(settings.worker_dsn()))  # the migration ceiling, visible in docker compose logs
     last_heartbeat = 0.0
+    last_retention = None
     while running:
         now = time.monotonic()
+        if last_retention is None or now - last_retention >= RETENTION_SECONDS:
+            retention_sweep()
+            last_retention = now
         if now - last_heartbeat >= HEARTBEAT_SECONDS:
             log(f"heartbeat (outbox loop running, handlers: {', '.join(HANDLERS) or 'none yet'})")
             last_heartbeat = now
@@ -228,12 +380,19 @@ def main() -> None:
             busy = run_once()
         except Exception as exc:  # e.g. the database restarting: say what kind of error, then try again
             log(f"loop error ({type(exc).__name__})")
+            if once:
+                sys.exit(1)
             busy = 0
             time.sleep(1)
         if not busy:
+            if once:
+                break
             time.sleep(IDLE_SECONDS)  # short sleeps so SIGTERM stops us at once
     log("stopped")
 
 
 if __name__ == "__main__":
-    main()
+    if "--now" in sys.argv[1:]:  # FR-14-12: moving the clock is for `python -m app.retention` only
+        log("refusing to start: --now is not allowed in the worker (use python -m app.retention)")
+        sys.exit(2)
+    main(once="--once" in sys.argv[1:])

@@ -33,6 +33,8 @@ import psycopg
 from psycopg import errors
 from psycopg.types.json import Jsonb
 
+from app.core.locks import note_locks
+
 # Wait before the next try, indexed by the attempt that just failed: fail → wait 1 s → fail → wait 2 s → fail → dead.
 # The 4 s step is unused while MAX_ATTEMPTS = 3 (CLAUDE.md Rules, decided Dec 3).
 BACKOFF = (1, 2, 4)
@@ -87,7 +89,7 @@ def enqueue(conn: psycopg.Connection, kind: str, idempotency_key: str, payload: 
         """
         insert into outbox (tenant_id, kind, idempotency_key, payload)
         values (nullif(current_setting('app.tenant_id', true), ''), %s, %s, %s)
-        on conflict (idempotency_key) do nothing
+        on conflict (tenant_id, idempotency_key) do nothing
         returning id
         """,
         (kind, idempotency_key, Jsonb(payload)),
@@ -99,6 +101,7 @@ def claim(conn: psycopg.Connection, kinds: list[str]) -> Claimed | None:
     """Step 1. Take the oldest due row of a kind we can handle and lease it: its next try time moves out by the backoff
     for the tries used so far. The caller commits at once. attempts is not changed here.
     SKIP LOCKED: a row another worker is claiming or working on is passed over, not waited for."""
+    note_locks(conn, ("outbox row", None))  # which row isn't known yet; a claim is its own transaction
     row = conn.execute(
         """
         update outbox
@@ -140,6 +143,7 @@ def begin_attempt(conn: psycopg.Connection, outbox_id: str) -> int | None:
     The UPDATE takes the row's lock, so it waits for a rival's moment lock (see lock) but gives up after LOCK_TIMEOUT
     with LockBusy and counts nothing. Returns the new count, or None if the row is no longer pending (someone finished
     it first): nothing is counted then either."""
+    note_locks(conn, ("outbox row", outbox_id))
     row = _wait_for_row(
         conn,
         "update outbox set attempts = attempts + 1, updated_at = now() where id = %s and status in ('pending', 'held') returning attempts",
@@ -151,6 +155,7 @@ def begin_attempt(conn: psycopg.Connection, outbox_id: str) -> int | None:
 def release_attempt(conn: psycopg.Connection, outbox_id: str) -> None:
     """Give a counted try back, because the handler never ran (the work lock timed out, or the row was finished first).
     Takes the lock like begin_attempt, so it can raise LockBusy too: the worker then logs it and the count stays."""
+    note_locks(conn, ("outbox row", outbox_id))
     _wait_for_row(
         conn, "update outbox set attempts = greatest(attempts - 1, 0), updated_at = now() where id = %s returning 1", (outbox_id,)
     )
@@ -163,6 +168,7 @@ def lock(conn: psycopg.Connection, outbox_id: str) -> bool:
     rival worker's claim query, which looked at the row, found it no longer due and keeps a lock on it until its own
     transaction ends (a moment), or a worker that really took it. Skipping would have read the first as the second:
     the job would never run. After the wait, `status = 'pending'` is checked again."""
+    note_locks(conn, ("outbox row", outbox_id))
     return _wait_for_row(
         conn, "select 1 from outbox where id = %s and status in ('pending', 'held') for update", (outbox_id,)
     ) is not None
@@ -176,30 +182,59 @@ def hold(conn: psycopg.Connection, outbox_id: str, seconds: float) -> None:
         update outbox
            set status = 'held', attempts = greatest(attempts - 1, 0),
                next_try_at = now() + %s * interval '1 second', updated_at = now()
-         where id = %s
+         where id = %s and status in ('pending', 'held')
         """,
         (seconds, outbox_id),
-    )
+    )  # FIX-07: a row another worker finished (or marked dead) stays as it is
 
 
 def finish(conn: psycopg.Connection, outbox_id: str) -> None:
-    conn.execute("update outbox set status = 'done', updated_at = now() where id = %s", (outbox_id,))
+    conn.execute("update outbox set status = 'done', updated_at = now() where id = %s and status in ('pending', 'held')",
+                 (outbox_id,))  # FIX-07: never over a row another worker marked dead
 
 
 def record_failure(conn: psycopg.Connection, outbox_id: str, error_code: str, give_up: bool = False) -> str:
     """Step 3. Keep the error code (a class name, never a message). The row goes dead after MAX_ATTEMPTS,
-    or at once with give_up. Returns the row's status afterwards: 'pending' (will retry) or 'dead'."""
-    return conn.execute(
+    or at once with give_up. The wait for the next try starts now (FIX-07: a slow try must not use it up). Returns the row's status afterwards: 'pending' (will retry) or 'dead', or 'skipped' if the row was no longer pending or held
+    (FIX-09: another worker finished it, or marked it dead, while this try ran)."""
+    row = conn.execute(
         """
         update outbox
            set last_error = %s,
                status = case when %s or attempts >= %s then 'dead' else status end,
+               next_try_at = now() + coalesce((%s::int[])[attempts], %s) * interval '1 second',
                updated_at = now()
-         where id = %s
+         where id = %s and status in ('pending', 'held')
         returning status
         """,
-        (error_code, give_up, MAX_ATTEMPTS, outbox_id),
-    ).fetchone()[0]
+        (error_code, give_up, MAX_ATTEMPTS, list(BACKOFF), BACKOFF[-1], outbox_id),
+    ).fetchone()
+    return row[0] if row else "skipped"
+
+
+def receive_once(conn: psycopg.Connection, kind: str, idempotency_key: str, payload: dict) -> tuple[str, str | None]:
+    """A signed event from a client's ERP, in the inbound adapter's short transaction (the reply waits for it: one
+    insert, or one locked read). Returns (outcome, outbox id):
+      ("accepted", id)  a new event id: one outbox row, the worker does the work.
+      ("duplicate", None)  the id is known and its row is pending, running or done: nothing changes.
+      ("requeued", id)  the id is known, its row is DEAD and the body is the same as the first time: that row is reset
+                        (attempts 0, due now). This is how the ERP's Resend recovers failed work; the caller says so.
+      ("mismatch", None)  the id is known, its row is dead, and the body differs: nothing changes (the caller answers 409).
+    The row is locked while it is checked, so two Resends at once requeue it once; the second sees it pending."""
+    new_id = enqueue(conn, kind, idempotency_key, payload)
+    if new_id is not None:
+        return "accepted", new_id
+    note_locks(conn, ("outbox row", idempotency_key))
+    row = conn.execute(
+        "select id::text, status, payload from outbox where idempotency_key = %s and kind = %s for update",
+        (idempotency_key, kind),
+    ).fetchone()
+    if row is None or row[1] != "dead":
+        return "duplicate", None
+    if row[2] != payload:
+        return "mismatch", None
+    reset(conn, row[0])
+    return "requeued", row[0]
 
 
 def reset(conn: psycopg.Connection, outbox_id: str) -> bool:

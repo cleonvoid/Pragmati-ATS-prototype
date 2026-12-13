@@ -55,6 +55,8 @@ def create_job(
     data: bytes,
     idempotency_key: str,
     ui_trigger: str,
+    *,
+    source_tag: str | None = None,
 ) -> Job:
     """Store the file and queue it. A repeated key with the same file returns the earlier job and writes nothing.
     A repeated key with a different file raises KeyConflict. The key is unique per tenant (RLS limits the lookup to ours)."""
@@ -62,13 +64,13 @@ def create_job(
     row = conn.execute(
         """
         insert into import_jobs (tenant_id, uploaded_by_pod, uploaded_by_role, idempotency_key,
-                                 board, file_name, file_sha256, file_bytes)
+                                 board, file_name, file_sha256, file_bytes, source_tag)
         values (nullif(current_setting('app.tenant_id', true), ''), current_setting('app.pod_id', true),
-                current_setting('app.role', true), %s, %s, %s, %s, %s)
+                current_setting('app.role', true), %s, %s, %s, %s, %s, %s)
         on conflict (tenant_id, idempotency_key) do nothing
         returning id, status
         """,
-        (idempotency_key, board, file_name, sha256, data),
+        (idempotency_key, board, file_name, sha256, data, source_tag or None),
     ).fetchone()
 
     if row is None:
@@ -142,9 +144,7 @@ def queue_fix(conn: psycopg.Connection, job_id: str, row_id: str, typed: dict) -
     row = dict(zip(("id", "row_no", "status", "reason", "raw", "edited"), found[:6]))
 
     base = row["edited"] or row["raw"]
-    if not set(typed) <= set(base):
-        raise ValueError("a fix may only change fields the row already has")
-    edited = {**base, **typed}
+    edited = {**base, **typed}  # typed holds only the board's editable fields (boards.typed_from_form), even ones the row lacked
 
     # The status is checked here, in the update, and nowhere before it: this one statement decides who wins.
     queued = conn.execute(
@@ -186,11 +186,14 @@ def outcome_of(result: pool.RowResult) -> str:
     return "still_needs_review"
 
 
-def record_fix(conn: psycopg.Connection, job_id: str, row_id: str, outcome: str) -> None:
+def record_fix(conn: psycopg.Connection, job_id: str, row_id: str, outcome: str, restricted: bool = False) -> None:
     """Write where the fix ended (the status the row's poll reads) and emit import_row_fixed. In the worker's
     transaction, with the import itself, so the poll never sees an outcome that didn't commit."""
     conn.execute(
         "update import_row_status set status = %s, updated_at = now() where row_id = %s",
         (STATUS_OF_OUTCOME[outcome], row_id),
     )
-    emit(conn, "import_row_fixed", FIX_UI_TRIGGER, {"job_id": str(job_id), "row_id": str(row_id), "outcome": outcome})
+    properties = {"job_id": str(job_id), "row_id": str(row_id), "outcome": outcome}
+    if restricted:  # the true outcome is stored; the console shows a viewer who can't see the candidate a held row
+        properties["restricted"] = True
+    emit(conn, "import_row_fixed", FIX_UI_TRIGGER, properties)

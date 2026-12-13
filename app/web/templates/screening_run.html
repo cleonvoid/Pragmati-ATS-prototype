@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block content %}
+<header class="page-head page-head-split">
+  <div>
+    <h1>Screening run <span class="id-chip prg-tabular">{{ run.id[:8] }}</span></h1>
+    {% if run.created_at %}<p class="muted">Started {{ run.created_at | ict_time }}</p>{% endif %}
+  </div>
+  <div class="page-head-actions"><a href="/requisitions/{{ requisition_id }}" class="btn">Back to the {{ theme.terms.requisition | lower }}</a></div>
+</header>
+{# Filter and sort read the stored results only: htmx partial swap with URL sync; plain GET fallback without JS. #}
+<form method="get" action="/requisitions/{{ requisition_id }}/screenings/{{ run.id }}" data-form="run-filter"
+      hx-get="/requisitions/{{ requisition_id }}/screenings/{{ run.id }}" hx-target="#screening-results" hx-swap="outerHTML" hx-push-url="true">
+  {% if shown.band %}<input type="hidden" name="band" value="{{ shown.band }}">{% endif %}
+  <label>Criterion
+    <select name="criterion">
+      <option value="">All</option>
+      {% for text in run.criteria %}<option value="{{ loop.index }}"{% if shown.criterion == loop.index %} selected{% endif %}>{{ loop.index }}. {{ text }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Score at least <input type="number" name="min" min="0" max="100" value="{{ shown.min if shown.min is not none else '' }}"></label>
+  <label><input type="checkbox" name="sort" value="criterion"{% if shown.sort %} checked{% endif %}> Sort by this criterion</label>
+  <button type="submit">Apply</button>
+</form>
+{% if needs_criterion %}<p data-needs-criterion role="status">Pick one criterion to filter by score or to sort: with "All", every result is shown in band order.</p>{% endif %}
+{% include "_screening_results.html" %}
+<script>
+(function(){
+  function setSelected(cid){
+    document.querySelectorAll('.run-table tr[data-row-candidate]').forEach(function(tr){
+      var match = cid && tr.getAttribute('data-row-candidate') === cid;
+      tr.classList.toggle('is-selected', !!match);
+      if (match) { tr.setAttribute('aria-current', 'true'); }
+      else { tr.removeAttribute('aria-current'); }
+    });
+  }
+  function closePanel(){
+    var slot = document.getElementById('evidence-panel-slot');
+    if (slot) { slot.innerHTML = ''; }
+    setSelected(null);
+  }
+  document.addEventListener('click', function(ev){
+    if (ev.target.closest('[data-evidence-close]')) {
+      ev.preventDefault();
+      closePanel();
+      return;
+    }
+    var tr = ev.target.closest('.run-table tr[data-row-candidate]');
+    if (!tr || ev.target.closest('a, button, input, select, summary')) { return; }
+    var link = tr.querySelector('a[data-open-evidence]');
+    if (link) { link.click(); }
+  });
+  document.addEventListener('htmx:after:swap', function(){
+    var panel = document.querySelector('#evidence-panel-slot [data-evidence-panel]');
+    if (panel) { setSelected(panel.getAttribute('data-selected-candidate')); }
+  });
+  document.addEventListener('keydown', function(ev){
+    if (ev.key === 'Escape' && document.querySelector('#evidence-panel-slot [data-evidence-panel]')) {
+      closePanel();
+    }
+  });
+})();
+</script>
+{% endblock %}

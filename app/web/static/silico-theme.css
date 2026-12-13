@@ -1,0 +1,194 @@
+/* Silico White-Label Theme Overrides (SIL-DS-2026-v1.0 §5.1).
+   Loaded after tokens.css and app.css. Activates ONLY via <html data-tenant="silico">.
+   Locked AI Screening Band tokens are NEVER overridden. */
+
+:root[data-tenant="silico"] {
+  /* Brand: Electric Cobalt */
+  --prg-brand: #2563EB;
+  --prg-brand-hover: #1D4ED8;
+  --prg-brand-active: #1E40AF;
+  --prg-brand-soft: #EFF6FF;
+  --prg-brand-border: #BFDBFE;
+
+  /* Neutrals: Zinc-Graphite */
+  --prg-bg: #FAFAFA;
+  --prg-surface: #FFFFFF;
+  --prg-surface-muted: #F4F4F5;
+  --prg-border: #E4E4E7;
+  --prg-border-strong: #D4D4D8;
+  --prg-text-primary: #09090B;
+  --prg-text-secondary: #3F3F46;
+  --prg-text-muted: #71717A;
+
+  /* Typography: Plus Jakarta Sans display */
+  --prg-font-display: "Plus Jakarta Sans", "Inter", "Be Vietnam Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+
+  /* Comfortable density, softer radii & subtle card elevation */
+  --prg-row-h: 44px;
+  --prg-ctrl-h: 36px;
+  --prg-gutter: 20px;
+  --prg-radius-sm: 6px;
+  --prg-radius-md: 8px;
+  --prg-radius-lg: 12px;
+  --prg-shadow-sm: 0 1px 3px rgba(9, 9, 11, 0.06), 0 1px 2px rgba(9, 9, 11, 0.04);
+  --prg-topbar-h: 56px;
+
+  /* Deep Graphite Top-Nav Chrome */
+  --silico-nav-bg: #18181B;
+  --silico-nav-text: #FAFAFA;
+  --silico-nav-muted: #A1A1AA;
+  --silico-nav-hover: #27272A;
+}
+
+/* Deep Graphite 56px Top Navigation Shell */
+html[data-tenant="silico"] .topbar {
+  background: var(--silico-nav-bg);
+  border-bottom-color: #27272A;
+  color: var(--silico-nav-text);
+  box-shadow: 0 1px 4px rgba(9, 9, 11, 0.16);
+}
+
+html[data-tenant="silico"] .topbar-brand {
+  color: #FFFFFF;
+  font-size: 15.5px;
+}
+
+html[data-tenant="silico"] .topbar-persona {
+  background: #27272A;
+  border-color: #3F3F46;
+  color: var(--silico-nav-muted);
+}
+
+html[data-tenant="silico"] .security-chip {
+  background: rgba(37, 99, 235, 0.22);
+  color: #BFDBFE;
+  border-color: rgba(96, 165, 250, 0.45);
+}
+
+html[data-tenant="silico"] .security-chip::before {
+  background: #60A5FA;
+}
+
+html[data-tenant="silico"] .topbar-nav a {
+  color: var(--silico-nav-muted);
+  border-radius: var(--prg-radius-sm);
+  border: 1px solid transparent;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+html[data-tenant="silico"] .topbar-nav a:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #FFFFFF;
+  text-decoration: none;
+}
+
+html[data-tenant="silico"] .topbar-nav a[aria-current="page"] {
+  background: rgba(37, 99, 235, 0.28);
+  border-color: rgba(96, 165, 250, 0.4);
+  color: #FFFFFF;
+  font-weight: 600;
+}
+
+html[data-tenant="silico"] .persona-menu > summary {
+  background: #27272A;
+  color: #FAFAFA;
+  border-color: #3F3F46;
+}
+
+html[data-tenant="silico"] .persona-menu > summary:hover {
+  background: #3F3F46;
+}
+
+html[data-tenant="silico"] .shell.shell-top-nav {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+html[data-tenant="silico"] td {
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+
+/* Silico White-Label Guest Header (Deep Graphite brand bar) */
+html[data-tenant="silico"] .guest-header {
+  background: var(--silico-nav-bg);
+  border-bottom-color: #27272A;
+}
+
+html[data-tenant="silico"] .guest-brand {
+  color: #FFFFFF;
+}
+
+/* Silico page titles: Plus Jakarta Sans display, as in the SIL-DS preview */
+html[data-tenant="silico"] .page-head h1 {
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+html[data-tenant="silico"] .page-head {
+  padding: 16px;
+}
+
+html[data-tenant="silico"] .brand-name small {
+  color: var(--silico-nav-muted);
+}
+
+/* Cards: 12 px radius and a soft shadow, as in the SIL-DS preview */
+html[data-tenant="silico"] .page-head,
+html[data-tenant="silico"] .card,
+html[data-tenant="silico"] .table-card,
+html[data-tenant="silico"] .search-bar,
+html[data-tenant="silico"] .ai-evidence-card {
+  border-radius: var(--prg-radius-lg);
+  box-shadow: var(--prg-shadow-sm);
+}
+
+/* Client guest strip: blue tint instead of the neutral amber */
+html[data-tenant="silico"] .guest-compliance {
+  background: var(--prg-brand-soft);
+  border-bottom-color: var(--prg-brand-border);
+  color: #1E3A8A;
+}
+
+html[data-tenant="silico"] .guest-compliance .ico {
+  color: var(--prg-brand);
+}
+
+/* Row 21: Dark top-bar pill adjustments on Silico Deep Graphite chrome */
+html[data-tenant="silico"] .guardrails-pill.guardrails-on {
+  background: #27272A;
+  color: #F4F4F5;
+  border-color: #3F3F46;
+}
+html[data-tenant="silico"] .spend-pill.spend-green {
+  background: rgba(5, 150, 105, 0.22);
+  color: #A7F3D0;
+  border-color: rgba(16, 185, 129, 0.45);
+}
+html[data-tenant="silico"] .spend-pill.spend-amber,
+html[data-tenant="silico"] .guardrails-pill.guardrails-paused {
+  background: rgba(217, 119, 6, 0.24);
+  color: #FDE68A;
+  border-color: rgba(245, 158, 11, 0.45);
+}
+html[data-tenant="silico"] .spend-pill.spend-red {
+  background: rgba(220, 38, 38, 0.24);
+  color: #FECACA;
+  border-color: rgba(239, 68, 68, 0.45);
+}
+html[data-tenant="silico"] .prg-chip {
+  min-height: 28px;
+  padding: 2px 11px;
+}
+html[data-tenant="silico"] .evidence-panel {
+  border-radius: var(--prg-radius-lg);
+  box-shadow: var(--prg-shadow-sm);
+}
+
+/* Row 21 review: the nav "More" panel is a light popover, so its links use body colours, not the dark-bar ones. */
+html[data-tenant="silico"] .nav-more-panel a { color: var(--prg-text-primary); }
+html[data-tenant="silico"] .nav-more-panel a:hover { background: var(--prg-surface-muted); color: var(--prg-text-primary); }
+html[data-tenant="silico"] .nav-more > summary { color: #A1A1AA; }
+html[data-tenant="silico"] .nav-more.is-current > summary, html[data-tenant="silico"] .nav-more > summary:hover { color: #FFFFFF; }

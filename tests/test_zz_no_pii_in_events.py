@@ -133,3 +133,86 @@ def test_reset_runs_when_the_scan_is_clean(seeded_db, request, monkeypatch):
     monkeypatch.setattr(seed, "run", lambda reset=False: wiped.append(reset))
     conftest.reset_database(current_test=request.node.nodeid)
     assert wiped == [True]
+
+
+# Row 14 (SPEC-14 AC-14-10, T-6): every event type is produced by some test, and every payload was scanned -----------
+
+# Event names no test path produces, each with its reason (shown at PROOF). C-14-009 fills it; empty until then.
+UNREACHABLE: dict[str, str] = {}
+
+
+def test_every_allowed_event_was_produced(seeded_db, request):
+    """Runs last (test_zz_*). conftest.SEEN_EVENTS collects the event names of every scan, before each reset wipes them,
+    and every scan also checked their payloads for PII. Only meaningful on a full run: a partial run is skipped."""
+    from pathlib import Path
+
+    from app.core.events import ALLOWED
+
+    files = {Path(str(item.fspath)).name for item in request.session.items}
+    every = {p.name for p in Path(__file__).parent.glob("test_*.py")}
+    if files != every:
+        pytest.skip(f"partial run ({len(files)} of {len(every)} test files): event coverage needs the full suite")
+    with psycopg.connect(admin_dsn(), autocommit=True) as conn:
+        conftest.SEEN_EVENTS.update(n for (n,) in conn.execute("select distinct event_name from events"))
+    assert set(UNREACHABLE) <= set(ALLOWED), set(UNREACHABLE) - set(ALLOWED)
+    missing = sorted(set(ALLOWED) - conftest.SEEN_EVENTS - set(UNREACHABLE))
+    assert missing == [], f"event types no test produced (add a path, or list them in UNREACHABLE with a reason): {missing}"
+    for name in ("candidate_erased", "candidate_erase_refused", "retention_sweep"):
+        assert name in ALLOWED, f"{name} is not in the emit() allowlist"
+
+
+
+# Row 16 (SPEC-16 FR-16-16; AC-16-15): new events on the allowlist, and the tricky CVs' values in the scan ---------------
+
+ROW16_EVENTS = {
+    "ai_screening_switched": {"enabled": False},
+    "screening_retry_requested": {"run_id": str(uuid.uuid4())},
+    "screening_retried": {"run_id": str(uuid.uuid4()), "candidates": 2},
+    "sim_fault_set": {"kind": "timeout", "count": 3},
+}
+
+
+@pytest.mark.parametrize("name", sorted(ROW16_EVENTS))
+def test_no_pii_row16_events_are_on_the_allowlist(name):
+    from app.core.events import check_event
+
+    check_event(name, "pytest", ROW16_EVENTS[name])
+    with pytest.raises(ValueError):
+        check_event(name, "pytest", {**ROW16_EVENTS[name], "email": "test.planted@example.vn"})
+
+
+@pytest.mark.parametrize("name, props", [
+    ("screening_refused", {"requisition_id": str(uuid.uuid4()), "code": "ai_paused"}),
+    ("screening_not_screened", {"run_id": str(uuid.uuid4()), "candidate_id": str(uuid.uuid4()), "reason": "ai_paused"}),
+    ("scoring_run_halted", {"run_id": str(uuid.uuid4()), "reason": "ai_paused"}),
+])
+def test_no_pii_ai_paused_is_an_allowed_code(name, props):
+    from app.core.events import check_event
+
+    check_event(name, "pytest", props)
+
+
+@pytest.mark.parametrize("props", [{"kind": "meteor", "count": 3}, {"kind": "timeout", "count": "Jane Fakeinject"},
+                                   {"enabled": "yes"}])
+def test_no_pii_row16_bad_values_are_refused(props):
+    from app.core.events import check_event
+
+    name = "ai_screening_switched" if "enabled" in props else "sim_fault_set"
+    check_event(name, "pytest", ROW16_EVENTS[name])  # the event is known (else any ValueError below would mean nothing)
+    with pytest.raises(ValueError):
+        check_event(name, "pytest", props)
+
+
+def test_no_pii_scanner_catches_a_tricky_cv_value(seeded_db):
+    if not pii_scan.TRICKY_CSV.exists():
+        pytest.fail("fixtures/demo/tricky_cvs.csv does not exist yet (C-16-007)", pytrace=False)
+    values = pii_scan.tricky_sample_pii()
+    disguised = [v for v in values if "[at]" in v]
+    assert disguised, "the disguised email is one of the values"
+    with psycopg.connect(admin_dsn()) as conn:  # rolled back at the end
+        for planted in (disguised[0], min(v for v in values if "@example.vn" in v)):
+            with conn.transaction(force_rollback=True):
+                conn.execute(
+                    "insert into events (tenant_id, event_name, ui_trigger, tenant_context, properties) "
+                    "values ('silico', 'planted', 'pytest', '{}', jsonb_build_object('ref', %s::text))", (planted,))
+                assert pii_scan.find_pii(conn) != [], f"scanner missed a planted tricky value {planted!r}"

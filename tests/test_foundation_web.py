@@ -59,7 +59,9 @@ def get_home_with(client, raw_token):
 def test_login_each_persona_sets_httponly_cookie(client, persona):
     r = login(client, persona)
     assert r.status_code == 303
-    assert r.headers["location"] == "/"
+    role = PERSONAS[persona][2]
+    expected = "/requisitions" if role in ("branch_manager", "risk_approver") else "/interviews" if role in ("panelist_1", "panelist_2") else "/"
+    assert r.headers["location"] == expected
     set_cookie = r.headers["set-cookie"]
     assert set_cookie.startswith(f"{COOKIE}=")
     assert "httponly" in set_cookie.lower()
@@ -71,7 +73,7 @@ def test_login_each_persona_sets_httponly_cookie(client, persona):
 
 def test_login_unknown_persona_is_400(client):
     client.cookies.clear()
-    r = login(client, "silico_pod_z")
+    r = client.post("/login", data={"persona": "silico_pod_z"}, follow_redirects=False)  # login() would fail the test
     assert r.status_code == 400
     assert COOKIE not in r.cookies
 

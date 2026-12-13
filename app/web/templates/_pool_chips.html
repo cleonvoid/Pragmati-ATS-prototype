@@ -1,0 +1,15 @@
+{# Quick filter chips for Pool (row 21, FR-21-05). Plain <a> links with htmx 4 partial reload + URL sync. #}
+<div id="pool-chips" class="chip-bar" data-filter-chips="pool"{% if oob %} hx-swap-oob="outerHTML"{% endif %}>
+  <span class="chip-bar-label">Filter {{ theme.terms.bench }}:</span>
+  {% for chip in chips %}
+    <a href="{{ chip.page_url }}"
+       class="prg-chip{% if chip.active %} active{% endif %}"
+       data-filter-chip="{{ chip.key }}"
+       hx-get="{{ chip.results_url }}"
+       hx-target="#pool-results"
+       hx-swap="innerHTML"
+       hx-push-url="{{ chip.page_url }}"
+       hx-include="#pool-search [name=q]"
+       {% if chip.active %}aria-current="true"{% endif %}>{{ chip.label }}</a>
+  {% endfor %}
+</div>

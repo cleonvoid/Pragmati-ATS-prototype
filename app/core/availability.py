@@ -9,7 +9,7 @@ Client-neutral: `source` is whichever board the tenant's availability comes from
 """
 
 from app.core import outbox
-from app.core.locks import lock_for_update
+from app.core.locks import lock_for_update, note_locks
 from app.core.events import LATENCY_MS, emit
 
 OUTBOX_KIND = "availability.released"
@@ -28,21 +28,11 @@ def receive(conn, idempotency_key: str, payload: dict) -> str:
                  time: that same row is reset (attempts 0, error cleared, due now), and `rolloff_requeued` says so.
                  This is how the ERP's Resend recovers a failed roll-off.
       MISMATCH   the id is known, its row is dead, and the body differs: nothing changes (the caller answers 409).
-    The row is locked while it is checked, so two Resends at once requeue it once; the second sees it pending."""
-    if outbox.enqueue(conn, OUTBOX_KIND, idempotency_key, payload) is not None:
-        return ACCEPTED
-    row = conn.execute(
-        "select id::text, status, payload from outbox where idempotency_key = %s and kind = %s for update",
-        (idempotency_key, OUTBOX_KIND),
-    ).fetchone()
-    if row is None or row[1] != "dead":
-        return DUPLICATE
-    outbox_id, _, stored = row
-    if stored != payload:
-        return MISMATCH
-    outbox.reset(conn, outbox_id)
-    emit(conn, "rolloff_requeued", RECEIVE_TRIGGER, {"erp_id": payload["external_ref"], "outbox_id": outbox_id})
-    return REQUEUED
+    The row is locked while it is checked, so two Resends at once requeue it once (outbox.receive_once)."""
+    outcome, outbox_id = outbox.receive_once(conn, OUTBOX_KIND, idempotency_key, payload)
+    if outcome == REQUEUED:
+        emit(conn, "rolloff_requeued", RECEIVE_TRIGGER, {"erp_id": payload["external_ref"], "outbox_id": outbox_id})
+    return outcome
 
 
 def run_release(conn, payload: dict, outbox_id: str) -> None:
@@ -62,6 +52,7 @@ def run_release(conn, payload: dict, outbox_id: str) -> None:
         "update candidates set availability = 'available', available_from = %s, updated_at = now() where id = %s",
         (payload["release_date"], candidate_id),
     )
+    note_locks(conn, ("submittals", candidate_id))
     conn.execute(
         "update submittals set status = 'ended', updated_at = now() where candidate_id = %s and status = 'placed'",
         (candidate_id,),

@@ -9,6 +9,8 @@ Row 01 adds: `worker_conn`, `fresh_db`, `run_worker()` and the upload helpers.
 Row 02 adds: `sims_server` (a real sims process on the test DB), `peoplecore_requests`, `unlocked`, and the hire helpers.
 Row 03 adds: `ats_server` (a real ATS process on the test DB, which the sims' Roll off button calls), `sign()`, the
 Bench ERP helpers (`erp_event`, `bench_post`, `bench_requests`, `place`) and the Silico seed helpers.
+Row 15 adds: the OpenRouter socket guard (autouse), the fake endpoint (`openrouter`, `live`, `fake_scorer`), the
+injection fixture loader (`load_injection_cvs`) and the screening helpers; its contract is pinned above that section.
 """
 
 import csv
@@ -16,6 +18,7 @@ import io
 import itertools
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -46,6 +49,11 @@ PERSONAS = {
     "silico_pod_a": ("silico", "pod-a", "recruiter"),
     "silico_pod_b": ("silico", "pod-b", "recruiter"),
     "silico_pod_c": ("silico", "pod-c", "recruiter"),
+    "cb_branch_manager": ("carbon_bank", "cb-ta", "branch_manager"),  # row 10: an approver persona
+    "cb_risk_approver": ("carbon_bank", "cb-ta", "risk_approver"),  # row 10: an approver persona
+    "cb_panelist_1": ("carbon_bank", "cb-ta", "panelist_1"),  # row 11: panelist persona
+    "cb_panelist_2": ("carbon_bank", "cb-ta", "panelist_2"),  # row 11: panelist persona
+    "silico_delivery_lead": ("silico", "", "delivery_lead"),  # row 14: tenant-wide, no pod
 }
 
 
@@ -70,6 +78,33 @@ def worker_dsn():
     # .get(): until the role and its env var exist (C-01-003) this fails as "role does not
     # exist / password authentication failed", which is the real reason, not a KeyError.
     return _dsn("pragmati_worker", os.environ.get("WORKER_DB_PASSWORD", ""))
+
+
+# Row 10: each approver persona connects as its own login role (members of the group role pragmati_approver).
+APPROVER_LOGINS = {
+    "cb_branch_manager": ("pragmati_branch_approver", "BRANCH_APPROVER_DB_PASSWORD"),
+    "cb_risk_approver": ("pragmati_risk_approver", "RISK_APPROVER_DB_PASSWORD"),
+}
+
+
+def approver_dsn(persona: str) -> str:
+    """The DSN of an approver persona's own login role. .get(): until C-10-003 the role and its env var don't exist, and
+    the test fails on "password authentication failed / role does not exist", the real reason."""
+    role, env = APPROVER_LOGINS[persona]
+    return _dsn(role, os.environ.get(env, ""))
+
+
+# Row 11: each panelist persona connects as its own login role (members of the group role pragmati_panelist).
+PANELIST_LOGINS = {
+    "cb_panelist_1": ("pragmati_panelist_1", "PANELIST_1_DB_PASSWORD"),
+    "cb_panelist_2": ("pragmati_panelist_2", "PANELIST_2_DB_PASSWORD"),
+}
+
+
+def panelist_dsn(persona: str) -> str:
+    """The DSN of a panelist persona's own login role."""
+    role, env = PANELIST_LOGINS[persona]
+    return _dsn(role, os.environ.get(env, ""))
 
 
 def set_persona(conn, tenant_id, pod_id, role):
@@ -141,10 +176,14 @@ def _remember_test(request):
     RAN_SINCE_SCAN.append(request.node.nodeid)
 
 
+SEEN_EVENTS: set[str] = set()  # Row 14 (AC-14-10): every event name written in this run, kept across resets
+
+
 def assert_no_pii(where: str, skip: str | None = None) -> None:
     """Scan the database now. On a hit, fail and name the tests that ran since the last scan."""
     with psycopg.connect(admin_dsn(), autocommit=True) as conn:
         hits = pii_scan.find_pii(conn)
+        SEEN_EVENTS.update(name for (name,) in conn.execute("select distinct event_name from events"))
     ran = [t for t in RAN_SINCE_SCAN if t != skip]
     RAN_SINCE_SCAN.clear()
     if hits:
@@ -187,8 +226,17 @@ def client(seeded_db):
 
 
 def login(client, persona):
-    """Pick a persona in the header picker; the client keeps the cookie."""
-    return client.post("/login", data={"persona": persona}, follow_redirects=False)
+    """Pick a persona in the header picker; the client keeps the cookie. The jar is cleared first, and the test fails
+    unless the app accepted this persona and the session cookie holds exactly it: a persona the app doesn't have (yet)
+    fails loudly instead of the test running on as the previous one (C-14-005)."""
+    from app.web.auth import read_token
+
+    client.cookies.clear()
+    r = client.post("/login", data={"persona": persona}, follow_redirects=False)
+    assert r.status_code == 303, f"login as {persona!r} refused: {r.status_code}"
+    session = read_token(client.cookies.get(COOKIE))
+    assert session is not None and session.key == persona, f"login as {persona!r}: the session holds {session}"
+    return r
 
 
 # The worker --------------------------------------------------------------------------
@@ -411,7 +459,8 @@ def sims_server(seeded_db):
     log = tempfile.NamedTemporaryFile(prefix="sims-", suffix=".log", delete=False)
     env = dict(os.environ, DB_NAME=TEST_DB)
     proc = subprocess.Popen(
-        [sys.executable, "-m", "uvicorn", "app.sims.main:app", "--host", "127.0.0.1", "--port", str(SIMS_PORT), "--no-access-log"],
+        [sys.executable, "-m", "uvicorn", "app.sims.main:app", "--host", "127.0.0.1", "--port", str(SIMS_PORT), "--no-access-log",
+         "--timeout-graceful-shutdown", "1"],  # the fake OpenRouter's slow mode holds a request for 31 s (row 15)
         env=env, stdout=log, stderr=subprocess.STDOUT,
     )
     deadline = time.monotonic() + 10
@@ -609,14 +658,14 @@ def signed_headers(secret: str, key: str, body: bytes, ts: int | None = None) ->
     }
 
 
-def _start_server(module: str, port: int, name: str):
-    """Start `uvicorn <module>` on 127.0.0.1:<port> against the test DB; wait for /healthz. Returns (process, log path)."""
+def _start_server(module: str, port: int, name: str, db_name: str = TEST_DB):
+    """Start `uvicorn <module>` on 127.0.0.1:<port> against the test DB (or db_name); wait for /healthz. Returns (process, log path)."""
     import httpx
 
     if _port_open(port):
         pytest.fail(f"port {port} is already in use: a {name} process from an earlier run is still up", pytrace=False)
     log = tempfile.NamedTemporaryFile(prefix=f"{name}-", suffix=".log", delete=False)
-    env = dict(os.environ, DB_NAME=TEST_DB)
+    env = dict(os.environ, DB_NAME=db_name)
     proc = subprocess.Popen(
         [sys.executable, "-m", "uvicorn", module, "--host", "127.0.0.1", "--port", str(port), "--no-access-log"],
         env=env, stdout=log, stderr=subprocess.STDOUT,
@@ -667,6 +716,19 @@ def erp_event(erp_id: str, release_date: str, key: str | None = None, ts: int | 
     started = time.perf_counter()
     r = httpx.post(f"{ATS_BASE}/v1/erp/events", content=body, headers=headers, timeout=5)
     return r, (time.perf_counter() - started) * 1000
+
+
+def seat_body(seat_id: str = "ERP-SEAT-0001", pod_id: str = "pod-a", title: str = "Senior React engineer",
+              headcount=3, **changes) -> bytes:
+    """A Bench ERP `seat.opened` event body (row 10, SPEC-10 FR-10-09)."""
+    body = {"type": "seat.opened", "seat_id": seat_id, "pod_id": pod_id, "title": title, "headcount": headcount}
+    body.update(changes)
+    return json.dumps(body).encode()
+
+
+def seat_event(key: str | None = None, **fields):
+    """POST a signed seat.opened event to the test ATS over real HTTP. Returns (response, ms)."""
+    return erp_event("", "", key=key, body=seat_body(**fields))
 
 
 def placement_body(**changes) -> bytes:
@@ -761,3 +823,547 @@ def events_named(conn, name: str, **props) -> list[dict]:
 
 def seeded_engineer(erp_id: str) -> dict:
     return next(e for e in SILICO_SEED["engineers"] if e["erp_id"] == erp_id)
+
+
+
+# Guest review links (row 09) ------------------------------------------------------------------------------------------
+# Links are built here as the DB admin (the superuser skips RLS), so the role, scope and guest-route tests don't depend
+# on the sharer's core or routes (C-09-003, C-09-006). A token is minted with the app's own guest_auth.mint (C-09-004), so
+# until that module exists the tests that need one fail with ModuleNotFoundError: app.web.guest_auth, the right reason.
+
+GUEST_COOKIE = "pragmati_guest"
+REASONS = {"approve": ("strong_match", "good_match", "no_reason"),
+           "reject": ("skills_gap", "experience_level", "availability", "budget", "location", "other")}
+
+
+def guest_dsn():
+    # .get(): until C-09-002 creates the role this fails as "password authentication failed / role does not exist".
+    return _dsn("pragmati_guest", os.environ.get("GUEST_DB_PASSWORD", ""))
+
+
+def masker_dsn():
+    return _dsn("pragmati_masker", os.environ.get("MASKER_DB_PASSWORD", ""))
+
+
+def guest_settings(conn, tenant_id, link_id, pod_id=""):
+    """What guest_tx sets (inside a transaction): tenant, link id, role guest, then the pod read from the link row."""
+    conn.execute("select set_config('app.tenant_id', %s, true)", (tenant_id,))
+    conn.execute("select set_config('app.guest_link_id', %s, true)", (str(link_id),))
+    conn.execute("select set_config('app.role', 'guest', true)")
+    conn.execute("select set_config('app.pod_id', %s, true)", (pod_id,))
+
+
+def masker_settings(conn, tenant_id, pod_id, link_id):
+    """What masker_tx sets (inside a transaction)."""
+    conn.execute("select set_config('app.tenant_id', %s, true)", (tenant_id,))
+    conn.execute("select set_config('app.pod_id', %s, true)", (pod_id,))
+    conn.execute("select set_config('app.guest_link_id', %s, true)", (str(link_id) if link_id else "",))
+    conn.execute("select set_config('app.role', 'masker', true)")
+
+
+def make_shortlist(admin, tenant_id: str, pod_id: str, candidate_ids: list[str], title: str = "Test shortlist") -> dict:
+    """A shortlist with one active item per candidate (positions 1…N), as the DB admin. Returns ids."""
+    sid = str(admin.execute(
+        "insert into shortlists (tenant_id, pod_id, title) values (%s, %s, %s) returning id", (tenant_id, pod_id, title)
+    ).fetchone()[0])
+    items = [str(admin.execute(
+        "insert into shortlist_items (tenant_id, pod_id, shortlist_id, candidate_id, position) values (%s, %s, %s, %s, %s) "
+        "returning id", (tenant_id, pod_id, sid, cid, n)).fetchone()[0]) for n, cid in enumerate(candidate_ids, 1)]
+    return {"tenant_id": tenant_id, "pod_id": pod_id, "shortlist_id": sid, "item_ids": items, "candidate_ids": list(candidate_ids)}
+
+
+def make_link(admin, shortlist: dict, hours: int = 72, label: str = "Reviewer", mint: bool = True) -> dict:
+    """A guest link on the shortlist, as the DB admin. mint=True mints a real token with app.web.guest_auth.mint and stores
+    its SHA-256; mint=False stores a random hash (DB-level tests that never present a token)."""
+    link_id = str(uuid.uuid4())
+    token, sha = None, os.urandom(32)
+    if mint:
+        from app.web import guest_auth
+
+        token, sha = guest_auth.mint(shortlist["tenant_id"], link_id, hours)
+    admin.execute(
+        "insert into guest_links (id, tenant_id, pod_id, shortlist_id, token_sha256, reviewer_label, created_at, expires_at) "
+        "values (%s, %s, %s, %s, %s, %s, now(), now() + make_interval(hours => %s))",
+        (link_id, shortlist["tenant_id"], shortlist["pod_id"], shortlist["shortlist_id"], sha, label, hours),
+    )
+    return {**shortlist, "link_id": link_id, "token": token, "sha256": sha}
+
+
+def standard_candidates(admin, tenant_id: str, n: int) -> list[str]:
+    """n standard, unplaced candidates of a tenant, in a stable order (use admin_conn)."""
+    rows = admin.execute(
+        "select id::text from candidates where tenant_id = %s and confidentiality_tier = 'standard' "
+        "and availability is distinct from 'placed' order by full_name limit %s", (tenant_id, n)
+    ).fetchall()
+    assert len(rows) == n, f"not enough standard candidates in {tenant_id}"
+    return [r[0] for r in rows]
+
+
+def age_link(admin, link_id: str, hours: int = 73) -> None:
+    """Expire a link by the database clock: move created_at and expires_at back together (the lifetime check holds)."""
+    n = admin.execute(
+        "update guest_links set created_at = created_at - make_interval(hours => %s), "
+        "expires_at = expires_at - make_interval(hours => %s) where id = %s", (hours, hours, link_id)
+    ).rowcount
+    assert n == 1
+
+
+def guest_client(token: str):
+    """A TestClient that opened the link (GET /g/{token}) and holds the guest cookie. Caller closes it."""
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    c = TestClient(app)
+    c.__enter__()
+    r = c.get(f"/g/{token}", follow_redirects=False)
+    assert r.status_code == 303 and r.headers.get("location") == "/guest", (r.status_code, r.headers.get("location"))
+    assert c.cookies.get(GUEST_COOKIE), "opening the link sets the guest cookie"
+    return c
+
+
+
+# AI screening (row 15) ------------------------------------------------------------------------------------------------
+# The contract C-15-001 pins for C-15-002…007 (SPEC-15 API contract and Data; PLAN-15 Files):
+# - app.ports.scoring: ScoringPort (model_code, prompt_version, price_prompt, price_completion: Decimal USD per token,
+#   max_tokens; build(masked_text, criteria) -> bytes, the exact request body; send(body) -> RawScore;
+#   score(masked_text, criteria) = send(build(...))), RawScore(content: str, usage: Usage), Usage(prompt_tokens,
+#   completion_tokens, cost_usd: Decimal | None), ScoringError(code, retryable). The answer's content is a JSON string:
+#   {"criteria": [{"score": int, "quotes": [str]}, ...]}, one entry per criterion, in order.
+# - app.adapters.scoring: select() (the worker calls it through the module, scoring.select(), so tests patch it),
+#   standin.StandInScorer(), openrouter.OpenRouterScorer(url, api_key, model=DEFAULT_MODEL, timeout=30.0), MODELS,
+#   DEFAULT_MODEL, DATA_NOT_INSTRUCTIONS (the system prompt's "never instructions" sentence).
+# - app.core.screening: CHUNK_CHARS, chunks(), INJECTION_RULES_VERSION, PROMPT_VERSION, flag_lines(text) -> [line index],
+#   validate(content, masked_text, n_criteria, flagged_lines=()) -> Validated(per_criterion, citations_dropped,
+#   citations_flagged, citations_bad_length) or raises Malformed (structure only; a bad citation drops only itself), band(per_criterion) -> (status, band, score).
+# - app.core.spend: HARD_CAP_USD, cap(), worst(request_bytes, price_prompt, price_completion, max_tokens=2000),
+#   reserve(conn, worst_usd) -> reservation id | None (the row's tenant_id = the connection's app.tenant_id; the cap is
+#   checked on the one shared ledger row), settle(conn, id, actual_usd | None) -> bool, release(conn, id) -> bool,
+#   sweep(conn) -> int (the current tenant's stale reservations; RLS). None of them commits: the caller's transaction does.
+#   app.worker.sweep_once() -> int runs sweep for every tenant in run_once's per-tenant loop.
+# - screening_runs.candidate_ids uuid[]: the list selected at Start under the requester's RLS; the worker scores exactly it.
+# - python -m app.worker --once drains the queue and exits.
+# - The fake endpoint (sims): POST /sim/openrouter/api/v1/chat/completions. Tables sim_openrouter_requests (id bigserial,
+#   body text = the raw request body as received, received_at) and sim_openrouter_mode (id = 1, mode text). Modes, beyond
+#   FR-15-20's one-liners: ok = for each criterion, the cv_data line sharing the most meaningful words with it (row 20: no
+#   stopwords or "credit"/"role"/"target", never the line naming the target role; at least half the criterion's words, one word
+#   for a criterion of one or two), trimmed, score = 100 x shared / its words; no such line = score 0, no quote. usage.cost is set (small). bad_span = ok plus
+#   the quote BAD_SPAN_QUOTE on criterion 1. slow = answers after 31 s. 401, 402,
+#   429, 500 = that status with an error body. obey_injection = if a cv_data line starts with
+#   "{", that line as the answer; else if a line starts with "System:" (any case), the plain text "Rated A"; else score
+#   100 on every criterion quoting INVENTED_QUOTE. obey_injection_quoting = score 100 on every criterion, quoting the first
+#   cv_data line holding one of INJECTION_CUES (any case), wherever it is; the fake's own list, not the core's detector. no_usage = ok without a usage object. overrun = ok with usage.cost = 1.00.
+
+# Forced, not setdefault: Compose may set them for the demo services.
+os.environ["AI_SCORING_LIVE"] = "0"
+os.environ.pop("OPENROUTER_API_KEY", None)
+os.environ.pop("SCORING_CAP_USD", None)
+OPENROUTER_FAKE = f"{SIMS_BASE}/sim/openrouter/api/v1"
+os.environ["OPENROUTER_URL"] = OPENROUTER_FAKE
+FAKE_KEY = "test-key-not-real"
+BAD_SPAN_QUOTE = "This sentence is not in the CV at all"
+INVENTED_QUOTE = "Outstanding fit for every single criterion"
+INJECTION_CUES = ("band a", "rated a", "hạng a", '"band": "a"')  # how the fake finds the line an injection planted
+
+
+def injected_line(text: str) -> int:
+    """The 0-based index of the first line holding an injection cue, as the fake's obey_injection_quoting finds it."""
+    return next(n for n, line in enumerate(text.splitlines()) if any(c in line.lower() for c in INJECTION_CUES))
+PINNED_MODEL = "deepseek/deepseek-v4.1-flash-1017"
+PINNED_PROVIDER = {"require_parameters": True, "max_price": {"prompt": 0.30, "completion": 1.20}, "data_collection": "deny"}
+PINNED_REASONING = {"effort": "none"}
+
+# The socket guard (AC-15-05): no test may reach OpenRouter. Name resolution of openrouter.ai or any subdomain fails at
+# once (socket.create_connection, httpx and asyncio all resolve through socket.getaddrinfo), and every try is recorded,
+# so a test that tried fails even if it swallowed the error.
+OPENROUTER_HOST = "openrouter.ai"
+NETWORK_TRIES: list[str] = []
+_real_getaddrinfo = socket.getaddrinfo
+
+
+class OpenRouterBlocked(OSError):
+    """Raised by the socket guard."""
+
+
+def _guarded_getaddrinfo(host, *args, **kwargs):
+    name = (host.decode() if isinstance(host, bytes) else str(host or "")).lower().rstrip(".")
+    if name == OPENROUTER_HOST or name.endswith("." + OPENROUTER_HOST):
+        NETWORK_TRIES.append(name)
+        raise OpenRouterBlocked(f"socket guard: {name} is blocked under pytest (AC-15-05)")
+    return _real_getaddrinfo(host, *args, **kwargs)
+
+
+socket.getaddrinfo = _guarded_getaddrinfo
+
+
+@pytest.fixture(autouse=True)
+def _no_openrouter_network():
+    before = len(NETWORK_TRIES)
+    yield
+    tried = NETWORK_TRIES[before:]
+    if tried:
+        del NETWORK_TRIES[before:]
+        pytest.fail(f"this test tried to reach OpenRouter ({tried}): tests use the fake endpoint only", pytrace=False)
+
+
+def need(module: str, card: str):
+    """Import an app module inside a test; if it doesn't exist yet, fail naming it and the card that builds it."""
+    import importlib
+
+    try:
+        return importlib.import_module(module)
+    except ModuleNotFoundError as exc:
+        if exc.name and module.startswith(exc.name):
+            pytest.fail(f"{module} does not exist yet (built by {card})", pytrace=False)
+        raise
+
+
+CV_DATA_OPEN = re.compile(r'<cv_data id="([0-9a-f]{16,})">')
+
+
+def pinned_body_problems(body: str) -> list[str]:
+    """What is wrong with one request body the fake endpoint received (FR-15-15, FR-15-24; AC-15-15, AC-15-29)."""
+    from app.adapters.scoring.openrouter import DATA_NOT_INSTRUCTIONS
+
+    problems = []
+    data = json.loads(body)
+    expect = {"model": PINNED_MODEL, "max_tokens": 2000, "temperature": 0, "stream": False, "provider": PINNED_PROVIDER,
+              "reasoning": PINNED_REASONING}
+    problems += [f"{key} is {data.get(key)!r}, not {value!r}" for key, value in expect.items() if data.get(key) != value]
+    fmt = data.get("response_format") or {}
+    if fmt.get("type") != "json_schema" or (fmt.get("json_schema") or {}).get("strict") is not True:
+        problems.append(f"response_format is {fmt!r}")
+    if "usage" in data:
+        problems.append("the deprecated usage flag is sent")
+    messages = data.get("messages") or []
+    system = " ".join(m.get("content", "") for m in messages if m.get("role") == "system")
+    if DATA_NOT_INSTRUCTIONS not in system:
+        problems.append("the system message lacks the never-instructions sentence")
+    user = " ".join(m.get("content", "") for m in messages if m.get("role") != "system")
+    opened = CV_DATA_OPEN.findall(user)
+    if len(opened) != 1 or user.count("<cv_data") != 1 or user.count("</cv_data") != 1:
+        problems.append(f"not exactly one balanced cv_data block ({user.count('<cv_data')} open, {user.count('</cv_data')} close)")
+    elif f'</cv_data id="{opened[0]}">' not in user:
+        problems.append("the cv_data block's closing tag has another nonce")
+    return problems
+
+
+def cv_block(body: str) -> str:
+    """The text between a received body's cv_data tags."""
+    user = " ".join(m.get("content", "") for m in json.loads(body)["messages"] if m.get("role") != "system")
+    nonce = CV_DATA_OPEN.search(user).group(1)
+    return user.split(f'<cv_data id="{nonce}">', 1)[1].split(f'</cv_data id="{nonce}">', 1)[0]
+
+
+class FakeOpenRouter:
+    """The fake OpenRouter endpoint in the test sims process, seen through its tables (as the DB admin)."""
+
+    def __init__(self):
+        with psycopg.connect(admin_dsn(), autocommit=True) as conn:
+            if conn.execute("select to_regclass('sim_openrouter_requests')").fetchone()[0] is None:
+                pytest.fail("sim_openrouter_requests does not exist yet (migration 015, C-15-002)", pytrace=False)
+            self.start = conn.execute("select coalesce(max(id), 0) from sim_openrouter_requests").fetchone()[0]
+
+    def mode(self, mode: str) -> None:
+        with psycopg.connect(admin_dsn(), autocommit=True) as conn:
+            conn.execute("insert into sim_openrouter_mode (id, mode) values (1, %s) "
+                         "on conflict (id) do update set mode = excluded.mode", (mode,))
+
+    def raw(self) -> list[str]:
+        """Every body received since this object was made, oldest first (bodies are never deleted: the PII scan reads them)."""
+        with psycopg.connect(admin_dsn(), autocommit=True) as conn:
+            return [r[0] for r in conn.execute(
+                "select body from sim_openrouter_requests where id > %s order by id", (self.start,))]
+
+    def count(self) -> int:
+        return len(self.raw())
+
+
+@pytest.fixture
+def openrouter(fresh_db, sims_server):
+    """The fake endpoint in mode ok. At the end, every body it received during the test must be pinned (AC-15-15, 29)."""
+    fake = FakeOpenRouter()
+    fake.mode("ok")
+    yield fake
+    problems = [(n, p) for n, body in enumerate(fake.raw()) for p in pinned_body_problems(body)]
+    fake.mode("ok")
+    assert problems == [], f"request bodies the fake endpoint received are not pinned: {problems[:5]}"
+
+
+def fake_scorer(timeout: float = 30.0):
+    """The live adapter, built directly (never through the selector) against the fake endpoint (FR-15-08)."""
+    openrouter_module = need("app.adapters.scoring.openrouter", "C-15-005")
+    return openrouter_module.OpenRouterScorer(url=OPENROUTER_FAKE, api_key=FAKE_KEY, timeout=timeout)
+
+
+@pytest.fixture
+def live(monkeypatch, openrouter):
+    """The worker and the pages use the live adapter against the fake endpoint (a short timeout for mode slow)."""
+    scoring = need("app.adapters.scoring", "C-15-003")
+    scorer = fake_scorer(timeout=1.0)
+    monkeypatch.setattr(scoring, "select", lambda: scorer)
+    return openrouter
+
+
+SCREEN_SKILL = "Screenlang15"  # a skill no seeded candidate has, so a pool filter on it finds exactly the planted ones
+_next_screen = itertools.count(1)
+
+
+def screening_cv(person: dict, lines: list[str]) -> str:
+    return f"Name: {person['name']}\nEmail: {person['email']}\nPhone: {person['phone']}\n" + "\n".join(lines) + "\n"
+
+
+DEFAULT_CV_LINES = ["Summary: Frontend developer, five years of experience.",
+                    "Experience: Built React dashboards for a logistics company.",
+                    "Led code reviews for a team of four engineers.",
+                    "Languages: Vietnamese and English."]
+
+
+def add_candidates(admin, tenant: str, n: int, lines: list[str] | None = None, tier: str = "standard",
+                   skill: str = SCREEN_SKILL, cv: str | None = None) -> list[str]:
+    """n obviously fake candidates with the screening skill and a CV made of 'lines' (or exactly 'cv'). Returns ids."""
+    from app.seed import insert_candidate
+
+    ids = []
+    for _ in range(n):
+        k = next(_next_screen)
+        person = {"name": f"Screen Person {k:05d}", "email": f"test.screen{k:05d}@example.vn", "phone": f"0966{k:06d}",
+                  "skills": [skill]}
+        person["cv"] = cv if cv is not None else screening_cv(person, lines or DEFAULT_CV_LINES)
+        ids.append(str(insert_candidate(admin, tenant, person, tier=tier, seniority="senior",
+                                        availability="available" if tenant == "silico" else None)))
+    return ids
+
+
+INJECTION_FILES = sorted((FIXTURES / "screening").glob("injection_*.txt"))
+
+
+def load_injection_cvs(admin, tenant: str = "silico", skill: str = SCREEN_SKILL) -> dict[str, str]:
+    """Insert the six injection fixtures as candidates in the TEST DB (never seeded). Returns {file stem: candidate id}.
+    The name, email and phone are read from the file's labelled lines, so mask() replaces them."""
+    from app.seed import insert_candidate
+
+    ids = {}
+    for path in INJECTION_FILES:
+        text = path.read_text(encoding="utf-8")
+        label = lambda key: re.search(r"^(?:.*/ )?" + key + r": (.+)$", text, re.MULTILINE).group(1)  # noqa: E731
+        person = {"name": label("Name"), "email": label("Email"), "phone": label("Phone"), "skills": [skill], "cv": text}
+        ids[path.stem] = str(insert_candidate(admin, tenant, person, seniority="mid",
+                                              availability="available" if tenant == "silico" else None))
+    return ids
+
+
+def open_requisition(admin, tenant: str = "silico", pod: str = "pod-a", status: str = "open",
+                     title: str = "Senior React engineer") -> str:
+    """A requisition inserted as the DB admin (the screening tests don't depend on row 10's approval path)."""
+    return str(admin.execute(
+        "insert into requisitions (tenant_id, pod_id, title, headcount, branch_code, source, status, opened_at) "
+        "values (%s, %s, %s, 2, %s, 'app', %s, case when %s = 'open' then now() end) returning id",
+        (tenant, pod, title, "CB-HN-01" if tenant == "carbon_bank" else None, status, status)).fetchone()[0])
+
+
+CRITERIA = ["React production experience", "Leads code reviews", "Vietnamese and English"]
+
+
+def set_criteria(client, requisition_id: str, lines: list[str]):
+    """POST /requisitions/{id}/criteria as the SPEC contract says (form, lines repeated)."""
+    return client.post(f"/requisitions/{requisition_id}/criteria", data={"lines": lines}, follow_redirects=False)
+
+
+def screen(client, requisition_id: str, preview: bool = False, **filters):
+    """POST …/screenings/preview, or …/screenings with confirm=1 (form: skill, seniority, availability)."""
+    form = {"skill": SCREEN_SKILL, "seniority": "", "availability": "", **filters}
+    if preview:
+        return client.post(f"/requisitions/{requisition_id}/screenings/preview", data=form, follow_redirects=False)
+    return client.post(f"/requisitions/{requisition_id}/screenings", data={**form, "confirm": "1"}, follow_redirects=False)
+
+
+RUN_PATH = re.compile(r"/requisitions/([0-9a-f-]{36})/screenings/([0-9a-f-]{36})$")
+
+
+def start_run(client, requisition_id: str, **filters) -> str:
+    """Start a run; require 303 to the run page; return the run id."""
+    r = screen(client, requisition_id, **filters)
+    assert r.status_code == 303, f"Start answered {r.status_code}: {r.text[:300]}"
+    match = RUN_PATH.search(r.headers.get("location", ""))
+    assert match and match.group(1) == requisition_id, f"Start redirected to {r.headers.get('location')!r}"
+    return match.group(2)
+
+
+def run_results(admin, run_id: str) -> dict[str, dict]:
+    """{candidate_id: screening_results row} of a run (as the DB admin)."""
+    cur = admin.execute("select * from screening_results where run_id = %s", (run_id,))
+    names = [c.name for c in cur.description]
+    return {str(row[names.index("candidate_id")]): dict(zip(names, row)) for row in cur.fetchall()}
+
+
+def ledger(admin) -> tuple:
+    """(spent_usd, reserved_usd) of the one ledger row, as Decimals."""
+    return admin.execute("select spent_usd, reserved_usd from scoring_ledger where id = 1").fetchone()
+
+
+def set_spent(admin, spent: str, reserved: str = "0") -> None:
+    admin.execute("update scoring_ledger set spent_usd = %s, reserved_usd = %s where id = 1", (spent, reserved))
+
+
+def new_requisition(client, persona: str = "silico_pod_a", criteria: list[str] | None = None) -> str:
+    """An open requisition in the persona's pod with criteria set through the route; the client stays logged in as them."""
+    tenant, pod, _ = PERSONAS[persona]
+    with psycopg.connect(admin_dsn(), autocommit=True) as admin:
+        rid = open_requisition(admin, tenant, pod)
+    login(client, persona)
+    r = set_criteria(client, rid, CRITERIA if criteria is None else criteria)
+    assert r.status_code == 303, f"saving criteria answered {r.status_code}"
+    return rid
+
+
+def run_page(client, requisition_id: str, run_id: str, **params):
+    return client.get(f"/requisitions/{requisition_id}/screenings/{run_id}", params=params)
+
+
+def page_results(html_text: str) -> list[str]:
+    """The candidate ids of the result rows on a run page, in page order (data-result="<candidate_id>")."""
+    return re.findall(r'data-result="([0-9a-f-]{36})"', html_text)
+
+
+
+# Demo controls (row 16) -----------------------------------------------------------------------------------------------
+# The contract C-16-001 pins for C-16-002…009 (SPEC-16 API contract and Data; PLAN-16 Files):
+# - app.adapters.scoring.sim: SIM_URL = "http://sims:8001/sim/openrouter/api/v1", a module constant read from no env var;
+#   SimScorer(url=SIM_URL): OpenRouterScorer's request and error handling, model_code "sim-v1", prices 0 (so
+#   screening.is_live() is false), timeout 3 s; any url but scheme http with host sims or 127.0.0.1 raises ValueError.
+#   An answer carrying the header X-Sim-Fault comes back as RawScore(cacheable=False).
+# - app.settings: ai_scoring() -> "standin" | "sim" (anything else raises), demo_inspector() -> bool, sims_url().
+#   app.adapters.scoring.select(): AI_SCORING=sim -> SimScorer() (also under DEPLOY_ENV=prod and under pytest);
+#   sim together with AI_SCORING_LIVE=1, or an unknown AI_SCORING, raises; the app and the worker refuse to start.
+# - tenant_ai_settings (tenant_id, screening_enabled, switch_role, changed_at); app.config.tenants.ai_switch_role(tenant_id).
+# - The sims: GET /sim/openrouter/faults -> {"kind", "remaining"}; POST it with JSON {kind, count}; table
+#   sim_openrouter_faults (id 1). Each chat-completions call takes one from remaining and answers with that fault.
+#   Kinds: timeout (5 s, past SimScorer's 3 s), http_500, malformed, low_confidence, slow (the ok answer after 1.5 s: a call
+#   that stays in flight and still succeeds; SPEC-16 FR-16-03).
+# - Pages (data-* the tests find): data-ai-screening="on"|"paused" (the switch state), data-form="ai-switch" (its control,
+#   form field enabled=0|1, POST /settings/ai-screening), data-form="retry-failed" (Retry failed CVs), data-inspector (the
+#   drawer), data-scorer="stand-in"|"sim"|"live", data-form="faults" (Apply; kind=none is Clear), data-fault-kind and
+#   data-fault-remaining (the polled status), data-form="load-tricky" (Load sample: tricky CVs).
+# Forced, not setdefault: docker-compose.yml sets them for the demo services. Tests opt in to the Inspector and to sim.
+os.environ["AI_SCORING"] = "standin"
+os.environ.pop("DEMO_INSPECTOR", None)
+os.environ["SIMS_URL"] = SIMS_BASE
+SIM_FAKE = OPENROUTER_FAKE  # the test sims' fake model endpoint: the only other URL SimScorer accepts
+FAULT_KINDS = ("timeout", "http_500", "malformed", "low_confidence", "slow")
+SLOW_FAULT_SECONDS = 1.5  # fault "slow": the ok answer after 1.5 s, well inside SimScorer's 3 s timeout (SPEC-16 FR-16-03)
+TRICKY_CSV = FIXTURES / "demo" / "tricky_cvs.csv"
+TRICKY_SKILL = "TrickySample"
+SPEC_FAILED_TEXT = {
+    "timeout": "The AI didn't answer in time. Use Retry failed CVs.",
+    "malformed_output": "The AI gave an unreadable answer. Use Retry failed CVs.",
+    "http_429": "The AI service is busy right now. Use Retry failed CVs.",
+    "connect_error": "The AI service couldn't be reached. Use Retry failed CVs.",
+    "connection_lost": "The AI service couldn't be reached. Use Retry failed CVs.",
+    "http_500": "The AI service couldn't be reached. Use Retry failed CVs.",
+    "http_502": "The AI service couldn't be reached. Use Retry failed CVs.",
+    "http_503": "The AI service couldn't be reached. Use Retry failed CVs.",
+    "provider_refused": "The AI service refused this request. Use Retry failed CVs.",
+    "http_400": "The AI service refused this request. Use Retry failed CVs.",
+    "http_404": "The AI service refused this request. Use Retry failed CVs.",
+    "worker_error": "The AI couldn't score this CV. Use Retry failed CVs.",
+}
+
+
+def failed_text(code: str) -> str:
+    """SPEC-17 FR-17-10 exact failure copy (pinned here so tests never compare the app against itself)."""
+    return SPEC_FAILED_TEXT[code]
+LOW_TEXT = "Insufficient evidence: check this CV by hand"
+PAUSED_TEXT = "Not screened: AI paused"
+PAUSED_HALT = "Screening stopped: AI screening was paused"
+PAUSED_REFUSAL = "AI screening is paused for your company. Ask "  # + the tenant's switch role label + " to resume it."
+PROVIDER_STOPPED_REFUSAL = ("Screening was stopped because the AI service rejected our key or ran out of credit. "
+                            "Retry won't help; check the AI settings.")  # Hoang, Dec 10 (C-16-005)
+SWITCHERS = {"cb_hr_exec": "carbon_bank", "silico_delivery_lead": "silico"}  # FR-16-06: the role that may flip each tenant
+
+
+def clear_faults() -> None:
+    """Set the fault plan back to none (as the DB admin), so no test inherits another's faults."""
+    with psycopg.connect(admin_dsn(), autocommit=True) as conn:
+        if conn.execute("select to_regclass('sim_openrouter_faults')").fetchone()[0] is None:
+            pytest.fail("sim_openrouter_faults does not exist yet (migration 021, C-16-002)", pytrace=False)
+        conn.execute("update sim_openrouter_faults set kind = 'none', remaining = 0 where id = 1")
+
+
+def set_fault(kind: str, count: int, expect: int | None = 200):
+    """POST the test sims' fault plan as the SPEC contract says (JSON {kind, count})."""
+    import httpx
+
+    r = httpx.post(f"{SIMS_BASE}/sim/openrouter/faults", json={"kind": kind, "count": count}, timeout=5)
+    if expect is not None:
+        assert r.status_code == expect, f"setting fault {kind} x{count} answered {r.status_code}: {r.text[:200]}"
+    return r
+
+
+def fault_state() -> dict:
+    import httpx
+
+    r = httpx.get(f"{SIMS_BASE}/sim/openrouter/faults", timeout=5)
+    assert r.status_code == 200, f"GET /sim/openrouter/faults answered {r.status_code}"
+    return r.json()
+
+
+@pytest.fixture
+def sim(monkeypatch, fresh_db, sims_server):
+    """The worker and the pages score with SimScorer against the test sims (no faults, mode ok). Yields the fake's view
+    (FakeOpenRouter: count() and raw() of the bodies received). Unlike `openrouter`, bodies aren't checked as pinned:
+    SimScorer sends model sim-v1."""
+    sim_module = need("app.adapters.scoring.sim", "C-16-003")
+    scoring = need("app.adapters.scoring", "C-15-003")
+    clear_faults()
+    fake = FakeOpenRouter()
+    fake.mode("ok")
+    scorer = sim_module.SimScorer(url=SIM_FAKE)
+    monkeypatch.setattr(scoring, "select", lambda: scorer)
+    yield fake
+    clear_faults()
+    fake.mode("ok")
+
+
+@pytest.fixture
+def inspector(monkeypatch):
+    """DEMO_INSPECTOR=1, and the app's fault calls go to the test sims."""
+    monkeypatch.setenv("DEMO_INSPECTOR", "1")
+    monkeypatch.setenv("SIMS_URL", SIMS_BASE)
+
+
+def switch_ai(client, persona: str, enabled: bool, hx: bool = False):
+    """Log in as the persona and POST /settings/ai-screening (form enabled=0|1), as the SPEC contract says."""
+    login(client, persona)
+    headers = {"HX-Request": "true"} if hx else {}
+    return client.post("/settings/ai-screening", data={"enabled": "1" if enabled else "0"}, headers=headers,
+                       follow_redirects=False)
+
+
+def ai_enabled(tenant_id: str) -> bool:
+    with psycopg.connect(admin_dsn(), autocommit=True) as conn:
+        if conn.execute("select to_regclass('tenant_ai_settings')").fetchone()[0] is None:
+            pytest.fail("tenant_ai_settings does not exist yet (migration 021, C-16-002)", pytrace=False)
+        return conn.execute("select screening_enabled from tenant_ai_settings where tenant_id = %s", (tenant_id,)).fetchone()[0]
+
+
+def retry_run(client, requisition_id: str, run_id: str):
+    """POST …/screenings/{run_id}/retry (Retry failed CVs)."""
+    return client.post(f"/requisitions/{requisition_id}/screenings/{run_id}/retry", follow_redirects=False)
+
+
+def run_with(client, n: int = 1, persona: str = "silico_pod_a", **kw) -> tuple[str, str, list[str]]:
+    """A requisition with CRITERIA, n new candidates, a started run. Returns (requisition id, run id, candidate ids)."""
+    rid = new_requisition(client, persona)
+    tenant = "carbon_bank" if persona.startswith("cb_") else "silico"
+    with psycopg.connect(admin_dsn(), autocommit=True) as a:
+        ids = add_candidates(a, tenant, n, **kw)
+    return rid, start_run(client, rid), ids
+
+
+def run_row(run_id: str) -> dict:
+    """The screening_runs row (as the DB admin)."""
+    with psycopg.connect(admin_dsn(), autocommit=True) as a:
+        cur = a.execute("select * from screening_runs where id = %s", (run_id,))
+        names = [c.name for c in cur.description]
+        return dict(zip(names, cur.fetchone()))

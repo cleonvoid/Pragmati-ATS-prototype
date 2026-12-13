@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # PROOF-05: real calls against the running stack for row 05 (edit and import a needs-review row), for the PLAN-05 PROOF log.
-# Run on the host after `docker compose up --build -d`:   scripts/proof_05.sh
+# Run on the host after `scripts/fullapp_up.sh`:   scripts/proof_05.sh
 #
 # It RESETS the demo database before and after (`app.seed --reset`), like proof_01/03: every live check that writes runs
 # between two resets. Do not run it while someone is using the demo data.
 # It prints status codes, counts and PASS/FAIL only, never a typed value, name or phone (the typed values are fakes).
 set -uo pipefail
 cd "$(dirname "$0")/.."
+source scripts/fullapp_env.sh  # the ats-fullapp project, explicitly; refuses if main's stack runs
+source scripts/require_proof_env.sh  # refuses unless the stack runs AI_SCORING=standin and DEMO_INSPECTOR=0
 
 BASE=http://localhost:8000; J=$(mktemp -d); trap 'rm -rf "$J"' EXIT; FAILS=0
 check() { if [ "$2" == "$3" ]; then echo "  PASS  $1 (= $3)"; else echo "  FAIL  $1: expected $2, got $3"; FAILS=$((FAILS+1)); fi; }
@@ -26,7 +28,9 @@ COUNTS_BEFORE=$(sql "select rows || ' ' || created || ' ' || merged || ' ' || ne
 check "the job page offers Edit and import on the row" 1 "$(curl -s -b "$J/cb" "$BASE/imports/$JOB" | grep -c "hx-post=\"/imports/$JOB/rows/$ROW/fix\"")"
 TYPED=(--data-urlencode "full_name=Proof Five Person" --data-urlencode "email=proof.five@example.vn" --data-urlencode "phone=0999000555" --data-urlencode "skills=Go;SQL")
 check "fix POST -> 200 and a polling fragment" "200 1" "$(code -b "$J/cb" "${TYPED[@]}" "$BASE/imports/$JOB/rows/$ROW/fix") $(grep -c 'hx-trigger="every 1s"' "$J/body")"
-check "the same fix again -> 409 Already being imported" "409 1" "$(code -b "$J/cb" "${TYPED[@]}" "$BASE/imports/$JOB/rows/$ROW/fix") $(grep -c 'Already being imported' "$J/body")"
+# Either 409 is right: "Already being imported." while the fix is queued, "Already imported." once the worker has done it
+# (it can finish between the two POSTs; B-28).
+check "the same fix again -> 409 Already (being) imported" "409 1" "$(code -b "$J/cb" "${TYPED[@]}" "$BASE/imports/$JOB/rows/$ROW/fix") $(grep -cE 'Already (being )?imported\.' "$J/body")"
 check "one outbox row for the fix" 1 "$(sql "select count(*) from outbox where kind = 'import.fix_row' and payload->>'row_id' = '$ROW'")"
 for _ in $(seq 1 20); do [ "$(sql "select status from import_row_status where row_id = '$ROW'")" = imported_after_edit ] && break; sleep 0.25; done
 check "status poll -> 200, Imported after edit, polling stopped" "200 1 0" "$(code -b "$J/cb" "$BASE/imports/$JOB/rows/$ROW/status") $(grep -c 'Imported after edit' "$J/body") $(grep -c 'hx-trigger' "$J/body")"

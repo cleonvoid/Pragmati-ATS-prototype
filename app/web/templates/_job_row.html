@@ -8,7 +8,7 @@
   {% if job.status == "done" %}
     · {{ job.rows }} row{{ "" if job.rows == 1 else "s" }}: {{ job.created }} new, {{ job.merged }} merged, {{ job.needs_review }} to review
     {%- if job.held_for_hr %}, {{ job.held_for_hr }} row{{ "" if job.held_for_hr == 1 else "s" }} held for HR review{% endif %}
-  {% elif job.status == "failed" %}
+  {% elif job.status in ("failed", "cancelled") %}
     · <span class="error">{{ job.error_code }}</span>
   {% else %}
     · <span class="muted">working…</span>

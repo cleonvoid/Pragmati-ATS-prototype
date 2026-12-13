@@ -2,7 +2,7 @@
 # SessionStart hook: print the latest INTENT / SPEC / PLAN and their Status lines.
 cd "${CLAUDE_PROJECT_DIR:-$(dirname "$0")/../..}" || exit 0
 
-echo "Where we are:"
+echo "Where we are (load the workflow skill before starting or resuming a step):"
 for kind in intent:INTENT spec:SPEC plan:PLAN roadmap:ROADMAP; do
   dir="docs/${kind%%:*}"
   prefix="${kind##*:}"
