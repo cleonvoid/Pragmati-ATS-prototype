@@ -52,54 +52,69 @@ The full click-by-click guide, with failure paths for every feature, is [docs/gu
 
 ## 4. Shared core vs client config
 
-The Data Room asks us to prove that most of the solution is shared between Carbon Bank and Silico and that client differences sit in configuration and adapters, not in forks. Its target band is **60–75% shared, 25–40% client configuration and adapters**, measured across modules, workflows and services rather than lines of code. So the primary measure here is **by capability**.
+The Data Room (v2.0, section 4 and line 19) asks for **60–75% Shared Core and 25–40% Tenant Config & Adapters**, measured across modules, workflows, services, API contracts and UI components, not lines of code, with client configuration counted on the client side. Its matrix has capability layers as rows and the columns Shared Core, Carbon Bank Adapter/Config, Silico Adapter/Config and Phase 2. This section uses that shape and that definition.
 
-**Method.** We list the 26 capabilities the app demonstrates (the same ones as in the [diagram](docs/diagrams/system.svg) and the [guide](docs/guide/HOW-TO.md)); each counts once. For each, we ask what a *new* client would have to do to get it:
+**Method.** One unit is one of:
 
-- **Shared core:** nothing. It works unchanged.
-- **Shared core + client configuration:** add a configuration entry (words, theme, roles, switches, which fields to mask). No new code.
-- **Client-specific adapter:** write new code for that client's own system or policy.
+- **Module:** a Python file under `app/` (not the simulators, `seed.py` or `__init__.py`). A client adapter file counts on that client's side; the Bench ERP inbound adapter counts for Silico.
+- **Workflow:** one of the 26 capabilities in the table below. Its engine is one shared unit. If the class is *Core + config* or *Adapter*, each client that uses it adds one unit on its own side: its config entry or its adapter. A capability only one client uses adds a unit for that client only.
+- **Service:** a compose service of the product (`app`, `worker`, `db`, `init`; `sims` is an outside system).
+- **API contract:** an HTTP route the app serves, a port interface (5), or a call to a client's own system (PeopleCore: 2, Bench ERP: 1). The Bench ERP inbound route counts for Silico.
+- **UI component:** a template or a stylesheet. Only `silico-theme.css` is client-side; Carbon Bank's theme is a config entry.
 
-"Shared logic" below means the first two classes: the behaviour is written once. The classification is our judgement; the last column names the file where the difference lives, so every row can be checked. A capability a client does not use is left out of that client's percentages.
+The 26 capabilities (the same as in the [diagram](docs/diagrams/system.svg) and the [guide](docs/guide/HOW-TO.md)); the classification and the layer are our judgement, and the last column names where the difference lives:
 
-| # | Capability | Class | Used by | Why, and where the difference lives |
+| # | Capability | Layer | Class | Used by | Why, and where the difference lives |
+| --- | --- | ---: | --- | --- | --- |
+| 1 | Board import, dedupe, review queue | 1 | Core | Both | Same parsers and rules for every client (`app/adapters/inbound/`) |
+| 2 | Cross-pod search, pod-private notes | 3 | Core | Both | Isolation is row-level security, not client code |
+| 3 | AI scoring: bands, quote check, cache | 1 | Core | Both | The scorer is chosen by a flag, never per client (`app/adapters/scoring/`) |
+| 4 | Human-in-the-loop rules | 1 | Core | Both | Reason for a low band, recorded disagreement: identical for everyone |
+| 5 | Double-pitch warning across pods | 3 | Core | Both | Fires when another pod already submitted someone; Carbon Bank has one pod, so it never fires there |
+| 6 | Spend cap and ledger | 1 | Core | Both | One platform-wide cap, checked in the database |
+| 7 | Outbox queue, retries, idempotency | 4 | Core | Both | One queue for every outbound message |
+| 8 | Tenant and pod isolation, database roles | 2 | Core | Both | Same roles and policies for every client |
+| 9 | Audit events and personal-data scan | 2 | Core | Both | One allow-list and one scan |
+| 10 | Privacy masking | 2 | Core + config | Both | Which fields to hide is configuration: salary (Carbon Bank), past employers (Silico) |
+| 11 | Evidence card, screening run page | 1 | Core + config | Both | Whether recruiters see cost, and the words, are configuration |
+| 12 | Shortlists and sharing | 3 | Core + config | Both | Button and reviewer wording per client (`share_ui`) |
+| 13 | Guest review links | 3 | Core + config | Both | Brand and header per client; neutral for Carbon Bank, Silico's own for Silico |
+| 14 | Interviews, blind scorecards | 3 | Core + config | Both | Time zone and internal panelists per client (`interview_ui`) |
+| 15 | AI kill-switch | 1 | Core + config | Both | Which role may flip it and how messages name them |
+| 16 | Erasure and retention | 2 | Core + config | Both | Which roles may erase; wording names the client's system |
+| 17 | Job posting and careers page | 4 | Core + config | Both | Same board adapter; the list of boards per client (`posting_channels`) |
+| 18 | Impact panel | 3 | Core + config | Both | Which tiles and labels per client (`impact_tiles`) |
+| 19 | Theme and terminology | 3 | Core + config | Both | White-label is a stylesheet and a vocabulary entry (`ui_theme`) |
+| 20 | Multi-pod placement lock | 3 | Core + config | Silico only | A switch (`placement_locks_candidate`) that is on for Silico and off for Carbon Bank |
+| 21 | Requisition approvals | 3 | Adapter | Both | The policy is each client's approval adapter: Branch + HQ/Risk in parallel vs seats opened by the ERP |
+| 22 | Offer sign-off and counter-offers | 3 | Adapter | Both | The sign-off steps come from the approval adapter (Branch, plus HQ/Risk out of band, vs none); versioning is core |
+| 23 | Hire hand-off to the client's system | 4 | Adapter | Both | PeopleCore hand-off vs signed Bench ERP webhook (`app/adapters/carbon_bank/`, `app/adapters/silico/`) |
+| 24 | Hold while the client's system is locked | 4 | Adapter | Both | Each adapter reads its own system's "locked" answer: the 48-hour payroll lock vs the ERP refusing writes |
+| 25 | Directory check: national ID, branch code | 4 | Adapter | Carbon Bank only | PeopleCore's rules; Silico has no company directory |
+| 26 | Bench ERP roll-off events in | 4 | Adapter | Silico only | Signed events and availability are Bench ERP's (`app/adapters/inbound/erp_events.py`) |
+
+**Result** (`python3 scripts/measure_units.py` counts every cell; the Phase 2 column is typed by hand from section 9 and is outside the percentages, as in the Data Room):
+
+| Capability layer | Shared Core | Carbon Bank Adapter/Config | Silico Adapter/Config | Phase 2 (not built) |
 | --- | --- | --- | --- | --- |
-| 1 | Board import, dedupe, review queue | Core | Both | Same parsers and rules for every client (`app/adapters/inbound/`) |
-| 2 | Cross-pod search, pod-private notes | Core | Both | Isolation is row-level security, not client code |
-| 3 | AI scoring: bands, quote check, cache | Core | Both | The scorer is chosen by a flag, never per client (`app/adapters/scoring/`) |
-| 4 | Human-in-the-loop rules | Core | Both | Reason for a low band, recorded disagreement: identical for everyone |
-| 5 | Double-pitch warning across pods | Core | Both | Fires when another pod already submitted someone; Carbon Bank has one pod, so it never fires there |
-| 6 | Spend cap and ledger | Core | Both | One platform-wide cap, checked in the database |
-| 7 | Outbox queue, retries, idempotency | Core | Both | One queue for every outbound message |
-| 8 | Tenant and pod isolation, database roles | Core | Both | Same roles and policies for every client |
-| 9 | Audit events and personal-data scan | Core | Both | One allow-list and one scan |
-| 10 | Privacy masking | Core + config | Both | Which fields to hide is configuration: salary (Carbon Bank), past employers (Silico) |
-| 11 | Evidence card, screening run page | Core + config | Both | Whether recruiters see cost, and the words, are configuration |
-| 12 | Shortlists and sharing | Core + config | Both | Button and reviewer wording per client (`share_ui`) |
-| 13 | Guest review links | Core + config | Both | Brand and header per client; neutral for Carbon Bank, Silico's own for Silico |
-| 14 | Interviews, blind scorecards | Core + config | Both | Time zone and internal panelists per client (`interview_ui`) |
-| 15 | AI kill-switch | Core + config | Both | Which role may flip it and how messages name them |
-| 16 | Erasure and retention | Core + config | Both | Which roles may erase; wording names the client's system |
-| 17 | Job posting and careers page | Core + config | Both | Same board adapter; the list of boards per client (`posting_channels`) |
-| 18 | Impact panel | Core + config | Both | Which tiles and labels per client (`impact_tiles`) |
-| 19 | Theme and terminology | Core + config | Both | White-label is a stylesheet and a vocabulary entry (`ui_theme`) |
-| 20 | Multi-pod placement lock | Core + config | Silico only | A switch (`placement_locks_candidate`) that is on for Silico and off for Carbon Bank |
-| 21 | Requisition approvals | Adapter | Both | The policy is each client's approval adapter: Branch + HQ/Risk in parallel vs seats opened by the ERP |
-| 22 | Offer sign-off and counter-offers | Adapter | Both | The sign-off steps come from the approval adapter (Branch, plus HQ/Risk out of band, vs none); versioning is core |
-| 23 | Hire hand-off to the client's system | Adapter | Both | PeopleCore hand-off vs signed Bench ERP webhook (`app/adapters/carbon_bank/`, `app/adapters/silico/`) |
-| 24 | Hold while the client's system is locked | Adapter | Both | Each adapter reads its own system's "locked" answer: the 48-hour payroll lock vs the ERP refusing writes |
-| 25 | Directory check: national ID, branch code | Adapter | Carbon Bank only | PeopleCore's rules; Silico has no company directory |
-| 26 | Bench ERP roll-off events in | Adapter | Silico only | Signed events and availability are Bench ERP's (`app/adapters/inbound/erp_events.py`) |
+| **1. Ingestion, parsing and AI trust** | **51** (92.7%): 15 modules (import parsers, scoring adapters, screening, spend cap), 6 workflows, 19 contracts, 11 UI components | **2:** evidence-card wording and cost visibility; who may pause AI (HR exec) | **2:** the same two entries (Delivery lead pauses AI; no cost shown to recruiters) | **2:** scanned-PDF OCR; Codility badge |
+| **2. Privacy, redaction and security** | **28** (87.5%): 14 modules (masking, erasure, events, locks, RLS session), 4 workflows, 3 contracts, 5 UI components, 2 services | **2:** mask salary; who may erase (HR exec) | **2:** mask past employers; who may erase (Delivery lead) | **2:** retention per pod; real sign-in (SSO) |
+| **3. Candidate master, workflows and reviews** | **117** (86.7%): 20 modules, 10 workflows, 54 contracts (routes), 32 UI components, 1 service | **8:** `MatrixApproval` and 7 workflow entries (share wording, guest brand, time zone, impact tiles, theme and terms, requisition approval steps, offer sign-off steps) | **10:** `ClientErpApproval`, `silico-theme.css`, 8 config entries (the same 7, plus the multi-pod placement lock) | **3:** headhunter-agency log; Vietnamese interface; dashboards, email and calendar |
+| **4. External ports and sync** | **34** (69.4%): 12 modules (outbox, hires, postings, ports, worker), 6 workflows, 10 contracts, 5 UI components, 1 service | **7:** `peoplecore.py` (directory and hand-off adapters), 2 PeopleCore calls, 4 workflow entries (board list, hand-off, payroll hold, directory check) | **8:** `BenchErpEvents`, the ERP inbound adapter, 1 Bench ERP call, the inbound route, 4 workflow entries (board list, hand-off, ERP hold, roll-off events) | **1:** live payroll, ERP and board connections |
+| **All layers (271 units)** | **230 (84.9%)** | **19 (7.0%)** | **22 (8.1%)** | 8, not counted |
 
-**Result (counted from the table above):**
+By unit type:
 
-| | Core | Core + config | Adapter | Shared logic (core + config) |
+| Unit type | Shared Core | Carbon Bank | Silico | Total |
 | --- | ---: | ---: | ---: | ---: |
-| All 26 capabilities | 9 (34.6%) | 11 (42.3%) | 6 (23.1%) | **20 of 26 (76.9%)** |
-| Carbon Bank (24 used) | 9 (37.5%) | 10 (41.7%) | 5 (20.8%) | **19 of 24 (79.2%)** |
-| Silico (25 used) | 9 (36.0%) | 11 (44.0%) | 5 (20.0%) | **20 of 25 (80.0%)** |
+| Modules | 61 (92.4%) | 2 (3.0%) | 3 (4.5%) | 66 |
+| Workflows | 26 (45.6%) | 15 (26.3%) | 16 (28.1%) | 57 |
+| Services | 4 (100%) | 0 | 0 | 4 |
+| API contracts | 86 (95.6%) | 2 (2.2%) | 2 (2.2%) | 90 |
+| UI components | 53 (98.1%) | 0 | 1 (1.9%) | 54 |
+| **All units** | **230 (84.9%)** | **19 (7.0%)** | **22 (8.1%)** | **271** |
 
-**Read it honestly.** Shared logic comes out at 77–80%, a little above the Data Room's band of 60–75%; only 35% of capabilities need no client configuration at all. A capability that is 5 lines of config counts the same as one that is 500 lines of adapter, and the classification is ours, so treat the percentages as a map of where client differences live rather than a precise score. A third client would mean one configuration entry plus adapters for roughly the 5–6 capabilities in the last class; an automated test fails if the core ever names a client or one of its systems.
+**Read it honestly.** By this method the shared core is **84.9%**, above the Data Room's 60–75%; client adapters and config are 15.1%, below its 25–40%. The reason: 144 of the 271 units are API contracts (mostly routes) and UI components, which are written once whatever the client, while the units where clients differ are few. Count only workflows and the shared share falls to 45.6%, because there each client's config entry counts as much as the engine. Two more things move the figure. A module and the workflow it implements are both counted (an adapter file is a module and a workflow unit), and a config entry counts as one unit however many keys it holds: counting every key in `tenants.py` as its own client unit (27 for Carbon Bank, 29 for Silico, in place of the 21 workflow entries) gives 230 of 306, **75.2%**. So the result sits between 75% and 85% depending on that one choice. A new client would be one config entry per capability it uses plus adapters for the capabilities in the *Adapter* class; an automated test fails if the core ever names a client or one of its systems.
 
 *By code volume, about 90% is shared (89.9% of Python files, 95.0% of Python lines, 98.8% of routes, all 51 templates), because client behaviour lives in configuration and small adapters. Rerun it with [scripts/measure_shared_core.sh](scripts/measure_shared_core.sh); it counts everything under `app/` except the simulators, and treats a client's adapter folders, the tenant configuration, Silico's stylesheet and the Bench ERP inbound adapter as client-specific.*
 
