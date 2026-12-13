@@ -461,13 +461,16 @@ dc logs --tail=30 worker | grep -E 'spend cap|refusing'                         
 A line `refusing to start: …` names what is wrong (a cap missing or out of range, the key missing or a placeholder):
 fix it in `.env.prod` and run `dc up -d app worker` again.
 
-### 9.2 Check it works (one Start, a few cents)
+### 9.2 Check it works (one Start, well under a cent per CV)
 
 1. **Carbon Bank · HR exec:** the pill reads "Platform AI spend (all clients): today $0.00 / $0.50 · total $X / $3.00".
 2. **Carbon Bank · Recruiter:** a requisition → screen candidates. The confirm panel shows the live estimate and the
-   remaining budget (the smaller of today's and the total). Press **Start once**.
-3. The run page fills with real scores; a card's details say `model: deepseek/…`. The pill moves by cents (about $0.0003
-   a CV). The event console shows `scoring_evaluated`.
+   remaining budget (the smaller of today's and the total). Press **Screen N candidates** once, on a filter that matches 5 CVs or fewer.
+3. The run page fills with real scores; a card's **Audit metadata** says `model: deepseek/…`. The event console shows
+   `screening_evaluated` (the model, `token_cost_usd`) and `screening_run_finished` (`total_cost_usd`). The pill shows two
+   decimals, so a run this small doesn't move it: read the ledger instead (numbers only):
+   `dc exec db psql -U postgres -d pragmati -c "select spent_usd, reserved_usd, day_usd from scoring_ledger"`. About
+   $0.0001 to $0.0002 a CV; `reserved_usd` is back at `0.000000`. (Dec 13, 5 CVs: `0.000467`.)
 
 Every Start spends: don't press it to "see it again". `scripts/demo_reset.sh` keeps the spend ledger, so money already
 spent stays counted against the caps.
