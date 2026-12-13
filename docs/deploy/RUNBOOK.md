@@ -157,7 +157,44 @@ BASIC_AUTH_HASH='$2a$14$…the whole line it printed…'
 Give the plain password to the people watching the demo. Never commit it, and never put it in `.env.prod`. Guests
 with a review link don't need it.
 
-To change it later: make a new hash, replace the line, then `dc up -d caddy`.
+To change it later (the password never shows or lands in your shell history; `.env.prod.bak` is a copy for undoing, delete it after):
+
+~~~bash
+cd /opt/pragmati && cp .env.prod .env.prod.bak
+read -rs -p 'New password: ' P; echo
+H=$(docker run --rm caddy:2.11.1-alpine caddy hash-password --plaintext "$P")
+sed -i "s|^BASIC_AUTH_HASH=.*|BASIC_AUTH_HASH='${H}'|" .env.prod
+unset P H
+grep -c '^BASIC_AUTH_HASH=' .env.prod       # 1
+scripts/check_env_prod.sh | grep BASIC_AUTH   # BASIC_AUTH_HASH ok
+dc up -d --force-recreate caddy
+rm .env.prod.bak
+~~~
+
+Then check from the server: `read -rs -p 'password: ' P; echo; curl -s -o /dev/null -w '%{http_code}\n' -u "demo:$P" https://prats.uspark.space/login; unset P` gives `200`, and the same without `-u` gives `401`. A browser remembers the old login until you close it (or use a private window). Guest links don't use this password. To change the user name too, edit `BASIC_AUTH_USER` in `.env.prod` before the `up`.
+
+### 2.2 Check `.env.prod` before every start
+
+~~~bash
+cd /opt/pragmati
+scripts/check_env_prod.sh
+~~~
+
+It prints each secret's **name** and `ok`, `EMPTY`, `PLACEHOLDER`, `SHORT` or `NOT_A_BCRYPT_HASH`, never a value. It also lists variables
+that `.env.prod.example` has and `.env.prod` lacks, shows `AI_SCORING` and `DEMO_INSPECTOR` (they must be `sim` and `1`), checks that no
+live-AI key is set, and checks the Caddyfile still filters the search term (`delete q`) and has no access log. It ends with
+`RESULT: ok` (exit 0) or `RESULT: fix the lines above` (exit 1). Run it after every `git pull` and before `dc up --build -d`.
+
+To add a missing secret without ever seeing it (nothing prints; the first line adds a newline if the file lacks one):
+
+~~~bash
+[ -n "$(tail -c1 .env.prod)" ] && echo >> .env.prod
+echo "PANELIST_1_DB_PASSWORD='$(openssl rand -hex 24)'" >> .env.prod
+~~~
+
+Use the missing variable's name. For the two flags: `echo "AI_SCORING='sim'" >> .env.prod` and `echo "DEMO_INSPECTOR='1'" >> .env.prod`.
+No `ALTER ROLE` and no re-init: the `init` service restates every database login's password from `.env.prod` each time it runs
+(`app/db/migrate.py` `ensure_roles`), and `dc up --build -d` runs it. The exception is `POSTGRES_PASSWORD` (section 2).
 
 ---
 
@@ -278,8 +315,7 @@ dc ps -a
 ~~~
 
 `init` runs again and applies any new migration. Data stays. Then run `scripts/demo_reset.sh` if the demo needs a fresh
-seed. If `.env.prod.example` changed (`git diff HEAD@{1} -- .env.prod.example`), copy the new variables into
-`.env.prod` first.
+seed. Run `scripts/check_env_prod.sh` (2.2) first: it lists any variable `.env.prod.example` gained that `.env.prod` lacks.
 
 ---
 
@@ -308,8 +344,7 @@ git log --oneline -1 main               # the same commit as release/final
 `--ff-only` refuses if `release/final` or `main` ever got a commit of its own: stop and look, don't force it. Never
 move or delete the tag `week3-submission` (the graded Week 3 state).
 
-On the server (copy any new variable from `.env.prod.example` into `.env.prod` first, e.g. `AI_SCORING=sim`,
-`DEMO_INSPECTOR=1`):
+On the server (the check in the second step lists any variable to add to `.env.prod` first; **run it at the freeze**):
 
 ~~~bash
 cd ~/Pragmati-ATS-prototype
@@ -317,12 +352,32 @@ git fetch origin
 git checkout release/final
 git pull --ff-only
 git log -1 --oneline        # the freeze commit
+scripts/check_env_prod.sh   # RESULT: ok, or fix what it lists (2.2)
 dc up --build -d
+dc up -d --force-recreate caddy   # a changed Caddyfile is not seen otherwise (a bind-mounted file); certificates stay
 scripts/demo_reset.sh --with-activity
 ~~~
 
-You see what sections 3 and 4 show. Then the pre-flight in the guide (HOW-TO 6.2): the Inspector shows **No fault** and
-"Scorer: sim". **UNVERIFIED**: not run yet.
+You see what sections 3 and 4 show. Then click through section 7.2.
+
+### 7.2 After a deploy: click through
+
+On https://prats.uspark.space, after `scripts/demo_reset.sh` (the first dress rehearsal, Dec 13, passed items 1 to 7; 8 to 10 have not been run yet). Sign in with the demo login, then:
+
+1. **Run pages with names.** Carbon Bank · Recruiter → Requisitions → "Corporate Credit Director" → its run: 5 of 5 done, a name on every row and card, one "Held for review: possible hidden contact". Silico · Pod A → Pod Demands → "Principal Java Architect" → its run: names, "possible instructions in CV", no phone or GitHub address in a quote.
+2. **Guest link, no login box.** Carbon Bank · Recruiter → Shortlists → add a candidate → Share with hiring manager → open the link in a private window: "Candidates to review" at once. A link with one letter changed: the 404 page.
+3. **Spend pill.** Carbon Bank · HR exec: "Platform AI spend (all clients): $X.XX / $5.00" in the top bar; Silico · Pod A shows none.
+4. **Guardrails pause and resume.** Carbon Bank · HR exec: pause → amber "AI Scoring Paused" banner on Carbon Bank pages only; resume → gone. Leave it resumed.
+5. **Silico theme and terms.** Silico · Pod A: Pod Demands, Internal Bench (Rolling Off), Placements; Ctrl+F "Pragmati" on Pod Demands, Pool, a run page and a Silico guest link finds nothing; check the tab titles.
+6. **Sims landing page.** https://sims.prats.uspark.space/ → login box → "Pragmati simulators" with links to PeopleCore and Bench ERP (pick a persona on the app first if a `/sim/…` page answers 401).
+7. **Memory.** On the server: `free -h` and `docker stats --no-stream`. Dec 13: about 280 MiB for all containers, 676 MiB of 1.9 GiB used, 76 MiB of swap.
+8. **Pre-flight.** Carbon Bank · HR exec → open the FDE Inspector (drawer): **No fault**, "Scorer: sim", "AI screening: On". Same as Silico · Delivery lead. If a fault shows, press **Clear**.
+9. **Panelists can sign in.** First, on the server, prove both database logins work (prints role names only):
+   `dc exec -T app python -c "import os, psycopg; [print(psycopg.connect(host=os.environ['DB_HOST'], dbname=os.environ['DB_NAME'], user=f'pragmati_panelist_{n}', password=os.environ[f'PANELIST_{n}_DB_PASSWORD']).execute('select current_user').fetchone()[0]) for n in (1, 2)]"`
+   You see `pragmati_panelist_1` and `pragmati_panelist_2`. Then in the browser: Carbon Bank · Recruiter → Interviews → create an interview with Branch interviewer and Technical interviewer, offer two slots, **Confirm slot**. Switch to **Carbon Bank · Branch interviewer**: you land on Interviews (no 403), open the interview, see "Submit your scorecard to view the rest of the panel.", submit a scorecard, and both scorecards show. Repeat as **Carbon Bank · Technical interviewer**. The console shows `interview_scorecard_submitted`.
+10. **Clean up.** Item 9 leaves an interview behind: run `scripts/demo_reset.sh` again before a demo.
+
+Any failure: `dc logs --tail=50 app worker caddy` (section 5). A panelist page that answers 500 and a log line with `password authentication failed` means that login's password and the database disagree: run `dc up -d` (the `init` service restates every login) and try again.
 
 ---
 
