@@ -14,6 +14,10 @@ Both clients run on one shared, client-neutral core (`app/core/`). Every client 
 
 ## What's built
 
+![What we built: shared core, client configs, safety layer, outside systems](docs/diagrams/system.svg)
+
+Solid border = real, dashed = simulated. The [candidate's journey](docs/diagrams/journey.svg) shows each human decision and where AI may not decide (sources and PNGs in `docs/diagrams/`).
+
 - **Shared pool** (`main`, `full-app`, `release/final`) — Async board imports (ITviec ZIP/JSON, TopDev CSV, LinkedIn CSV) with idempotent `202` replies, email/phone deduplication, review-row editing, cross-pod search, pod-private notes, and an HR-only restricted candidate (`exec_band_L9`).
 - **Payroll hand-off** (`main`, `full-app`, `release/final`) — Carbon Bank offers validate 12-digit national IDs and 42 branch codes against PeopleCore before queueing, hold hires on `423` during the 48-hour payroll lock, and send them automatically within 5 s once the lock lifts.
 - **Bench ERP** (`main`, `full-app`, `release/final`) — Two-way HMAC-SHA256 signed webhooks for Silico: inbound roll-offs answer `202` (p95 19 ms across 23 calls in `proof_03`), outbound placements retry on failure, and placing an engineer locks out other pods with a 14-day withdrawn-submittals banner.
@@ -137,6 +141,7 @@ scripts/fullapp_mode.sh demo                    # switch back to sim scorer + in
 `docs/` layout:
 
 - `docs/adr/` — Architectural decisions (`ADR-2026-002.md` for full-app scope and AI screening rules).
+- `docs/diagrams/` — System and candidate-journey diagrams for mentors and judges (Mermaid source, SVG, PNG).
 - `docs/roadmap/` — Build roadmaps (`ROADMAP-01.md` to `ROADMAP-03.md`).
 - `docs/intent/`, `docs/spec/`, `docs/plan/` — Per-flow intent, specifications, plans, and proof logs.
 - `docs/fix/` — Bug-fix records and verification totals (`FIX-01.md` to `FIX-05.md`).
