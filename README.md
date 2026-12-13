@@ -172,7 +172,7 @@ docker compose -p ats-fullapp down              # stop; never add -v unless you 
 
 Every command names the project `ats-fullapp`. A clean slate is `docker compose -p ats-fullapp exec app python -m app.seed --reset`; use it on purpose, it deletes everything.
 
-**Real AI (optional, costs money).** Put `AI_SCORING_LIVE=1` and `OPENROUTER_API_KEY=…` in a file named `.env.live`, which git ignores. Only `scripts/live_smoke_15.sh` and `scripts/live_calibrate_15.sh` read it, against the test database, with masked text only and a $4.00 total limit on top of the $5.00 database cap; `--dry-run` shows what would be sent without sending anything. Never put the key in `.env`: the hosted server refuses to start with a live key, and the live scripts check afterwards that the app and worker never received one.
+**Real AI (optional, costs money).** Put `AI_SCORING_LIVE=1` and `OPENROUTER_API_KEY=…` in a file named `.env.live`, which git ignores. Only `scripts/live_smoke_15.sh` and `scripts/live_calibrate_15.sh` read it, against the test database, with masked text only and a $4.00 total limit on top of the $5.00 database cap; `--dry-run` shows what would be sent without sending anything. Never put the key in `.env`: the live scripts check afterwards that the app and worker never received one. The hosted server runs live only when its operator turns it on with both spend caps and the key, which reaches the worker only ([RUNBOOK](docs/deploy/RUNBOOK.md) section 9).
 
 ## 9. Known limits and Phase 2
 

@@ -1,6 +1,6 @@
 # PLAN-22: Guarded live AI on the hosted demo
 
-**Status:** Building (C-22-008) — next: C-22-007 RUNBOOK, proof_deploy, proof_22
+**Status:** Building (C-22-007) — next: PROOF (delete MIGRATIONS_MAX, proof_22, full suite without -q, all proofs, H-22-006-1)
 **Spec:** [SPEC-22](../spec/SPEC-22.md) (approved Dec 13, Hoang) · **Branch:** `feat/22-live-ai` (from `full-app`) · **Mode:** fast lane (PLAN and PROOF keep their own STOPs; a STOP after each card)
 **Migrations:** one, `038_live_ai_guard.sql`. While it is unproven, `docker-compose.yml` sets `MIGRATIONS_MAX: "037"` (database rules); PROOF deletes the line.
 **Cut order (if late):** C-22-006's Inspector detail lines (keep the pill), then the run banner in C-22-006 (keep the per-card label). **Never cut** C-22-002 to C-22-005 or C-22-007's proof_deploy and RUNBOOK.
@@ -47,7 +47,7 @@
 | [C-22-005](cards/C-22-005.md) | Per-run scorer picker, fallback counter + `scoring_fallback_engaged`, tripping CV not failed, pack runs on sim, kill-switch still wins | AC-22-06, 08, 10 | `-k "fallback or pause or prerun"` + `test_screening_worker.py`, `test_lock_order.py`, `test_sim_scorer.py`; full suite (locks) | done | opus |
 | [C-22-006](cards/C-22-006.md) | "Scored by fallback model" label, run banner, pill and Inspector with today + total, confirm remaining = min | AC-22-07, 09 | `-k "label or pill"` + `test_inspector.py`, `test_workbench_controls.py`, `test_screening_pages.py`; proofs 15, 16, 21 | done (awaiting OK) | sonnet |
 | [C-22-008](cards/C-22-008.md) | Demo faults on a live run (Hoang, Dec 13): answered by the sims, never the provider; Inspector fault form in live; `scorer_label` live first | AC-22-15 | `-k "demo_fault or fault_form_in_live"` + inspector, sim, worker, no-db, no-branching, lock-order files; full suite | done | opus |
-| [C-22-007](cards/C-22-007.md) | `check_env_prod.sh`, `.env.prod.example`, `proof_deploy.sh` section 6 (+ switch back), `proof_22.sh`, RUNBOOK section 9, ADR amendment, CLAUDE.md, README, HOW-TO | AC-22-11, 12, 13, 14 | `check_env_prod.sh` on crafted files; `proof_deploy.sh` 0 FAIL; `proof_22.sh` 0 FAIL | todo | opus |
+| [C-22-007](cards/C-22-007.md) | `check_env_prod.sh`, `.env.prod.example`, `proof_deploy.sh` section 6 (+ switch back), `proof_22.sh`, RUNBOOK section 9, ADR amendment, CLAUDE.md, README, HOW-TO | AC-22-11, 12, 13, 14 | `check_env_prod.sh` on crafted files; `proof_deploy.sh` 0 FAIL; `proof_22.sh` 0 FAIL (at PROOF: needs 038 on the demo DB) | done (awaiting OK) | opus |
 | PROOF | Full suite, all proofs (incl. deploy), `scan_logs.py`, break-it checks (key in no container but the worker, no `$` for Silico, no request to the live endpoint from pre-runs); delete `MIGRATIONS_MAX`; merge `--no-ff`, push, fast-forward `release/final` | all | quoted `N failed, M passed`, every proof 0 FAIL | todo | opus |
 
 ## Trace check

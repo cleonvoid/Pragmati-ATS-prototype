@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Hosted demo (docs/deploy/RUNBOOK.md, 2.2 and 7.1): checks .env.prod before `dc up --build -d`. Prints key NAMES and a status, never a
-# secret's value (only the two AI flags, which are not secrets, are shown). Exit 1 if anything is wrong.
+# secret's value (only the AI flags and the two caps, which are not secrets, are shown). Exit 1 if anything is wrong.
 # On the server, from the checkout, after `git pull` (so .env.prod.example is the new one):  scripts/check_env_prod.sh
 # Try it anywhere against the example (every secret reads PLACEHOLDER):          scripts/check_env_prod.sh .env.prod.example
 set -uo pipefail
@@ -15,7 +15,7 @@ mode=$(stat -c %a "$envf" 2>/dev/null || stat -f %Lp "$envf")
 [ "$mode" = 600 ] || { echo "mode $mode (want 600)"; bad=1; }
 missing=$(comm -23 <(keys .env.prod.example) <(keys "$envf"))
 [ -z "$missing" ] || { echo "missing from $envf:"; echo "$missing" | sed 's/^/  /'; bad=1; }
-extra=$(comm -13 <(keys .env.prod.example) <(keys "$envf"))
+extra=$(comm -13 <(keys .env.prod.example) <(keys "$envf") | grep -vx OPENROUTER_API_KEY)  # the key: the AI section below
 [ -z "$extra" ] || { echo "not in the example (fine if you added it on purpose):"; echo "$extra" | sed 's/^/  /'; }
 
 echo "--- secrets (values never printed)"
@@ -37,9 +37,33 @@ for pair in AI_SCORING=sim DEMO_INSPECTOR=1; do
   key=${pair%=*}; want=${pair#*=}; got=$(value "$key")
   if [ "$got" = "$want" ]; then echo "$key=$got"; else echo "$key=$got (want $want)"; bad=1; fi
 done
-for key in AI_SCORING_LIVE OPENROUTER_API_KEY; do
-  if grep -qE "^$key=" "$envf"; then echo "$key: PRESENT, remove it"; bad=1; else echo "$key: absent"; fi
-done
+# Live AI (SPEC-22 FR-22-01, 11): sim needs no key and no caps; live needs a real key and both caps in range.
+usd() { printf %s "$1" | grep -qE '^[0-9]+(\.[0-9]{1,2})?$'; }
+le() { awk -v a="$1" -v b="$2" 'BEGIN { exit !(a + 0 <= b + 0) }'; }  # a <= b
+pos() { awk -v a="$1" 'BEGIN { exit !(a + 0 > 0) }'; }
+live=$(value AI_SCORING_LIVE); has_key=$(grep -qE '^OPENROUTER_API_KEY=' "$envf" && echo 1 || echo 0)
+case $live in
+  ""|0)
+    echo "AI_SCORING_LIVE=${live:-unset} (sim: no key, no caps needed)"
+    if [ "$has_key" = 1 ]; then echo "OPENROUTER_API_KEY: present, unused: remove it (warning)"; else echo "OPENROUTER_API_KEY: absent"; fi ;;
+  1)
+    echo "AI_SCORING_LIVE=1 (live)"
+    k=$(value OPENROUTER_API_KEY)
+    if   [ "$has_key" = 0 ]; then s=MISSING
+    elif [ -z "$k" ]; then s=EMPTY
+    elif printf %s "$k" | grep -qiE 'change-?me|dev_only|dev-only|dummy|replace\.with|placeholder|example'; then s=PLACEHOLDER
+    elif [ "${#k}" -lt 16 ]; then s=SHORT
+    else s=ok; fi
+    unset k
+    [ "$s" = ok ] || bad=1
+    printf '%-30s %s\n' OPENROUTER_API_KEY "$s"
+    total=$(value SCORING_CAP_USD); daily=$(value SCORING_DAILY_CAP_USD)
+    if usd "$total" && pos "$total" && le "$total" 5.00; then echo "SCORING_CAP_USD=$total"
+    else echo "SCORING_CAP_USD=${total:-unset} (want above 0 and at most 5.00)"; bad=1; fi
+    if usd "$daily" && pos "$daily" && usd "$total" && le "$daily" "$total"; then echo "SCORING_DAILY_CAP_USD=$daily"
+    else echo "SCORING_DAILY_CAP_USD=${daily:-unset} (want above 0 and at most SCORING_CAP_USD)"; bad=1; fi ;;
+  *) echo "AI_SCORING_LIVE=$live (want 0 or 1)"; bad=1 ;;
+esac
 
 echo "--- Caddyfile"
 grep -q 'delete q' Caddyfile && echo "query-string log filter (delete q): present" || { echo "query-string log filter: MISSING"; bad=1; }
