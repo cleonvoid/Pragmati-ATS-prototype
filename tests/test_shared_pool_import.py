@@ -1059,7 +1059,8 @@ def test_migration_new_tables_have_forced_rls_and_the_right_grants(admin_conn, t
                for p in ("select", "insert", "update", "delete")]
         for role in ("pragmati_app", "pragmati_worker", "sim_role")
     }
-    crud = [True, True, True, table != "import_rows"]  # 018: only the eraser deletes import rows (SPEC-14 AC-14-06)
+    # 018: only the eraser deletes import rows (SPEC-14 AC-14-06); 040 (FIX-13): nor their import job, which cascades to them
+    crud = [True, True, True, table not in ("import_rows", "import_jobs")]
     assert privileges == {"pragmati_app": crud, "pragmati_worker": crud, "sim_role": [False] * 4}
 
 
