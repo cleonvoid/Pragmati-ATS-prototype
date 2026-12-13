@@ -104,7 +104,9 @@ curl -s -b "$J/guest" "$BASE/guest/items/$ITEM_REF?tz=America/New_York" > "$J/g_
 curl -s -b "$J/guest" "$BASE/guest/items/$ITEM_REF?tz=Europe/Berlin" > "$J/g_de"
 check "guest view renders 08:00 EST in America/New_York" "1 1" "$(grep -c '08:00' "$J/g_ny") $(grep -c 'EST' "$J/g_ny")"
 check "guest view renders 14:00 CET in Europe/Berlin" "1 1" "$(grep -c '14:00' "$J/g_de") $(grep -c 'CET' "$J/g_de")"
-check "guest picks slot: 303" 303 "$(code -b "$J/guest" -d "tz=America/New_York" "$BASE/guest/items/$ITEM_REF/slots/$SS_ID/pick")"
+SS_REF=$(grep -oE 'data-slot-id="[^"]+"' "$J/g_ny" | head -1 | sed 's/^data-slot-id="//; s/"$//')  # FIX-16: the guest page names a slot by its ref
+check "guest page shows no slot id (FIX-16)" 0 "$(grep -c "$SS_ID" "$J/g_ny")"
+check "guest picks slot: 303" 303 "$(code -b "$J/guest" -d "tz=America/New_York" "$BASE/guest/items/$ITEM_REF/slots/$SS_REF/pick")"
 check "guest requests reschedule: 303" 303 "$(code -b "$J/guest" -d "tz=America/New_York" "$BASE/guest/items/$ITEM_REF/reschedule")"
 check "guest submits client feedback: 303" 303 "$(code -b "$J/guest" -d role_fit=5 -d problem_solving=5 -d communication=4 -d recommendation=strong_yes -d "comment=PROOF_POD_A_PRIVATE_FEEDBACK" -d "tz=America/New_York" "$BASE/guest/items/$ITEM_REF/feedback")"
 curl -s -b "$J/guest" "$BASE/guest/items/$ITEM_REF?tz=America/New_York" > "$J/g_after"

@@ -292,10 +292,10 @@ Never shown anywhere: another pod's name. Carbon Bank has one pod, so this only 
 8. In the sim press **off**. Within 5 seconds Phong turns `sent` (ID shown as `•••••••••188`). In the sim, **Received hires** lists it: masked ID, `CB-HN-01`, time.
 9. Press **auto** to put the lock back.
 
-Also on **Hires** (fresh seed): three seeded hires waiting with a **Confirm** form: Hồ Văn Trang (valid ID `999292724925`), Hồ Ngọc Quân (11-digit ID: the bad one) and Lê Thanh Khánh (the payroll-lock demo; ID `999913941750`). Type the ID, pick a branch and a date → **Confirm**. Trang goes validated → queued → sent.
+Also on **Hires** (fresh seed): three seeded hires waiting with a **Confirm** form: Hồ Văn Trang (valid ID `999292724925`), Hồ Ngọc Quân (11-digit ID: the bad one) and Lê Thanh Khánh (the payroll-lock demo; ID `999913941750`). The ID field starts empty and shows the ID on file masked ("`•••••••••925` on file: leave empty to keep"): leave it empty to use that ID, or type a new one; pick a branch and a date → **Confirm**. Trang goes validated → queued → sent. The whole ID is never in the page (FIX-16).
 
 **Failure paths to try**
-- Typo ID (step 4). Empty ID on Confirm: "National ID is required". Quân's 11 digits: "National ID must be 12 digits".
+- Typo ID (step 4). Empty ID on Confirm with no ID on file: "National ID is required". Quân's 11 digits (left empty, or typed): "National ID must be 12 digits".
 - The same valid ID for a second candidate after the first was sent: rejected with "… already on a PeopleCore worker" (or already queued).
 - Lock on, then accept: held (step 7). A hold never counts as a failed try.
 - Accept before the offer is sent: "Send the approved offer to the candidate before recording acceptance or decline." (409).
