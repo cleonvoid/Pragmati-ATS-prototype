@@ -8,7 +8,7 @@ The contract these tests pin for C-14-007:
   `latency_ms`. dry_run: the same counts, nothing written.
 - `python -m app.retention [--now YYYY-MM-DD] [--dry-run]` prints counts only; `python -m app.worker --now …` is refused.
 - Last activity (FR-14-11): candidates created/updated, sources seen, notes, submittals (created, contacted, updated),
-  shortlist items added, screening results updated, hires updated.
+  shortlist items added, screening results updated, hires updated; FIX-06 and FIX-15 add more (SPEC-14 FR-14-11).
 T-4: `now` is passed in, timestamps are backdated as the DB owner; no clock is mocked.
 """
 
