@@ -86,4 +86,5 @@ is in scope.
   and interview holds (the full SI-F6 state machine; the soft part, the double-pitch warning, is row 18), and the items waiting on a decision-maker (CL-10, CL-12, CL-9,
   restoring other pods' submittals after a Cancel). Now covered by rows: CL-14 → 08, CL-1 and CL-2 → 11, CL-3 → 12,
   CL-5 (trust part) → 15.
+- **From the Gemini codebase review (Dec 13), larger than M:** connection pooling and HTTP calls outside row locks (H-9: worker, hires hand-off, postings, outbox lease, retention loop); the `core → db → web` and `events → adapters` import cycles and the god modules; tenant and locale assumptions inside `app/core` (`hr_exec`, `exec_band_L9`, `ERP-SEAT` pattern, `Asia/Ho_Chi_Minh`), which `test_no_core_branching.py` does not catch. Details in `docs/2026-12-13_REVIEW_TRIAGE.md`.
 - **Backlog not pulled:** B-01, B-03 to B-10, B-12 stay queued in `docs/backlog/BACKLOG.md`.
