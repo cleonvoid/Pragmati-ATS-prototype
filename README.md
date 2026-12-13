@@ -117,10 +117,10 @@ On the server, reset demo data before a session with `scripts/demo_reset.sh` (ad
 Run from the repo root with the `ats-fullapp` stack up. Tests use a separate `pragmati_test` database and leave demo data untouched. Every proof script except `proof_02.sh` wipes and re-seeds the demo database, so run `scripts/demo_activity.sh` afterwards if you want `/impact` filled.
 
 ```bash
-docker compose -p ats-fullapp exec app pytest   # full test suite (about 7.5 min)
+docker compose -p ats-fullapp exec app pytest   # full test suite (about 10 min)
 scripts/smoke_00.sh                             # quick health, worker heartbeat, and seed check (about 7 s)
 scripts/fullapp_mode.sh proof                   # required if .env sets DEMO_INSPECTOR=1 or AI_SCORING=sim
-scripts/run_proofs.sh                           # all 17 live proof scripts (about 13 min); pass numbers for a subset, e.g. 07 09
+scripts/run_proofs.sh                           # all 21 live proof scripts (about 13 min); pass numbers for a subset, e.g. 07 09
 scripts/fullapp_mode.sh demo                    # switch back to sim scorer + inspector afterwards
 ```
 
@@ -128,8 +128,8 @@ scripts/fullapp_mode.sh demo                    # switch back to sim scorer + in
 
 | Suite | Result | Source |
 | --- | --- | --- |
-| Full pytest suite (`full-app`) | **2053 passed, 12 skipped, 0 failed** (12 skipped = deferred dashboard tests) | `docs/guide/HOW-TO.md` |
-| All 17 proof scripts (`full-app`) | **0 FAIL** across all 17 — PASS lines: `01` (61), `02` (63), `03` (129, includes `02`), `05` (27), `06` (37), `07` (78), `08` (78), `09` (144), `10` (113), `11` (47), `12` (41), `13` (39), `14` (62), `15` (90), `17` (30), `16` (63), `deploy` (40) | `docs/guide/HOW-TO.md`, `docs/fix/FIX-05.md` |
+| Full pytest suite (`full-app`) | **2224 passed, 12 skipped, 0 failed** in 610 s (12 skipped = deferred dashboard tests) | Rerun Dec 13 after row 21 |
+| All 21 proof scripts (`full-app`) | **0 FAIL** across all 21 — PASS lines: `01` (61), `02` (63), `03` (129, includes `02`), `05` (27), `06` (37), `07` (78), `08` (78), `09` (144), `10` (113), `11` (47), `12` (41), `13` (39), `14` (62), `15` (90), `17` (30), `18` (30), `19` (24), `21` (24), `16` (63), `20` (49), `deploy` (44) | Rerun Dec 13 after row 21 (`scripts/run_proofs.sh`) |
 | Frozen `main` (`week3-submission`) | **768 passed** in 124 s; proofs `01`, `03` (includes `02`), `05`, `06`, `07` all PASS | `docs/guide/HOW-TO.md` |
 
 ## Where to read more
