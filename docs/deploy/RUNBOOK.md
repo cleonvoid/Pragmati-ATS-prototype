@@ -16,7 +16,7 @@ For: Hoang, at a terminal on the server. Every block is copy-paste. What you sho
 **Checked on the Mac on Dec 10, 2026** by `scripts/proof_deploy.sh` (part of `scripts/run_proofs.sh`): this override, the
 real hostnames through `curl --resolve`, Caddy's internal certificates. **On the real server** (Hoang, Dec 10, 2026):
 HTTPS and the login box on both names, the persona picker, a guest link opening without the password. The sims' bare
-`/` shows the "Pragmati simulators" landing page from row 16 on (B-44; **UNVERIFIED** on the server until the freeze deploy).
+`/` shows the "Pragmati simulators" landing page from row 16 on (B-44; checked on the server by Hoang, Dec 13, 2026, at `7620c29`).
 
 Sized for Ubuntu with 2 vCPU and 2 GB of RAM. The whole stack used about 200 MB idle when tested.
 

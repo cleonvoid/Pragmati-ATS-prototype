@@ -149,7 +149,7 @@ Steps:
    first, it answers `401`.
 5. Make a guest link (3.12). It reads `https://prats.uspark.space/g/…`. Open it in a private window: **no login box**,
    the guest list straight away. A made-up `/g/…` link: the guest error page (404).
-6. Carbon Bank recruiter → **Requisitions** → "Corporate Credit Director" → its run under **Past runs**: evidence cards with names, already there. Silico Pod A → "Principal Java Architect" likewise (3.25). **UNVERIFIED** on the real server (the same steps were walked on the Mac through `proof_deploy.sh`: both runs finished within 60 s).
+6. Carbon Bank recruiter → **Requisitions** → "Corporate Credit Director" → its run under **Past runs**: evidence cards with names, already there. Silico Pod A → "Principal Java Architect" likewise (3.25). Checked on the real server by Hoang (Dec 13, 2026, `release/final` at `7620c29`, `scripts/demo_reset.sh`, sim): names on both run pages, the evidence panel. The same steps were also walked on the Mac through `proof_deploy.sh`: both runs finished within 60 s.
 
 Failure path: the page doesn't load at all → on the server, `dc ps -a` and `dc logs --tail=50 caddy app` (RUNBOOK 5).
 The worker log says `refusing to start: DEPLOY_ENV=prod allows the stand-in or sim, never live` → an AI key or flag is set; remove it
@@ -160,7 +160,7 @@ The console and `/impact` behave as on the laptop.
 Checked on the real server by Hoang (Dec 10, 2026): HTTPS and the login box on both names, the persona picker, a guest
 link opening without the password. `scripts/proof_deploy.sh` checks the rest on the Mac. The sims' bare
 `https://sims.prats.uspark.space/` shows the "Pragmati simulators" page with links to PeopleCore and Bench ERP (B-44,
-full-app from row 16; **UNVERIFIED** on the server until the next deploy).
+full-app from row 16; checked on the real server by Hoang, Dec 13, 2026). Also checked there that day: a guest link opening without the login box, the spend pill, the Guardrails pause and resume, and Silico's theme and terms with no "Pragmati" in the app pages. After the run, the whole stack used about 280 MiB (`docker stats`), 676 MiB of 1.9 GiB used on the host, and 76 MiB of swap.
 
 Source: chore/deploy.
 
