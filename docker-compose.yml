@@ -65,6 +65,9 @@ x-app: &app-service
 services:
   db:
     image: postgres:18.6-alpine3.24
+    # B-83: the server log never holds a value: no DETAIL ("Key (email_norm)=(…)") and no failed statement's text.
+    # Clients still get the full error; only what Postgres writes to its own log changes.
+    command: ["postgres", "-c", "log_error_verbosity=terse", "-c", "log_min_error_statement=panic"]
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres_dev_only}
     volumes:

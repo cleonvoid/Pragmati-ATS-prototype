@@ -360,7 +360,7 @@ print(f"  scanned {counts['events']} events, {counts['outbox']} outbox rows and 
 sys.exit(1 if hits else 0)
 PY
 [ $? -eq 0 ] || FAILS=$((FAILS + 1))
-docker compose logs --no-color app sims worker | docker compose exec -T app python tests/scan_logs.py | sed 's/^/  logs: /'
+docker compose logs --no-color app sims worker db | docker compose exec -T app python tests/scan_logs.py | sed 's/^/  logs: /'
 [ "${PIPESTATUS[1]}" -eq 0 ] || FAILS=$((FAILS + 1))
 # What an outside system's page and the console show must hold no personal data. The Placements page is the control:
 # it shows a pod its own hires by name (that is its job), so the scan must find those, or a clean result means nothing.
