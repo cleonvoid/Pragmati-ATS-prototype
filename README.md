@@ -188,6 +188,7 @@ Not built, on purpose, and honest about it:
 - **Real sign-in (SSO).** The persona picker stands in for it; guest links use real signed, expiring tokens.
 - **Live payroll, ERP and job-board connections.** Those are simulators.
 - **Executive dashboards and charts, and email or calendar delivery.** Counters show on the impact page; links and slots are managed inside the app.
+- **More things to hide in blind CVs.** Place of birth, nationality, salary written in short form ("35tr", "35M", "2.5k") and a merged candidate's earlier names can still show in a blind CV today. All four will be hidden in Phase 2 (B-82). Two-letter first names such as "An" or "Vy" stay visible on purpose: they are also ordinary words, and hiding them would hide too much.
 - **Blind-CV speed on very long CVs** sits close to its 50 ms budget (section 7).
 
 ## 10. Repo map
