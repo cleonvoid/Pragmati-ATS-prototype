@@ -188,6 +188,7 @@ Not built, on purpose, and honest about it:
 - **Real sign-in (SSO).** The persona picker stands in for it; guest links use real signed, expiring tokens.
 - **Live payroll, ERP and job-board connections.** Those are simulators.
 - **Executive dashboards and charts, and email or calendar delivery.** Counters show on the impact page; links and slots are managed inside the app.
+- **Erasure is enforced by application-level locks;** a database-level guard on every candidate-linked table is designed (Phase 2).
 - **Blind-CV speed on very long CVs** sits close to its 50 ms budget (section 7).
 
 ## 10. Repo map
