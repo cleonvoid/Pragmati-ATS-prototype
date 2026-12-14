@@ -172,6 +172,10 @@ def create_interview(
     item_id = _uuid(shortlist_item_id)
     req_id = _uuid(requisition_id)
 
+    # FIX-21: the requisition (rank 0) first, as starting a run does: the interview row takes a key-share lock on it.
+    if req_id is not None:
+        lock_for_update(conn, requisition_id=req_id)
+
     # Validate shortlist item (lock shortlist at rank 2 before candidate at rank 8).
     if item_id is not None:
         sl_row = conn.execute(

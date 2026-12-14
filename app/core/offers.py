@@ -204,7 +204,8 @@ def create(
     if req_id is not None:
         if conn.execute("select 1 from requisitions where id = %s", (req_id,)).fetchone() is None:
             raise OfferNotFound
-    if lock_for_update(conn, candidate_id=cid) is None:
+    # FIX-21: the requisition (rank 0) first: the offer row's key-share lock on it must not come after the candidate (8)
+    if lock_for_update(conn, candidate_id=cid, requisition_id=req_id) is None:
         raise OfferNotFound
 
     in_band = tpl["min_salary"] <= sal <= tpl["max_salary"]
