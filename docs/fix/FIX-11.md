@@ -26,3 +26,8 @@
 - Before the fix (Dec 13): 2 failed, 0 passed. The second one: `assert 1 == 0` (the recruiter role reads the note).
 - After: the two FIX-11 tests pass (2 passed). Full suite (migration + RLS): `2268 passed, 12 skipped` (0 failed).
 - Not changed: the other tables in the review's H-1 (see B-79).
+
+## Proof (Dec 14, after FIX-21)
+- `MIGRATIONS_MAX` deleted from `docker-compose.yml`: app and worker log `migrations: ceiling none, applied up to 042`; init applied 039, 040, 041, 042 to the demo DB.
+- `scripts/run_proofs.sh` (proof mode, logs in `docs/proof-logs/2026-12-14/`): every proof `0 FAIL` (01 61, 02 63, 03 129, 05 27, 06 37, 07 78, 08 78, 09 144, 10 113, 11 48, 12 41, 13 39, 14 62, 15 90, 17 30, 18 30, 19 24, 21 24, 16 63, 20 49, 22 20, deploy 58 PASS lines).
+- `tests/scan_logs.py` over app and worker: 0 found. Over every service: 1 found, in the db service's own error log (B-83).

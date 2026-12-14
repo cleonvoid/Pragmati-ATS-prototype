@@ -25,3 +25,8 @@ Triggers off while the rows are planted (`session_replication_role = replica`), 
 - Before the fix: 8 failed (`assert 1 == 0`: the sweep erased the candidate), the control passed.
 - After: 9 passed; eraser role, retention, FIX-06, erasure, migration checksum and ceiling, tenant guard: 215 passed + the eraser-role grant update (13 passed). Full suite: `2285 passed, 12 skipped` (0 failed).
 - Not changed: `offer_versions.created_at` (a revise also sets `offers.updated_at`, not checked by a test); the review's other option (a trigger-kept `candidates.last_activity_at` column).
+
+## Proof (Dec 14, after FIX-21)
+- `MIGRATIONS_MAX` deleted from `docker-compose.yml`: app and worker log `migrations: ceiling none, applied up to 042`; init applied 039, 040, 041, 042 to the demo DB.
+- `scripts/run_proofs.sh` (proof mode, logs in `docs/proof-logs/2026-12-14/`): every proof `0 FAIL` (01 61, 02 63, 03 129, 05 27, 06 37, 07 78, 08 78, 09 144, 10 113, 11 48, 12 41, 13 39, 14 62, 15 90, 17 30, 18 30, 19 24, 21 24, 16 63, 20 49, 22 20, deploy 58 PASS lines).
+- `tests/scan_logs.py` over app and worker: 0 found. Over every service: 1 found, in the db service's own error log (B-83).

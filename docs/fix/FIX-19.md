@@ -23,3 +23,8 @@ The ceiling was a row CHECK, so it refused the settle of money already spent, no
 - Before the fix: 2 failed, `CheckViolation … scoring_ledger_absolute_ceiling`.
 - After: 2 passed; with the spend ledger, migration checksum and ceiling, tenant guard: 149 passed. Full suite: `2358 passed, 12 skipped` (0 failed).
 - Not changed: `llm_cost_overrun` already caps its `actual_usd` at 10 for the event's range.
+
+## Proof (Dec 14, after FIX-21)
+- `MIGRATIONS_MAX` deleted from `docker-compose.yml`: app and worker log `migrations: ceiling none, applied up to 042`; init applied 039, 040, 041, 042 to the demo DB.
+- `scripts/run_proofs.sh` (proof mode, logs in `docs/proof-logs/2026-12-14/`): every proof `0 FAIL` (01 61, 02 63, 03 129, 05 27, 06 37, 07 78, 08 78, 09 144, 10 113, 11 48, 12 41, 13 39, 14 62, 15 90, 17 30, 18 30, 19 24, 21 24, 16 63, 20 49, 22 20, deploy 58 PASS lines).
+- `tests/scan_logs.py` over app and worker: 0 found. Over every service: 1 found, in the db service's own error log (B-83).
