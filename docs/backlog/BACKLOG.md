@@ -93,7 +93,7 @@ larger is a ROADMAP row and goes to ROADMAP-02 *Parked* instead. Each item has i
 | 67 | [B-83](B-83.md) Postgres error logs carry the values of a failed key | S | opus | small change | PROOF log scan, Dec 14 | P2 | done (Dec 14, chore/b83-db-log-terse) |
 | 66 | [B-82](B-82.md) Masking gaps that need a SPEC-08 change | M | opus | feature | FIX-18, Dec 14 (review C-2, H-12) | P2; decisions recorded Dec 14 | queued (Phase 2) |
 | 69 | [B-85](B-85.md) A multi-chunk screening that stops partway stores no cost | S | opus | small feature | Review H-12.3, split from B-82 Dec 14 | P2 | queued (Phase 2) |
-| 65 | [B-81](B-81.md) Database guard: no child row on an erased candidate | M | opus | feature | FIX-14, Dec 14 (review H-4); not reproduced for the other tables | P2; reproduce one race first | queued |
+| 65 | [B-81](B-81.md) Database guard: no child row on an erased candidate | M | opus | feature | FIX-14, Dec 14 (review H-4); not reproduced for the other tables | P2; reproduce one race first | Phase 2 (ROADMAP-03 row 23 parked; INTENT/SPEC-23 drafts) |
 
 <!-- Status: queued → pulled (named roadmap row or card) → done. Pulled only per WORKFLOW.md "The backlog". -->
 
