@@ -112,7 +112,7 @@ check "no pod name on the 409 or on the profile (page body; the header picker li
 
 echo "== 6. No personal data in events, the outbox or the logs (AC-20-09)"
 check "no pack name, email or phone in any event or outbox payload" "0 0" "$(sql "select count(*) from events e, candidates c where c.id in ($PACK) and (e.properties::text like '%' || c.full_name || '%' or e.properties::text like '%' || c.email || '%' or e.properties::text like '%' || c.phone || '%')") $(sql "select count(*) from outbox o, candidates c where c.id in ($PACK) and (o.payload::text like '%' || c.full_name || '%' or o.payload::text like '%' || c.email || '%' or o.payload::text like '%' || c.phone || '%')")"
-docker compose logs --no-color app sims worker | docker compose exec -T app python tests/scan_logs.py | sed 's/^/  logs: /'
+docker compose logs --no-color app sims worker db | docker compose exec -T app python tests/scan_logs.py | sed 's/^/  logs: /'
 check "scan_logs.py over the app, sims and worker logs: exit 0 (clean)" 0 "${PIPESTATUS[1]}"
 
 echo "== 7. Code-level ACs: their pytest files in the app container (the test DB)"

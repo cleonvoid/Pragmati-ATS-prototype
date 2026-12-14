@@ -141,7 +141,7 @@ print(f"  scanned {events} events and {outbox} outbox rows against every name, e
 sys.exit(1 if hits else 0)
 PY
 [ $? -eq 0 ] || FAILS=$((FAILS + 1))
-docker compose logs --no-color app sims worker | docker compose exec -T app python tests/scan_logs.py | sed 's/^/  /'
+docker compose logs --no-color app sims worker db | docker compose exec -T app python tests/scan_logs.py | sed 's/^/  /'
 [ "${PIPESTATUS[1]}" -eq 0 ] || FAILS=$((FAILS + 1))
 
 echo "== 7. reset after (AC-02-18, 32)"

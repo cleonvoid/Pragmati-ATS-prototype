@@ -256,7 +256,7 @@ for t in "test_eraser_role.py eraser-role-grants" "test_events_append_only.py ev
 done
 
 echo "== 7. Logs: no personal data of anyone in the database now"
-docker compose logs --no-color app sims worker | docker compose exec -T app python tests/scan_logs.py | sed 's/^/  logs: /'
+docker compose logs --no-color app sims worker db | docker compose exec -T app python tests/scan_logs.py | sed 's/^/  logs: /'
 check "scan_logs.py: exit 0 (clean)" 0 "${PIPESTATUS[1]}"
 
 echo "== 8. Reset the demo database"

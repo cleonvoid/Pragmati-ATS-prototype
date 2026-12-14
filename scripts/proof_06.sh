@@ -105,7 +105,7 @@ code -b "$J/pb" "$BASE/pool/withdrawn?pod_id=pod-a&days=1" >/dev/null
 APP_LOGS=$(docker compose logs --no-color app)
 check "app log: /pool and /pool/withdrawn logged as route templates" "yes yes" "$(grep -q 'route=/pool status=200' <<<"$APP_LOGS" && echo yes || echo no) $(grep -q 'route=/pool/withdrawn status=200' <<<"$APP_LOGS" && echo yes || echo no)"
 check "app log: a query string, a pod id from the request" "0 0" "$(grep -c 'access: .*?' <<<"$APP_LOGS") $(grep -c 'pod_id=pod-a' <<<"$APP_LOGS")"
-docker compose logs --no-color app sims worker | docker compose exec -T app python tests/scan_logs.py | sed 's/^/  logs: /'
+docker compose logs --no-color app sims worker db | docker compose exec -T app python tests/scan_logs.py | sed 's/^/  logs: /'
 [ "${PIPESTATUS[1]}" -eq 0 ] && { echo "  PASS  the container logs hold no personal data"; PASSES=$((PASSES+1)); } || { echo "  FAIL  the container logs hold personal data"; FAILS=$((FAILS+1)); }
 scan_page() { # scan_page <label> <expected: clean|names>  (the page text on stdin)
   local out; out=$(docker compose exec -T app python tests/scan_logs.py); local st=$?

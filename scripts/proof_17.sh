@@ -90,7 +90,7 @@ with psycopg.connect(settings.admin_dsn()) as conn:
 PY
 )
 check "pii_scan over events and outbox: 0 hits" 0 "$PII"
-LOG_SCAN=$(docker compose logs --no-color app sims worker | docker compose exec -T app python tests/scan_logs.py >/dev/null 2>&1 && echo 0 || echo 1)
+LOG_SCAN=$(docker compose logs --no-color app sims worker db | docker compose exec -T app python tests/scan_logs.py >/dev/null 2>&1 && echo 0 || echo 1)
 check "container log PII scan: clean" 0 "$LOG_SCAN"
 
 reset >/dev/null
