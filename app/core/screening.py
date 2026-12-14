@@ -20,7 +20,7 @@ from psycopg.types.json import Jsonb
 
 from app.core import ai_switch, outbox, spend
 from app.core.events import DISAGREE_REASONS, emit
-from app.core.leftover_check import SPOKEN_EMAIL
+from app.core.leftover_check import DIGITS, SPOKEN_EMAIL, URL
 from app.core.locks import lock_for_update, note_locks
 from app.core.masking import CandidateNotVisible, Withheld, mask
 from app.ports.scoring import ScoringError
@@ -46,7 +46,8 @@ def criteria_refusal(lines: list[str]) -> str | None:
             return "line_break"
         if not CRITERION_CHARS[0] <= len(line) <= CRITERION_CHARS[1]:
             return "bad_length"
-        if LOOKS_PERSONAL.search(line) or SPOKEN_EMAIL.search(line):  # SPOKEN_EMAIL: "x [at] host chấm vn" (FIX-04)
+        folded = unicodedata.normalize("NFKC", line)  # FIX-18: full-width digits; separated numbers and handles too
+        if LOOKS_PERSONAL.search(folded) or SPOKEN_EMAIL.search(folded) or DIGITS.search(folded) or URL.search(folded):
             return "looks_personal"
     return None
 
@@ -526,14 +527,18 @@ def _not_screened(conn, run_id: str, candidate_id: str, reason: str) -> None:
         emit(conn, "screening_not_screened", "worker", {"run_id": run_id, "candidate_id": candidate_id, "reason": reason})
 
 
-def _halt(conn, run_id: str, candidate_id: str, reason: str) -> None:
+def _halt(conn, run_id: str, candidate_id: str, reason: str, between=None) -> None:
     """The provider refused the key or the account, or AI screening was paused: this CV and every pending one are not
-    screened; the run is halted."""
+    screened; the run is halted. `between` runs after the results and before the run row (FIX-21: a reservation and the
+    ledger, ranks 12 and 13, come before the run, 14)."""
     note_locks(conn, ("screening result", f"{run_id}:*"))
     marked = conn.execute(
         "update screening_results set status = 'not_screened', reason_code = %s, updated_at = now() "
         "where run_id = %s and (status = 'pending' or (candidate_id = %s and status = 'running')) returning candidate_id::text",
         (reason, run_id, candidate_id)).fetchall()
+    if between is not None:
+        between()
+    note_locks(conn, ("screening run", run_id))  # FIX-21: reported, so a later lower rank is refused before it waits
     if conn.execute("update screening_runs set halted_reason = %s where id = %s and halted_reason is null returning id",
                     (reason, run_id)).fetchone():
         emit(conn, "scoring_run_halted", "worker", {"run_id": run_id, "reason": reason})
@@ -777,14 +782,18 @@ def _call_failed(tx, ids: dict, scorer, reservation, exc: ScoringError, outbox_i
     (fail closed), else released (SPEC-15 FR-15-17); last, a live provider-level failure counts towards the fallback."""
     run_id, cid = ids["run_id"], ids["candidate_id"]
     with tx() as conn:
+        def close_reservation():
+            if reservation:
+                spend.settle(conn, reservation, None) if exc.cost_unknown else spend.release(conn, reservation)
+
         if exc.code in HALT_CODES:
-            _halt(conn, run_id, cid, exc.code)
-        elif exc.retryable:
-            store_result(conn, run_id, cid, "pending", claimed_at_null=True)
-        elif store_result(conn, run_id, cid, "failed", reason_code=exc.code, model_code=scorer.model_code):
-            emit(conn, "screening_failed", "worker", {**ids, "code": exc.code, "attempts": _attempts(conn, outbox_id)})
-        if reservation:
-            spend.settle(conn, reservation, None) if exc.cost_unknown else spend.release(conn, reservation)
+            _halt(conn, run_id, cid, exc.code, between=close_reservation)  # FIX-21: result → reservation → run
+        else:
+            if exc.retryable:
+                store_result(conn, run_id, cid, "pending", claimed_at_null=True)
+            elif store_result(conn, run_id, cid, "failed", reason_code=exc.code, model_code=scorer.model_code):
+                emit(conn, "screening_failed", "worker", {**ids, "code": exc.code, "attempts": _attempts(conn, outbox_id)})
+            close_reservation()
         if live and (exc.code in PROVIDER_FAILURES or re.fullmatch(r"http_5\d\d", exc.code)):
             _count_provider_failure(conn, ids, exc.code)
         if exc.code in HALT_CODES or not exc.retryable:

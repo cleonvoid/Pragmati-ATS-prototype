@@ -24,3 +24,8 @@
 - Before the fix (migration moved away, stack rebuilt): 4 failed, each `DID NOT RAISE` for its own reason. (My first version of the third test failed for the wrong reason: the persona settings are per transaction and ran out after a commit; fixed and re-proven.)
 - After: 4 passed; offers, offer audit, migration checksum and ceiling files: 29 passed. Full suite: `1 failed, 2269 passed, 12 skipped`; the one failure was `test_shared_pool_import.py::test_migration_new_tables_have_forced_rls_and_the_right_grants`, which pinned the old `delete` grant on `import_jobs`. Updated to the new grant (a legitimate change), and that file plus FIX-13's tests re-run: `96 passed` (0 failed). The suite was not rerun in full after that one-line test change.
 - Not changed: the review's other items in H-2 and its `REVOKE DELETE` on `hires`, `submittals`, `outbox`, `branches` (not checked here: code may delete from them); a full transition table for the app role on `offers` (`approved` is set by core code, not a database gate today).
+
+## Proof (Dec 14, after FIX-21)
+- `MIGRATIONS_MAX` deleted from `docker-compose.yml`: app and worker log `migrations: ceiling none, applied up to 042`; init applied 039, 040, 041, 042 to the demo DB.
+- `scripts/run_proofs.sh` (proof mode, logs in `docs/proof-logs/2026-12-14/`): every proof `0 FAIL` (01 61, 02 63, 03 129, 05 27, 06 37, 07 78, 08 78, 09 144, 10 113, 11 48, 12 41, 13 39, 14 62, 15 90, 17 30, 18 30, 19 24, 21 24, 16 63, 20 49, 22 20, deploy 58 PASS lines).
+- `tests/scan_logs.py` over app and worker: 0 found. Over every service: 1 found, in the db service's own error log (B-83).

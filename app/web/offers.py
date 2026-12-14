@@ -49,6 +49,7 @@ REFUSED_STATUS = {
     "already_accepted": (409, "This offer was already accepted and linked to a hire."),
     "offer_closed": (409, "This offer is already closed."),
     "active_offer_exists": (409, "This candidate already has an active offer in your pod."),
+    "too_many_versions": (409, "This offer has 50 versions: withdraw it and draft a new one."),
 }
 
 

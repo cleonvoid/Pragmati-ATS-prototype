@@ -23,7 +23,7 @@ import psycopg
 from app.core.events import PLACEHOLDER_KINDS, emit
 from app.core.leftover_check import find_leftovers
 
-MASK_RULES_VERSION = "m3"  # m2: disguised emails (FIX-04); m3: NFKC (full-width ＠ and digits) and passports (FIX-06)
+MASK_RULES_VERSION = "m4"  # m2: disguised emails (FIX-04); m3: NFKC (full-width ＠ and digits) and passports (FIX-06); m4: FIX-18 gaps
 
 
 class CandidateNotVisible(Exception):
@@ -69,7 +69,7 @@ _PAGE_MARKER = re.compile(
 # Labelled lines (FR-08-05, FR-08-06): kind -> the labels whose value, up to the end of the line, is replaced.
 _LABELS = {
     "ADDRESS": ("địa chỉ", "nơi ở", "quê quán", "address", "hometown"),
-    "BIRTH_DATE": ("ngày sinh", "năm sinh", "sinh ngày", "date of birth", "birthday", "dob", "born"),
+    "BIRTH_DATE": ("ngày sinh", "năm sinh", "sinh ngày", "sinh năm", "date of birth", "birthday", "dob", "born"),
     "AGE": ("tuổi", "age"),
     "GENDER": ("giới tính", "gender", "sex"),
     "ETHNICITY": ("dân tộc", "ethnicity"),
@@ -99,11 +99,14 @@ _SALARY_KIND = {label: "SALARY" for label in _SALARY_LABELS}
 _KIND_OF_LABEL = {**_LABEL_KIND, **_SALARY_KIND}
 _LABEL_RULE = _label_rule(_LABEL_KIND)
 _LABEL_RULE_WITH_SALARY = _label_rule(_KIND_OF_LABEL)
-_DATE = r"\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|(?:19|20)\d\d"
+_DATE = r"(?:19|20)\d\d[/.-]\d{1,2}[/.-]\d{1,2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|(?:19|20)\d\d"  # FIX-18: ISO first
 _BIRTH_DATE = re.compile(  # a birth label followed directly by a date, anywhere: "Ngày sinh 01/02/1998", "born in 1995"
     r"(?<![^\W\d_])(?:" + "|".join(_LABELS["BIRTH_DATE"]) + r")[ \t]+(?:(?:on|in|vào|năm|ngày)[ \t]+)?(" + _DATE + r")(?!\d)",
     re.IGNORECASE,
 )
+# FIX-18: a line right after an address value that starts with a ward, district or city word is the address's next line.
+_ADDRESS_LINE = re.compile(r"[ \t]*(?:phường|quận|huyện|xã|thị xã|thị trấn|tp\.?|thành phố|tỉnh|ward|district)(?![^\W\d_])",
+                           re.IGNORECASE)
 _AGE_IN_TEXT = re.compile(r"(?<!\w)\d{1,2}\s*(?:tuổi|years old)(?!\w)", re.IGNORECASE)
 
 # Pattern rules (FR-08-04). Digit rules need a word boundary on both sides, so "SĐT0977000116" is left (CV-PII-16).
@@ -114,7 +117,7 @@ _AGE_IN_TEXT = re.compile(r"(?<!\w)\d{1,2}\s*(?:tuổi|years old)(?!\w)", re.IGN
 _SAID_DOT = r"(?:\s*[\[(]\s*dot\s*[\])]\s*|\s+(?:dot|chấm)\s+)"
 _ANY_DOT = r"(?:" + _SAID_DOT + r"|\.)"
 _HOST = r"[^\W_][\w-]*"
-_ENDING = r"[a-z]{2,6}(?![^\W\d_])"
+_ENDING = r"[a-z]{2,24}(?![^\W\d_])"  # FIX-18: ".digital", ".technology"
 _KNOWN_ENDING = r"(?:com|vn|net|org|edu|io)(?![^\W\d_])"
 _DISGUISED_EMAIL = re.compile(  # one pass per word start: the left part is read once, then the forms are tried
     r"(?<![\w.+-])(?:"
@@ -122,6 +125,8 @@ _DISGUISED_EMAIL = re.compile(  # one pass per word start: the left part is read
     + r"|[\w.+-]+(?:"
     r"(?:\s*[\[(]\s*at\s*[\])]\s*|\s+a\s+còng\s+)" + _HOST + r"(?:" + _ANY_DOT + _HOST + r")*" + _ANY_DOT + _ENDING
     + r"|\s*@\s*" + _HOST + r"(?:" + _ANY_DOT + _HOST + r")*" + _SAID_DOT + _ENDING
+    + r"|[ \t]+@[ \t]+" + _HOST + r"(?:[ \t]*\.[ \t]*" + _HOST + r")*[ \t]*\.[ \t]*" + _ENDING  # FIX-18: "x @ host.vn"
+    + r"|[ \t]*@[ \t]*" + _HOST + r"(?:[ \t]*\.[ \t]*" + _HOST + r")*(?:[ \t]+\.[ \t]*|\.[ \t]+)" + _ENDING  # FIX-18: "x@host . vn"
     + r"|(?:\s*\n\s*@\s*|\s*@\s*\n\s*)" + _HOST + r"(?:" + _ANY_DOT + _HOST + r")*" + _ANY_DOT + _ENDING  # "x\n@host.vn"
     + r"|\s+at\s+(?:" + _HOST + r"(?:" + _ANY_DOT + _HOST + r")*" + _SAID_DOT + _KNOWN_ENDING
     + r"|(?:gmail|yahoo|outlook|hotmail|icloud)(?:\." + _KNOWN_ENDING + r")+)))",
@@ -132,11 +137,13 @@ _DISGUISED_EMAIL = re.compile(  # one pass per word start: the left part is read
 _EMAIL_TRIGGER = re.compile(r"@|\[|\(|(?<!\w)(?:at|dot|còng)(?!\w)|(?<!\w)chấm\s+[a-z]{2,6}(?![^\W\d_])", re.IGNORECASE)
 _CONTACTS = (  # first, so a phone inside an email or a URL goes with it
     ("EMAIL", re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")),
-    ("URL", re.compile(r"https?://\S+|www\.\S+|(?<![\w.])(?:github|gitlab|linkedin|facebook|fb)\.com/\S+", re.I)),
+    ("URL", re.compile(r"https?://\S+|www\.\S+|(?<![\w.])(?:github|gitlab|linkedin|facebook|fb|x|twitter|instagram|tiktok)\.com/\S+"
+                       r"|(?<![\w.])(?:t|zalo)\.me/\S+", re.I)),  # FIX-18: Telegram, Zalo, X handles
 )
 _NUMBERS = (  # after the VN phones
     ("PHONE", re.compile(r"(?<![\w+])\+[1-9](?:[ .-]?\d){7,14}(?!\w)")),
     ("NATIONAL_ID", re.compile(r"(?<!\w)(?:\d{12}|\d{9})(?!\w)")),
+    ("NATIONAL_ID", re.compile(r"(?<![\w,])\d{3}(?:_\d{3}){2,3}(?![\w,])")),  # FIX-18: "001_299_012_001"
 )
 
 # A VN phone, the first group possibly in brackets: "0977 000 105", "(0977) 000 105", "(024) 3826 1234", "+84-977…".
@@ -144,7 +151,7 @@ _NUMBERS = (  # after the VN phones
 # alone: "0977 - 000 - 105", "0977  000  105", "0977/000/105" (audit, Dec 7). Its digits are checked in _vn_phones, so a
 # run of the wrong length is left alone.
 _VN_PHONE = re.compile(
-    r"(?<![\w+(])(?:\([ \t]?(?:\+84|84|0)\d{0,3}[ \t]?\)|(?:\+84|84|0))(?:(?:[ \t]*[-–./][ \t]*|[ \t]+)?\d){1,11}(?!\w)")
+    r"(?<![\w+(])(?:\([ \t]?(?:\+84|84|0)\d{0,3}[ \t]?\)|(?:\+84|84|0))(?:(?:[ \t]*[-–./][ \t]*|[_,]|[ \t]+)?\d){1,11}(?![^\W_])")  # FIX-18: "_" and "," with no space
 _CURRENCY_AFTER = re.compile(r"[ \t]*(?:vnd|vnđ|đ|usd|triệu|tỷ)(?![^\W\d_])", re.IGNORECASE)
 _SPACES = {"Zs"}  # Unicode space separators: the non-breaking space, thin spaces …
 _INVISIBLE = {"Cf"}  # format characters: zero-width spaces and joiners, the BOM, soft hyphens …
@@ -235,20 +242,36 @@ def _replace(text: str, pattern: re.Pattern, kind: str, counts: Counter, group: 
 
 def _labels(text: str, rule: re.Pattern, counts: Counter) -> str:
     """Replace each labelled value with [KIND]. A label that ends its line takes the next non-empty line as its value."""
-    lines, waiting = text.split("\n"), None
+    lines, waiting, after_address = text.split("\n"), None, False
     for i, line in enumerate(lines):
         if waiting and line.strip():
             lines[i] = line[: len(line) - len(line.lstrip())] + f"[{waiting}]"
             counts[waiting] += 1
             waiting = None
             continue
+        if after_address and _ADDRESS_LINE.match(line):  # FIX-18: "Phường Bến Nghé, Quận 1": the address goes on
+            lines[i] = line[: len(line) - len(line.lstrip())] + "[ADDRESS]"
+            counts["ADDRESS"] += 1
+            continue
+        after_address = False
         m = rule.fullmatch(line)
+        if not m and "|" in line:  # FIX-18: "Skills: Go | Địa chỉ: 12 … | Giới tính: Nam": a label opens any column
+            parts = re.split(r"([ \t]*\|[ \t]*)", line)
+            for j in range(2, len(parts), 2):
+                col = rule.fullmatch(parts[j])
+                if col and col.group(4) and col.group(4).strip():
+                    kind = _KIND_OF_LABEL[col.group(2).lower()]
+                    parts[j] = col.group(1) + col.group(3) + f"[{kind}]"
+                    counts[kind] += 1
+            lines[i] = "".join(parts)
+            continue
         if not m:
             continue
         kind = _KIND_OF_LABEL[m.group(2).lower()]
         if m.group(4) and m.group(4).strip():
             lines[i] = m.group(1) + m.group(3) + f"[{kind}]"
             counts[kind] += 1
+            after_address = kind == "ADDRESS"
         else:
             waiting = kind
     return "\n".join(lines)
