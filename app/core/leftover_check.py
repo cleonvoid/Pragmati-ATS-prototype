@@ -20,7 +20,7 @@ SALARY_SUFFIXES = ("/tháng", "/month", "/năm", "/year")
 WORD_WINDOW = 6  # "about 6 words" of a salary cue (SPEC-08)
 # A3: 9+ digits, also joined by one dot, dash, en dash or slash, or around a bracket, each with any run of spaces or tabs
 # around it, or by spaces or tabs alone: "(0977) 000 105", "0977 - 000 - 105", "0977  000  105" (audit, Dec 7).
-DIGITS = re.compile(r"\d(?:(?:[ \t]*[-–./()][ \t]*|[ \t]+)?\d){8,}")
+DIGITS = re.compile(r"\d(?:(?:[ \t]*[-–./()][ \t]*|[_,]|[ \t]+)?\d){8,}")  # FIX-18: also "0912_345_678", "0912,345,678" (not ", ")
 DATE_RANGE = re.compile(r"\d{1,2}[./]\d{4}[ \t]*[-–][ \t]*\d{1,2}[./]\d{4}")  # "01.2019 - 12.2021": two dates, not an id
 EMAIL = re.compile(r"\S+@\S+\.\S+")
 # FIX-04, disguised emails. SPOKEN_EMAIL: "[at]", "(at)" or "a còng", then a host whose dot is written or said, any 2-6
@@ -29,9 +29,11 @@ SAID = r"(?:\s*[\[(]\s*dot\s*[\])]\s*|\s+(?:dot|chấm)\s+)"
 SPOKEN_EMAIL = re.compile(
     r"(?<![\w.+-])[\w.+-]+(?:"
     r"(?:\s*\[\s*at\s*\]\s*|\s*\(\s*at\s*\)\s*|\s+a\s+còng\s+)\w[\w-]*(?:(?:" + SAID + r"|\.)\w[\w-]*)*"
-    r"(?:" + SAID + r"|\.)[a-z]{2,6}(?![^\W\d_])"
-    r"|(?:\s*@\s*|\s+at\s+)\w[\w-]*(?:(?:" + SAID + r"|\.)\w[\w-]*)*" + SAID + r"[a-z]{2,6}(?![^\W\d_])"
-    r"|(?:\s*\n\s*@|@\s*\n)\s*\w[\w-]*(?:(?:" + SAID + r"|\.)\w[\w-]*)*(?:" + SAID + r"|\.)[a-z]{2,6}(?![^\W\d_]))",  # split by a line break
+    r"(?:" + SAID + r"|\.)[a-z]{2,24}(?![^\W\d_])"
+    r"|(?:\s*@\s*|\s+at\s+)\w[\w-]*(?:(?:" + SAID + r"|\.)\w[\w-]*)*" + SAID + r"[a-z]{2,24}(?![^\W\d_])"
+    r"|(?:\s*\n\s*@|@\s*\n)\s*\w[\w-]*(?:(?:" + SAID + r"|\.)\w[\w-]*)*(?:" + SAID + r"|\.)[a-z]{2,24}(?![^\W\d_])"  # split by a line break
+    r"|[ \t]+@[ \t]+\w[\w-]*(?:[ \t]*\.[ \t]*\w[\w-]*)*[ \t]*\.[ \t]*[a-z]{2,24}(?![^\W\d_])"  # FIX-18: "x @ host.vn" ("@team" is a mention)
+    r"|[ \t]*@[ \t]*\w[\w-]*(?:[ \t]*\.[ \t]*\w[\w-]*)*(?:[ \t]+\.[ \t]*|\.[ \t]+)[a-z]{2,24}(?![^\W\d_]))",  # FIX-18: "x@host . vn"
     re.IGNORECASE,
 )
 # Broader on purpose (Hoang, Dec 9): a lowercase word, " at ", a dotted host ("nguyenvana at company.vn"). It also holds
@@ -39,22 +41,23 @@ SPOKEN_EMAIL = re.compile(
 # Each email form has one: "@", "[", "(", the whole word at / dot / còng, or "chấm" and an ending ("chấm vn", not "chấm công").
 EMAIL_CUE = re.compile(r"[@\[(]|\b(?:at|dot|còng)\b|\bchấm\s+[a-z]{2,6}\b", re.IGNORECASE)
 LOWERCASE_AT_HOST = re.compile(r"(?<![\w.+-])[a-z0-9._+-]*[a-z][a-z0-9._+-]*\s+(?i:at)\s+\w[\w-]*(?:\.\w[\w-]*)*\.[A-Za-z]{2,6}(?![^\W\d_])")
-URL = re.compile(r"https?://|www\.|(?<![^\W\d_])(?:linkedin|github|facebook)\.com(?![^\W\d_])", re.IGNORECASE)
+URL = re.compile(r"https?://|www\.|(?<![^\W\d_])(?:linkedin|github|facebook)\.com(?![^\W\d_])"
+                 r"|(?<![\w.])(?:x|twitter|instagram|tiktok)\.com/|(?<![\w.])(?:t|zalo)\.me/", re.IGNORECASE)  # FIX-18
 # A label line: at the start (after a bullet or a table pipe), the label, an optional "/ English gloss", then a separator
 # (":", "-", "–", "|", a tab, or 2+ spaces of a PDF table). "IP address" in a sentence or "Địa chỉ IP:" is not one.
 # A dash separates only after a space ("Address-space" is not a label). A label that ends its line has its value on the
 # next non-empty line ("Địa chỉ:" then "12 Lê Lợi").
 LABEL_LINE = re.compile(
     r"[ \t]*(?:[-•*|][ \t]*)?"
-    r"(?:ngày sinh|năm sinh|sinh ngày|date of birth|birthday|dob|giới tính|gender|dân tộc|ethnicity|tôn giáo|religion"
+    r"(?:ngày sinh|năm sinh|sinh ngày|sinh năm|date of birth|birthday|dob|giới tính|gender|dân tộc|ethnicity|tôn giáo|religion"
     r"|tình trạng hôn nhân|marital status|địa chỉ|address|nơi ở|số hộ chiếu|hộ chiếu|passport number|passport no|passport)"
     r"(?:[ \t]*/[ \t]*[^:：|\t\n]{1,30}?)?"
     r"(?:(?: ?[:：|]| [-–]|\t| {2,})(.*)|[ \t]*$)",
     re.IGNORECASE,
 )
 BIRTH_LABEL_DATE = re.compile(  # a date right after a birth label, anywhere: "Ngày sinh 01/02/1998"
-    r"(?<![^\W\d_])(?:ngày sinh|năm sinh|sinh ngày|date of birth|birthday|dob)[ \t]+"
-    r"(?:\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|(?:19|20)\d\d)(?!\d)",
+    r"(?<![^\W\d_])(?:ngày sinh|năm sinh|sinh ngày|sinh năm|date of birth|birthday|dob)[ \t]+"
+    r"(?:(?:19|20)\d\d[/.-]\d{1,2}[/.-]\d{1,2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|(?:19|20)\d\d)(?!\d)",
     re.IGNORECASE,
 )
 PLACEHOLDER = re.compile(r"\[[A-Z_]+\]")
@@ -206,6 +209,8 @@ def find_leftovers(text: str, name_parts: list[str], *, check_money: bool, sourc
         hits += ["leftover_money" for m in AMOUNT.finditer(text) if _near_salary_cue(text, m.start(), m.end())]
     lines = text.splitlines()
     for i, line in enumerate(lines):
+        # FIX-18: a label may open any column of a "a | b | c" line, not only the first
+        hits += ["leftover_label" for col in line.split("|")[1:] if (c := LABEL_LINE.match(col)) and _has_value(c.group(1) or "")]
         label = LABEL_LINE.match(line)
         value = (label.group(1) or "") if label else ""
         if label and _has_value(value):  # a value other than a placeholder

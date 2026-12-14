@@ -69,7 +69,7 @@ def test_fix06_leftover_check_catches_a_fullwidth_at_email():
 def test_fix06_mask_rules_version_is_m3():
     from app.core import events
 
-    assert masking().MASK_RULES_VERSION == "m3"
+    assert masking().MASK_RULES_VERSION == "m4"  # FIX-18
     assert {"m1", "m2", "m3"} <= events.MASK_RULES_VERSIONS, "older events stay valid"
 
 

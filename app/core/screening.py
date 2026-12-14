@@ -20,7 +20,7 @@ from psycopg.types.json import Jsonb
 
 from app.core import ai_switch, outbox, spend
 from app.core.events import DISAGREE_REASONS, emit
-from app.core.leftover_check import SPOKEN_EMAIL
+from app.core.leftover_check import DIGITS, SPOKEN_EMAIL, URL
 from app.core.locks import lock_for_update, note_locks
 from app.core.masking import CandidateNotVisible, Withheld, mask
 from app.ports.scoring import ScoringError
@@ -46,7 +46,8 @@ def criteria_refusal(lines: list[str]) -> str | None:
             return "line_break"
         if not CRITERION_CHARS[0] <= len(line) <= CRITERION_CHARS[1]:
             return "bad_length"
-        if LOOKS_PERSONAL.search(line) or SPOKEN_EMAIL.search(line):  # SPOKEN_EMAIL: "x [at] host chấm vn" (FIX-04)
+        folded = unicodedata.normalize("NFKC", line)  # FIX-18: full-width digits; separated numbers and handles too
+        if LOOKS_PERSONAL.search(folded) or SPOKEN_EMAIL.search(folded) or DIGITS.search(folded) or URL.search(folded):
             return "looks_personal"
     return None
 

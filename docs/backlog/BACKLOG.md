@@ -89,6 +89,7 @@ larger is a ROADMAP row and goes to ROADMAP-02 *Parked* instead. Each item has i
 | 62 | [B-78](B-78.md) Edge-case crashes and small queue bugs found by the review | M | opus | feature | Gemini review, Dec 13 (M-7 (rest), L-3); not reproduced | P3; verify the claim with a failing test first | queued |
 | 63 | [B-79](B-79.md) Database defence in depth: tier on candidates WITH CHECK, offer templates and panelists RLS, definer helpers | M | opus | feature | Gemini review, Dec 13 (L-1, M-1); not reproduced | P2; verify the claim with a failing test first | queued |
 | 64 | [B-80](B-80.md) N+1 queries and unbounded lists | S | sonnet | small feature | Gemini review, Dec 13 (L-2); not reproduced | P3; verify the claim with a failing test first | queued |
+| 66 | [B-82](B-82.md) Masking gaps that need a SPEC-08 decision, and multi-chunk spend | M | opus | feature | FIX-18, Dec 14 (review C-2, H-12) | P2; SPEC-08 change first | queued |
 | 65 | [B-81](B-81.md) Database guard: no child row on an erased candidate | M | opus | feature | FIX-14, Dec 14 (review H-4); not reproduced for the other tables | P2; reproduce one race first | queued |
 
 <!-- Status: queued → pulled (named roadmap row or card) → done. Pulled only per WORKFLOW.md "The backlog". -->
