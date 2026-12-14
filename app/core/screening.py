@@ -4,6 +4,7 @@ of a model's answer, the band, and suspicious-line detection. No database, no ne
 The model's answer is untrusted (a CV is text the candidate wrote): validate() keeps a quote only if it is an exact
 substring of the masked text and touches no flagged line, and band() is computed here, never by the model."""
 
+import dataclasses
 import hashlib
 import json
 import math
@@ -19,7 +20,7 @@ from psycopg.types.json import Jsonb
 
 from app.core import ai_switch, outbox, spend
 from app.core.events import DISAGREE_REASONS, emit
-from app.core.leftover_check import SPOKEN_EMAIL
+from app.core.leftover_check import DIGITS, SPOKEN_EMAIL, URL
 from app.core.locks import lock_for_update, note_locks
 from app.core.masking import CandidateNotVisible, Withheld, mask
 from app.ports.scoring import ScoringError
@@ -45,7 +46,8 @@ def criteria_refusal(lines: list[str]) -> str | None:
             return "line_break"
         if not CRITERION_CHARS[0] <= len(line) <= CRITERION_CHARS[1]:
             return "bad_length"
-        if LOOKS_PERSONAL.search(line) or SPOKEN_EMAIL.search(line):  # SPOKEN_EMAIL: "x [at] host chấm vn" (FIX-04)
+        folded = unicodedata.normalize("NFKC", line)  # FIX-18: full-width digits; separated numbers and handles too
+        if LOOKS_PERSONAL.search(folded) or SPOKEN_EMAIL.search(folded) or DIGITS.search(folded) or URL.search(folded):
             return "looks_personal"
     return None
 
@@ -342,6 +344,13 @@ def start_run(conn, plan: RunPlan, scorer) -> str:
     """The run, one pending result and one outbox row per candidate, in the caller's transaction. The same requisition,
     criteria and candidates while a run is unfinished: that run (two Starts at once wait on the requisition row)."""
     lock_for_update(conn, requisition_id=plan.requisition_id)
+    # FIX-14: lock each candidate (rank 8, in the plan's id order) so an erasure in flight commits first; an erased one
+    # is gone (None) and is left out, and a run with none left is refused.
+    kept = [cid for cid in plan.candidate_ids if lock_for_update(conn, candidate_id=cid) is not None]
+    if not kept:
+        emit(conn, "screening_refused", "screening_start", {"requisition_id": plan.requisition_id, "code": "no_candidates"})
+        raise Refused("no_candidates")
+    plan = dataclasses.replace(plan, candidate_ids=kept)
     sha = criteria_sha256(plan.criteria)
     existing = conn.execute(
         "select id::text from screening_runs where requisition_id = %s and finished_at is null and criteria_sha256 = %s "
@@ -518,14 +527,18 @@ def _not_screened(conn, run_id: str, candidate_id: str, reason: str) -> None:
         emit(conn, "screening_not_screened", "worker", {"run_id": run_id, "candidate_id": candidate_id, "reason": reason})
 
 
-def _halt(conn, run_id: str, candidate_id: str, reason: str) -> None:
+def _halt(conn, run_id: str, candidate_id: str, reason: str, between=None) -> None:
     """The provider refused the key or the account, or AI screening was paused: this CV and every pending one are not
-    screened; the run is halted."""
+    screened; the run is halted. `between` runs after the results and before the run row (FIX-21: a reservation and the
+    ledger, ranks 12 and 13, come before the run, 14)."""
     note_locks(conn, ("screening result", f"{run_id}:*"))
     marked = conn.execute(
         "update screening_results set status = 'not_screened', reason_code = %s, updated_at = now() "
         "where run_id = %s and (status = 'pending' or (candidate_id = %s and status = 'running')) returning candidate_id::text",
         (reason, run_id, candidate_id)).fetchall()
+    if between is not None:
+        between()
+    note_locks(conn, ("screening run", run_id))  # FIX-21: reported, so a later lower rank is refused before it waits
     if conn.execute("update screening_runs set halted_reason = %s where id = %s and halted_reason is null returning id",
                     (reason, run_id)).fetchone():
         emit(conn, "scoring_run_halted", "worker", {"run_id": run_id, "reason": reason})
@@ -708,7 +721,7 @@ def score(tx, payload: dict, pick, profile: dict, outbox_id: str | None = None):
                   "citations_flagged": sum(r.citations_flagged for r in results), "flagged_lines": len(flag_lines(text))}
         with tx() as conn:  # 3. store the result → cache insert → settle (ranks 11 → 12 → 13)
             stored = _store_fields(conn, run_id, cid, scorer, fields, False, cost)
-            if cacheable:
+            if stored and cacheable:  # FIX-12: no result row = erased (or finished elsewhere): its quotes are not cached
                 conn.execute(
                     "insert into scoring_cache (tenant_id, cache_key, candidate_id, result, model_code, prompt_version, cost_usd) "
                     "values (nullif(current_setting('app.tenant_id', true), ''), %s, %s, %s, %s, %s, %s) on conflict do nothing",
@@ -769,14 +782,18 @@ def _call_failed(tx, ids: dict, scorer, reservation, exc: ScoringError, outbox_i
     (fail closed), else released (SPEC-15 FR-15-17); last, a live provider-level failure counts towards the fallback."""
     run_id, cid = ids["run_id"], ids["candidate_id"]
     with tx() as conn:
+        def close_reservation():
+            if reservation:
+                spend.settle(conn, reservation, None) if exc.cost_unknown else spend.release(conn, reservation)
+
         if exc.code in HALT_CODES:
-            _halt(conn, run_id, cid, exc.code)
-        elif exc.retryable:
-            store_result(conn, run_id, cid, "pending", claimed_at_null=True)
-        elif store_result(conn, run_id, cid, "failed", reason_code=exc.code, model_code=scorer.model_code):
-            emit(conn, "screening_failed", "worker", {**ids, "code": exc.code, "attempts": _attempts(conn, outbox_id)})
-        if reservation:
-            spend.settle(conn, reservation, None) if exc.cost_unknown else spend.release(conn, reservation)
+            _halt(conn, run_id, cid, exc.code, between=close_reservation)  # FIX-21: result → reservation → run
+        else:
+            if exc.retryable:
+                store_result(conn, run_id, cid, "pending", claimed_at_null=True)
+            elif store_result(conn, run_id, cid, "failed", reason_code=exc.code, model_code=scorer.model_code):
+                emit(conn, "screening_failed", "worker", {**ids, "code": exc.code, "attempts": _attempts(conn, outbox_id)})
+            close_reservation()
         if live and (exc.code in PROVIDER_FAILURES or re.fullmatch(r"http_5\d\d", exc.code)):
             _count_provider_failure(conn, ids, exc.code)
         if exc.code in HALT_CODES or not exc.retryable:

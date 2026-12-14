@@ -14,7 +14,8 @@ Sources for the numbers above: [docs/case-facts.md](docs/case-facts.md), the [Da
 
 - **App:** https://prats.uspark.space — the browser asks for a login first; **the credentials are in the submission email**. Then pick a persona (there is no real sign-in; the picker is the demo's way in, and the database decides what each persona may see).
 - **Simulators:** https://sims.prats.uspark.space — the landing page links to the payroll system (PeopleCore) and the bench ERP, the outside systems the app talks to. Same login.
-- The hosted demo scores CVs with a **free fake model**, so scores are repeatable and no money is spent. Real AI only runs locally, with your own key (section 8).
+- **Which model scores the CVs.** By default the hosted demo uses a **free fake model**: scores are repeatable and no money is spent. Its operator can switch it to the **real model** (DeepSeek through OpenRouter); that only works when the server has the live flag, both spend caps and the key, and the key is removed after Dec 19. With real AI on, spending is capped at **$3.00 in total and $0.50 a day**, enforced in the database: over a cap, screening pauses with a banner, nothing more is spent and the CVs can be retried later. If the provider fails on 3 different CVs in a row, the rest of that run is scored by the fake model and each of those cards says **Scored by fallback model**. You can also run real AI locally with your own key (section 8).
+- **Please don't upload real personal data to the demo.** Use made-up candidates only (the seed data is made up). CV text goes to the model only after masking, but masking is a prototype scrubber, not a guarantee, and nothing here is built or checked for real people's data.
 
 **Try this (about 10 minutes):**
 
@@ -71,7 +72,7 @@ The 26 capabilities (the same as in the [diagram](docs/diagrams/system.svg) and 
 | 3 | AI scoring: bands, quote check, cache | 1 | Core | Both | The scorer is chosen by a flag, never per client (`app/adapters/scoring/`) |
 | 4 | Human-in-the-loop rules | 1 | Core | Both | Reason for a low band, recorded disagreement: identical for everyone |
 | 5 | Double-pitch warning across pods | 3 | Core | Both | Fires when another pod already submitted someone; Carbon Bank has one pod, so it never fires there |
-| 6 | Spend cap and ledger | 1 | Core | Both | One platform-wide cap, checked in the database |
+| 6 | Spend cap and ledger | 1 | Core | Both | One platform-wide total cap and daily cap, checked in the database |
 | 7 | Outbox queue, retries, idempotency | 4 | Core | Both | One queue for every outbound message |
 | 8 | Tenant and pod isolation, database roles | 2 | Core | Both | Same roles and policies for every client |
 | 9 | Audit events and personal-data scan | 2 | Core | Both | One allow-list and one scan |
@@ -130,7 +131,7 @@ By unit type:
 - **Masking before AI.** The model only ever receives text that went through the masking function: names, contacts, national IDs, profile links and (per client) salary or employers are replaced. A leftover check holds back any CV where something got through, instead of sending it.
 - **Per-client data isolation in the database, not in app code.** Row-level security is forced on every tenant table; the app, the worker, guests, approvers, panelists and the eraser each connect as their own database role, and none can switch into another. Without a valid tenant the answer is "not logged in" or zero rows, never a default tenant.
 - **Kill-switch.** Each client's AI can be paused by its own admin role; the pause is enforced by the database, stops a run in progress and says so on the page.
-- **Spend cap.** Real model calls are behind an explicit flag; every call reserves its worst-case cost first and the $5.00 cap is checked in the database, so two workers cannot overspend it.
+- **Spend cap.** Real model calls are behind an explicit flag; every call reserves its worst-case cost first and the caps are checked in the database ($5.00 in total at most; the hosted demo uses $3.00 in total and $0.50 a day), so two workers cannot overspend them. Over a cap a run pauses with a banner; it never switches to another model silently.
 - **Injection defense.** CV text is untrusted: lines that look like instructions are flagged, every quote must be a verbatim piece of the masked CV, and the band is computed by our code from the evidence, never taken from the model.
 - **Erasure (Decree 13).** An unhired candidate's personal data (details, CV, notes, screening quotes) can be erased on request, and a daily sweep erases inactive records after 365 days without consent or 730 with it. The audit trail stays and holds no personal data. Erasure is refused for hired candidates and for engineers managed in the bench ERP.
 - **Humans decide.** AI never rejects or advances anyone. A low-alignment candidate can only advance with a written reason; pitching an engineer another pod already pitched needs an explicit acknowledgement; recruiters can record why they disagree with a score; guests approve or decline; offers need sign-off; a person confirms every hire. No personal data appears in events, logs, webhooks or error messages (automated tests scan them for every seeded name, email, phone and ID).
@@ -187,6 +188,8 @@ Not built, on purpose, and honest about it:
 - **Real sign-in (SSO).** The persona picker stands in for it; guest links use real signed, expiring tokens.
 - **Live payroll, ERP and job-board connections.** Those are simulators.
 - **Executive dashboards and charts, and email or calendar delivery.** Counters show on the impact page; links and slots are managed inside the app.
+- **More things to hide in blind CVs.** Place of birth, nationality, salary written in short form ("35tr", "35M", "2.5k") and a merged candidate's earlier names can still show in a blind CV today. All four will be hidden in Phase 2 (B-82). Two-letter first names such as "An" or "Vy" stay visible on purpose: they are also ordinary words, and hiding them would hide too much.
+- **Erasure is enforced by application-level locks;** a database-level guard on every candidate-linked table is designed (Phase 2).
 - **Blind-CV speed on very long CVs** sits close to its 50 ms budget (section 7).
 
 ## 10. Repo map

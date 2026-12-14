@@ -1,4 +1,3 @@
-16. Row 22: live AI on the real server with the real key (RUNBOOK 9, H-22-007-1 and 2) and the local browser check H-22-006-1.
 # HOW-TO: run every feature of the Pragmati ATS prototype
 
 For: Hoang, tired, days from now. Plain words. Every step says what to click or type, and what you should see.
@@ -181,7 +180,7 @@ Dropdown at the top left of every page. Anyone may pick anyone (it is a dev stub
 | Silico · Delivery lead | silico · (no pod) · delivery_lead | full-app | The whole Silico pool, candidate pages read only ("active in N pods"), the blind CV, Overview, Impact, the event console. Erasing a board-imported candidate (row 14, section 3.14) | Every pod action (log contact, note, shortlist, import, requisition, screening, placement): **403 "Pick a pod persona for this."**; any pod's notes, hires, shortlists or requisitions (it sees none) |
 
 Notes:
-- Recruiter and HR exec share one pod (`cb-ta`), so they share notes and import review rows. The hidden candidate is the one thing HR sees and the recruiter does not.
+- Recruiter and HR exec share one pod (`cb-ta`), so they share notes and import review rows, except notes on the hidden candidate (FIX-11: a note is visible only to who can see its candidate). The hidden candidate is the one thing HR sees and the recruiter does not.
 - The persona is a cookie (8 hours). It is shared by ports 8000 and 8001, so the sims know who you are too (on the hosted demo, by both names: 1.6).
 - Approvers use their own database login. That is why they get 403 on pages the others use.
 - The page "Start here" (`/`, called "Overview" on main) shows 2–3 next tasks for your persona with live counts, followed by your RLS-filtered access scope (pod notes and visible candidates).
@@ -293,10 +292,10 @@ Never shown anywhere: another pod's name. Carbon Bank has one pod, so this only 
 8. In the sim press **off**. Within 5 seconds Phong turns `sent` (ID shown as `•••••••••188`). In the sim, **Received hires** lists it: masked ID, `CB-HN-01`, time.
 9. Press **auto** to put the lock back.
 
-Also on **Hires** (fresh seed): three seeded hires waiting with a **Confirm** form: Hồ Văn Trang (valid ID `999292724925`), Hồ Ngọc Quân (11-digit ID: the bad one) and Lê Thanh Khánh (the payroll-lock demo; ID `999913941750`). Type the ID, pick a branch and a date → **Confirm**. Trang goes validated → queued → sent.
+Also on **Hires** (fresh seed): three seeded hires waiting with a **Confirm** form: Hồ Văn Trang (valid ID `999292724925`), Hồ Ngọc Quân (11-digit ID: the bad one) and Lê Thanh Khánh (the payroll-lock demo; ID `999913941750`). The ID field starts empty and shows the ID on file masked ("`•••••••••925` on file: leave empty to keep"): leave it empty to use that ID, or type a new one; pick a branch and a date → **Confirm**. Trang goes validated → queued → sent. The whole ID is never in the page (FIX-16).
 
 **Failure paths to try**
-- Typo ID (step 4). Empty ID on Confirm: "National ID is required". Quân's 11 digits: "National ID must be 12 digits".
+- Typo ID (step 4). Empty ID on Confirm with no ID on file: "National ID is required". Quân's 11 digits (left empty, or typed): "National ID must be 12 digits".
 - The same valid ID for a second candidate after the first was sent: rejected with "… already on a PeopleCore worker" (or already queued).
 - Lock on, then accept: held (step 7). A hold never counts as a failed try.
 - Accept before the offer is sent: "Send the approved offer to the candidate before recording acceptance or decline." (409).
@@ -508,13 +507,13 @@ Reasons: approve = strong match, good match, no reason; reject = skills gap, exp
 - A candidate whose screening is running: "Screening in progress: try again in a minute." (409 `screening_in_progress`). While a board import of the company is queued or running (a job still running after 15 minutes is treated as stuck: it no longer blocks, and the erasure cancels it, so the job page shows **cancelled** · `cancelled_by_erasure` and says that uploading the file again re-creates everyone in it, the erased person included; KL-14-01): "Import in progress: try again in a minute." (409 `import_in_progress`; its file may hold this person). While another change to the same person is in flight you may get 409 `busy`: try again. **UNVERIFIED by hand:** both are covered by the automated tests only (`test_erasure.py`), not walked on the stack.
 - Carbon Bank HR trying a Silico id (or the reverse): the same "not found" as an unknown id.
 
-**Retention (no person involved).** The worker erases candidates with no activity (a note, a source seen, a submittal, a shortlist entry, a screening, a hire update, or the record itself) for **365 days without consent, 730 days with it**, once at start and every 24 hours. People with a hire, a Bench ERP source or a running screening are skipped and counted. To see it now (counts only, never a name):
+**Retention (no person involved).** The worker erases candidates with no activity (a note, a source seen, a submittal, a shortlist entry or a client's decision on it, a screening or a disagreement or advance on it, a pod's acknowledgement, an offer or its sign-off, an interview or its slot, scorecard or client feedback, a hire update, or the record itself) for **365 days without consent, 730 days with it**, once at start and every 24 hours. People with a hire, a Bench ERP source or a running screening are skipped and counted. To see it now (counts only, never a name):
 ~~~
 docker compose -p ats-fullapp exec app python -m app.retention --dry-run             # what is due today; changes nothing
-docker compose -p ats-fullapp exec app python -m app.retention --now 2028-01-01 --dry-run   # what would be due then
+docker compose -p ats-fullapp exec app python -m app.retention --now 2029-01-01 --dry-run   # what would be due then
 docker compose -p ats-fullapp exec app python -m app.retention                       # a real sweep at today's date
 ~~~
-On a fresh seed everything is recent, so today's lines read `carbon_bank: due (dry run, nothing erased) 0, skipped hire 0, bench 0, screening 0, import 0, failed 0` and the same for `silico`; with `--now 2028-01-01` Carbon Bank shows 16 due. `--now` only moves the comparison date. The worker refuses it ("**refusing to start: --now is not allowed in the worker**", exit 2). Each real sweep writes one `retention_sweep` event per tenant with `erased`, `skipped_hire`, `skipped_bench`, `skipped_screening`, `skipped_import` (a board import was queued or running, so the tenant waits for tomorrow), `failed` (an erasure that failed and is tried again tomorrow) and `latency_ms` (ids and counts only); each person erased this way also has a `candidate_erased` event with `ui_trigger` `retention`. **Careful:** a real sweep with `--now` far in the future erases most of the demo data; reset (1.5) afterwards.
+On a fresh seed everything is recent, so today's lines read `carbon_bank: due (dry run, nothing erased) 0, skipped hire 0, bench 0, screening 0, import 0, failed 0` and the same for `silico`; with `--now 2029-01-01` Carbon Bank shows 16 due and Silico 40 (the seeded Carbon Bank candidates have consent, so 730 days; walked Dec 14 on a fresh seed). `--now` only moves the comparison date. The worker refuses it ("**refusing to start: --now is not allowed in the worker**", exit 2). Each real sweep writes one `retention_sweep` event per tenant with `erased`, `skipped_hire`, `skipped_bench`, `skipped_screening`, `skipped_import` (a board import was queued or running, so the tenant waits for tomorrow), `failed` (an erasure that failed and is tried again tomorrow) and `latency_ms` (ids and counts only); each person erased this way also has a `candidate_erased` event with `ui_trigger` `retention`. **Careful:** a real sweep with `--now` far in the future erases most of the demo data; reset (1.5) afterwards.
 
 **Known limits:** re-importing the same board file recreates the person (their contacts are in the file again); an unlinked review row holding a name but no contact isn't found by erasure; erasure does not reach PeopleCore, the Bench ERP or a model provider (nothing real is connected). The pipeline dashboards planned for this row were cut (backlog B-43); `/impact` is unchanged.
 
@@ -754,18 +753,18 @@ Walked over HTTP by `scripts/proof_21.sh`. Checked in a browser by Hoang, Dec 13
 
 ### 3.27 Live AI on the hosted demo, with spend caps (row 22, full-app only)
 
-**Available on:** full-app, the hosted demo only when Hoang has turned it on (RUNBOOK 9: `AI_SCORING_LIVE='1'`, both caps, the key). Real model, real money: a few cents a run.
+**Available on:** full-app, the hosted demo only when Hoang has turned it on (RUNBOOK 9: `AI_SCORING_LIVE='1'`, both caps, the key). Real model, real money: well under a cent a CV.
 **Setup:** none for viewers. The reset's pre-runs stay on the simulator; only pressing **Start** calls the real model.
 
 1. **Carbon Bank · HR exec:** the top bar reads **Platform AI spend (all clients): today $X.XX / $0.50 · total $Y.YY / $3.00**. Click it: the FDE Inspector shows spent against the **Platform cap**, today against the **Daily cap**, reserved, remaining today and remaining in total, and "Scorer: live".
-2. **Carbon Bank · Recruiter:** a requisition → screen candidates. The confirm panel shows the estimate and the remaining budget (the smaller of today's and the total). **Start**. The run page fills with real scores; a card's details say `model: deepseek/…`; the pill moves by cents.
+2. **Carbon Bank · Recruiter:** a requisition → screen candidates. The confirm panel shows the estimate and the remaining budget (the smaller of today's and the total). **Screen N candidates**. The run page fills with real scores; a card's Audit metadata says `model: deepseek/…`; the ledger moves by a fraction of a cent per CV (the pill shows two decimals, so a small run doesn't move it).
 3. **Fallback on cue (free):** as the HR exec, in the Inspector set Fault `http_500`, Calls `3`, **Apply**, then Start a run of 3 or more CVs. The run page shows the amber banner "**The live model failed on 3 different CVs in a row; the rest of this run was scored by the fallback model.**" and the cards say **Scored by fallback model**. The simulator answered the faults: no call reached the real model and the pill did not move.
 
 **Failure path:** over a cap, the amber banner "**AI screening paused: the AI spend limit is reached. Nothing more is spent; CVs can be retried later.**" shows and the CVs that didn't fit say **cap reached** with **Retry**: it works after midnight (Vietnam time) for the daily cap, or once the cap is raised. One stubborn CV failing 3 times shows **failed** with Retry and does not switch the run to the fallback.
 
-**Console:** `scoring_evaluated` (live model, cost), `scoring_cap_reached` (`cap: daily` or `total`), `scoring_fallback_engaged` (run id, failures, code).
+**Console:** `screening_evaluated` (live model, `token_cost_usd`), `scoring_cap_reached` (`cap: daily` or `total`), `scoring_fallback_engaged` (run id, failures, code).
 
-Walked over HTTP on the Mac against the fake model by `scripts/proof_22.sh`; the switch-on, switch-back and key checks by `scripts/proof_deploy.sh`. **UNVERIFIED** on the real server with the real key (H-22-007-1, 2; Hoang).
+Walked over HTTP on the Mac against the fake model by `scripts/proof_22.sh`; the switch-on, switch-back and key checks by `scripts/proof_deploy.sh`. Checked on the real server with the real key by Hoang, Dec 13, 2026: one Start of 5 CVs ran on the pinned DeepSeek model for $0.000467 (ledger and `screening_run_finished` agree, nothing left reserved), and the switch back to sim worked. The fallback and the cap pause were walked only against the fake model (`proof_22.sh`, the tests); the browser look at the label, banner and pill passed locally (H-22-006-1).
 
 *Source: row 22.*
 

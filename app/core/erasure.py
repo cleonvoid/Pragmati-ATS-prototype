@@ -71,7 +71,8 @@ _UNLINKED_ROWS = f"""
         union all
         select email_norm, phone_norm from candidate_sources where candidate_id = %(c)s
     ), vals as (
-        select r.id, v.key, v.value as t, regexp_replace(v.value, '\\D', '', 'g') as d
+        select r.id, v.key, regexp_replace(v.value, '^[\\s\\u00a0]+|[\\s\\u00a0]+$', '', 'g') as t,  -- FIX-17: trimmed as str.strip()
+               regexp_replace(v.value, '\\D', '', 'g') as d
           from import_rows r
          cross join lateral (values (r.raw), (r.edited)) as doc (j)
          cross join lateral jsonb_each_text(coalesce(doc.j, '{{}}'::jsonb)) as v

@@ -68,6 +68,7 @@ check "schema_migrations: 015 and 016 are applied" 2 "$(sql "select count(*) fro
 check "app and worker logs: no ceiling or one >= 016, applied up to >= 016" yes "$(migrated_to 016 app worker)"
 check "app and worker: AI_SCORING_LIVE=0 (the stand-in)" "0 0" "$(docker compose exec -T app printenv AI_SCORING_LIVE | tr -d '\r\n') $(docker compose exec -T worker printenv AI_SCORING_LIVE | tr -d '\r\n')"
 reset
+LEDGER0=$(sql "select spent_usd + reserved_usd from scoring_ledger where id = 1")  # B-84: PROOF-22 spends and --reset keeps it
 for p in "pa silico_pod_a" "pb silico_pod_b" "cb cb_recruiter" "hr cb_hr_exec"; do login $p; done
 RA=$(mkreq silico pod-a open null)       # Pod A's seat, no criteria yet
 RB=$(mkreq silico pod-b open null)       # Pod B's, for the duplicate checks
@@ -205,7 +206,7 @@ check "pii_scan over events and stored payloads: 0 hits" 0 "$PII"
 
 echo "== 8. The tables (AC-15-04, 22)"
 check "RLS is forced on the screening tables and the cache and reservations" 4 "$(sql "select count(*) from pg_class where relname in ('screening_runs', 'screening_results', 'scoring_cache', 'scoring_reservations') and relforcerowsecurity")"
-check "no reservation is open and the ledger is untouched (the stand-in reserves nothing)" "0 t" "$(sql "select count(*) from scoring_reservations") $(sql "select spent_usd + reserved_usd = 0 from scoring_ledger where id = 1")"
+check "no reservation is open and the ledger is untouched (the stand-in reserves nothing)" "0 $LEDGER0" "$(sql "select count(*) from scoring_reservations") $(sql "select spent_usd + reserved_usd from scoring_ledger where id = 1")"
 
 echo "== 9. Code-level ACs: their pytest files in the app container (the test DB; the socket guard is autouse)"
 for t in "test_screening_criteria.py AC-15-01" \

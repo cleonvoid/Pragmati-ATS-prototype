@@ -183,7 +183,7 @@ check "GET /impact?x=<a candidate's email>: 200" 200 "$(code -b "$J/cb" -G --dat
 sleep 0.5
 LINE=$(docker compose logs --no-color --since 20s app | grep 'route=/impact' | tail -1)
 check "its access-log line is the route template only" "1 0 0" "$(grep -c 'method=GET route=/impact status=200' <<<"$LINE") $(grep -c '?' <<<"$LINE") $(grep -cF "$EMAIL" <<<"$LINE")"
-docker compose logs --no-color app sims worker | docker compose exec -T app python tests/scan_logs.py | sed 's/^/  logs: /'
+docker compose logs --no-color app sims worker db | docker compose exec -T app python tests/scan_logs.py | sed 's/^/  logs: /'
 [ "${PIPESTATUS[1]}" -eq 0 ] && { echo "  PASS  the container logs hold no personal data"; PASSES=$((PASSES+1)); } || { echo "  FAIL  the container logs hold personal data"; FAILS=$((FAILS+1)); }
 for who in cb hr pa pb pc; do
   out=$(curl -s -b "$J/$who" "$BASE/impact" | docker compose exec -T app python tests/scan_logs.py); st=$?

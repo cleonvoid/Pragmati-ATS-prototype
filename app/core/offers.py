@@ -27,6 +27,7 @@ from app.core.locks import lock_for_update
 CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 ACTIVE_OFFER_INDEX = "offers_one_active_per_candidate"
 MAX_SALARY = 10_000_000_000  # 10B VND/USD sanity ceiling
+MAX_VERSIONS = 50  # FIX-20: the events' version_no range
 
 # Separation of duties note (mirrors KL-10-03 from Row 10): today requesters connect as `pragmati_app` while approvers
 # connect as separate login roles (`pragmati_branch_approver`, `pragmati_risk_approver`), so DB logins already guarantee
@@ -203,7 +204,8 @@ def create(
     if req_id is not None:
         if conn.execute("select 1 from requisitions where id = %s", (req_id,)).fetchone() is None:
             raise OfferNotFound
-    if lock_for_update(conn, candidate_id=cid) is None:
+    # FIX-21: the requisition (rank 0) first: the offer row's key-share lock on it must not come after the candidate (8)
+    if lock_for_update(conn, candidate_id=cid, requisition_id=req_id) is None:
         raise OfferNotFound
 
     in_band = tpl["min_salary"] <= sal <= tpl["max_salary"]
@@ -297,24 +299,32 @@ def revise(
         raise OfferRefused(check.reason)
 
     next_no = cur_no + 1
+    if next_no > MAX_VERSIONS:  # FIX-20: events carry version_no 1-50
+        raise OfferRefused("too_many_versions")
     in_band = prev[4] <= sal <= prev[5]
     steps = approval.offer_steps(in_band)
     next_status = "pending_approval" if steps else "approved"
 
-    conn.execute(
-        "insert into offer_versions (tenant_id, pod_id, offer_id, version_no, template_code, role_title, grade, "
-        "currency, base_salary, allowance, band_min, band_max, in_band, branch_code, start_date, probation_days, "
-        "notice_days, clauses, change_reason) "
-        "values (nullif(current_setting('app.tenant_id', true), ''), nullif(current_setting('app.pod_id', true), ''), "
-        "%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
-        (oid, next_no, template_code, title, prev[1], prev[2], sal, allow,
-         prev[4], prev[5], in_band, clean_branch, dt, prob, notice, clean_clauses, reason),
-    )
-    conn.execute(
-        "update offers set current_version_no = %s, status = %s, sent_at = null, closed_at = null, updated_at = now() "
-        "where id = %s",
-        (next_no, next_status, oid),
-    )
+    try:  # FIX-20: a rejected offer revived while the candidate has another active one hits the one-active index
+        with conn.transaction():
+            conn.execute(
+                "insert into offer_versions (tenant_id, pod_id, offer_id, version_no, template_code, role_title, grade, "
+                "currency, base_salary, allowance, band_min, band_max, in_band, branch_code, start_date, probation_days, "
+                "notice_days, clauses, change_reason) "
+                "values (nullif(current_setting('app.tenant_id', true), ''), nullif(current_setting('app.pod_id', true), ''), "
+                "%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                (oid, next_no, template_code, title, prev[1], prev[2], sal, allow,
+                 prev[4], prev[5], in_band, clean_branch, dt, prob, notice, clean_clauses, reason),
+            )
+            conn.execute(
+                "update offers set current_version_no = %s, status = %s, sent_at = null, closed_at = null, updated_at = now() "
+                "where id = %s",
+                (next_no, next_status, oid),
+            )
+    except errors.UniqueViolation as exc:
+        if exc.diag.constraint_name == ACTIVE_OFFER_INDEX:
+            raise OfferRefused("active_offer_exists") from None
+        raise
 
     emit(conn, "offer_version_created", ui_trigger, {
         "offer_id": oid, "version_no": next_no, "in_band": in_band, "change_reason": reason, "steps": len(steps),
@@ -496,11 +506,17 @@ def close(conn: psycopg.Connection, offer_id: str, *, status: str, ui_trigger: s
     if clean_status == "declined" and cur_status != "sent":
         raise OfferRefused("not_sent")
 
-    conn.execute(
-        "update offers set status = %s, closed_at = clock_timestamp(), updated_at = now() where id = %s",
+    candidate_id = conn.execute(
+        "update offers set status = %s, closed_at = clock_timestamp(), updated_at = now() where id = %s "
+        "returning candidate_id::text",
         (clean_status, oid),
-    )
+    ).fetchone()[0]
     emit(conn, "offer_closed", ui_trigger, {"offer_id": oid, "version_no": cur_no, "status": clean_status})
+    # FIX-20: an accept the directory refused left a rejected hire, kept so the next accept fixes it in place. With the
+    # offer closed nothing will, and a rejected hire blocks a later hire and the erasure: cancel it (candidate, then hire).
+    for (hire_id,) in conn.execute("select id::text from hires where candidate_id = %s and status = 'rejected' order by id",
+                                   (candidate_id,)).fetchall():
+        hires.cancel(conn, hire_id, ui_trigger)
     return clean_status
 
 

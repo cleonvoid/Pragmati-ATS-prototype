@@ -154,6 +154,10 @@ def guest_item(request: Request, item_id: str, tz: str = ""):  # item_id is the 
         except interviews.InvalidInput:
             chosen_tz = default_tz
         item_interviews = interviews.guest_interviews_for_item(conn, item["item_id"], tz_name=chosen_tz)
+        for iv in item_interviews:  # FIX-16: the page names interviews and slots by this link's ref, never by id
+            iv["id"] = guest_auth.ref(link_id, iv["id"])
+            for slot in iv["slots"]:
+                slot["id"] = guest_auth.ref(link_id, slot["id"])
         return templates.TemplateResponse(request, "guest_item.html", {
             "result": result, "masked": isinstance(result, masking.Masked), "item_ref": item_id, "number": item["number"],
             "shortlist_ref": guest_auth.ref(link_id, shortlists.guest_shortlist_id(conn)), "reasons": DECISION_REASONS,
@@ -185,8 +189,12 @@ async def guest_pick_slot(request: Request, item_id: str, slot_id: str):
         if found is None:
             return _error(request, 404)
         _, interview_id = found
+        slot = next((s for (s,) in conn.execute("select id::text from interview_slots where interview_id = %s",
+                                                (interview_id,)) if guest_auth.ref(link_id, s) == slot_id), None)
+        if slot is None:  # FIX-16: slot_id is the link's ref for the slot; a raw id matches nothing
+            return _error(request, 404)
         try:
-            interviews.pick_slot(conn, tenant_id=tenant_id, interview_id=interview_id, slot_id=slot_id, actor="guest")
+            interviews.pick_slot(conn, tenant_id=tenant_id, interview_id=interview_id, slot_id=slot, actor="guest")
         except interviews.InterviewNotFound:
             return _error(request, 404)
         except interviews.SlotConflict:

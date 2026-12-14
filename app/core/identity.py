@@ -8,12 +8,17 @@ matches. Candidates keep the contact as entered plus these normalized copies
 import re
 
 
+# FIX-17: one @, something before it, a dot in the domain, no spaces. "N/A", "-" or "none" are no email, so two strangers
+# with a placeholder in the email column are never merged.
+_EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
+
+
 def normalize_email(raw: str | None) -> str | None:
-    """Trim and lower-case. Empty → None."""
+    """Trim and lower-case. Empty, or not shaped like an email → None."""
     if raw is None:
         return None
     email = raw.strip().lower()
-    return email or None
+    return email if _EMAIL.fullmatch(email) else None
 
 
 def normalize_phone(raw: str | None) -> str | None:

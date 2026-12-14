@@ -76,6 +76,24 @@ larger is a ROADMAP row and goes to ROADMAP-02 *Parked* instead. Each item has i
 | 49 | [B-65](B-65.md) Injection detector misses "rank" phrasing (Data Room's "Rank 99%") | S | opus | small feature | PLAN-20, Dec 12: `IMPERATIVE` has rate/score/grade, not rank | P2; detection gap, no leak (masked text, quotes validated) | done (C-20-007) |
 | 50 | [B-66](B-66.md) Name search sent as a query parameter on background requests | S | opus | small feature | Row 21 PROOF review, Dec 13: `/pool/results?q=` from the form and chips; never in history, links, app or proxy logs | P3; known limit accepted by Hoang, planned: POST search | queued |
 | 51 | [B-67](B-67.md) Order-dependent test: blank-seniority test in test_first_look_ux fails right after test_erasure | S | sonnet | bug | Reported by Hoang, Dec 13; cause not found | P3; test order only, no app behaviour | queued |
+| 52 | [B-68](B-68.md) Simulator endpoints have no service auth, and prod exposes them | M | opus | feature | Gemini review, Dec 13 (C-5, H-8.3); not reproduced | P2; verify the claim with a failing test first | queued |
+| 53 | [B-69](B-69.md) No CSRF check, no security headers, no `no-store` on authenticated pages | M | opus | feature | Gemini review, Dec 13 (H-7.1, H-7.3); not reproduced | P2; verify the claim with a failing test first | queued |
+| 54 | [B-70](B-70.md) `app` and `worker` receive the Postgres superuser password in prod | M | opus | feature | Gemini review, Dec 13 (H-7.2, M-5); not reproduced | P2; verify the claim with a failing test first | queued |
+| 55 | [B-71](B-71.md) Request bodies are read before they are checked (guest POSTs, login, import, ERP webhook) | M | opus | feature | Gemini review, Dec 13 (H-8.1, M-7); not reproduced | P2; verify the claim with a failing test first | queued |
+| 56 | [B-72](B-72.md) Missing indexes, and a quadratic regex in the leftover check | M | opus | feature | Gemini review, Dec 13 (H-10, M-2); not reproduced | P3; verify the claim with a failing test first | queued |
+| 57 | [B-73](B-73.md) Requisition close, posting `on_dead` and import races | M | opus | feature | Gemini review, Dec 13 (H-11); not reproduced | P2; verify the claim with a failing test first | queued |
+| 58 | [B-74](B-74.md) Guest page: second interview, unvalidated `tz`, Host-built links, tokens in proxy logs | M | opus | feature | Gemini review, Dec 13 (M-4); not reproduced | P2; verify the claim with a failing test first | queued |
+| 59 | [B-75](B-75.md) Outbound HTTP: no pooling, no size cap, unguarded `.json()`, unquoted `external_id` | S | opus | small feature | Gemini review, Dec 13 (M-3); not reproduced | P3; verify the claim with a failing test first | queued |
+| 60 | [B-76](B-76.md) Migrations take no advisory lock | S | opus | small feature | Gemini review, Dec 13 (M-5); not reproduced | P3; verify the claim with a failing test first | queued |
+| 61 | [B-77](B-77.md) Container and prod hardening, and cost shown to Silico recruiters | M | sonnet | feature | Gemini review, Dec 13 (M-6); not reproduced | P3; verify the claim with a failing test first | queued |
+| 62 | [B-78](B-78.md) Edge-case crashes and small queue bugs found by the review | M | opus | feature | Gemini review, Dec 13 (M-7 (rest), L-3); not reproduced | P3; verify the claim with a failing test first | queued |
+| 63 | [B-79](B-79.md) Database defence in depth: tier on candidates WITH CHECK, offer templates and panelists RLS, definer helpers | M | opus | feature | Gemini review, Dec 13 (L-1, M-1); not reproduced | P2; verify the claim with a failing test first | queued |
+| 64 | [B-80](B-80.md) N+1 queries and unbounded lists | S | sonnet | small feature | Gemini review, Dec 13 (L-2); not reproduced | P3; verify the claim with a failing test first | queued |
+| 68 | [B-84](B-84.md) A second run_proofs.sh fails PROOF-15's ledger check | S | sonnet | small change | B-83 proof run, Dec 14 | P3 | done (Dec 14, `chore/b84-proof15-ledger`) |
+| 67 | [B-83](B-83.md) Postgres error logs carry the values of a failed key | S | opus | small change | PROOF log scan, Dec 14 | P2 | done (Dec 14, chore/b83-db-log-terse) |
+| 66 | [B-82](B-82.md) Masking gaps that need a SPEC-08 change | M | opus | feature | FIX-18, Dec 14 (review C-2, H-12) | P2; decisions recorded Dec 14 | queued (Phase 2) |
+| 69 | [B-85](B-85.md) A multi-chunk screening that stops partway stores no cost | S | opus | small feature | Review H-12.3, split from B-82 Dec 14 | P2 | queued (Phase 2) |
+| 65 | [B-81](B-81.md) Database guard: no child row on an erased candidate | M | opus | feature | FIX-14, Dec 14 (review H-4); not reproduced for the other tables | P2; reproduce one race first | Phase 2 (ROADMAP-03 row 23 parked; INTENT/SPEC-23 drafts) |
 
 <!-- Status: queued → pulled (named roadmap row or card) → done. Pulled only per WORKFLOW.md "The backlog". -->
 

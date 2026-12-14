@@ -181,7 +181,7 @@ print(f"  scanned {events} events and {outbox} outbox rows against every name, e
 sys.exit(1 if hits else 0)
 PY
 [ $? -eq 0 ] || FAILS=$((FAILS + 1))
-docker compose logs --no-color app worker | docker compose exec -T app python tests/scan_logs.py | sed 's/^/  /'
+docker compose logs --no-color app worker db | docker compose exec -T app python tests/scan_logs.py | sed 's/^/  /'
 [ "${PIPESTATUS[1]}" -eq 0 ] || FAILS=$((FAILS + 1))
 APP_LOGS=$(docker compose logs --no-color app)
 check "app log: uvicorn access lines (INFO: ... \"GET ...\")" 0 "$(grep -c 'INFO: .*"\(GET\|POST\) ' <<<"$APP_LOGS")"

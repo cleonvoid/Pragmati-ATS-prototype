@@ -35,8 +35,9 @@ before_locking = None
 # transaction one, so a new transaction on the same connection starts again.
 # Not tracked: any other plain UPDATE (it locks its rows too); the rule for those is KL-03-02 (CLAUDE.md).
 # Row 15 (Hoang, C-15-004 STOP): screening result (C-15-006's claim), scoring reservation, scoring ledger, after the rest;
-# reported through note_locks by app/core/screening.py and app/core/spend.py. A screening path locks no import row,
-# candidate or hire (mask() only reads), so outbox row → screening result holds.
+# reported through note_locks by app/core/screening.py and app/core/spend.py. The worker's screening path locks no import
+# row, candidate or hire (mask() only reads), so outbox row → screening result holds. FIX-14: start_run (requisition,
+# then its candidates) and pool.add_note lock candidates, so an erasure in flight commits before they write.
 # FIX-05: the screening run row (14) comes after the result: finish_run_if_done locks it after the result (and any settle) of its
 # transaction, as every other path that writes the run already did (store → finish, _halt, retry_run).
 # FIX-09 (Hoang, Dec 12): the import job row (6) after the outbox row and before the import rows: the worker's import.parse

@@ -434,7 +434,12 @@ def get_profile(conn: psycopg.Connection, candidate_id: str, my_pod_id: str, *,
 
 def add_note(conn: psycopg.Connection, candidate_id: str, body: str) -> bool:
     """Add a note for the viewer's pod. False when the viewer can't see the candidate: the insert reads the candidate
-    through RLS, so a hidden one inserts nothing (the same answer as a missing one)."""
+    through RLS, so a hidden one inserts nothing (the same answer as a missing one).
+
+    FIX-14: the candidate is locked first, so an erasure in flight commits before the insert reads it; an erased one is
+    then gone (None) and gets no note."""
+    if lock_for_update(conn, candidate_id=candidate_id) is None:
+        return False
     row = conn.execute(
         """
         insert into pod_notes (tenant_id, pod_id, candidate_id, body)

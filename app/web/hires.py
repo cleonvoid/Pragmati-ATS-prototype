@@ -62,7 +62,7 @@ def row_of(r: tuple, persona: Persona) -> dict:
         "id": hire_id,
         "candidate_id": candidate_id,
         "name": name,
-        "national_id": national_id or "",  # only ever goes into the Confirm form's input, never into text
+        "national_id": "",  # FIX-16: the input starts empty (an empty field keeps the ID on file); the page shows masked_id
         "masked_id": mask(national_id),
         "branch_code": branch_code or "",
         "start_date": start_date.isoformat(),
@@ -176,9 +176,12 @@ def hire_confirm(
     day = parse_date(start_date)
     if day is None:  # nothing is saved; the row comes back with what was typed
         return row_response(request, persona, hid, 422, "start_date_invalid", typed)
-    fields = hires.HireFields(national_id, branch_code, day)
     try:
         with tenant_tx(persona) as conn:  # an exception below rolls this back: the hire stays as it was
+            if not national_id.strip():  # FIX-16: the form never holds the stored ID, so empty means "keep it"
+                stored = conn.execute("select national_id from hires where id = %s", (hid,)).fetchone()
+                national_id = (stored and stored[0]) or ""
+            fields = hires.HireFields(national_id, branch_code, day)
             result = hires.confirm(
                 conn, hid, fields,
                 tenant_config.adapter(persona.tenant_id, "hcm_directory"),
@@ -260,7 +263,9 @@ def offer_context(conn, persona: Persona, candidate_id: str, typed: dict | None 
     if current is not None:
         status, national_id, branch_code, start_date = current
         if status in hires.CONFIRMABLE:
-            start = {"national_id": national_id or "", "branch_code": branch_code or "", "start_date": start_date.isoformat()}
+            # FIX-16: never the stored ID in the input; the form shows it masked and an empty field keeps it
+            start = {"national_id": "", "branch_code": branch_code or "", "start_date": start_date.isoformat(),
+                     "on_file": mask(national_id) if national_id else ""}
         else:
             blocked = say("hire_failed" if status == "failed" else "hire_queued_or_held", persona)
     return {
@@ -334,6 +339,10 @@ def record_offer(
         return offer_form_response(request, persona, cid, 422, "start_date_invalid", typed)
     try:
         with tenant_tx(persona) as conn:  # an exception below rolls this back: nothing is created
+            if not national_id.strip():  # FIX-16: empty keeps the ID on the candidate's confirmable hire, if any
+                stored = conn.execute("select national_id from hires where candidate_id = %s and status = any(%s)",
+                                      (cid, list(hires.CONFIRMABLE))).fetchone()
+                national_id = (stored and stored[0]) or ""
             result = hires.record_offer(
                 conn, cid, hires.HireFields(national_id, branch_code, day),
                 tenant_config.adapter(persona.tenant_id, "hcm_directory"),

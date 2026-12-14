@@ -138,7 +138,7 @@ def test_silico_guest_timezone_pick_reschedule_and_pod_private_feedback(fresh_db
     assert page.headers["cache-control"] == "no-store"
 
     # Guest picks the slot
-    pick_r = client.post(f"/guest/items/{ref}/slots/{slot_id}/pick", data={"tz": "America/New_York"}, follow_redirects=False)
+    pick_r = client.post(f"/guest/items/{ref}/slots/{guest_auth.ref(link['link_id'], slot_id)}/pick", data={"tz": "America/New_York"}, follow_redirects=False)
     assert pick_r.status_code == 303
     assert admin_conn.execute("select status from interviews where id = %s", (iid,)).fetchone()[0] == "scheduled"
 

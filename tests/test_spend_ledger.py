@@ -2,8 +2,8 @@
 13, 14, 16, 17, 18, 37; change log A11: reservations are per-tenant rows under RLS, the cap is one shared ledger row).
 
 The contract these tests pin (conftest "AI screening (row 15)"): app.core.spend functions take the worker's connection
-and never commit; the caller's transaction does. scoring_ledger (id = 1: spent_usd, reserved_usd, check spent + reserved
-<= 9.99) and scoring_reservations (id, worst_usd, status open | settled | released | swept, actual_usd, created_at,
+and never commit; the caller's transaction does. scoring_ledger (id = 1: spent_usd, reserved_usd; no new hold above spent + reserved
+9.99, FIX-19) and scoring_reservations (id, worst_usd, status open | settled | released | swept, actual_usd, created_at,
 closed_at) are granted to pragmati_worker only (reservations carry tenant RLS, A11; the ledger row has none). The end-to-end halves of AC-15-12, 13, 16 and 17 (through
 the worker and the fake endpoint) are in test_screening_worker.py.
 
