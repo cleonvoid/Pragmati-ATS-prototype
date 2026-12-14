@@ -321,8 +321,8 @@ seed. Run `scripts/check_env_prod.sh` (2.2) first: it lists any variable `.env.p
 
 ### 7.1 Freeze: the final release (`release/final`)
 
-Done at the final freeze (Dec 14), after the last row. **Interim checkpoint:** `release/final` was fast-forwarded to
-`947f4ba` (row 16 merged) on Dec 10; it moves again at the final freeze, with the same steps. From the freeze on the server **tracks `release/final`**, not `full-app`: in section 7 read
+Done at the final freeze (Dec 14), after the last row. The current checkpoint is whatever `release/final` points at
+(`git log -1 release/final`); it moves only with the steps below. From the freeze on the server **tracks `release/final`**, not `full-app`: in section 7 read
 `git checkout release/final` for `git checkout full-app`.
 
 On the Mac (after the last row's PROOF is OK'd):
