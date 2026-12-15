@@ -1,31 +1,32 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-tenant="silico">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Bench ERP (simulator)</title>
-  <style>
-    body { font-family: system-ui, sans-serif; margin: 0; color: #1d2330; }
-    header { padding: .6rem 1rem; background: #1f5f5b; color: #fff; }
-    main { padding: 1rem 1.5rem; max-width: 60rem; }
-    .muted { color: #667; }
-    form.inline { display: inline; margin: 0; }
-    .toggle { display: flex; gap: .5rem; align-items: center; margin: .6rem 0; }
-    .failing { background: #fde8e8; color: #b00020; border: 1px solid #b00020; padding: .2rem .6rem; border-radius: 4px; font-weight: 600; }
-    table { border-collapse: collapse; } td, th { padding: .25rem .6rem; border-bottom: 1px solid #e3e6ee; text-align: left; }
-    tr.scheduled td { background: #f3faf9; }
-  </style>
+  {# The ATS's own stylesheets (app.sims.main mounts /static): the Silico design system, SIL-DS-2026-v1.0. #}
+  <link rel="stylesheet" href="/static/tokens.css">
+  <link rel="stylesheet" href="/static/app.css">
+  <link rel="stylesheet" href="/static/silico-theme.css">
 </head>
 <body>
   {# No names and no pods on this page: any persona may open it, and a pod is a client account. #}
-  <header><strong>Bench ERP</strong> <span style="color:#c9e6e3">simulator: Silico's Bench-Allocation ERP, an outside system, not part of the ATS</span></header>
+  <header class="topbar">
+    <span class="topbar-brand"><span class="brand-mark" aria-hidden="true">S</span><span class="brand-name">Bench ERP<small>Silico · simulator</small></span></span>
+  </header>
+  <div class="shell shell-top-nav"><div class="workspace">
   <main>
+    <header class="page-head">
+      <h1>Bench ERP</h1>
+      <p>Simulator: Silico's Bench-Allocation ERP, an outside system, not part of the ATS.</p>
+    </header>
+
     <h2>Placement webhook</h2>
-    <div class="toggle">
-      {% if fail_next %}<span class="failing">Failing the next {{ fail_next }} call{{ "" if fail_next == 1 else "s" }} with 503</span>
-      {% else %}<span class="muted">Accepting placements</span>{% endif %}
-      <form class="inline" method="post" action="/sim/bench-erp/fail-next"><button name="mode" value="on">Fail the next 3 calls</button></form>
-      <form class="inline" method="post" action="/sim/bench-erp/fail-next"><button name="mode" value="off">Clear</button></form>
+    <div class="actions">
+      {% if fail_next %}<span class="tag red">Failing the next {{ fail_next }} call{{ "" if fail_next == 1 else "s" }} with 503</span>
+      {% else %}<span class="tag green">Accepting placements</span>{% endif %}
+      <form method="post" action="/sim/bench-erp/fail-next"><button name="mode" value="on">Fail the next 3 calls</button></form>
+      <form method="post" action="/sim/bench-erp/fail-next"><button name="mode" value="off">Clear</button></form>
     </div>
 
     <h2>Engineers</h2>
@@ -34,15 +35,15 @@
     <table>
       <tr><th>ERP id</th><th>Seniority</th><th>Skills</th><th>Client</th><th>Roll-off date</th><th></th><th>ATS answer</th></tr>
       {% for e in engineers %}
-      <tr class="{{ 'scheduled' if e.rolloff_date }}">
+      <tr>
         <td>{{ e.erp_id }}</td><td>{{ e.seniority }}</td><td>{{ e.skills | join(", ") }}</td>
         <td>{{ e.current_client or "bench" }}</td>
-        <td>{{ e.rolloff_date.isoformat() if e.rolloff_date else "–" }}</td>
+        <td>{% if e.rolloff_date %}<span class="tag prg-tabular">{{ e.rolloff_date.strftime("%d %b %Y") }}</span>{% else %}–{% endif %}</td>
         <td>
           {% if e.rolled_off %}
-            rolled off <form class="inline" method="post" action="/sim/bench-erp/engineers/{{ e.erp_id }}/roll-off"><button>Resend</button></form>
+            <form method="post" action="/sim/bench-erp/engineers/{{ e.erp_id }}/roll-off"><span class="tag">rolled off</span> <button>Resend</button></form>
           {% elif e.can_roll_off %}
-            <form class="inline" method="post" action="/sim/bench-erp/engineers/{{ e.erp_id }}/roll-off"><button>Roll off</button></form>
+            <form method="post" action="/sim/bench-erp/engineers/{{ e.erp_id }}/roll-off"><button>Roll off</button></form>
           {% endif %}
         </td>
         <td>{{ e.answer or "" }}</td>
@@ -53,12 +54,12 @@
     {% if seats is not none %}
     <h2>Seats</h2>
     <p class="muted">Open seat sends a signed <code>seat.opened</code> event to the ATS; Resend sends it again with the same event id.</p>
-    <form method="post" action="/sim/bench-erp/seats" class="toggle">
+    <form method="post" action="/sim/bench-erp/seats" class="form-row">
       {# Typed, not listed: this page names no pod (any persona may open it). #}
-      <input name="pod_id" aria-label="Pod id" placeholder="Pod id" required>
-      <input name="title" aria-label="Title" placeholder="Title" maxlength="120" required>
-      <input name="headcount" aria-label="Headcount" type="number" min="1" max="50" value="1" required>
-      <button data-open-seat>Open seat</button>
+      <label>Pod id <input name="pod_id" required></label>
+      <label>Title <input name="title" maxlength="120" required></label>
+      <label>Headcount <input name="headcount" type="number" min="1" max="50" value="1" required></label>
+      <button class="primary" data-open-seat>Open seat</button>
     </form>
     {% if seats %}
     <table>
@@ -66,7 +67,7 @@
       {% for s in seats %}
       <tr data-seat="{{ s.seat_id }}">
         <td>{{ s.seat_id }}</td><td>{{ s.headcount }}</td>
-        <td><form class="inline" method="post" action="/sim/bench-erp/seats/{{ s.seat_id }}/send"><button>{{ "Resend" if s.answer else "Send" }}</button></form></td>
+        <td><form method="post" action="/sim/bench-erp/seats/{{ s.seat_id }}/send"><button>{{ "Resend" if s.answer else "Send" }}</button></form></td>
         <td data-seat-answer>{{ s.answer or "" }}</td>
       </tr>
       {% endfor %}
@@ -77,12 +78,12 @@
     <h2>Received placements</h2>
     {% if received %}
     <table>
-      <tr><th>Received (ICT)</th><th>Hire ref</th><th>ERP id</th><th>Start date</th><th>Signature</th><th>Answer</th></tr>
+      <tr><th>Received</th><th>Hire ref</th><th>ERP id</th><th>Start date</th><th>Signature</th><th>Answer</th></tr>
       {% for r in received %}
       <tr>
-        <td>{{ r.received_at.strftime('%d %b %H:%M:%S') }}</td><td>{{ r.hire_ref or "–" }}</td><td>{{ r.erp_id or "–" }}</td>
-        <td>{{ r.start_date.isoformat() if r.start_date else "–" }}</td>
-        <td>{{ "valid" if r.signature_ok else "not checked / invalid" }}</td>
+        <td><time class="prg-tabular" datetime="{{ r.received_at.isoformat() }}" title="{{ r.received_at.isoformat() }}">{{ r.received_at.strftime("%d %b %Y, %H:%M ICT") }}</time></td><td>{{ r.hire_ref or "–" }}</td><td>{{ r.erp_id or "–" }}</td>
+        <td class="prg-tabular">{{ r.start_date.strftime("%d %b %Y") if r.start_date else "–" }}</td>
+        <td><span class="tag {{ 'green' if r.signature_ok else 'red' }}">{{ "valid" if r.signature_ok else "not checked / invalid" }}</span></td>
         <td>{{ r.status_code }}{% if r.error %} {{ r.error }}{% endif %}</td>
       </tr>
       {% endfor %}
@@ -91,5 +92,6 @@
     <p class="muted">Nothing received yet.</p>
     {% endif %}
   </main>
+  </div></div>
 </body>
 </html>

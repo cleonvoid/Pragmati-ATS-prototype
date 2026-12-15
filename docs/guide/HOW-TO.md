@@ -177,7 +177,7 @@ Dropdown at the top left of every page. Anyone may pick anyone (it is a dev stub
 | Carbon Bank · Branch manager | carbon_bank · cb-ta · branch_manager | full-app | After login you land on **Requisitions**. Approve or reject the "Branch manager" step | Everything else: `/`, Pool and Impact answer **403**; creating a requisition is 403 |
 | Carbon Bank · HQ/Risk approver | carbon_bank · cb-ta · risk_approver | full-app | Same, for the "HQ / Risk" step | Same |
 | Silico · Pod A / B / C | silico · pod-a / pod-b / pod-c · recruiter | both | The pool of 40 engineers (one pool for all pods), **only their own pod's** notes, hires, withdrawn list and requisitions | Another pod's name (pages say "your pod", "another pod", "N other pods"); another pod's notes, hires, requisitions |
-| Silico · Delivery lead | silico · (no pod) · delivery_lead | full-app | The whole Silico pool, candidate pages read only ("active in N pods"), the blind CV, Overview, Impact, the event console. Erasing a board-imported candidate (row 14, section 3.14) | Every pod action (log contact, note, shortlist, import, requisition, screening, placement): **403 "Pick a pod persona for this."**; any pod's notes, hires, shortlists or requisitions (it sees none) |
+| Silico · Delivery lead | silico · (no pod) · delivery_lead | full-app | The whole Silico pool, candidate pages read only ("in process with N pods"), the blind CV, Overview, Impact, the event console. Erasing a board-imported candidate (row 14, section 3.14) | Every pod action (log contact, note, shortlist, import, requisition, screening, placement): **403 "Pick a pod persona for this."**; any pod's notes, hires, shortlists or requisitions (it sees none) |
 
 Notes:
 - Recruiter and HR exec share one pod (`cb-ta`), so they share notes and import review rows, except notes on the hidden candidate (FIX-11: a note is visible only to who can see its candidate). The hidden candidate is the one thing HR sees and the recruiter does not.
@@ -242,10 +242,10 @@ Or press **Discard** on a row: "Discarded. The row is kept for audit."
 **Setup:** fresh seed. Use the Silico personas: 40 engineers shared by three pods.
 
 1. Pick **Silico · Pod B** → **Pool**. You see "One search covers every pod in your organisation." and boxes: Skill, Seniority, Availability, Name contains → **Search**.
-2. Skill `.NET`, Seniority **Junior** → Search. You see "2 results": **Huỳnh Bảo An** (assigned; "active in your pod", "active in 1 other pod", "**contacted this week by another pod**") and Lê Minh Nhi (Available from a date).
-3. Pick **Silico · Pod A**, same search. An now reads "active in your pod, active in 1 other pod", "contacted this week by **your** pod". Nhi has no contact line.
+2. Skill `.NET`, Seniority **Junior** → Search. You see "2 results": **Huỳnh Bảo An** (assigned; "in process with your pod", "in process with 1 other pod", "**contacted this week by a recruiter in another pod**") and Lê Minh Nhi (Available from a date).
+3. Pick **Silico · Pod A**, same search. An now reads "in process with your pod, in process with 1 other pod", "contacted this week by a recruiter in **your** pod". Nhi has no contact line.
 4. As Pod A open **Lê Minh Nhi** → **Log contact**. You come back to her profile.
-5. Pick **Pod B**, search again: Nhi now shows "contacted this week by another pod". Her profile shows the same orange line.
+5. Pick **Pod B**, search again: Nhi now shows "contacted this week by a recruiter in another pod". Her profile shows the same orange line.
 6. Notes are private: as Pod A open An → tab **Notes** → type a note → **Save note**. It shows under Notes ("Only your pod can see these."). As Pod B the same tab says "No notes yet."
 
 Never shown anywhere: another pod's name. Carbon Bank has one pod, so this only plays with Silico.

@@ -14,7 +14,7 @@ import uuid
 import httpx
 import pytest
 
-from conftest import BENCH_URL, bench_page, bench_post, placement_body, roll_off, set_fail_next, sign, signed_headers
+from conftest import BENCH_URL, SIMS_BASE, bench_page, bench_post, placement_body, roll_off, set_fail_next, sign, signed_headers
 
 
 def log_rows(conn) -> list[dict]:
@@ -142,6 +142,14 @@ def test_bench_sim_page_lists_engineers_and_the_log_without_names_or_pods(bench,
     for e in SILICO_SEED["engineers"]:
         assert e["name"] not in r.text
     assert "pod-a" not in r.text and "Pod A" not in r.text
+
+
+def test_bench_sim_page_uses_the_silico_design_system(bench):
+    page = bench_page().text
+    assert 'data-tenant="silico"' in page and "<style" not in page
+    for css in ("tokens.css", "app.css", "silico-theme.css"):
+        assert f'href="/static/{css}"' in page
+        assert httpx.get(f"{SIMS_BASE}/static/{css}", timeout=5).status_code == 200, css
 
 
 def test_bench_sim_page_without_a_persona_is_401(bench):

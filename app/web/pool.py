@@ -162,7 +162,7 @@ def withdrawn_page(request: Request, persona: Annotated[Persona, Depends(current
 @router.get(
     "/pool/results",
     response_class=HTMLResponse,
-    summary="Results fragment: the whole tenant under RLS, with the contacted flag ('by your pod' / 'by another pod')",
+    summary="Results fragment: the whole tenant under RLS, with the contacted flag ('by a recruiter in your pod' / 'in another pod')",
     responses={200: {"description": "Results fragment"}, **UNAUTH},
 )
 def pool_results(
