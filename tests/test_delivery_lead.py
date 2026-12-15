@@ -6,7 +6,7 @@ The contract these tests pin for C-14-006:
   with "Pick a pod persona for this." before any query, and nothing is written. T-7: the list comes from the app's
   route table, so a new pod action without the guard fails here.
 - Its connection sees the tenant's pool and zero rows of every pod-scoped table.
-- Its candidate page says "active in N pods" (never "your pod" or "other pod") and offers no pod action.
+- Its candidate page says "in process with N pods" (never "your pod" or "other pod") and offers no pod action.
 - Its events carry no pod_id property and an empty pod in tenant_context.
 """
 
@@ -112,7 +112,7 @@ def test_pool_and_candidate_page_never_name_a_pod(fresh_db, client, admin_conn):
     page = client.get(f"/candidates/{cid}")
     assert page.status_code == 200
     text = page.text.lower()
-    assert re.search(r"active in \d+ pods?\b", text), "a pod-less persona reads 'active in N pods'"
+    assert re.search(r"in process with \d+ pods?\b", text), "a pod-less persona reads 'in process with N pods'"
     assert "your pod" not in text and "other pod" not in text
     for pod in ("pod-a", "pod-b", "pod-c"):
         assert pod not in text

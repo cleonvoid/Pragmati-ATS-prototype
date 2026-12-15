@@ -26,7 +26,7 @@ paths:
 - `POST /v1/shortlists/{id}/approve`: guest token only (row 09). `DELETE /v1/candidates/{id}`: row 14 only. `POST /v1/applications`: out of scope.
 
 ## What a page may show
-- **Never another pod's name:** show "your pod", "another pod" or "N other pods" ("contacted this week by another pod", "active in N other pods", "withdrawn: placed by another pod", "Placed by your pod" / "Placed by another pod" from `availability`, never from hires). While `placed`, no pod sees Log contact or Record placement.
+- **Never another pod's name:** show "your pod", "another pod" or "N other pods" ("contacted this week by a recruiter in another pod", "in process with N other pods", "withdrawn: placed by another pod", "Placed by your pod" / "Placed by another pod" from `availability`, never from hires). While `placed`, no pod sees Log contact or Record placement.
 - The event console (`GET /events/recent`, polled every 2 s) redacts at read time: other pods' ids show as `another-pod`, an unreadable `candidate_id` as `hidden`. Stored events are never changed. It shows events from the latest `demo_reset` on, with "show all".
 - **What a viewer can't see reads exactly as "held for HR review":** an import row whose candidate the viewer's RLS hides renders `_held_row.html`, counts as held, and its `import_row_fixed` event shows that viewer `outcome: "held_for_hr"`, `row_id: "hidden"`.
 - **National ID in forms:** POST body only, never a URL, query string or redirect. Errors name the problem ("National ID must be 12 digits") and never echo the value. A rejected form is re-shown in place with the field filled in.

@@ -5,9 +5,12 @@ Postgres as `sim_role`, so it can touch only sim_* tables. The ATS reaches it ov
 Row 03 adds the Bench ERP router (app/sims/bench_erp.py).
 """
 
+from pathlib import Path
+
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.sims import bench_erp, boards, openrouter, peoplecore
 from app.web.access_log import add_access_log
@@ -19,6 +22,8 @@ app.include_router(bench_erp.router)
 app.include_router(boards.router)
 app.include_router(openrouter.router)
 app.include_router(openrouter.faults_router)
+# The ATS's stylesheets and fonts, so a simulator page can follow the design system (Bench ERP does).
+app.mount("/static", StaticFiles(directory=Path(__file__).parent.parent / "web" / "static"), name="static")
 
 
 @app.exception_handler(RequestValidationError)

@@ -83,6 +83,12 @@ is in scope.
 - **Still out of scope, on `full-app` too (ADR-2026-002), until this roadmap has a row for them:** real PDF parsing
   (also needs a new dependency, so ask first), real auth (would replace the JWT stub), hosting, the guest apply portal
   (`POST /v1/applications`).
+- **Page-level retry for unreadable CVs** (Hoang, Dec 15: Phase 2; needs real PDF parsing, above, so larger than M with it):
+  record which pages gave no text; a CV with a missing page goes to a person and is not scored; uploading the same file
+  again rereads only the missing pages, and a changed file is read in full as a new version. Today there is nothing to
+  retry: imports take the CV as text. Idea from a public course prototype (github.com/anhtoan1103/fde-course,
+  `docs/assignments/week-3/server.py`, `replace_cv` and `read_cv_pdf`; read Dec 15, not run). Borrow the idea, not the
+  code. For the SPEC: page text is personal data (RLS, `mask()`, erasure).
 - **Carried from ROADMAP-02 *Parked*, unchanged:** CL-7 "Possibly the same person", CL-4 internal transfers, soft locks
   and interview holds (the full SI-F6 state machine; the soft part, the double-pitch warning, is row 18), and the items waiting on a decision-maker (CL-10, CL-12, CL-9,
   restoring other pods' submittals after a Cancel). Now covered by rows: CL-14 → 08, CL-1 and CL-2 → 11, CL-3 → 12,

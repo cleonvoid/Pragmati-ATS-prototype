@@ -2,13 +2,13 @@
    carries data-availability / data-available-from; the contacted flags carry data-flag. The proof scripts read these
    markers, never the text or the classes, so a restyle doesn't break them (CLAUDE.md Rules, Dec 5).
    Never a pod name: only "your pod" and a count of other pods. The phrases stay lowercase in the HTML (the tests read
-   them); .cap capitalises the first letter on screen. A pod-less persona (row 14) reads "active in N pods" and
-   "contacted this week by a pod": it has no pod of its own to compare with. #}
+   them); .cap capitalises the first letter on screen. A pod-less persona (row 14) reads "in process with N pods" and
+   "contacted this week by a recruiter": it has no pod of its own to compare with. #}
 {% if hits %}
 <section class="table-card">
 <div class="table-card-head"><span>Candidates</span><span class="mono prg-tabular">{{ hits | length }} result{{ "" if hits | length == 1 else "s" }}{% if capped %} (showing the first {{ hits | length }}){% endif %}</span></div>
 <table class="results">
-  <tr><th>Name</th><th>Status</th><th>Availability</th><th>Skills</th><th>Pods</th><th>Next action</th></tr>
+  <tr><th>Name</th><th>Status</th><th>Availability</th><th>Skills</th><th>Contact &amp; process</th><th>Next action</th></tr>
   {% for h in hits %}
     <tr data-candidate-id="{{ h.id }}" data-availability="{{ h.availability or '' }}" data-available-from="{{ h.available_from.isoformat() if h.available_from else '' }}">
       <td><a href="/candidates/{{ h.id }}">{{ h.full_name }}</a><br><span class="muted{% if h.seniority %} cap{% endif %}">{{ h.seniority or "Not given by the board" }}</span></td>
@@ -22,10 +22,10 @@
       </td>
       <td class="muted">{{ h.skills | join(", ") or "no skills listed" }}</td>
       <td>
-        {% if h.active_in_my_pod %}<div class="cap">active in your pod</div>{% endif %}
-        {% if h.active_in_other_pods %}<div class="cap">active in {{ h.active_in_other_pods }}{{ "" if podless else " other" }} pod{{ "" if h.active_in_other_pods == 1 else "s" }}</div>{% endif %}
-        {% if h.contacted_by_my_pod %}<div class="cap flag" data-flag="contacted-by-my-pod">contacted this week by your pod</div>{% endif %}
-        {% if h.contacted_by_other_pod %}<div class="cap flag" data-flag="contacted-by-other-pod">contacted this week by {{ "a pod" if podless else "another pod" }}</div>{% endif %}
+        {% if h.active_in_my_pod %}<div class="cap">in process with your pod</div>{% endif %}
+        {% if h.active_in_other_pods %}<div class="cap">in process with {{ h.active_in_other_pods }}{{ "" if podless else " other" }} pod{{ "" if h.active_in_other_pods == 1 else "s" }}</div>{% endif %}
+        {% if h.contacted_by_my_pod %}<div class="cap flag" data-flag="contacted-by-my-pod">contacted this week by a recruiter in your pod</div>{% endif %}
+        {% if h.contacted_by_other_pod %}<div class="cap flag" data-flag="contacted-by-other-pod">contacted this week by a recruiter{{ "" if podless else " in another pod" }}</div>{% endif %}
       </td>
       <td>
         {% if podless or h.restricted %}
