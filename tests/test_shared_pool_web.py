@@ -10,8 +10,8 @@ Markup these tests pin (decided here, so a card may propose a change):
 - every candidate in /pool/results starts with the attribute data-candidate-id="<uuid>"; the text up to
   the next such attribute belongs to that candidate;
 - the UI never shows another pod's name (a pod name is a client account). The contacted flag reads "contacted this
-  week by your pod" and/or "contacted this week by another pod" (one "another pod" flag however many pods); results and
-  the profile say "active in your pod" and/or "active in N other pods" ("1 other pod" for one);
+  week by a recruiter in your pod" and/or "contacted this week by a recruiter in another pod" (one "another pod" flag however many pods); results and
+  the profile say "in process with your pod" and/or "in process with N other pods" ("1 other pod" for one);
 - dates on pages are ISO (YYYY-MM-DD);
 - a needs-review row on /imports/{job_id} shows its reason code and a Discard action posting to
   /imports/{job_id}/rows/{row_id}/discard;
@@ -420,9 +420,9 @@ def test_pool_search_result_shows_skills_seniority_availability_and_pods(client,
     for shown in ("Huỳnh Bảo An", ".NET", "C#", "Azure"):
         assert shown in block, shown
     assert "junior" in block.lower() and "assigned" in block.lower()
-    assert "active in your pod" in block and "active in 1 other pod" in block, "Pod B and one other pod (Pod A)"
+    assert "in process with your pod" in block and "in process with 1 other pod" in block, "Pod B and one other pod (Pod A)"
     assert not NAMES_A_POD.search(block)
-    assert "active in 2 other pods" in result_block(search_page(client, "silico_pod_c", skill=".NET"), collision)
+    assert "in process with 2 other pods" in result_block(search_page(client, "silico_pod_c", skill=".NET"), collision)
 
     # An available engineer shows the date from which he or she is free.
     go = search_page(client, "silico_pod_b", skill="Go", availability="available")
@@ -456,12 +456,12 @@ def test_pool_search_hides_the_l9_candidate_from_a_recruiter(client, admin_conn)
 # ---------------------------------------------------------------------------------------------
 
 
-YOURS, OTHER = "contacted this week by your pod", "contacted this week by another pod"
+YOURS, OTHER = "contacted this week by a recruiter in your pod", "contacted this week by a recruiter in another pod"
 
 
 def flags(block: str) -> set[str]:
     """The distinct contacted-flag phrases in a result (lower case)."""
-    return {m.lower() for m in re.findall(r"contacted this week by [a-z]+ [a-z]+", block, flags=re.IGNORECASE)}
+    return {m.lower() for m in re.findall(r"contacted this week by a recruiter in [a-z]+ pod", block, flags=re.IGNORECASE)}
 
 
 def test_contacted_flag_says_your_pod_or_another_pod_and_log_contact_from_pod_c_adds_one(fresh_db, client, admin_conn):
@@ -471,7 +471,7 @@ def test_contacted_flag_says_your_pod_or_another_pod_and_log_contact_from_pod_c_
     block = result_block(search_page(client, "silico_pod_b", skill=".NET"), cid)
     assert OTHER in block, "Pod A contacted this week"
     assert YOURS not in block, "Pod B's own contact is 9 days old"
-    assert not re.search(r"contacted this week by pod", block, re.IGNORECASE), "the flag names no pod"
+    assert not re.search(r"contacted this week by (a recruiter in )?pod", block, re.IGNORECASE), "the flag names no pod"
 
     login(client, "silico_pod_c")
     r = client.post(
@@ -490,7 +490,7 @@ def test_contacted_flag_says_your_pod_or_another_pod_and_log_contact_from_pod_c_
     for persona in ("silico_pod_a", "silico_pod_c"):  # each sees its own contact and the other pod's
         block = result_block(search_page(client, persona, skill=".NET"), cid)
         assert flags(block) == {YOURS, OTHER}, (persona, flags(block))
-        assert "active in your pod" in block and "active in 2 other pods" in block, "three pods are active now"
+        assert "in process with your pod" in block and "in process with 2 other pods" in block, "three pods are active now"
         assert not NAMES_A_POD.search(block)
     # Pod B's own contact is still old, so Pod B sees only "another pod" (two other pods contacted, one flag).
     block = result_block(search_page(client, "silico_pod_b", skill=".NET"), cid)
@@ -524,8 +524,8 @@ def test_profile_shows_how_many_other_pods_are_active_and_the_contacted_flag(fre
     cid = engineer_id(admin_conn, "ERP-ENG-136")  # active in Pod A and Pod B; Pod A contacted 2 days ago
     # persona -> (what its profile must say, what it must not). Pod B's own contact is 9 days old: no "your pod" flag.
     expected = {
-        "silico_pod_c": (["active in 2 other pods", OTHER], ["active in your pod"]),
-        "silico_pod_b": (["active in your pod", "active in 1 other pod", OTHER], [YOURS]),
+        "silico_pod_c": (["in process with 2 other pods", OTHER], ["in process with your pod"]),
+        "silico_pod_b": (["in process with your pod", "in process with 1 other pod", OTHER], [YOURS]),
     }
     for persona, (must, must_not) in expected.items():
         login(client, persona)

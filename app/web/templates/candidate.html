@@ -32,11 +32,11 @@
     <dt>Skills</dt>
     <dd>{% for s in p.skills %}<span class="tag">{{ s }}</span>{% else %}<span class="muted">–</span>{% endfor %}</dd>
     {% if multi_pod %}{# One-pod tenants (Carbon Bank's talent team) have nothing to say here. #}
-    <dt>Pods</dt>
+    <dt>Process</dt>
     <dd class="cap">
-      {% if p.active_in_my_pod %}active in your pod{% endif %}
-      {% if p.active_in_other_pods %}{% if p.active_in_my_pod %}, {% endif %}active in {{ p.active_in_other_pods }}{{ "" if not persona.pod_id else " other" }} pod{{ "" if p.active_in_other_pods == 1 else "s" }}{% endif %}
-      {% if not p.active_in_my_pod and not p.active_in_other_pods %}<span class="muted">not active in any pod</span>{% endif %}
+      {% if p.active_in_my_pod %}in process with your pod{% endif %}
+      {% if p.active_in_other_pods %}{% if p.active_in_my_pod %}, {% endif %}in process with {{ p.active_in_other_pods }}{{ "" if not persona.pod_id else " other" }} pod{{ "" if p.active_in_other_pods == 1 else "s" }}{% endif %}
+      {% if not p.active_in_my_pod and not p.active_in_other_pods %}<span class="muted">not in process with any pod</span>{% endif %}
     </dd>
     {% endif %}
     <dt>Contact</dt><dd>{{ p.email or "–" }}<br>{{ p.phone or "–" }}</dd>
@@ -46,8 +46,8 @@
   </dl>
 
   {% set contacted_parts = [] %}
-  {% if p.contacted_by_my_pod %}{% set _ = contacted_parts.append("contacted this week by your pod") %}{% endif %}
-  {% if p.contacted_by_other_pod %}{% set _ = contacted_parts.append("contacted this week by " ~ ("another pod" if persona.pod_id else "a pod")) %}{% endif %}
+  {% if p.contacted_by_my_pod %}{% set _ = contacted_parts.append("contacted this week by a recruiter in your pod") %}{% endif %}
+  {% if p.contacted_by_other_pod %}{% set _ = contacted_parts.append("contacted this week by a recruiter" ~ (" in another pod" if persona.pod_id else "")) %}{% endif %}
   {% set contacted_note = contacted_parts | join("; ") %}
 
   {# Row 18: cross-pod soft-lock warning replaces the passive amber note when another pod has an active submittal. #}
