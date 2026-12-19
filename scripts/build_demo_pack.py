@@ -4,7 +4,7 @@ Run from the repo root: python scripts/build_demo_pack.py. The output is committ
 Loaded only by python -m app.seed --demo-pack (scripts/fullapp_mode.sh demo, scripts/demo_reset.sh), never by the plain
 seed, the proofs or the tests' default database.
 
-Every person here is invented: names, @example.vn emails, phones 0912000301…311, employers and schools. The pack holds no
+Every person here is invented: names, @example.vn emails, phones 0912000301…312, employers and schools. The pack holds no
 score, band or quote: every result comes from the scorer the stack runs (FR-20-06).
 
 What the criteria are built for. The stand-in quotes the first line holding any criterion word of 3+ letters; the sims'
@@ -37,11 +37,11 @@ def cv(name: str, email: str, phone: str, pages: list[list[str]], footer: str = 
     return "\n\n".join(out) + "\n"
 
 
-def person(case, name, slug, phone_end, skills, seniority, pages, footer=""):
+def person(case, name, slug, phone_end, skills, seniority, pages, footer="", **extra):
     email = f"test.{slug}.pack@example.vn"
     phone = f"0912000{phone_end}"
     return {"case": case, "name": name, "email": email, "phone": phone, "skills": skills, "seniority": seniority,
-            "cv": cv(name, email, phone, pages, footer.format(phone=phone) if footer else "")}
+            "cv": cv(name, email, phone, pages, footer.format(phone=phone) if footer else ""), **extra}
 
 
 # Carbon Bank -----------------------------------------------------------------------------------------------------------
@@ -567,6 +567,34 @@ SI_06_PAGES = _si_pages(
      "Học vấn / Education: Kỹ sư Mạng máy tính (2017) / BEng Computer Networks (2017)"],
 )
 
+SI_07_SKILLS = ["Go", "gRPC", "Kubernetes"]  # the hackathon's second choice; no "Spring Boot": not in the Java run
+SI_07_PAGES = _si_pages(
+    "Kỹ sư Backend Go cao cấp / Senior Go Backend Engineer", 8, SI_07_SKILLS,
+    ["Có thể bắt đầu từ / Available from: 2027-01-04",
+     "",
+     "Tóm tắt / Summary",
+     "Tám năm phát triển backend, sáu năm gần đây chuyên Go cho nền tảng đặt xe và giao hàng.",
+     "Eight years of backend development, the last six focused on Go for ride-hailing and delivery platforms.",
+     "",
+     "Kinh nghiệm / Experience",
+     "2021 – nay / present: Kỹ sư Go cao cấp, nền tảng giao hàng / Senior Go Engineer, delivery platform",
+     "- Thiết kế 18 dịch vụ Go giao tiếp qua gRPC, phục vụ 25.000 yêu cầu mỗi giây giờ cao điểm.",
+     "- Designed 18 Go services communicating over gRPC, serving 25,000 requests a second at peak.",
+     "- Giảm độ trễ p99 của dịch vụ điều phối tài xế từ 600 xuống 140 mili giây.",
+     "- Cut the p99 latency of the driver dispatch service from 600 to 140 milliseconds.",
+     "- Triển khai autoscaling và rolling update trên Kubernetes, không gián đoạn dịch vụ khi phát hành.",
+     "- Set up autoscaling and rolling updates on Kubernetes, with no downtime during releases."],
+    ["2018 – 2021: Kỹ sư Backend, ứng dụng đặt xe / Backend Engineer, ride-hailing app",
+     "- Chuyển dịch vụ tính giá từ Python sang Go, giảm một nửa chi phí máy chủ.",
+     "- Moved the pricing service from Python to Go, halving server costs.",
+     "- Chuẩn hoá hợp đồng protobuf và quy tắc tương thích ngược cho sáu nhóm.",
+     "- Standardised protobuf contracts and backward-compatibility rules for six teams.",
+     "- Hướng dẫn bốn kỹ sư cấp trung về kiểm thử, profiling và xử lý sự cố.",
+     "- Mentored four mid-level engineers in testing, profiling and incident response.",
+     "Học vấn / Education: Kỹ sư Phần mềm (2018) / BEng Software Engineering (2018)",
+     "Ngôn ngữ / Languages: Tiếng Anh, làm việc hằng ngày với khách hàng nước ngoài / English, daily work with overseas clients"],
+)
+
 
 def build() -> dict:
     si_01_phone = "0912000306"
@@ -593,6 +621,8 @@ def build() -> dict:
                 person("si-04", "Mai Thùy Linh", "mai.thuy.linh", "309", SI_04_SKILLS, "senior", SI_04_PAGES),
                 person("si-05", "Kiều Anh Dũng", "kieu.anh.dung", "310", SI_05_SKILLS, "mid", SI_05_PAGES),
                 person("si-06", "La Quang Vinh", "la.quang.vinh", "311", SI_06_SKILLS, "senior", SI_06_PAGES),
+                person("si-07", "Trịnh Quốc Khải", "trinh.quoc.khai", "312", SI_07_SKILLS, "senior", SI_07_PAGES,
+                       availability="available", available_from="2027-01-04"),
             ],
             "submittals": [{"case": "si-06", "pod_id": "pod-a", "contacted_days_ago": 3},
                            {"case": "si-06", "pod_id": "pod-b", "contacted_days_ago": 8}],

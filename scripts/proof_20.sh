@@ -48,19 +48,19 @@ check "plain seed: no pack rows, no screening run" "0 0" "$(sql "select count(*)
 check "plain seed: neither selection skill is on any candidate" 0 "$(sql "select count(*) from candidates where 'Corporate Lending' = any(skills) or 'Spring Boot' = any(skills)")"
 MODE=$(scripts/fullapp_mode.sh demo 2>&1)
 check "fullapp_mode.sh demo: mode line" 1 "$(grep -c '^mode: demo (AI_SCORING=sim DEMO_INSPECTOR=1' <<<"$MODE")"
-check "fullapp_mode.sh demo: 'demo pack: loaded 11 candidates, 2 requisitions, 2 submittals'" 1 "$(grep -c '^demo pack: loaded 11 candidates, 2 requisitions, 2 submittals' <<<"$MODE")"
+check "fullapp_mode.sh demo: 'demo pack: loaded 12 candidates, 2 requisitions, 2 submittals'" 1 "$(grep -c '^demo pack: loaded 12 candidates, 2 requisitions, 2 submittals' <<<"$MODE")"
 check "app up after the switch" yes "$(healthy)"
 for p in "cb cb_recruiter" "pa silico_pod_a" "pb silico_pod_b" "pc silico_pod_c"; do login $p; done
 
 echo "== 1. The pack, as loaded (AC-20-02, 03)"
-check "5 Carbon Bank + 6 Silico pack candidates" "5 6" "$(sql "select count(*) from candidate_sources where external_ref like 'demo-pack:cb-%'") $(sql "select count(*) from candidate_sources where external_ref like 'demo-pack:si-%'")"
+check "5 Carbon Bank + 7 Silico pack candidates" "5 7" "$(sql "select count(*) from candidate_sources where external_ref like 'demo-pack:cb-%'") $(sql "select count(*) from candidate_sources where external_ref like 'demo-pack:si-%'")"
 check "2 open requisitions with 3-5 criteria each" "2" "$(sql "select count(*) from requisitions where status = 'open' and title in ('Corporate Credit Director', 'Principal Java Architect') and cardinality(criteria) between 3 and 5")"
 check "the Go/K8s engineer is active in pod-a and pod-b" "pod-a:active pod-b:active" "$(sql "select string_agg(pod_id || ':' || status, ' ' order by pod_id) from submittals where candidate_id = '$(case_sql si-06)'")"
 check "no run, result, cache row or spend yet" "0 0 0 t" "$(sql "select count(*) from screening_runs") $(sql "select count(*) from screening_results") $(sql "select count(*) from scoring_cache") $(sql "select spent_usd + reserved_usd = 0 from scoring_ledger where id = 1")"
-check "one demo_pack_loaded event per tenant, only its own counts" "carbon_bank:5/1/0 silico:6/1/2" "$(sql "select string_agg(tenant_id || ':' || (properties->>'candidates') || '/' || (properties->>'requisitions') || '/' || (properties->>'submittals'), ' ' order by tenant_id) from events where event_name = 'demo_pack_loaded'")"
+check "one demo_pack_loaded event per tenant, only its own counts" "carbon_bank:5/1/0 silico:7/1/2" "$(sql "select string_agg(tenant_id || ':' || (properties->>'candidates') || '/' || (properties->>'requisitions') || '/' || (properties->>'submittals'), ' ' order by tenant_id) from events where event_name = 'demo_pack_loaded'")"
 check "no pack profile says 'demo' (skills, CV)" 0 "$(sql "select count(*) from candidates where id in ($PACK) and (lower(array_to_string(skills, ' ')) like '%demo%' or lower(cv_text) like '%demo%')")"
 AGAIN=$(docker compose exec -T app python -m app.seed --demo-pack 2>&1)
-check "a second load: 'already loaded', nothing changed" "1 11 2" "$(grep -c 'demo pack: already loaded' <<<"$AGAIN") $(sql "select count(*) from candidate_sources where external_ref like 'demo-pack:%'") $(sql "select count(*) from events where event_name = 'demo_pack_loaded'")"
+check "a second load: 'already loaded', nothing changed" "1 12 2" "$(grep -c 'demo pack: already loaded' <<<"$AGAIN") $(sql "select count(*) from candidate_sources where external_ref like 'demo-pack:%'") $(sql "select count(*) from events where event_name = 'demo_pack_loaded'")"
 
 echo "== 2. Carbon Bank run, as the recruiter (AC-20-05, 08)"
 RC=$(sql "select id from requisitions where title = 'Corporate Credit Director'")
@@ -87,7 +87,7 @@ check "Start: 303 and a run id" "303 yes" "$(echo "$S" | cut -d' ' -f1) $([ "$RU
 check "the run finishes" t "$(finished "$RUNS" 60)"
 curl -s -b "$J/pa" "$BASE/requisitions/$RS/screenings/$RUNS" > "$J/si.page"
 check "5 evidence cards; the Go/K8s engineer is not in the run" "5 0" "$(grep -c 'data-result=' "$J/si.page") $(sql "select count(*) from screening_results where run_id = '$RUNS' and candidate_id = '$(case_sql si-06)'")"
-check "every card names its person (5 of the 6 pack names: the Go engineer isn't in the run)" 5 "$(names_on "$J/si.page" silico)"
+check "every card names its person (5 of the 7 pack names: the two Go engineers aren't in the run)" 5 "$(names_on "$J/si.page" silico)"
 EXP=$(sql "select to_char(char_length(cv_text), 'FM999,999') from candidates where id = '$(case_sql si-01)'")
 check "the Java Architect's badge shows the CV's full character count" 1 "$(grep -cF "Parsed: $EXP chars" "$J/si.page")"
 check "a cited quote starts after character 4,096" t "$(quote_past "$RUNS" si-01)"

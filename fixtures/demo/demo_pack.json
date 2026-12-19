@@ -176,6 +176,21 @@
     ],
     "seniority": "senior",
     "cv": "--- Trang 1 / Page 1 ---\nHọ tên / Name: La Quang Vinh\nEmail: test.la.quang.vinh.pack@example.vn\nĐiện thoại / Phone: 0912000311\nVị trí mong muốn / Target role: Kỹ sư Go / Kubernetes / Go and Kubernetes Engineer\nSố năm kinh nghiệm / Years of experience: 7\nKỹ năng / Skills: Go, Kubernetes, gRPC, PostgreSQL\n\nTóm tắt / Summary\nBảy năm xây dựng dịch vụ Go và vận hành cụm Kubernetes cho nền tảng fintech.\nSeven years building Go services and running Kubernetes clusters for fintech platforms.\n\nKinh nghiệm / Experience\n- Vận hành 12 cụm Kubernetes đa vùng, tự động hoá triển khai bằng GitOps.\n- Ran 12 multi-region Kubernetes clusters with GitOps deployments.\n\n--- Trang 2 / Page 2 ---\n- Viết dịch vụ gRPC bằng Go xử lý 40.000 yêu cầu mỗi giây.\n- Wrote Go gRPC services handling 40,000 requests a second.\nHọc vấn / Education: Kỹ sư Mạng máy tính (2017) / BEng Computer Networks (2017)\n"
+   },
+   {
+    "case": "si-07",
+    "name": "Trịnh Quốc Khải",
+    "email": "test.trinh.quoc.khai.pack@example.vn",
+    "phone": "0912000312",
+    "skills": [
+     "Go",
+     "gRPC",
+     "Kubernetes"
+    ],
+    "seniority": "senior",
+    "cv": "--- Trang 1 / Page 1 ---\nHọ tên / Name: Trịnh Quốc Khải\nEmail: test.trinh.quoc.khai.pack@example.vn\nĐiện thoại / Phone: 0912000312\nVị trí mong muốn / Target role: Kỹ sư Backend Go cao cấp / Senior Go Backend Engineer\nSố năm kinh nghiệm / Years of experience: 8\nKỹ năng / Skills: Go, gRPC, Kubernetes\n\nCó thể bắt đầu từ / Available from: 2027-01-04\n\nTóm tắt / Summary\nTám năm phát triển backend, sáu năm gần đây chuyên Go cho nền tảng đặt xe và giao hàng.\nEight years of backend development, the last six focused on Go for ride-hailing and delivery platforms.\n\nKinh nghiệm / Experience\n2021 – nay / present: Kỹ sư Go cao cấp, nền tảng giao hàng / Senior Go Engineer, delivery platform\n- Thiết kế 18 dịch vụ Go giao tiếp qua gRPC, phục vụ 25.000 yêu cầu mỗi giây giờ cao điểm.\n- Designed 18 Go services communicating over gRPC, serving 25,000 requests a second at peak.\n- Giảm độ trễ p99 của dịch vụ điều phối tài xế từ 600 xuống 140 mili giây.\n- Cut the p99 latency of the driver dispatch service from 600 to 140 milliseconds.\n- Triển khai autoscaling và rolling update trên Kubernetes, không gián đoạn dịch vụ khi phát hành.\n- Set up autoscaling and rolling updates on Kubernetes, with no downtime during releases.\n\n--- Trang 2 / Page 2 ---\n2018 – 2021: Kỹ sư Backend, ứng dụng đặt xe / Backend Engineer, ride-hailing app\n- Chuyển dịch vụ tính giá từ Python sang Go, giảm một nửa chi phí máy chủ.\n- Moved the pricing service from Python to Go, halving server costs.\n- Chuẩn hoá hợp đồng protobuf và quy tắc tương thích ngược cho sáu nhóm.\n- Standardised protobuf contracts and backward-compatibility rules for six teams.\n- Hướng dẫn bốn kỹ sư cấp trung về kiểm thử, profiling và xử lý sự cố.\n- Mentored four mid-level engineers in testing, profiling and incident response.\nHọc vấn / Education: Kỹ sư Phần mềm (2018) / BEng Software Engineering (2018)\nNgôn ngữ / Languages: Tiếng Anh, làm việc hằng ngày với khách hàng nước ngoài / English, daily work with overseas clients\n",
+    "availability": "available",
+    "available_from": "2027-01-04"
    }
   ],
   "submittals": [

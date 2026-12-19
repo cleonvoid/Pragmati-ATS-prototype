@@ -4,7 +4,8 @@
 # 1. demo_reset.sh: wipe and seed. Everything from the last run is gone, its guest links too, so every run starts the same.
 # 2. ERP-ENG-111 rolls off in the Bench ERP simulator (its real button); wait until the engineer is available.
 # 3. Pod B makes a backup shortlist with that engineer and a 24 h guest link.
-# 4. Check what Pod C sees for skill=Go, seniority=senior. Anything else than expected: exit 1, and no link is printed.
+# 4. Check what Pod C sees for skill=Go, seniority=senior (the second choice, demo-pack:si-07, included). Anything else than
+#    expected: exit 1, and no link is printed.
 # 5. Print the link, once, as the last line. It is stored nowhere: copy it now, or run this again for a new one.
 # Run it in a terminal, never with its output sent to a file: the link is a login.
 set -euo pipefail
@@ -27,6 +28,7 @@ from app import settings
 
 APP, SIMS = "http://localhost:8000", settings.sims_url()
 ENGINEER, TAKEN = "ERP-ENG-111", "demo-pack:si-06"  # Dang Thanh Giang, La Quang Vinh
+SECOND, SECOND_FROM = "demo-pack:si-07", "2027-01-04"  # Trinh Quoc Khai, the second choice
 
 
 def stop(why):
@@ -54,8 +56,8 @@ def row(headers, candidate_id):
 
 with psycopg.connect(settings.admin_dsn()) as conn:
     ids = dict(conn.execute("select external_ref, candidate_id::text from candidate_sources where external_ref = any(%s)",
-                            ([ENGINEER, TAKEN],)).fetchall())
-if set(ids) != {ENGINEER, TAKEN}:
+                            ([ENGINEER, TAKEN, SECOND],)).fetchall())
+if set(ids) != {ENGINEER, TAKEN, SECOND}:
     stop("the seed or the demo pack is incomplete")
 pod_b, pod_c = persona("silico_pod_b"), persona("silico_pod_c")
 
@@ -72,12 +74,16 @@ shortlist = f"{APP}{made.headers['location']}"
 expect("adding the engineer", httpx.post(f"{shortlist}/items", headers=pod_b, data={"candidate_id": ids[ENGINEER]}), 303)
 print("  Pod B has a backup shortlist with the engineer")
 
-taken, free = row(pod_c, ids[TAKEN]), row(pod_c, ids[ENGINEER])
+taken, free, second = (row(pod_c, ids[ref]) for ref in (TAKEN, ENGINEER, SECOND))
 if 'data-pipeline-status="submitted_elsewhere"' not in taken or "Submitted in another pod" not in taken:
     stop("Pod C doesn't see La Quang Vinh as Submitted in another pod")
 if 'data-availability="available"' not in free or 'data-pipeline-status="in_pool"' not in free:
     stop("Pod C doesn't see Dang Thanh Giang as available and not shortlisted")
-print("  Pod C sees: La Quang Vinh submitted in another pod; Dang Thanh Giang available, not shortlisted")
+if ('data-availability="available"' not in second or f'data-available-from="{SECOND_FROM}"' not in second
+        or 'data-pipeline-status="in_pool"' not in second):
+    stop(f"Pod C doesn't see Trinh Quoc Khai as available from {SECOND_FROM} and not shortlisted")
+print("  Pod C sees: La Quang Vinh submitted in another pod; Dang Thanh Giang available, not shortlisted;")
+print(f"  Trinh Quoc Khai available from {SECOND_FROM}, not shortlisted")
 
 # Host and scheme as Caddy passes them, so the app builds the link on the public name.
 page = expect("the guest link", httpx.post(f"{shortlist}/links", data={"lifetime": "24h", "reviewer_label": "Backup reviewer"},

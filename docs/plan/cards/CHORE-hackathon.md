@@ -1,6 +1,6 @@
-# CHORE-hackathon: ready for the hackathon on Monday Dec 21 (3 cards)
+# CHORE-hackathon: ready for the hackathon on Monday Dec 21 (4 cards)
 
-**Status:** done (Cards 1 to 3; next: Hoang deploys, RUNBOOK 7.3)  <!-- todo → doing → done -->
+**Status:** done (Cards 1 to 4; next: Hoang deploys, RUNBOOK 7.3)  <!-- todo → doing → done -->
 **Plan:** none (chore, no roadmap row; asked by Hoang Dec 19) · **Serves:** n/a · **Branch:** `hackathon-base`, cut from `full-app`
 
 ## Why
@@ -80,6 +80,17 @@ is refused, 0 tokens in any container's log. A planted wrong state exits 1.
 never a name or the note's text.
 
 **Done-check:** every path and command named in both files exists; the diff holds no feature code.
+
+## Card 4: a second-choice engineer (opus: data only)
+
+**Do**
+- Demo pack case `si-07`, Trịnh Quốc Khải (made up): senior, Go, gRPC, Kubernetes, available from 2027-01-04, no submittals, bilingual CV.
+  In the pack, not the plain seed, whose counts the proofs rely on. The loader now passes on a case's optional `availability` and
+  `available_from`; no migration.
+- `hackathon_reset.sh` also checks that Pod C sees this engineer as available from 2027-01-04 and not shortlisted.
+
+**Done-check:** `proof_deploy.sh` 4b catches a planted wrong state; 4c walks the story as Pod C: shortlist Giang, the guest rejects (skills gap,
+with a comment), Pod C sees both, shortlist the second engineer, the guest approves on a new link. `proof_20.sh` and `tests/test_demo_pack.py`.
 
 ## Deploy and rollback (only on Hoang's OK)
 - **Deploy:** RUNBOOK 7.3. **Clear a sign-in block:** `dc restart app` (2.2). **Rollback:** 2.4. No migration, so nothing to undo in the database.

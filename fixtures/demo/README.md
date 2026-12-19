@@ -16,7 +16,7 @@ page (`DEMO_INSPECTOR=1`). **Never seeded**, so the seed counts of proofs 01–0
 
 # Demo cases pack (row 20, SPEC-20)
 
-`demo_pack.json` holds 11 realistic, invented cases and two open requisitions, loaded only by
+`demo_pack.json` holds 12 realistic, invented cases and two open requisitions, loaded only by
 `python -m app.seed --demo-pack` (`scripts/fullapp_mode.sh demo`; `scripts/demo_reset.sh` adds `--start-runs`). **Never
 seeded**, never loaded by proofs or tests' default database; `scripts/require_proof_env.sh` refuses while it is loaded.
 Built once by `python scripts/build_demo_pack.py`; edit the script, not the JSON. It holds no score, band or quote.
@@ -32,8 +32,9 @@ Built once by `python scripts/build_demo_pack.py`; edit the script, not the JSON
 | si-03 | backend engineer, Codility failed | Missing signals on "Passed Codility coding assessment" (the sims' model) |
 | si-04, si-05 | Java engineers, partial fits | partial evidence |
 | si-06 | Go/K8s engineer, active in Pod A and Pod B | not screened for Java; row 18's double-pitch warning for any other pod |
+| si-07 | senior Go/gRPC/Kubernetes engineer, available from 2027-01-04, no submittals | not screened for Java; the hackathon agent's second choice (`scripts/hackathon_reset.sh` checks it) |
 
 - Marker: `candidate_sources.external_ref = 'demo-pack:<case>'`, which no page shows. Runs pick the pack by an ordinary
   skill no seeded candidate has: `Corporate Lending` (Carbon Bank), `Spring Boot` (Silico).
-- Contacts: `test.<name>.pack@example.vn`, phones `0912000301`…`311`, unique against the seed and `tricky_cvs.csv`. The PII
+- Contacts: `test.<name>.pack@example.vn`, phones `0912000301`…`312`, unique against the seed and `tricky_cvs.csv`. The PII
   scan (`tests/pii_scan.py` `demo_pack_pii()`) covers every name, email, phone form, the GitHub URL and the disguised email.

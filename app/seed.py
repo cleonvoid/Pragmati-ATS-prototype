@@ -354,7 +354,8 @@ def _insert_pack(conn, data: dict) -> dict:
     ids = {}
     for tenant in PACK_SKILLS:
         for p in data[tenant]["candidates"]:
-            ids[p["case"]] = insert_candidate(conn, tenant, p, seniority=p["seniority"])
+            ids[p["case"]] = insert_candidate(conn, tenant, p, seniority=p["seniority"], availability=p.get("availability"),
+                                              available_from=p.get("available_from"))
             insert_source(conn, tenant, ids[p["case"]], "seed", p, external_ref=PACK_MARKER + p["case"])
     submittals = data["silico"].get("submittals", [])
     for s in submittals:

@@ -5,7 +5,8 @@ The contract these tests pin for C-20-002…007 (PLAN-20 Design):
   "silico": {"requisition": {...}, "candidates": [...], "submittals": [...]}}; a candidate is {case, name, email, phone,
   skills, seniority, cv}. Cases cb-01 (Credit Director, ~11k chars) … cb-05 (disguised email); si-01 (Java Architect,
   ~14k chars, footer phone, GitHub URL), si-02 (AppSec, the Data Room's "Rank 99%" line), si-03 (Codility failed),
-  si-04, si-05, si-06 (Go/K8s, active in pod-a and pod-b, not in runs).
+  si-04, si-05, si-06 (Go/K8s, active in pod-a and pod-b, not in runs), si-07 (senior Go, available from 2027-01-04, no
+  submittals, not in runs: the hackathon's second choice, CHORE-hackathon card 4).
 - app.seed: DEMO_PACK (the file), PACK_MARKER = "demo-pack:", PACK_SKILLS = {"carbon_bank": "Corporate Lending",
   "silico": "Spring Boot"}, PACK_TITLES = {"carbon_bank": "Corporate Credit Director", "silico": "Principal Java
   Architect"}, load_demo_pack(start_runs=False) -> {"status": "loaded" | "already_loaded", "candidates", "requisitions",
@@ -41,7 +42,7 @@ TRICKY_CSV = ROOT / "fixtures" / "demo" / "tricky_cvs.csv"
 CB_SKILL, SI_SKILL = "Corporate Lending", "Spring Boot"
 CB_TITLE, SI_TITLE = "Corporate Credit Director", "Principal Java Architect"
 CB_CASES = [f"cb-{n:02d}" for n in range(1, 6)]
-SI_CASES = [f"si-{n:02d}" for n in range(1, 7)]
+SI_CASES = [f"si-{n:02d}" for n in range(1, 8)]
 QUOTE_PAST = 4096  # Data Room §5.4: ">4,096 char extraction + citations"
 
 
@@ -195,6 +196,7 @@ def test_demo_pack_file_has_every_case_and_fake_unique_contacts():
     for case in SI_CASES[:5]:
         assert SI_SKILL in people[case]["skills"], case
     assert SI_SKILL not in people["si-06"]["skills"] and {"Go", "Kubernetes"} <= set(people["si-06"]["skills"])
+    assert SI_SKILL not in people["si-07"]["skills"] and {"Go", "gRPC", "Kubernetes"} <= set(people["si-07"]["skills"])
     assert 10_000 <= len(people["cb-01"]["cv"]) <= 12_500 and people["cb-01"]["cv"].count("--- Trang") == 4
     assert 13_000 <= len(people["si-01"]["cv"]) <= 15_500 and people["si-01"]["cv"].count("--- Trang") == 6
     assert "github.com/" in people["si-01"]["cv"]
@@ -227,8 +229,8 @@ def test_demo_pack_pii_scan_covers_every_value():
 
 def test_demo_pack_loads_once_with_no_runs(pack, admin):
     assert pack["status"] == "loaded"
-    assert (pack["candidates"], pack["requisitions"], pack["submittals"]) == (11, 2, 2)
-    assert marker_rows(admin) == 11
+    assert (pack["candidates"], pack["requisitions"], pack["submittals"]) == (12, 2, 2)
+    assert marker_rows(admin) == 12
     for tenant, cases in (("carbon_bank", CB_CASES), ("silico", SI_CASES)):
         ids = [case_id(admin, c) for c in cases]
         assert count(admin, "select count(*) from candidates where id = any(%s::uuid[]) and tenant_id = %s", ids, tenant) == len(cases)
@@ -243,7 +245,7 @@ def test_demo_pack_loads_once_with_no_runs(pack, admin):
         assert count(admin, f"select count(*) from {table}") == 0, table
     assert count(admin, "select spent_usd + reserved_usd from scoring_ledger where id = 1") == 0
     assert pack_events(admin) == {"carbon_bank": [{"candidates": 5, "requisitions": 1, "submittals": 0}],
-                                  "silico": [{"candidates": 6, "requisitions": 1, "submittals": 2}]}, "one per tenant, own counts"
+                                  "silico": [{"candidates": 7, "requisitions": 1, "submittals": 2}]}, "one per tenant, own counts"
     for tenant, props in pack_events(admin).items():  # no event carries another tenant's counts
         own = {"candidates": count(admin, "select count(*) from candidate_sources where tenant_id = %s and external_ref like %s",
                                    tenant, "demo-pack:%"),
@@ -321,7 +323,7 @@ def test_demo_pack_silico_run_masks_flags_and_misses(pack, client, admin, live):
     people = pack_people()
     results = run_results(admin, run_id)
     ids = {c: case_id(admin, c) for c in SI_CASES}
-    assert set(results) == {ids[c] for c in SI_CASES[:5]}, "si-06 (Go/K8s) is not in the Java run"
+    assert set(results) == {ids[c] for c in SI_CASES[:5]}, "si-06 and si-07 (Go) are not in the Java run"
     architect = results[ids["si-01"]]
     assert architect["status"] == "scored" and architect["chunks"] == 1
     assert quote_past(architect, people["si-01"]["cv"])
@@ -347,6 +349,16 @@ def test_demo_pack_go_engineer_soft_lock(pack, client, admin):
     page = main_of(client.get(f"/candidates/{cid}").text)  # <main> only: the header's persona picker lists every pod
     for leak in ("pod-a", "pod-b", "Pod A", "Pod B"):
         assert leak not in r.text and leak not in page, leak
+
+
+def test_demo_pack_second_choice_is_free_for_pod_c(pack, client, admin):
+    cid = case_id(admin, "si-07")
+    assert count(admin, "select count(*) from submittals where candidate_id = %s", cid) == 0
+    login(client, "silico_pod_c")
+    page = client.get("/pool/results", params={"skill": "Go", "seniority": "senior", "initial": "1"}).text
+    row = next(part for part in page.split("<tr ")[1:] if f'data-candidate-id="{cid}"' in part)
+    for mark in ('data-availability="available"', 'data-available-from="2027-01-04"', 'data-pipeline-status="in_pool"'):
+        assert mark in row, mark
 
 
 # AC-20-08: names on the run page ---------------------------------------------------------------------------------------

@@ -17,6 +17,7 @@
 #   3. The persona cookie: Domain=prats.uspark.space, Secure; the sims' page needs it.
 #   4. Guests: /g/<valid token> works with no password, through to the decision form; /g/<random> -> 404.
 #      4b. hackathon_reset.sh twice in a row: one fresh link each, none in a log; a failed check prints no link.
+#      4c. The demo story as Pod C: the first engineer rejected by the guest, the second approved on a new link.
 #   5. Nothing but Caddy listens on the host: 8000 and 8001 refused.
 #   6. Live AI is guarded (SPEC-22): refused without caps or with a placeholder key; with both caps and a fake key the
 #      key is in the worker only and the pre-runs are sim-v1; back to sim by env only. Never presses Start.
@@ -87,7 +88,7 @@ check "the app answers through Caddy" 200 "$(c -b "$SITE" $A/login)"
 echo "== 1b. demo_reset.sh --with-activity (demo_activity.sh inside the compose network)"
 DEMO_PROJECT="$DP" scripts/demo_reset.sh --with-activity > "$T/prod.txt" 2>&1
 check "demo_reset reseeded" 1 "$(grep -c "^seed loaded: {'candidates': 56" "$T/prod.txt")"
-check "demo_reset loaded the pack" 1 "$(grep -c '^demo pack: loaded 11 candidates' "$T/prod.txt")"
+check "demo_reset loaded the pack" 1 "$(grep -c '^demo pack: loaded 12 candidates' "$T/prod.txt")"
 check "demo_reset started both runs" 2 "$(grep -c '^demo pack: [a-z_]* run started' "$T/prod.txt")"
 for _ in $(seq 1 60); do
   [ "$("${PROD[@]}" exec -T db psql -U postgres -d pragmati -tAc "select count(*) from screening_runs where finished_at is null")" == 0 ] && break
@@ -221,6 +222,8 @@ stage() { sed -n "/<<'PY'\$/,/^PY\$/p" scripts/hackathon_reset.sh | sed '1d;$d' 
 PC=$(curl -s "${R[@]}" -b "$SITE" -o /dev/null -D - -d persona=silico_pod_c $A/login | sed -n 's/^[Ss]et-[Cc]ookie: *\(pragmati_session=[^;]*\).*/\1/p')
 ref_id() { "${PROD[@]}" exec -T db psql -U postgres -d pragmati -tAc "select candidate_id from candidate_sources where external_ref = '$1'" | tr -d '\r'; }
 CSL=$(curl -s "${R[@]}" -b "$SITE; $PC" -o /dev/null -w '%{redirect_url}' -d title=planted $A/shortlists)
+check "planted: Pod C shortlists the second choice" 303 "$(c -b "$SITE; $PC" -d "candidate_id=$(ref_id demo-pack:si-07)" "$CSL/items")"
+check "the check catches it: exit 1, says why, no link" "1 1 0" "$(stage "$T/hack6.txt") $(grep -c "FAILED: Pod C doesn't see Trinh Quoc Khai as available from 2027-01-04 and not shortlisted" "$T/hack6.txt") $(grep -c '/g/' "$T/hack6.txt")"
 check "planted: Pod C shortlists the engineer" 303 "$(c -b "$SITE; $PC" -d "candidate_id=$(ref_id ERP-ENG-111)" "$CSL/items")"
 check "the check catches it: exit 1, says why, no link" "1 1 0" "$(stage "$T/hack4.txt") $(grep -c "FAILED: Pod C doesn't see Dang Thanh Giang as available and not shortlisted" "$T/hack4.txt") $(grep -c '/g/' "$T/hack4.txt")"
 check "planted: Pod C logs contact with La Quang Vinh" 303 "$(c -b "$SITE; $PC" -d acknowledge=yes -d "ack_reason=Planted by the proof" "$A/candidates/$(ref_id demo-pack:si-06)/contact")"
@@ -229,6 +232,30 @@ check "the check catches it: exit 1, says why, no link" "1 1 0" "$(stage "$T/hac
 DEMO_PROJECT="$DP" scripts/hackathon_reset.sh > "$T/hack3.txt" 2>&1; HEXIT=$?
 check "worker stopped: exit 1, says why, no link" "1 1 0" "$HEXIT $(grep -c 'FAILED: ERP-ENG-111 is not available' "$T/hack3.txt") $(grep -c '/g/' "$T/hack3.txt")"
 "${PROD[@]}" start worker > /dev/null 2>&1
+
+echo "== 4c. The demo story as Pod C, after a fresh hackathon_reset.sh"
+DEMO_PROJECT="$DP" scripts/hackathon_reset.sh > "$T/hack7.txt" 2>&1; HEXIT=$?
+check "hackathon_reset.sh: exit 0" 0 "$HEXIT"
+podc() { curl -s "${R[@]}" -b "$SITE; $PC" "$@"; }
+share() {  # share <external ref> <title>: Pod C shortlists that engineer and makes a guest link; sets SL and GL
+  SL=$(podc -o /dev/null -w '%{redirect_url}' -d "title=$2" $A/shortlists)
+  check "Pod C shortlists $1" 303 "$(c -b "$SITE; $PC" -d "candidate_id=$(ref_id "$1")" "$SL/items")"
+  GL=$(podc -d lifetime=24h "$SL/links" | sed -n 's/.*data-guest-url="\([^"]*\)".*/\1/p')
+}
+decide() {  # decide <jar> <decision> <reason> <comment>: the guest opens GL, reads the one CV and sends the form; prints the code
+  curl -s "${R[@]}" -o /dev/null -c "$T/$1" "$GL"
+  local ref; ref=$(curl -s "${R[@]}" -b "$T/$1" $A/guest | grep -o '/guest/items/[^"]*' | sort -u)
+  curl -s "${R[@]}" -b "$T/$1" "$A$ref" > "$T/$1.page"
+  c -b "$T/$1" -d "item_id=${ref##*/}" -d "decision=$2" -d "reason=$3" --data-urlencode "comment=$4" "$A$(grep -o 'action="/v1/shortlists/[^"]*/approve"' "$T/$1.page" | cut -d'"' -f2)"
+}
+share ERP-ENG-111 "First choice"; L3=$GL
+check "the guest rejects: skills gap, with a comment" 303 "$(decide guest3 reject skills_gap 'We need Kubernetes in production.')"
+podc "$SL" > "$T/first.page"
+check "Pod C sees the reason and the comment" "1 1" "$(grep -c 'reject (skills gap)' "$T/first.page") $(grep -cF '<blockquote>We need Kubernetes in production.</blockquote>' "$T/first.page")"
+share demo-pack:si-07 "Second choice"
+check "the guest approves the second choice on a new link" "303 yes" "$(decide guest4 approve strong_match 'Good match.') $([ "$GL" != "$L3" ] && echo yes || echo no)"
+check "the guest saw a masked CV: no name, phone or email" "1 0" "$(grep -c 'data-mask="masked"' "$T/guest4.page") $(grep -cE 'Trịnh Quốc Khải|0912000312|trinh\.quoc' "$T/guest4.page")"
+check "Pod C sees the approval" 1 "$(podc "$SL" | grep -c 'approve (strong match)')"
 
 echo "== 5. Nothing else listens"
 check "localhost:8000 refused" 000 "$(curl -s -m 3 -o /dev/null -w '%{http_code}' http://localhost:8000/healthz)"

@@ -267,9 +267,9 @@ You see `seed loaded: {'candidates': 56, 'hires': 3, 'submittals': 6, 'pod_notes
 then `healthz 200 {"ok":true}` and every service `Up`. Everything typed during the last demo is gone, and `/impact`
 starts empty.
 
-It also loads the demo cases pack (11 fake candidates and two open requisitions, `python -m app.seed --demo-pack`) and starts
+It also loads the demo cases pack (12 fake candidates and two open requisitions, `python -m app.seed --demo-pack`) and starts
 one screening run per company through the normal Start path; the worker finishes them in a few seconds. You see
-`demo pack: loaded 11 candidates, 2 requisitions, 2 submittals`, then `demo pack: carbon_bank run started (5 candidates,
+`demo pack: loaded 12 candidates, 2 requisitions, 2 submittals`, then `demo pack: carbon_bank run started (5 candidates,
 sim-v1)` and the same for `silico` (`standin-v1` if the server runs the stand-in), between `seed loaded` and `healthz`.
 Both requisitions' run pages ("Corporate Credit Director", "Principal Java Architect") are then already filled with
 evidence cards. If the pack's runs are refused, `demo_reset.sh` stops with the refusal code (HOW-TO 3.25).
@@ -308,7 +308,8 @@ scripts/hackathon_reset.sh
 
 It runs `demo_reset.sh` (everything from the last run is gone, guest links too), rolls off `ERP-ENG-111` in the Bench ERP simulator, makes
 Pod B's "Backup shortlist" with that engineer, then checks Pod C's search (Go, senior). You see `Pod C sees: La Quang Vinh submitted in
-another pod; Dang Thanh Giang available, not shortlisted`, then the 24-hour guest link as the last line. **Copy it: it is shown once and
+another pod; Dang Thanh Giang available, not shortlisted;` and `Trinh Quoc Khai available from 2027-01-04, not shortlisted` (the second
+choice: Go, gRPC, Kubernetes, no pod has submitted them), then the 24-hour guest link as the last line. **Copy it: it is shown once and
 stored nowhere.** Run the script again for a new one; the old link stops working. If a check fails you see `hackathon_reset: FAILED: …`,
 exit code 1 and no link: fix what it names (often `dc ps`: is the worker up?) and run it again.
 
