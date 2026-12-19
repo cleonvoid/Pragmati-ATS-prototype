@@ -130,8 +130,8 @@ The full-app stack on the VPS, for people watching from their own browser. Setup
 | --- | --- | --- |
 | ATS | http://localhost:8000 | https://prats.uspark.space |
 | Sims (section 4) | http://localhost:8001/sim/… | https://sims.prats.uspark.space/sim/… |
-| First thing you see | the persona picker | a browser login box (user `demo`, the password Hoang hands out), then the persona picker |
-| Guest link (3.12) | http://localhost:8000/g/… | https://prats.uspark.space/g/…, **no login box**: the link is the guest's login |
+| First thing you see | the persona picker | a sign-in page (user name `demo`, the password Hoang hands out; lasts 24 hours), then the persona picker |
+| Guest link (3.12) | http://localhost:8000/g/… | https://prats.uspark.space/g/…, **no sign-in page**: the link is the guest's login |
 | Reset before a demo | 1.5 | `scripts/demo_reset.sh` on the server (wipe + seed + the demo cases pack + one screening run per company + health check); add `--with-activity` to fill `/impact` |
 | AI screening (3.13) | stand-in, or live with `.env.live` | **sim** (`AI_SCORING=sim` in `.env.prod`: the simulators' fake model, free; faults, 3.17), or **live** only when Hoang turns it on with both caps and the key (3.27, RUNBOOK 9) |
 | `scripts/demo_activity.sh` | from the Mac | inside the compose network, through `demo_reset.sh --with-activity` (RUNBOOK 4) |
@@ -141,13 +141,14 @@ Steps:
 1. On the server: `scripts/demo_reset.sh --with-activity`. You see `seed loaded: {'candidates': 56, …}`,
    `demo pack: loaded 11 candidates, 2 requisitions, 2 submittals`, `demo pack: carbon_bank run started (5 candidates, sim-v1)`
    and the same for `silico`, then `healthz 200 {"ok":true}`, then demo_activity's steps ending `demo_activity: done`.
-2. Open https://prats.uspark.space. The browser asks for a user and password. Wrong or none: `401`, nothing else shows.
+2. Open https://prats.uspark.space. You see the **Sign in** form (user name, password). Wrong: "Wrong user name or password.", nothing else
+   shows. Ten wrong tries from one address: "Too many tries" for up to 10 minutes (RUNBOOK 2.2 clears it); people already signed in keep working.
 3. Sign in, pick a persona, and use every feature in section 3 as on the laptop. `/impact` shows the same tiles as after
    `demo_activity.sh` on the laptop (Carbon Bank: every tile; Pod A: all but import).
-4. Open https://sims.prats.uspark.space/sim/peoplecore: the same login box, then the PeopleCore page. The persona from
+4. Open https://sims.prats.uspark.space/sim/peoplecore: the PeopleCore page (the same sign-in covers both sites; signed out, you get the form first). The persona from
    step 3 carries over (the cookie is set for `prats.uspark.space`, which covers `sims.prats`). Without a persona picked
    first, it answers `401`.
-5. Make a guest link (3.12). It reads `https://prats.uspark.space/g/…`. Open it in a private window: **no login box**,
+5. Make a guest link (3.12). It reads `https://prats.uspark.space/g/…`. Open it in a private window: **no sign-in page**,
    the guest list straight away. A made-up `/g/…` link: the guest error page (404).
 6. Carbon Bank recruiter → **Requisitions** → "Corporate Credit Director" → its run under **Past runs**: evidence cards with names, already there. Silico Pod A → "Principal Java Architect" likewise (3.25). Checked on the real server by Hoang (Dec 13, 2026, `release/final` at `7620c29`, `scripts/demo_reset.sh`, sim): names on both run pages, the evidence panel. The same steps were also walked on the Mac through `proof_deploy.sh`: both runs finished within 60 s.
 
@@ -157,12 +158,13 @@ which (RUNBOOK 9).
 
 The console and `/impact` behave as on the laptop.
 
-Checked on the real server by Hoang (Dec 10, 2026): HTTPS and the login box on both names, the persona picker, a guest
+The sign-in page is checked on the Mac by `scripts/proof_deploy.sh`; **UNVERIFIED** on the real server until it is deployed there. Before it, with
+the old browser login box, checked on the real server by Hoang (Dec 10, 2026): HTTPS and the login box on both names, the persona picker, a guest
 link opening without the password. `scripts/proof_deploy.sh` checks the rest on the Mac. The sims' bare
 `https://sims.prats.uspark.space/` shows the "Pragmati simulators" page with links to PeopleCore and Bench ERP (B-44,
 full-app from row 16; checked on the real server by Hoang, Dec 13, 2026). Also checked there that day: a guest link opening without the login box, the spend pill, the Guardrails pause and resume, and Silico's theme and terms with no "Pragmati" in the app pages. After the run, the whole stack used about 280 MiB (`docker stats`), 676 MiB of 1.9 GiB used on the host, and 76 MiB of swap.
 
-Source: chore/deploy.
+Source: chore/deploy; CHORE-hackathon (sign-in page).
 
 ---
 

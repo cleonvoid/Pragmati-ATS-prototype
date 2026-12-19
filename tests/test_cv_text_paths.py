@@ -96,6 +96,8 @@ ROUTE_CLASS = {
     ("POST", "/requisitions/{requisition_id}/postings/{posting_id}/retry"): NONE,
     ("POST", "/requisitions/{requisition_id}/close"): NONE,
     ("GET", "/careers/{tenant_id}"): NONE,
+    # CHORE-hackathon: the hosted demo's sign-in form and Caddy's check, no candidate data
+    ("GET", "/signin"): NONE, ("POST", "/signin"): NONE, ("GET", "/signin/check"): NONE,
 }
 # Crawled with a random candidate id (404), so the crawl never erases the planted candidate the later routes still read.
 ERASING = {("POST", "/candidates/{candidate_id}/erase"), ("DELETE", "/v1/candidates/{candidate_id}")}
@@ -122,6 +124,7 @@ SIMS_CLASS = {
 SAMPLE_FORMS = {
     "/login": lambda p: {"persona": p},
     "/logout": lambda p: {},
+    "/signin": lambda p: {},  # 404 here: the crawl runs without SITE_LOGIN_HASH
     "/candidates/{candidate_id}/notes": lambda p: {"body": "crawl note"},
     "/candidates/{candidate_id}/erase": lambda p: {},
     "/candidates/{candidate_id}/contact": lambda p: {},

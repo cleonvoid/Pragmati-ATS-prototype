@@ -1,6 +1,8 @@
-# Hosted demo (docker-compose.prod.yml): HTTPS in front of the app and the simulators, behind one basic-auth login.
+# Hosted demo (docker-compose.prod.yml): HTTPS in front of the app and the simulators, behind one sign-in page.
 # Certificates are automatic (Let's Encrypt) once DNS for both names points at the server and ports 80/443 are open.
-# The password is never here: BASIC_AUTH_HASH comes from .env.prod (docs/deploy/RUNBOOK.md, "Set the password").
+# The app holds the sign-in page and checks the cookie (app/web/site_login.py); Caddy only asks it. If the app is down, both
+# sites answer 502: nothing opens without the check. The old basic-auth version is Caddyfile.basic (RUNBOOK 2.4).
+# No trusted_proxies here, on purpose: Caddy then drops an X-Forwarded-For sent by the client and writes the real address.
 {
 	{$CADDY_TEST_OPTIONS}
 	# No site has a `log` directive, so Caddy writes no access log. Its default logger still records the full request
@@ -16,12 +18,16 @@
 }
 
 (login) {
-	basic_auth {
-		{$BASIC_AUTH_USER} {$BASIC_AUTH_HASH}
+	forward_auth app:8000 {
+		uri /signin/check
 	}
 }
 
 {$APP_HOST} {
+	# The sign-in form itself, and nothing under it.
+	handle /signin {
+		reverse_proxy app:8000
+	}
 	# A guest review link works without the demo password: its own token is the login (row 09). These are every path a
 	# guest uses (app/web/guest.py) plus the stylesheet; nothing else skips the login.
 	@guest path /g/* /guest /guest/* /v1/shortlists/*/approve /static/*

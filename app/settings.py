@@ -175,6 +175,23 @@ def bench_erp_events_secret() -> str:
     return os.environ["BENCH_ERP_EVENTS_SECRET"]
 
 
+def site_login_user() -> str:
+    return os.environ.get("SITE_LOGIN_USER") or "demo"
+
+
+def site_login_hash() -> str:
+    """Hosted demo only (app/web/site_login.py): the sign-in password's scrypt hash, never the password. "" = no sign-in page."""
+    return os.environ.get("SITE_LOGIN_HASH", "")
+
+
+def app_host() -> str:
+    return os.environ.get("APP_HOST") or "prats.uspark.space"
+
+
+def sims_host() -> str:
+    return os.environ.get("SIMS_HOST") or "sims.prats.uspark.space"
+
+
 def ai_scoring_live() -> bool:
     """Real model calls only when exactly "1" (ADR-2026-002); anything else is the stand-in."""
     return os.environ.get("AI_SCORING_LIVE", "0") == "1"

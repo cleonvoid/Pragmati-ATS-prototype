@@ -4,9 +4,11 @@ For: Hoang, at a terminal on the server. Every block is copy-paste. What you sho
 
 **What runs:** the full-app stack (`app`, `sims`, `worker`, `db`, one-shot `init`) plus **Caddy** on ports 80/443.
 - https://prats.uspark.space → the ATS. https://sims.prats.uspark.space → the simulators (PeopleCore, Bench ERP).
-- Both ask for one login (basic auth) before anything else, **except a guest review link**: `/g/<token>` and the pages it
+- Both ask for one login (the app's sign-in page, `/signin`; one 24-hour cookie for both names) before anything else, **except a guest review link**: `/g/<token>` and the pages it
   leads to (`/guest…`, the decision form, `/static/…`) skip the login, because the link's own token is the guest's login.
-  A wrong or expired token gets the app's own 404/410, never another page.
+  A wrong or expired token gets the app's own 404/410, never another page. The 7 open guest routes: `GET /g/{token}`,
+  `GET /guest`, `GET /guest/items/{item_id}`, `POST /guest/items/{item_id}/feedback`, `POST …/reschedule`,
+  `POST …/slots/{slot_id}/pick`, `POST /v1/shortlists/{shortlist_id}/approve`. Plus `/static/*` and the form, `/signin`.
 - Nothing else is open to the internet: the app, sims and database publish no port.
 - AI screening is **sim** (`AI_SCORING=sim`: the simulators' fake model, free, faults on cue), or **live** only when you
   turn it on with both caps and the key (section 9; the key reaches the worker only).
@@ -140,47 +142,39 @@ the DNS names). Leave `AI_SCORING_LIVE='0'` and the key line commented out: live
 `POSTGRES_PASSWORD` is fixed the first time the database starts. Changing it later in `.env.prod` alone locks
 `init` out. The other DB passwords are applied again on every start, so they can change.
 
-### 2.1 Set the basic-auth password
+### 2.1 Set the sign-in password
 
 ~~~bash
-docker run --rm -it caddy:2.11.1-alpine caddy hash-password
+cd ~/Pragmati-ATS-prototype
+docker compose -p ats-fullapp build app
+docker run --rm -it pragmati-ats:fullapp python -m app.web.site_login
 ~~~
 
-It asks for the password twice (nothing shows while you type, and it stays out of your shell history), then prints a
-hash starting with `$2a$14$`. Put it in `.env.prod` **in single quotes** (the `$` signs must stay as they are):
-
-~~~
-BASIC_AUTH_USER='demo'
-BASIC_AUTH_HASH='$2a$14$…the whole line it printed…'
-~~~
+It asks for the password twice (nothing shows while you type, at least 12 characters), then prints one line, `SITE_LOGIN_HASH='scrypt:…'`.
+Put that line in `.env.prod` (`nano .env.prod`), next to `SITE_LOGIN_USER='demo'`. Only the hash is stored.
 
 Give the plain password to the people watching the demo. Never commit it, and never put it in `.env.prod`. Guests
 with a review link don't need it.
 
-To change it later (the password never shows or lands in your shell history; `.env.prod.bak` is a copy for undoing, delete it after):
+To change it later: make a new line the same way, replace the old one, then `dc up -d app`. A new password signs everyone out.
+
+### 2.2 Clear a sign-in block
+
+Ten wrong tries from one address in 10 minutes block new sign-ins from that address (`429`) until the 10 minutes pass. People already
+signed in keep working. To clear every block at once (a few seconds of downtime, nobody is signed out):
 
 ~~~bash
-cd /opt/pragmati && cp .env.prod .env.prod.bak
-read -rs -p 'New password: ' P; echo
-H=$(docker run --rm caddy:2.11.1-alpine caddy hash-password --plaintext "$P")
-sed -i "s|^BASIC_AUTH_HASH=.*|BASIC_AUTH_HASH='${H}'|" .env.prod
-unset P H
-grep -c '^BASIC_AUTH_HASH=' .env.prod       # 1
-scripts/check_env_prod.sh | grep BASIC_AUTH   # BASIC_AUTH_HASH ok
-dc up -d --force-recreate caddy
-rm .env.prod.bak
+dc restart app
 ~~~
 
-Then check from the server: `read -rs -p 'password: ' P; echo; curl -s -o /dev/null -w '%{http_code}\n' -u "demo:$P" https://prats.uspark.space/login; unset P` gives `200`, and the same without `-u` gives `401`. A browser remembers the old login until you close it (or use a private window). Guest links don't use this password. To change the user name too, edit `BASIC_AUTH_USER` in `.env.prod` before the `up`.
-
-### 2.2 Check `.env.prod` before every start
+### 2.3 Check `.env.prod` before every start
 
 ~~~bash
 cd /opt/pragmati
 scripts/check_env_prod.sh
 ~~~
 
-It prints each secret's **name** and `ok`, `EMPTY`, `PLACEHOLDER`, `SHORT` or `NOT_A_BCRYPT_HASH`, never a value. It also lists variables
+It prints each secret's **name** and `ok`, `EMPTY`, `PLACEHOLDER`, `SHORT` or `NOT_A_SCRYPT_HASH`, never a value. It also lists variables
 that `.env.prod.example` has and `.env.prod` lacks, shows `AI_SCORING` and `DEMO_INSPECTOR` (they must be `sim` and `1`), checks live AI (sim: no key needed, a
 leftover key is a warning; live: the key `ok` and both caps in range, section 9), and checks the Caddyfile still filters the search term (`delete q`) and has no access log. It ends with
 `RESULT: ok` (exit 0) or `RESULT: fix the lines above` (exit 1). Run it after every `git pull` and before `dc up --build -d`.
@@ -195,6 +189,40 @@ echo "PANELIST_1_DB_PASSWORD='$(openssl rand -hex 24)'" >> .env.prod
 Use the missing variable's name. For the two flags: `echo "AI_SCORING='sim'" >> .env.prod` and `echo "DEMO_INSPECTOR='1'" >> .env.prod`.
 No `ALTER ROLE` and no re-init: the `init` service restates every database login's password from `.env.prod` each time it runs
 (`app/db/migrate.py` `ensure_roles`), and `dc up --build -d` runs it. The exception is `POSTGRES_PASSWORD` (section 2).
+
+### 2.4 Go back to the old login (basic auth)
+
+The old setup is kept in `Caddyfile.basic`. It needs the old `BASIC_AUTH_USER` and `BASIC_AUTH_HASH` lines, so leave them in `.env.prod`.
+
+**Only the login** (the new code keeps running, data stays, a few seconds):
+
+~~~bash
+cd ~/Pragmati-ATS-prototype
+grep -c '^BASIC_AUTH_HASH=' .env.prod                          # 1: the old hash is still there
+[ -n "$(tail -c1 .env.prod)" ] && echo >> .env.prod
+echo "CADDYFILE='Caddyfile.basic'" >> .env.prod
+dc up -d --force-recreate --no-deps caddy
+curl -sI https://prats.uspark.space/ | grep -i www-authenticate  # Basic: the old login is back
+~~~
+
+To return to the new sign-in page, remove the `CADDYFILE` line from `.env.prod`, then recreate caddy:
+
+~~~bash
+cd ~/Pragmati-ATS-prototype
+sed -i '/^CADDYFILE=/d' .env.prod
+dc up -d --force-recreate --no-deps caddy
+~~~
+
+**Everything** (the code from before the hackathon branch; no migration, so data stays):
+
+~~~bash
+cd ~/Pragmati-ATS-prototype
+sed -i '/^CADDYFILE=/d' .env.prod
+git checkout release/final       # or the commit you noted before the deploy
+dc up --build -d
+dc up -d --force-recreate caddy
+curl -sI https://prats.uspark.space/ | grep -i www-authenticate  # Basic
+~~~
 
 ---
 
@@ -219,12 +247,12 @@ You see one line for each name. Then, from your Mac:
 
 ~~~bash
 curl -s -o /dev/null -w '%{http_code}\n' https://prats.uspark.space/login
-curl -s -o /dev/null -w '%{http_code}\n' -u demo:THE_PASSWORD https://prats.uspark.space/login
+curl -s -o /dev/null -w '%{http_code}\n' https://prats.uspark.space/signin
 curl -s -o /dev/null -w '%{http_code}\n' https://prats.uspark.space/g/not-a-real-token
 ~~~
 
-You see `401`, `200`, then `404` (the guest path skips the login; the app refuses the token). In a browser: the login
-box, then the persona picker.
+You see `401`, `200` (the form), then `404` (the guest path skips the login; the app refuses the token). In a browser: the
+sign-in page, then the persona picker.
 
 ---
 
@@ -315,7 +343,7 @@ dc ps -a
 ~~~
 
 `init` runs again and applies any new migration. Data stays. Then run `scripts/demo_reset.sh` if the demo needs a fresh
-seed. Run `scripts/check_env_prod.sh` (2.2) first: it lists any variable `.env.prod.example` gained that `.env.prod` lacks.
+seed. Run `scripts/check_env_prod.sh` (2.3) first: it lists any variable `.env.prod.example` gained that `.env.prod` lacks.
 
 ---
 
@@ -352,7 +380,7 @@ git fetch origin
 git checkout release/final
 git pull --ff-only
 git log -1 --oneline        # the freeze commit
-scripts/check_env_prod.sh   # RESULT: ok, or fix what it lists (2.2)
+scripts/check_env_prod.sh   # RESULT: ok, or fix what it lists (2.3)
 dc up --build -d
 dc up -d --force-recreate caddy   # a changed Caddyfile is not seen otherwise (a bind-mounted file); certificates stay
 scripts/demo_reset.sh --with-activity
@@ -365,11 +393,11 @@ You see what sections 3 and 4 show. Then click through section 7.2.
 On https://prats.uspark.space, after `scripts/demo_reset.sh` (the first dress rehearsal, Dec 13, passed items 1 to 7 and 9, checked by Hoang; 8 has not been run yet; 10 is the cleanup). Sign in with the demo login, then:
 
 1. **Run pages with names.** Carbon Bank · Recruiter → Requisitions → "Corporate Credit Director" → its run: 5 of 5 done, a name on every row and card, one "Held for review: possible hidden contact". Silico · Pod A → Pod Demands → "Principal Java Architect" → its run: names, "possible instructions in CV", no phone or GitHub address in a quote.
-2. **Guest link, no login box.** Carbon Bank · Recruiter → Shortlists → add a candidate → Share with hiring manager → open the link in a private window: "Candidates to review" at once. A link with one letter changed: the 404 page.
+2. **Guest link, no sign-in page.** Carbon Bank · Recruiter → Shortlists → add a candidate → Share with hiring manager → open the link in a private window: "Candidates to review" at once. A link with one letter changed: the 404 page.
 3. **Spend pill.** Carbon Bank · HR exec: "Platform AI spend (all clients): today $X.XX / $D.DD · total $Y.YY / $T.TT" in the top bar; Silico · Pod A shows none.
 4. **Guardrails pause and resume.** Carbon Bank · HR exec: pause → amber "AI Scoring Paused" banner on Carbon Bank pages only; resume → gone. Leave it resumed.
 5. **Silico theme and terms.** Silico · Pod A: Pod Demands, Internal Bench (Rolling Off), Placements; Ctrl+F "Pragmati" on Pod Demands, Pool, a run page and a Silico guest link finds nothing; check the tab titles.
-6. **Sims landing page.** https://sims.prats.uspark.space/ → login box → "Pragmati simulators" with links to PeopleCore and Bench ERP (pick a persona on the app first if a `/sim/…` page answers 401).
+6. **Sims landing page.** https://sims.prats.uspark.space/ → the sign-in page if you aren't signed in yet → "Pragmati simulators" with links to PeopleCore and Bench ERP (pick a persona on the app first if a `/sim/…` page answers 401).
 7. **Memory.** On the server: `free -h` and `docker stats --no-stream`. Dec 13: about 280 MiB for all containers, 676 MiB of 1.9 GiB used, 76 MiB of swap.
 8. **Pre-flight.** Carbon Bank · HR exec → open the FDE Inspector (drawer): **No fault**, "Scorer: sim" (or "Scorer: live" when section 9 is on), "AI screening: On". Same as Silico · Delivery lead. If a fault shows, press **Clear**.
 9. **Panelists can sign in.** First, on the server, prove both database logins work (prints role names only):
@@ -520,7 +548,7 @@ The site keeps running on the simulator. Nothing else on the server holds the ke
 
 ## Good to know
 
-- **Who can do what:** anyone with the basic-auth password can pick any persona (it is the dev picker). The data is fake.
+- **Who can do what:** anyone with the sign-in password can pick any persona (it is the dev picker). The data is fake.
 - **Guests:** a review link works for anyone who has it, with no password, until it expires (24 or 72 h) or is revoked.
   It shows that one shortlist, masked (row 09).
 - **The persona cookie** is `Domain=prats.uspark.space; Secure; HttpOnly`: it reaches `sims.prats.uspark.space` and
@@ -541,10 +569,11 @@ Run on the Mac with the dev stack up (it is the last proof in `scripts/run_proof
 127.0.0.1 by `curl --resolve`). The dev stack is only stopped while the proof holds :8000 and 80/443, and started again
 unchanged. On exit (pass, fail or Ctrl-C) it removes `ats-deployproof` with `down -v`. It checks:
 - `demo_activity.sh` from the host on a dev-mode throwaway stack and inside the prod network give the same `/impact` tiles.
-- No password or a wrong one: `401` on both names (Caddy's challenge), `http://` → `308`. Ports 8000 and 8001 refused.
-- The cookie: `Domain=prats.uspark.space`, `Secure`, `HttpOnly`. The sims need the password and a persona.
+- Every route of the app and the sims, tried without signing in: only the guest paths and `/signin` open. A browser is sent to the form, anything else gets `401`. `http://` → `308`. Ports 8000 and 8001 refused.
+- Ten wrong tries block the address Caddy sees, whatever forwarded header the client sends; other addresses and people already signed in keep working; `restart app` clears the block. No password, cookie or search term in a log. The old login comes back with `CADDYFILE` (2.4).
+- The cookie: `Domain=prats.uspark.space`, `Secure`, `HttpOnly`. The sims need the sign-in and a persona.
 - A guest link: `https://prats.uspark.space/g/…`; with no password, the link, the list, an item, the stylesheet and the
-  decision form all reach the app. `/g/<random>` → `404`. `/`, `/guestbook`, `/v1/shortlists/x`, `/static/../pool` → `401`.
+  decision form all reach the app. `/g/<random>` → `404`.
 - Live AI is guarded: with the flag on and no caps, the worker exits 2 and the app's startup fails; a placeholder key or
   none: the worker exits 2; no key is ever printed. With both caps and a fake key in the env file (`OPENROUTER_URL` pointed
   at the sims, so nothing can reach the provider): the key is in the worker only, the pre-runs are `sim-v1`, and 0

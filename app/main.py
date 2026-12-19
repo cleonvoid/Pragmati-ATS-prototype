@@ -12,7 +12,7 @@ from app.adapters import scoring
 from app.adapters.inbound import erp_events, rest_api
 from app.db.migrate import status_line
 from app.web import (careers, erasure, guest, hires, impact, imports, inspector, interviews, offers, pool, requisitions, routes, screening,
-                     settings_ai, shortlists)
+                     settings_ai, shortlists, site_login)
 from app.web.access_log import add_access_log
 
 @asynccontextmanager
@@ -44,6 +44,7 @@ app.include_router(screening.router)
 app.include_router(erasure.router)
 app.include_router(settings_ai.router)
 app.include_router(inspector.router)
+app.include_router(site_login.router)
 app.mount("/static", StaticFiles(directory=Path(__file__).parent / "web" / "static"), name="static")
 
 

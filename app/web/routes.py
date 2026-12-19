@@ -148,6 +148,7 @@ templates.env.globals["tenant_theme"] = lambda persona: ui_theme(persona.tenant_
 # action except these, so a new write route is guarded unless it is added here on purpose (tests/test_delivery_lead.py).
 POD_FREE_WRITES = {
     ("POST", "/login"), ("POST", "/logout"),
+    ("POST", "/signin"),  # the hosted demo's password form: before any persona
     ("POST", "/v1/erp/events"),  # signed client-system events: no persona
     ("POST", "/v1/shortlists/{shortlist_id}/approve"),  # the guest cookie only
     ("POST", "/guest/items/{item_id}/slots/{slot_id}/pick"),  # row 11: guest cookie only

@@ -20,13 +20,13 @@ extra=$(comm -13 <(keys .env.prod.example) <(keys "$envf") | grep -vx OPENROUTER
 
 echo "--- secrets (values never printed)"
 for key in $(keys .env.prod.example); do
-  case $key in *PASSWORD|*SECRET|*_KEY|BASIC_AUTH_HASH) ;; *) continue ;; esac
+  case $key in *PASSWORD|*SECRET|*_KEY|SITE_LOGIN_HASH) ;; *) continue ;; esac
   grep -qE "^$key=" "$envf" || continue  # already listed as missing
   v=$(value "$key")
   if   [ -z "$v" ]; then s=EMPTY
   elif printf %s "$v" | grep -qiE 'change-?me|dev_only|dev-only|dummy|replace\.with|placeholder|example'; then s=PLACEHOLDER
   elif [ "${#v}" -lt 16 ]; then s=SHORT
-  elif [ "$key" = BASIC_AUTH_HASH ] && ! [[ $v == \$2[aby]\$* ]]; then s=NOT_A_BCRYPT_HASH
+  elif [ "$key" = SITE_LOGIN_HASH ] && ! [[ $v =~ ^scrypt:[0-9a-f]{32}:[0-9a-f]{128}$ ]]; then s=NOT_A_SCRYPT_HASH
   else s=ok; fi
   [ "$s" = ok ] || bad=1
   printf '%-30s %s\n' "$key" "$s"

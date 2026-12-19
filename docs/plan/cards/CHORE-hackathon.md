@@ -1,6 +1,6 @@
 # CHORE-hackathon: ready for the hackathon on Monday Dec 21 (3 cards)
 
-**Status:** doing (Card 1; plan approved by Hoang Dec 19, with changes)  <!-- todo → doing → done -->
+**Status:** doing (Card 1 done; next: Card 2, the reset script)  <!-- todo → doing → done -->
 **Plan:** none (chore, no roadmap row; asked by Hoang Dec 19) · **Serves:** n/a · **Branch:** `hackathon-base`, cut from `full-app`
 
 ## Why
@@ -81,7 +81,9 @@ is refused, 0 tokens in any container's log. A planted wrong state exits 1.
 ## Deploy and rollback (after Card 3, only on Hoang's OK)
 - **Deploy:** push `hackathon-base`. On the server: note the current commit, `git checkout hackathon-base`, build, make the hash, add the two
   `SITE_LOGIN_*` lines (keep `BASIC_AUTH_*`), `scripts/check_env_prod.sh`, `dc up --build -d`, recreate caddy, `scripts/hackathon_reset.sh`.
-- **Rollback:** `git checkout <the noted commit>`, `dc up --build -d`, recreate caddy, `scripts/demo_reset.sh`. No migration, so nothing to undo in the
+- **Clear a sign-in block:** `dc restart app` (a few seconds; nobody is signed out).
+- **Rollback, login only:** RUNBOOK 2.4 (`CADDYFILE='Caddyfile.basic'`, recreate caddy).
+- **Rollback, everything:** `git checkout <the noted commit>`, `dc up --build -d`, recreate caddy, `scripts/demo_reset.sh`. No migration, so nothing to undo in the
   database; the old login works because its lines are still in `.env.prod`.
 
 ## Pre-event checklist

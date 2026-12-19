@@ -66,6 +66,10 @@ services:
     environment:
       <<: [*secrets, *eraser, *ai]
       OPENROUTER_API_KEY: ""     # the key reaches the worker only
+      SITE_LOGIN_USER: ${SITE_LOGIN_USER:?set it in .env.prod}
+      SITE_LOGIN_HASH: ${SITE_LOGIN_HASH:?set it in .env.prod (RUNBOOK 2.1)}   # the app only: nothing else checks the password
+      APP_HOST: ${APP_HOST:-prats.uspark.space}
+      SIMS_HOST: ${SIMS_HOST:-sims.prats.uspark.space}
 
   sims:
     <<: *prod
@@ -88,13 +92,13 @@ services:
       - "443:443"
       - "443:443/udp"         # HTTP/3
     environment:
-      BASIC_AUTH_USER: ${BASIC_AUTH_USER:?set it in .env.prod}
-      BASIC_AUTH_HASH: ${BASIC_AUTH_HASH:?set it in .env.prod (caddy hash-password)}
+      BASIC_AUTH_USER: ${BASIC_AUTH_USER:-}   # read by Caddyfile.basic only, the old login
+      BASIC_AUTH_HASH: ${BASIC_AUTH_HASH:-}
       APP_HOST: ${APP_HOST:-prats.uspark.space}
       SIMS_HOST: ${SIMS_HOST:-sims.prats.uspark.space}
       CADDY_TEST_OPTIONS: ${CADDY_TEST_OPTIONS:-}   # local test only (internal TLS); empty on the server
     volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./${CADDYFILE:-Caddyfile}:/etc/caddy/Caddyfile:ro   # Caddyfile.basic = the old login (RUNBOOK 2.4)
       - caddy_data:/data      # certificates: keep them, or Let's Encrypt rate limits bite after a few rebuilds
       - caddy_config:/config
     depends_on:
