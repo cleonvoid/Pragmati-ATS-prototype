@@ -170,7 +170,7 @@ dc restart app
 ### 2.3 Check `.env.prod` before every start
 
 ~~~bash
-cd /opt/pragmati
+cd ~/Pragmati-ATS-prototype
 scripts/check_env_prod.sh
 ~~~
 
@@ -425,6 +425,42 @@ On https://prats.uspark.space, after `scripts/demo_reset.sh` (the first dress re
 10. **Clean up.** Item 9 leaves an interview behind: run `scripts/demo_reset.sh` again before a demo.
 
 Any failure: `dc logs --tail=50 app worker caddy` (section 5). A panelist page that answers 500 and a log line with `password authentication failed` means that login's password and the database disagree: run `dc up -d` (the `init` service restates every login) and try again.
+
+### 7.3 Deploy the hackathon version (`hackathon-base`, Sunday Dec 20)
+
+On the Mac: `git push -u origin hackathon-base`. Then on the server:
+
+~~~bash
+cd ~/Pragmati-ATS-prototype
+git rev-parse --short HEAD | tee ~/before-hackathon.txt      # the commit to go back to
+git fetch origin
+git checkout hackathon-base
+git pull --ff-only
+git log -1 --oneline
+docker compose -p ats-fullapp build app
+docker run --rm -it pragmati-ats:fullapp python -m app.web.site_login   # type the password twice; it prints SITE_LOGIN_HASH='…'
+nano .env.prod                                                # add the two lines below; keep the BASIC_AUTH_* lines
+~~~
+
+The two lines: `SITE_LOGIN_USER='demo'` and the `SITE_LOGIN_HASH='scrypt:…'` line just printed. In the same edit, turn live AI off and delete the
+key line (9.5). Then:
+
+~~~bash
+scripts/check_env_prod.sh                    # RESULT: ok (BASIC_AUTH_* listed as "not in the example" is fine)
+dc up --build -d
+dc up -d --force-recreate caddy              # a changed Caddyfile is not seen otherwise
+curl -s -o /dev/null -w '%{http_code}\n' https://prats.uspark.space/pool            # 401
+curl -s -o /dev/null -w '%{http_code}\n' https://sims.prats.uspark.space/            # 401
+curl -s -o /dev/null -w '%{http_code}\n' https://prats.uspark.space/signin          # 200
+curl -s -o /dev/null -w '%{http_code}\n' https://prats.uspark.space/g/not-a-token   # 404: guests still skip the sign-in
+scripts/hackathon_reset.sh                   # the guest link is the last line: copy it
+~~~
+
+Then by hand: sign in with the password manager; open the guest link on a phone using mobile data; make 10 wrong tries on the laptop and
+sign in on the phone (it must work); clear the block with `dc restart app`. Then do the two Claude Duet test
+runs, with `scripts/hackathon_reset.sh` before each. Only when **both** pass, create the tag `hackathon-safe`, from the Mac (`docs/hackathon/MONDAY.md`, rule 1).
+
+To go back: 2.4 (only the login, or everything; the commit is in `~/before-hackathon.txt`).
 
 ---
 

@@ -1,6 +1,6 @@
 # CHORE-hackathon: ready for the hackathon on Monday Dec 21 (3 cards)
 
-**Status:** doing (Cards 1 and 2 done; next: Card 3, the Codex handover)  <!-- todo → doing → done -->
+**Status:** done (Cards 1 to 3; next: Hoang deploys, RUNBOOK 7.3)  <!-- todo → doing → done -->
 **Plan:** none (chore, no roadmap row; asked by Hoang Dec 19) · **Serves:** n/a · **Branch:** `hackathon-base`, cut from `full-app`
 
 ## Why
@@ -76,15 +76,13 @@ is refused, 0 tokens in any container's log. A planted wrong state exits 1.
   3. **Board v2:** optional. Smallest pod-private way: the agent adds a pod note ("Skipped: <reason>") with the existing form;
      `pod_notes` is already pod-private in the database.
 
+**Changed at approval (Hoang, Dec 19):** the tag only after both Duet runs, made on the Mac; board v2 shows "Candidate 1" and a fixed reason,
+never a name or the note's text.
+
 **Done-check:** every path and command named in both files exists; the diff holds no feature code.
 
-## Deploy and rollback (after Card 3, only on Hoang's OK)
-- **Deploy:** push `hackathon-base`. On the server: note the current commit, `git checkout hackathon-base`, build, make the hash, add the two
-  `SITE_LOGIN_*` lines (keep `BASIC_AUTH_*`), `scripts/check_env_prod.sh`, `dc up --build -d`, recreate caddy, `scripts/hackathon_reset.sh`.
-- **Clear a sign-in block:** `dc restart app` (a few seconds; nobody is signed out).
-- **Rollback, login only:** RUNBOOK 2.4 (`CADDYFILE='Caddyfile.basic'`, recreate caddy).
-- **Rollback, everything:** `git checkout <the noted commit>`, `dc up --build -d`, recreate caddy, `scripts/demo_reset.sh`. No migration, so nothing to undo in the
-  database; the old login works because its lines are still in `.env.prod`.
+## Deploy and rollback (only on Hoang's OK)
+- **Deploy:** RUNBOOK 7.3. **Clear a sign-in block:** `dc restart app` (2.2). **Rollback:** 2.4. No migration, so nothing to undo in the database.
 
 ## Pre-event checklist
 - [ ] Live AI is off and the key is removed (RUNBOOK 9.5; check `absent`, then `sim` and `0`).
