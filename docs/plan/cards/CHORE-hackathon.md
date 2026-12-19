@@ -1,6 +1,6 @@
 # CHORE-hackathon: ready for the hackathon on Monday Dec 21 (3 cards)
 
-**Status:** doing (Card 1 done; next: Card 2, the reset script)  <!-- todo → doing → done -->
+**Status:** doing (Cards 1 and 2 done; next: Card 3, the Codex handover)  <!-- todo → doing → done -->
 **Plan:** none (chore, no roadmap row; asked by Hoang Dec 19) · **Serves:** n/a · **Branch:** `hackathon-base`, cut from `full-app`
 
 ## Why

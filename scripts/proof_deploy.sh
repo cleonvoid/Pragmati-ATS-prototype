@@ -16,6 +16,7 @@
 #      people already signed in; `restart app` clears it; nothing secret in a log; the old basic auth comes back by env.
 #   3. The persona cookie: Domain=prats.uspark.space, Secure; the sims' page needs it.
 #   4. Guests: /g/<valid token> works with no password, through to the decision form; /g/<random> -> 404.
+#      4b. hackathon_reset.sh twice in a row: one fresh link each, none in a log; a failed check prints no link.
 #   5. Nothing but Caddy listens on the host: 8000 and 8001 refused.
 #   6. Live AI is guarded (SPEC-22): refused without caps or with a placeholder key; with both caps and a fake key the
 #      key is in the worker only and the pre-runs are sim-v1; back to sim by env only. Never presses Start.
@@ -202,6 +203,32 @@ ACT=$(curl -s "${R[@]}" -b "$T/guest" "$A$REF" | grep -o 'action="/v1/shortlists
 check "guest decision reaches the app (empty form)" 422 "$(c -b "$T/guest" -X POST "$A$ACT")"
 check "/g/<random>, no password" 404 "$(c $A/g/$(openssl rand -hex 20))"
 check "/guest, no guest cookie: the app's refusal, not the sign-in's" 0 "$(blocked $A/guest)"
+
+echo "== 4b. hackathon_reset.sh, twice in a row, then with the worker stopped"
+for n in 1 2; do
+  DEMO_PROJECT="$DP" scripts/hackathon_reset.sh > "$T/hack$n.txt" 2>&1; echo "  run $n: exit $?" | tee "$T/exit$n.txt"
+  sed -n '/^== Hackathon stage/,$p' "$T/hack$n.txt" | sed -E 's#/g/.*#/g/<hidden>#; s/^/    /'
+  check "run $n: exit 0, one link, as the last line" "1 1 1" "$(grep -c 'exit 0$' "$T/exit$n.txt") $(grep -c '/g/' "$T/hack$n.txt") $(tail -1 "$T/hack$n.txt" | grep -c '^https://prats.uspark.space/g/')"
+done
+L1=$(tail -1 "$T/hack1.txt"); L2=$(tail -1 "$T/hack2.txt")
+check "the first run's link is dead, the second opens with no sign-in" "404 303" "$(c "$L1") $(c -c "$T/guest2" "$L2")"
+check "the guest sees one candidate" 1 "$(curl -s "${R[@]}" -b "$T/guest2" $A/guest | grep -o '/guest/items/[^"]*' | sort -u | wc -l | tr -d ' ')"
+check "the link lasts 24 h; one shortlist, Pod B's" "24 1 pod-b" "$("${PROD[@]}" exec -T db psql -U postgres -d pragmati -tAc "select round(extract(epoch from l.expires_at - l.created_at) / 3600), count(*) over (), s.pod_id from guest_links l join shortlists s on s.id = l.shortlist_id" | tr '|' ' ')"
+"${PROD[@]}" logs > "$T/all-logs2.txt" 2>&1
+check "neither link is in any container's log" "0 0" "$(grep -cF "${L1##*/}" "$T/all-logs2.txt") $(grep -cF "${L2##*/}" "$T/all-logs2.txt")"
+# Wrong states planted through real routes as Pod C; then only the script's own stage and checks run (no reset first).
+stage() { sed -n "/<<'PY'\$/,/^PY\$/p" scripts/hackathon_reset.sh | sed '1d;$d' | "${PROD[@]}" exec -T app python - > "$1" 2>&1; echo $?; }
+PC=$(curl -s "${R[@]}" -b "$SITE" -o /dev/null -D - -d persona=silico_pod_c $A/login | sed -n 's/^[Ss]et-[Cc]ookie: *\(pragmati_session=[^;]*\).*/\1/p')
+ref_id() { "${PROD[@]}" exec -T db psql -U postgres -d pragmati -tAc "select candidate_id from candidate_sources where external_ref = '$1'" | tr -d '\r'; }
+CSL=$(curl -s "${R[@]}" -b "$SITE; $PC" -o /dev/null -w '%{redirect_url}' -d title=planted $A/shortlists)
+check "planted: Pod C shortlists the engineer" 303 "$(c -b "$SITE; $PC" -d "candidate_id=$(ref_id ERP-ENG-111)" "$CSL/items")"
+check "the check catches it: exit 1, says why, no link" "1 1 0" "$(stage "$T/hack4.txt") $(grep -c "FAILED: Pod C doesn't see Dang Thanh Giang as available and not shortlisted" "$T/hack4.txt") $(grep -c '/g/' "$T/hack4.txt")"
+check "planted: Pod C logs contact with La Quang Vinh" 303 "$(c -b "$SITE; $PC" -d acknowledge=yes -d "ack_reason=Planted by the proof" "$A/candidates/$(ref_id demo-pack:si-06)/contact")"
+check "the check catches it: exit 1, says why, no link" "1 1 0" "$(stage "$T/hack5.txt") $(grep -c "FAILED: Pod C doesn't see La Quang Vinh" "$T/hack5.txt") $(grep -c '/g/' "$T/hack5.txt")"
+"${PROD[@]}" stop worker > /dev/null 2>&1
+DEMO_PROJECT="$DP" scripts/hackathon_reset.sh > "$T/hack3.txt" 2>&1; HEXIT=$?
+check "worker stopped: exit 1, says why, no link" "1 1 0" "$HEXIT $(grep -c 'FAILED: ERP-ENG-111 is not available' "$T/hack3.txt") $(grep -c '/g/' "$T/hack3.txt")"
+"${PROD[@]}" start worker > /dev/null 2>&1
 
 echo "== 5. Nothing else listens"
 check "localhost:8000 refused" 000 "$(curl -s -m 3 -o /dev/null -w '%{http_code}' http://localhost:8000/healthz)"

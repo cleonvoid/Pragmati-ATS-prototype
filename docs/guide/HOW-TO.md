@@ -132,7 +132,7 @@ The full-app stack on the VPS, for people watching from their own browser. Setup
 | Sims (section 4) | http://localhost:8001/sim/… | https://sims.prats.uspark.space/sim/… |
 | First thing you see | the persona picker | a sign-in page (user name `demo`, the password Hoang hands out; lasts 24 hours), then the persona picker |
 | Guest link (3.12) | http://localhost:8000/g/… | https://prats.uspark.space/g/…, **no sign-in page**: the link is the guest's login |
-| Reset before a demo | 1.5 | `scripts/demo_reset.sh` on the server (wipe + seed + the demo cases pack + one screening run per company + health check); add `--with-activity` to fill `/impact` |
+| Reset before a demo | 1.5 | `scripts/demo_reset.sh` on the server (wipe + seed + the demo cases pack + one screening run per company + health check); add `--with-activity` to fill `/impact`. For the hackathon agent (Pod C): `scripts/hackathon_reset.sh` (RUNBOOK 4.1) |
 | AI screening (3.13) | stand-in, or live with `.env.live` | **sim** (`AI_SCORING=sim` in `.env.prod`: the simulators' fake model, free; faults, 3.17), or **live** only when Hoang turns it on with both caps and the key (3.27, RUNBOOK 9) |
 | `scripts/demo_activity.sh` | from the Mac | inside the compose network, through `demo_reset.sh --with-activity` (RUNBOOK 4) |
 | Proofs, tests | yes | no (run them on the Mac; `proof_deploy.sh` checks this setup there) |

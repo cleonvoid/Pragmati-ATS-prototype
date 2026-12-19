@@ -297,6 +297,25 @@ Lighter, between two takes (only Carbon Bank's hires and the payroll lock go bac
 dc exec app python -m app.seed --reset-hires
 ~~~
 
+### 4.1 Set the stage for the hackathon agent (Silico Pod C)
+
+In a terminal, never with the output sent to a file (the link is a login):
+
+~~~bash
+cd ~/Pragmati-ATS-prototype
+scripts/hackathon_reset.sh
+~~~
+
+It runs `demo_reset.sh` (everything from the last run is gone, guest links too), rolls off `ERP-ENG-111` in the Bench ERP simulator, makes
+Pod B's "Backup shortlist" with that engineer, then checks Pod C's search (Go, senior). You see `Pod C sees: La Quang Vinh submitted in
+another pod; Dang Thanh Giang available, not shortlisted`, then the 24-hour guest link as the last line. **Copy it: it is shown once and
+stored nowhere.** Run the script again for a new one; the old link stops working. If a check fails you see `hackathon_reset: FAILED: …`,
+exit code 1 and no link: fix what it names (often `dc ps`: is the worker up?) and run it again.
+
+**Pre-event checklist**
+- [ ] Live AI is off and the key is removed (9.5): the checks there show `absent`, then `sim` and `0`.
+- [ ] `scripts/hackathon_reset.sh` ended with a link, less than 24 hours before the demo.
+
 ---
 
 ## 5. Logs
