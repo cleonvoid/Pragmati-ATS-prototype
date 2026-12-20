@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bench Scout · {{'Operator' if operator else 'Dot desk'}}</title><link rel="stylesheet" href="/assets/desk.css"></head>
+<body><main>
+{% macro act(action, r=none) -%}
+<form method="post" action="/scout/action/{{action}}{% if r %}?key={{r.key}}{% endif %}">
+<input type="hidden" name="run" value="{{s.run}}">
+{% if operator %}<input type="hidden" name="operator" value="1">{% endif %}
+{% if r %}<input type="hidden" name="revision" value="{{r.revision}}">
+{% if r.proposal %}<input type="hidden" name="digest" value="{{r.proposal.digest}}">{% endif %}{% endif %}
+{{caller()}}</form>
+{%- endmacro %}
+{% macro requirements(r) %}
+<div class="formrow"><label>Minimum level <select name="level">{% for level in levels %}
+<option {{'selected' if level==r.get('level','Senior')}}>{{level}}</option>{% endfor %}</select></label>
+<label>Start by <input required type="date" name="start" value="{{r.get('start',s.start)}}"></label>
+<label>Active through (ICT) <input type="date" name="expires" value="{{r.expires or ''}}"></label></div>
+{% for field in ['required','preferred'] %}<fieldset><legend>{{field|capitalize}}</legend>
+{% for skill in skills %}<label><input type="checkbox" name="{{field}}" value="{{skill}}" {{'checked' if skill in r.get(field,[])}}>{{skill}}</label>{% endfor %}</fieldset>{% endfor %}
+<label><input type="checkbox" name="flexible" value="yes" {{'checked' if r.flexible}}>Flexible date, still confirm any change</label>
+<label><input type="checkbox" name="clarify" value="yes" {{'checked' if r.clarify}}>Await clarification</label>
+{% endmacro %}
+<nav><strong>Bench Scout</strong><a href="/scout" target="_blank">Audience board</a><a href="/scout/desk">Dot desk</a>
+{% if operator %}<a href="/scout/operator">Operator</a>{% endif %}<a href="">Refresh status</a></nav>
+<h1>{{'Demo operator' if operator else 'Dot recruiter desk'}}</h1>
+<p id="sync" role="status">{{'Monitoring active' if monitor else 'Monitor reconnecting'}} · Synthetic data only · No automatic email</p>
+{% if operator %}
+<section><h2>Run the scenario</h2><p><span id="sim">Checking ERP simulator…</span> · {{'Custom HTTPS guest origin' if remote else 'Local guest review only'}}. Reset retires current review links.</p>
+{% for action,label in [('reset','Reset both requests'),('empty','Start empty'),('add?key=lotus','Add Lotus'),('add?key=mekong','Add Mekong'),('release','Release D via ERP'),('recheck','Recalculate')] %}
+{% if not action.startswith('add?') or action.split('=')[-1] not in s.requests|map(attribute='key')|list %}
+{% call act(action) %}<button data-action="{{action}}" class="{{'primary' if action=='release'}}">{{label}}</button>{% endcall %}
+{% endif %}{% endfor %}
+{% for r in s.requests if r.status in ['Closed','Expired'] %}
+<p class="notice">{{r.client}} has ended. Reset both requests to reuse this slot. Reset also retires other reviews.</p>
+{% endfor %}
+<details><summary>Recovery and constraint changes</summary>
+{% for action,label in [('local','Simulate D locally without ERP'),('unavailable','Make D unavailable'),('withdraw','Withdraw A’s submission')] %}
+{% call act(action) %}<button>{{label}}</button>{% endcall %}{% endfor %}
+{% if s.get('absent',{}).get('B') %}
+{% call act('unverified') %}<button>Return B’s banking evidence to unverified</button>{% endcall %}
+{% else %}
+{% call act('gap') %}<button>Simulate B confirming no banking experience</button>{% endcall %}
+{% endif %}</details></section>
+{% endif %}
+<section data-version="{{s.version}}"><h2>First come {{d.plan.baseline|length}} / {{d.metrics.active}} &nbsp; → &nbsp; Optimized {{d.metrics.coverage}} / {{d.metrics.active}}</h2>
+{% for plan in ['baseline','optimized'] %}<p><strong>{{plan|capitalize}}</strong>
+{% for r in d.requests %} &nbsp; {{r.client}} → {{'Engineer '+d.plan[plan][r.key] if r.key in d.plan[plan] else 'Open'}}{% endfor %}</p>{% endfor %}
+{% if d.plan.contested %}<p>Shared eligibility for Engineer {{d.plan.contested|join(', ')}}. Each engineer has one slot. Mandatory constraints come first, then total coverage, then preferences.</p>{% endif %}
+<h3>Pending opportunities</h3>
+{% for q in s.queue %}<div>{{clients[q.key]}} · Engineer {{q.alias}}
+{% call act('ack',q) %}<input type="hidden" name="seq" value="{{q.seq}}"><button>Mark reviewed</button>{% endcall %}</div>
+{% else %}<p>No unread matches.</p>{% endfor %}</section>
+{% for key,client in clients.items() if key not in s.requests|map(attribute='key')|list %}
+<section><details><summary>Record {{client}} request</summary>{% call act('create?key='+key) %}
+<label>Conversation reference <input required name="thread" maxlength="120"></label>
+<label>Original synthetic message <textarea name="original" required maxlength="1200"></textarea></label>
+{{requirements({})}}<button>Create request</button>{% endcall %}</details></section>{% endfor %}
+{% for r in s.requests %}
+{% set k=r.key %}{% set p=r.proposal %}{% set alias=d.plan.optimized.get(k) %}
+<section data-request="{{k}}"><span class="status">{{r.status}}</span><h2>{{r.client}}</h2>
+<p>{{r.level}} · {{r.required|join(' + ')}} · {{r.start}}{% if r.flexible %} · Flexible, confirm a new date first{% endif %}{% if r.preferred %} · Prefers {{r.preferred|join(', ')}}{% endif %}</p>
+{% if r.status in ['Closed','Expired'] %}<p>Request ended. The operator can reset the rehearsal to reuse this slot.</p>{% endif %}
+{% if r.privacy %}<p class="notice">Suggested reply — {{privacy}}</p>{% endif %}
+{% if k in d.plan.matrix %}
+<table><thead><tr><th>Engineer</th><th>Verified requirements</th><th>Eligibility / concessions</th></tr></thead>
+<tbody>{% for m in d.plan.matrix[k] %}<tr><td>{{m.alias}} {{'✓' if m.alias==alias}}<br>{{m.available or 'No date'}}</td>
+<td>{{m.satisfied|join(', ') or 'None'}}{% if m.preferred %}<br>Preferred · {{m.preferred|join(', ')}}{% endif %}</td>
+<td>{% if m.missing %}Confirmed missing · {{m.missing|join(', ')}}<br>{% endif %}{{(m.blockers+m.concessions)|join(' · ') or 'Eligible'}}</td></tr>{% endfor %}</tbody></table>
+{% endif %}
+{% if r.status == 'Needs review' and p and p.status == 'accepted' %}
+<h3>Accepted hold · Engineer {{p.alias}}</h3>
+<p class="notice">The client accepted this profile, but the engineer no longer meets the requirements. The reservation stays in place until eligibility returns or a recruiter releases it.</p>
+{% call act('reopen',r) %}
+<label><input required type="checkbox" name="confirmed" value="yes">I have confirmed that this reservation can be released.</label>
+<button data-action="reopen">Release hold and reopen request</button>{% endcall %}
+{% elif r.status not in ['Accepted','Closed','Expired'] %}
+{% if operator %}<h3>Simulated client feedback</h3>
+{% for a,label in [('challenge','Production Kubernetes + phone'),('relax','Allow one week later'),('optional','Banking optional')] %}
+{% call act(a,r) %}<button>{{label}}</button>{% endcall %}{% endfor %}{% endif %}
+{% if alias and (not p or p.status in ['draft','approved']) %}
+<h3>Engineer {{alias}} · Anonymous proposal</h3>
+{% call act('draft',r) %}<input type="hidden" name="alias" value="{{alias}}">
+<label>Reviewer <input type="email" required name="recipient" value="{{p.recipient if p else k+'@example.invalid'}}"></label>
+<label>Introduction <select name="tone"><option value="offer">Initial offer</option><option value="follow">Follow-up</option><option value="reply" {{'selected' if r.history}}>After clarification</option></select></label>
+<button class="primary">{{'Revise draft' if p else 'Prepare proposal'}}</button>{% endcall %}{% endif %}
+{% if p %}<div class="letter"><strong>To {{p.recipient}}</strong> · {{p.status}}<p>{{p.body}}</p></div>
+{% if p.status=='draft' %}{% call act('approve',r) %}
+<label><input required type="checkbox" name="consent" value="yes">The recruiter explicitly approved this exact recipient, message and profile.</label>
+<button class="primary">Record approval</button>{% endcall %}
+{% elif p.status=='approved' %}{% call act('issue',r) %}<button class="primary">Issue private review once</button>{% endcall %}
+{% elif p.status=='released' %}<p>Review issued. {{'Opened by guest.' if p.opened else 'No guest opening recorded.'}} No email sent by this app.</p>
+<details><summary>Record confirmed delivery</summary>{% call act('sent',r) %}
+<label><input type="checkbox" required name="confirmed" value="yes">I verified that the approved message was sent externally.</label><button>Record send</button>{% endcall %}</details>{% endif %}
+<div>{% call act('cancel',r) %}<button>Withdraw proposal</button>{% endcall %}
+{% if p.status in ['released','sent'] %}{% call act('reject',r) %}<select name="reason" aria-label="Rejection reason">{% for x in ['skills_gap','availability','experience_level','other'] %}<option value="{{x}}">{{x|replace('_',' ')}}</option>{% endfor %}</select><button>Record rejection</button>{% endcall %}{% endif %}</div>
+{% endif %}
+<details><summary>Update confirmed requirements</summary>
+{% call act('update',r) %}<label>Client reply (untrusted synthetic text)<textarea name="reply" maxlength="1200" required></textarea></label>
+{{requirements(r)}}<button>Save and reevaluate</button>{% endcall %}
+{% call act('expire',r) %}<button>Expire request</button>{% endcall %}{% call act('close',r) %}<button>Close request</button>{% endcall %}</details>
+{% endif %}
+<details><summary>Conversation and proposal history</summary>
+<p>Untrusted correspondence · {{r.thread}} · Revision {{r.revision}}</p><blockquote>{{r.original}}</blockquote>
+{% for h in r.history %}<p>Previously {{h.before.start}} · {{h.before.required|join(', ')}}</p><blockquote>{{h.reply}}</blockquote>{% endfor %}
+{% for old in r.proposals %}<p>Engineer {{old.alias}} · Revision {{old.revision}} · {{old.status}}{% if old.released_hold_at %} · Hold released by recruiter{% endif %} {{r.rejected.get(old.alias,'')}}</p>{% endfor %}
+</details></section>{% endfor %}
+<section><h2>Activity · ICT</h2>{% for e in s.events|reverse %}<p>{{e.at[11:19]}} · {{e.source}} · {{clients.get(e.key,'Bench')}} · {{e.text}}</p>{% endfor %}</section>
+</main><script src="/assets/desk.js"></script></body></html>

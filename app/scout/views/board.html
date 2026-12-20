@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer"><meta name="theme-color" content="#091321">
+  <title>Bench Scout · Live allocation</title>
+  <link rel="stylesheet" href="/assets/board.css">
+  <script src="/assets/board.js" defer></script>
+</head>
+<body>
+<main>
+  <header>
+    <svg class="brand" viewBox="0 0 52 52" fill="none" aria-hidden="true">
+      <circle cx="26" cy="26" r="22" stroke="currentColor" stroke-width="3" stroke-dasharray="124 15" transform="rotate(-28 26 26)"/>
+      <circle cx="26" cy="26" r="13.5" stroke="currentColor" stroke-width="3" stroke-dasharray="68 18" transform="rotate(-20 26 26)" opacity=".76"/>
+      <path d="M26 26 45 7" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+      <circle cx="26" cy="26" r="5" fill="currentColor"/><circle cx="14" cy="34" r="3.7" fill="#8bbdff"/>
+    </svg>
+    <div class="wordmark"><h1>Bench Scout</h1><span>Autonomous Staffing Agent</span></div>
+    <div class="network"><span id="health" role="status">Connecting</span><time id="sync">Waiting for ATS</time></div>
+    <button id="fullscreen" aria-label="Enter fullscreen" title="Enter fullscreen"></button>
+  </header>
+  <div id="metrics" aria-label="Live business metrics"></div>
+  <div class="layout">
+    <div class="left">
+      <section class="map">
+        <div class="heading"><h2>Allocation map</h2>
+          <div id="comparison" role="group" aria-label="Compare allocation strategies"></div>
+        </div>
+        <div class="canvas"><div class="labels"><span>Client requests</span><span>Engineer matches</span></div>
+          <div id="routes"></div>
+        </div>
+        <div id="reserves"></div>
+      </section>
+      <section class="brief" id="brief" aria-live="polite"></section>
+    </div>
+    <section class="rail">
+      <div class="heading"><h2>Live activity</h2><button id="history">View all</button></div>
+      <div id="activity"></div>
+    </section>
+  </div>
+</main>
+<dialog><form method="dialog"><button aria-label="Close">×</button></form><div id="detail"></div></dialog>
+</body></html>

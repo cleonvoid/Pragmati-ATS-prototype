@@ -1,0 +1,34 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Private handoff</title>
+<meta name="referrer" content="no-referrer"><link rel="stylesheet" href="/assets/desk.css"></head>
+<body><main><h1>Private handoff · {{client}}</h1>
+<p>Keep this page off the projector. Only the approved reviewer may open the profile. No email has been sent.</p>
+{% if remote %}
+<p>For {{proposal.recipient}} only. The link lasts 24 hours. Confirm the guest gateway is ready before copying.</p>
+<pre id="message" hidden>{{proposal.body|replace('[Private review link]',link)}}</pre>
+{% else %}
+<p>This 24-hour review works on this Mac only. Copy the link into a private window for the volunteer. Never email a loopback link.</p>
+<span id="local-link" hidden>{{link}}</span>
+{% endif %}
+<button id="copy" type="button" class="primary">{{'Copy approved message and link' if remote else 'Copy private review link'}}</button>
+<p role="status" id="result"></p>
+<textarea id="manual" readonly hidden aria-label="Private handoff for manual copy"></textarea>
+<script>
+document.getElementById('copy').onclick = async function () {
+  const local = document.getElementById('local-link')
+  const text = local ? new URL(local.textContent, location.origin).href : document.getElementById('message').textContent
+  const result = document.getElementById('result')
+  const manual = document.getElementById('manual')
+  try {
+    await navigator.clipboard.writeText(text)
+    manual.hidden = true
+    result.textContent = local ? 'Copied. Paste into a private window on this Mac.' : 'Copied. Verify the recipient.'
+  } catch {
+    result.textContent = 'Clipboard access is off. Use Command+C to copy the selected text privately.'
+    manual.value = text
+    manual.hidden = false
+    manual.select()
+  }
+}
+</script>
+<p><a href="/scout/desk">Return to recruiter desk</a></p>
+<p>To replace a lost review, withdraw the proposal, prepare it again and ask for fresh approval.</p></main></body></html>
