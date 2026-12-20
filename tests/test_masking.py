@@ -62,7 +62,7 @@ PINNED = {  # SHA-256 of the existing fixture files, Dec 7 (Q1: never modified)
     "topdev_export.csv": "4b75b53794eb30fb9dabdae09ccd87462f18295aba26b2a6ea16ebc95c2df1b8",
     "linkedin_export.csv": "9dbef5f4a65b99cb1e778d4b974f7b1d0f912716088461d568a9dae9378b13d7",
     "seed/carbon_bank.json": "c01a342efea0628692a8f57ae0e9534079d3eb200dbc1a134217d9eb1d8ae5ad",
-    "seed/silico.json": "dc6c7148866864169b1a693818e96c21dde76e9f93bee778a28e0b2797ec3301",
+    "seed/silico.json": "383ad80fd49938f0b4ef0d32a8ae4a6e76bff2bee67326d8d2fd7d312febbe59",
 }
 
 

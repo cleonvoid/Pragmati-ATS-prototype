@@ -1,6 +1,6 @@
-# CHORE-hackathon: ready for the hackathon on Monday Dec 21 (4 cards)
+# CHORE-hackathon: ready for the hackathon on Monday Dec 21 (5 cards)
 
-**Status:** done (Cards 1 to 4; next: Hoang deploys, RUNBOOK 7.3)  <!-- todo → doing → done -->
+**Status:** done (Cards 1 to 5; 1 to 4 deployed; next: Hoang deploys Card 5, RUNBOOK 7.3)  <!-- todo → doing → done -->
 **Plan:** none (chore, no roadmap row; asked by Hoang Dec 19) · **Serves:** n/a · **Branch:** `hackathon-base`, cut from `full-app`
 
 ## Why
@@ -91,6 +91,17 @@ never a name or the note's text.
 
 **Done-check:** `proof_deploy.sh` 4b catches a planted wrong state; 4c walks the story as Pod C: shortlist Giang, the guest rejects (skills gap,
 with a comment), Pod C sees both, shortlist the second engineer, the guest approves on a new link. `proof_20.sh` and `tests/test_demo_pack.py`.
+
+## Card 5: the first choice's CV fits a senior (opus: data only)
+
+**Do**
+- `ERP-ENG-111` (Đặng Thanh Giang) is senior, but the random CV said 2 years and a Finance degree (an agent noticed in testing). A hand-written
+  CV in both languages: 6 years of Go, gRPC and AWS, Computer Science 2016–2020, jobs 2020–2023 and 2023–now, no Kubernetes. Name, contacts,
+  skills and ERP id stay.
+- `scripts/make_fixtures.py` sets it after every random draw, so no other fixture moves. `tests/test_masking.py` pins the new hash of
+  `silico.json`; SPEC-08 Q1 notes the exception.
+
+**Done-check:** regenerating changes only this CV; it masks clean; `proof_deploy.sh` 4c checks what the guest reads.
 
 ## Deploy and rollback (only on Hoang's OK)
 - **Deploy:** RUNBOOK 7.3. **Clear a sign-in block:** `dc restart app` (2.2). **Rollback:** 2.4. No migration, so nothing to undo in the database.

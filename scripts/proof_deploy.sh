@@ -250,6 +250,7 @@ decide() {  # decide <jar> <decision> <reason> <comment>: the guest opens GL, re
 }
 share ERP-ENG-111 "First choice"; L3=$GL
 check "the guest rejects: skills gap, with a comment" 303 "$(decide guest3 reject skills_gap 'We need Kubernetes in production.')"
+check "the guest read a masked CV that fits a senior: 6 years, Computer Science, no Kubernetes, no name" "1 1 1 0" "$(grep -c 'data-mask="masked"' "$T/guest3.page") $(grep -c 'Years of experience: 6' "$T/guest3.page") $(grep -c 'Computer Science' "$T/guest3.page") $(grep -ciE 'Kubernetes|Đặng Thanh Giang|0900000170|thanh\.giang' "$T/guest3.page")"
 podc "$SL" > "$T/first.page"
 check "Pod C sees the reason and the comment" "1 1" "$(grep -c 'reject (skills gap)' "$T/first.page") $(grep -cF '<blockquote>We need Kubernetes in production.</blockquote>' "$T/first.page")"
 share demo-pack:si-07 "Second choice"

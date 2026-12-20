@@ -301,6 +301,42 @@ def build_carbon_bank(board_people):
 
 # --- Silico seed -----------------------------------------------------------------------------
 
+# The demo's first choice (ERP-ENG-111), written by hand: the random CV said 2 years and a Finance degree for a senior.
+SENIOR_GO_CV = """\
+--- Trang 1 / Page 1 ---
+Họ tên / Name: {name}
+Vị trí mong muốn / Target role: Kỹ sư Backend Go cao cấp / Senior Go Backend Engineer
+Số năm kinh nghiệm / Years of experience: 6
+Kỹ năng / Skills: Go, gRPC, AWS
+Tóm tắt: Sáu năm phát triển backend bằng Go, chuyên thiết kế dịch vụ gRPC và vận hành trên AWS.
+Summary: Six years of backend development in Go, focused on designing gRPC services and running them on AWS. (Test data.)
+
+--- Trang 2 / Page 2 ---
+Kinh nghiệm làm việc / Work Experience
+Công ty TNHH Thử Nghiệm Số 2 / Test Co. No. 2 (2023–nay / present)
+Kỹ sư Backend Go cao cấp / Senior Go Backend Engineer
+- Thiết kế 12 dịch vụ Go giao tiếp qua gRPC cho hệ thống đơn hàng, xử lý 8.000 yêu cầu mỗi giây.
+- Designed 12 Go services communicating over gRPC for an order system, handling 8,000 requests a second.
+- Giảm độ trễ p99 của dịch vụ thanh toán từ 450 xuống 120 mili giây.
+- Cut the p99 latency of the payment service from 450 to 120 milliseconds.
+- Hướng dẫn ba kỹ sư và chủ trì review thiết kế hằng tuần.
+- Mentored three engineers and led the weekly design review.
+
+--- Trang 3 / Page 3 ---
+Kinh nghiệm làm việc (tiếp) / Work Experience (continued)
+Công ty TNHH Thử Nghiệm Số 14 / Test Co. No. 14 (2020–2023)
+Kỹ sư Backend / Backend Engineer
+- Phát triển API bằng Go cho ứng dụng giao hàng, triển khai trên AWS (ECS, RDS, SQS).
+- Built Go APIs for a delivery app, deployed on AWS (ECS, RDS, SQS).
+- Chuyển bốn API nội bộ từ REST sang gRPC, giảm 30% thời gian phản hồi.
+- Moved four internal APIs from REST to gRPC, cutting response time by 30%.
+
+--- Trang 4 / Page 4 ---
+Học vấn / Education
+Đại học Thử Nghiệm Quốc gia / National Test University, 2016–2020
+Chuyên ngành / Major: Khoa học Máy tính / Computer Science
+Chứng chỉ / Certificates: AWS SAA (test)"""
+
 def build_silico():
     engineers = []
     for n in range(40):
@@ -329,6 +365,7 @@ def build_silico():
     # 5 still assigned, rolling off soon. Exactly one Senior Go engineer: the clinic task 3 answer.
     assigned = [e for e in engineers if e["availability"] == "assigned"]
     senior_go = [e for e in assigned if "Go" in e["skills"] and e["seniority"] == "senior"]
+    senior_go[0]["cv"] = SENIOR_GO_CV.format(name=senior_go[0]["name"])  # after every random draw, so no other fixture moves
     others = [e for e in assigned if not ("Go" in e["skills"] and e["seniority"] == "senior")]
     rolling = [senior_go[0]] + others[-4:]
     for i, e in enumerate(rolling):

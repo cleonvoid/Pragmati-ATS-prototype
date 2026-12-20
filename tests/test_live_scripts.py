@@ -123,7 +123,7 @@ def test_calibrate_live_runs_both_passes_and_prints_every_section(openrouter, mo
     for section in ("Ledger before", "What pass 1 sends: 56 calls", "Ledger after", "Cost per evaluation: ",
                     "over n=56 misses", "Pass-2 cache hit rate: 100% of n=56", "Latency of live calls", ", n=56",
                     "malformed_output: attempt level 0 of 56", "result level 0 results", "Citations (pass 1, n=56 evaluations)",
-                    "on a flagged line", "Bands by years of experience", "<= 2 years         n=12 ", "3-7 years          n=15 ",
+                    "on a flagged line", "Bands by years of experience", "<= 2 years         n=11 ", "3-7 years          n=16 ",
                     ">= 8 years         n=23 ", "<= 4096 chars      n=40 ", "> 4096 chars       n=10 ",
                     "Long CVs (pass 1, n=10)", "long_senior_01   chunks 1", "long senior        n=5 ",
                     "Accepted citations starting after character 4096:",

@@ -5,7 +5,7 @@
 **Migrations:** none (masking runs on every read; nothing is stored), so `MIGRATIONS_MAX` is not used.
 
 ## Decided by Hoang (Dec 7)
-- **Q1** `fixtures/cv_pii/` is new (18 cases); the 121 existing fixture CVs are not modified (a test pins their hashes).
+- **Q1** `fixtures/cv_pii/` is new (18 cases); the 121 existing fixture CVs are not modified (a test pins their hashes). One exception, Dec 20 (CHORE-hackathon card 5): the CV of `ERP-ENG-111`, whose 2 years and Finance degree contradicted "senior"; it still masks clean.
 - **Q3, as changed by A2 (Dec 7):** a lone given or middle name is masked as a whole word, with and without diacritics,
   **only when it is Title-case or ALL CAPS** (this overrides the earlier "case-insensitive"). A full name sequence matches
   in any case. A lone family name is never masked. Over-masking accepted.
