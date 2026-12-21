@@ -1,0 +1,28 @@
+<dialog class="decision" id="feedback" aria-label="Review client feedback">
+  <button data-dismiss aria-label="Dismiss">×</button>
+  <h2>Client feedback</h2>
+  <p id="reference"></p>
+  <div id="editor">
+    <p>Enter only the client's requested changes. Leave uncertain fields unchanged and flag them below.</p>
+    <div class="fields">
+      <label>Source <select id="message"><option>Client reply</option><option>Follow-up</option><option>Clarification</option></select></label>
+      <label>Start by (ICT) <input id="newDate" type="date"></label>
+    </div>
+    <div id="edits" class="fields">
+      {% for skill in skills %}<label>{{skill}}<select data-skill="{{skill}}">
+        <option value="">Keep</option><option value="required">Required</option><option value="preferred">Preferred</option><option value="remove">Remove</option>
+      </select></label>{% endfor %}
+    </div>
+    {% for id,heading,values in [('protected','Protected requests · always blocked',['Phone','Identity','Personal contact','Private review','Other client']),('ambiguous','Needs clarification',['Start date','Skill priority','Seniority','Other'])] %}
+    <fieldset id="{{id}}"><legend>{{heading}}</legend>
+      {% for v in values %}<label><input type="checkbox" value="{{v}}">{{v}}</label>{% endfor %}
+    </fieldset>{% endfor %}
+    <button class="ask" id="review">Preview changes</button>
+  </div>
+  <div id="reviewed" hidden>
+    <div id="diff" aria-live="polite"></div>
+    <div class="actions"><button class="ask" id="confirm">Confirm changes</button>
+      <button id="edit">Edit proposal</button><button data-dismiss>Dismiss</button></div>
+  </div>
+  <p class="error" role="alert"></p>
+</dialog>

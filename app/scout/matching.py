@@ -96,3 +96,57 @@ def allocate(requests, pool):
     contested = [a for a in sorted({a for row in choices.values() for a in row})
                  if sum(a in row for row in choices.values()) > 1]
     return dict(matrix=matrix, baseline=baseline, optimized=optimized, contested=contested, holds=holds)
+
+
+def coverage(assignments, total):
+    return dict(matched=len(assignments), total=total,
+                percent=round(100 * len(assignments) / total, 1) if total else None)
+
+
+def changes(keys, before, after):
+    return [dict(key=k, before=before.get(k), after=after.get(k))
+            for k in keys if before.get(k) != after.get(k)]
+
+
+def impact(requests, plan):
+    """Explain a swap only if the replacement misses exactly one gate on the new request."""
+    clients = {r["key"]: r["client"] for r in requests}
+    first, best = plan["baseline"], plan["optimized"]
+    before, after = (coverage(a, len(clients)) for a in (first, best))
+    rows = {(k, m["alias"]): m for k, matches in plan["matrix"].items() for m in matches}
+
+    def preferences(a):
+        return sum(rows[item]["score"] for item in a.items())
+
+    gain = len(best) - len(first)
+    preference_gain = preferences(best) - preferences(first)
+    added = [k for k in best if k not in first]
+    result = dict(before=before, after=after, gain=gain, additional=added,
+                  remaining=[k for k in clients if k not in best],
+                  percentage_points=round(100 * gain / len(clients), 1) if clients else None,
+                  changed=changes(clients, first, best), preference_gain=preference_gain, decisive=[],
+                  explanation="Both plans match the same number of requests." if clients else "")
+    if not gain:
+        if preference_gain:
+            result["explanation"] = f"Same coverage with {preference_gain} more verified preference matches."
+        return result
+    result["explanation"] = "Reassigning shared capacity covers more requests while meeting every mandatory constraint."
+    for key in added:
+        alias = best[key]
+        donor = next((k for k in first if first[k] == alias and k in best), None)
+        if not donor:
+            continue
+        replacement = best[donor]
+        reverse = rows[key, replacement]
+        gap = reverse["missing"] + reverse["unverified"]
+        if reverse["blockers"] or reverse["late"] or len(gap) != 1:
+            continue
+        skill = gap[0]
+        preferred = skill in rows[donor, alias]["preferred"]
+        result["decisive"].append(dict(skill=skill, required_by=key, released_by=donor,
+                                       preferred=preferred, alias=alias, replacement=replacement))
+        relation = "prefers" if preferred else "doesn’t require"
+        result["explanation"] = (f"{clients[donor]} {relation} {skill} and can take Engineer {replacement}. "
+                                 f"{clients[key]} needs it. Engineer {alias} qualifies.")
+        break
+    return result

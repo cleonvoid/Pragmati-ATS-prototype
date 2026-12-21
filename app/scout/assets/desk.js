@@ -5,15 +5,16 @@ async function checkDesk() {
     const response = await fetch('/scout/state', {signal: AbortSignal.timeout(3000)})
     if (!response.ok) throw Error()
     const state = await response.json()
+    Scout.sync(state)
     const changed = state.version !== version
-    const editing = document.querySelector('details[open], input:focus, textarea:focus, select:focus, input[type=checkbox]:checked:not([checked])')
+    const editing = document.querySelector('dialog[open], details[open], input:focus, textarea:focus, select:focus, input[type=checkbox]:checked:not([checked])')
     if (changed && !editing && !document.body.dataset.dirty) return location.reload()
     sync.textContent = (changed ? 'New activity — refresh status' : state.monitor ? 'Monitoring active' : 'Monitor reconnecting') +
       ' · Synthetic data only · No automatic email'
   } catch { sync.textContent = 'Disconnected — check the local service or sign in again' }
   setTimeout(checkDesk, 1200)
 }
-document.addEventListener('input', () => document.body.dataset.dirty = '1')
+document.addEventListener('input', e => {if(!e.target.closest('dialog, #source')) document.body.dataset.dirty = '1'})
 checkDesk()
 
 const simulator = document.querySelector('#sim')

@@ -151,3 +151,20 @@ dialog h2{margin-bottom:1rem}dialog p{margin:.35rem 0}
 }
 @media(max-width:420px){#metrics span{font-size:.7rem}.client .foot time{display:none}.client .foot svg{margin-left:auto}}
 @media(max-width:365px){#fullscreen{display:none}.name b{white-space:normal}.name em{font-size:.69rem}}
+#impact:not([hidden]){display:flex;align-items:center;gap:1.25em;color:var(--green);margin-bottom:.66rem;flex-wrap:wrap}
+#impact:not([hidden])+.labels{display:none}
+#impact b{font:700 1.23rem/1.2 Jakarta,sans-serif}
+#impact strong{font-weight:500;color:var(--ink)}
+#impact span{margin-left:auto}
+.chips span.scarce{color:#091321;background:var(--green)}
+.gained.exact .client{border-color:var(--green)}
+.gained.unfilled .client{border-color:var(--amber)}
+@media(prefers-reduced-motion:no-preference){
+  .changed .connector:before{transform-origin:left;animation:route .55s ease-out}
+  .changed .tile:last-child{animation:reassign .48s ease-out}
+  .lift{animation:lift 1.2s ease-out}
+}
+@keyframes route{from{transform:scaleX(.05)}}
+@keyframes reassign{from{opacity:.55;transform:translateX(-.65rem)}}
+@keyframes lift{from{background:#174441}}
+@media(max-width:690px){#impact:not([hidden]){gap:.4em;font-size:.9rem}#impact span{display:none}}

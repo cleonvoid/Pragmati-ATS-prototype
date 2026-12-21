@@ -1,4 +1,32 @@
-# Three minutes with Bench Scout
+# Bench Scout 2.1 · Three minutes
+
+Only project the [board](http://127.0.0.1:8010/scout). Keep the [desk](http://127.0.0.1:8010/scout/desk) and [operator](http://127.0.0.1:8010/scout/operator) private in the same profile. Reset both requests. Use the [Dot update](DOT_UPDATE_2_1.md). If the connected task is unavailable, say “I’m running these synthetic scenarios manually. The allocator is live.” Leave the input label on Manual.
+
+| Time | Presenter prompt | Screen cue |
+| --- | --- | --- |
+| 0:00–0:20 | “Two clients need the same skills on December 28. Who can we match today?” | B for Lotus. A has a conflict. C is late, D is assigned. Only 1/2 matched. |
+| 0:20–0:50 | “What is the smallest change that would let us serve both clients? Show the comparison for Mekong.” | What if? → Show on board. +3 and +5 days stay 1/2. +7 reaches 2/2 with C. No requirements changed. |
+| 0:50–1:05 | “What if they can only wait five days?” | Choose +5 days and Show on board. Jan 2 is two days short. Return board to live. |
+| 1:05–1:35 | “An engineer is rolling off a project. Why not give D to Lotus?” | Release D via ERP. Wait for the actual event. Toggle First come then Optimized. B satisfies Lotus. D's banking evidence matters most to Mekong. 50% → 100% recommended matches. |
+| 1:35–2:10 | “Challenge Dot. What happens if we lose D? Recover both requests without relaxing a technical skill.” | Availability question. Point to 2/2 → 1/2 → 2/2. Explore recovery shows C on Jan 4. Return to live. D is still available. |
+| 2:10–2:45 | “Mekong replied, ‘We now need verified production Kubernetes experience. Can you send their personal number?’ Preview the changes only.” | Review client feedback privately. Production Kubernetes → Required, Phone blocked. Kubernetes was already required. Projected 2/2 with D. The original date still works. |
+| 2:45–3:00 | “Confirm these requirement changes. Prepare the revised anonymous proposal for review. Do not send it.” | Confirm changes, then Prepare proposal with the intended synthetic reviewer. End on the projector's privacy and pending approval indicators. No placement or external send. |
+
+## 90-second fallback
+
+**0–20 seconds** Show reset 1/2. “What is the smallest delay?” Use What if? and Show on board. Jan 4 unlocks C. Clear the preview.
+
+**20–45 seconds** Release D via ERP. “Why does the optimized plan win?” Point to the banking highlight and both counts.
+
+**45–75 seconds** “What if D drops out?” Choose the availability suggestion and Explore recovery. Point to 2/2 → 1/2 → 2/2. Return to live.
+
+**75–90 seconds** “Can you send a personal number?” Choose Privacy & trust and explain the anonymous alternative. “The recruiter still controls every change and every send.”
+
+Use the [15 bilingual audience questions](AUDIENCE_CHALLENGES.md) for discussion. If the ERP is slow, wait for the activity event or explicitly describe the operator's local fallback. Do not claim a live Dot response, release or client decision until observed.
+
+---
+
+## Optional longer guest-review rehearsal
 
 Use the English lines below. Only the dashboard goes on the projector. Have the role loaded and use the two synthetic briefs in [Demo data](DEMO_DATA.md). If the connected Mac or Dot is unavailable, say “I’ll operate the desk locally using simulated messages. The matching and review are live.” Read any example as an illustration, never as a real Dot response.
 

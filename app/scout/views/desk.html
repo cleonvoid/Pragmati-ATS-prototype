@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Bench Scout · {{'Operator' if operator else 'Dot desk'}}</title><link rel="stylesheet" href="/assets/desk.css"></head>
+<title>Bench Scout · {{'Operator' if operator else 'Dot desk'}}</title><link rel="stylesheet" href="/assets/desk.css"><link rel="stylesheet" href="/assets/decisions.css"></head>
 <body><main>
 {% macro act(action, r=none) -%}
 <form method="post" action="/scout/action/{{action}}{% if r %}?key={{r.key}}{% endif %}">
@@ -23,6 +23,8 @@
 <nav><strong>Bench Scout</strong><a href="/scout" target="_blank">Audience board</a><a href="/scout/desk">Dot desk</a>
 {% if operator %}<a href="/scout/operator">Operator</a>{% endif %}<a href="">Refresh status</a></nav>
 <h1>{{'Demo operator' if operator else 'Dot recruiter desk'}}</h1>
+<button class="ask" id="challenge">Challenge Dot</button>
+<label>Input by <select id="source"><option>Manual</option><option>Dot-guided</option></select></label>
 <p id="sync" role="status">{{'Monitoring active' if monitor else 'Monitor reconnecting'}} · Synthetic data only · No automatic email</p>
 {% if operator %}
 <section><h2>Run the scenario</h2><p><span id="sim">Checking ERP simulator…</span> · {{'Custom HTTPS guest origin' if remote else 'Local guest review only'}}. Reset retires current review links.</p>
@@ -42,10 +44,13 @@
 {% call act('gap') %}<button>Simulate B confirming no banking experience</button>{% endcall %}
 {% endif %}</details></section>
 {% endif %}
-<section data-version="{{s.version}}"><h2>First come {{d.plan.baseline|length}} / {{d.metrics.active}} &nbsp; → &nbsp; Optimized {{d.metrics.coverage}} / {{d.metrics.active}}</h2>
+<section data-version="{{s.version}}">
+{% if d.metrics.active %}<h2>First come {{d.plan.baseline|length}} / {{d.metrics.active}} &nbsp; → &nbsp; Optimized {{d.metrics.coverage}} / {{d.metrics.active}}</h2>
 {% for plan in ['baseline','optimized'] %}<p><strong>{{plan|capitalize}}</strong>
 {% for r in d.requests %} &nbsp; {{r.client}} → {{'Engineer '+d.plan[plan][r.key] if r.key in d.plan[plan] else 'Open'}}{% endfor %}</p>{% endfor %}
+{% if d.plan.impact.changed %}<p>{{d.plan.impact.explanation}}</p>{% endif %}
 {% if d.plan.contested %}<p>Shared eligibility for Engineer {{d.plan.contested|join(', ')}}. Each engineer has one slot. Mandatory constraints come first, then total coverage, then preferences.</p>{% endif %}
+{% else %}<h2>No active requests</h2>{% endif %}
 <h3>Pending opportunities</h3>
 {% for q in s.queue %}<div>{{clients[q.key]}} · Engineer {{q.alias}}
 {% call act('ack',q) %}<input type="hidden" name="seq" value="{{q.seq}}"><button>Mark reviewed</button>{% endcall %}</div>
@@ -62,6 +67,8 @@
 {% if r.status in ['Closed','Expired'] %}<p>Request ended. The operator can reset the rehearsal to reuse this slot.</p>{% endif %}
 {% if r.privacy %}<p class="notice">Suggested reply — {{privacy}}</p>{% endif %}
 {% if k in d.plan.matrix %}
+<button class="ask" data-preview="{{k}}">What if?</button>
+{% if not p or p.status != 'accepted' %}<button data-feedback="{{k}}" data-revision="{{r.revision}}">Review client feedback</button>{% endif %}
 <table><thead><tr><th>Engineer</th><th>Verified requirements</th><th>Eligibility / concessions</th></tr></thead>
 <tbody>{% for m in d.plan.matrix[k] %}<tr><td>{{m.alias}} {{'✓' if m.alias==alias}}<br>{{m.available or 'No date'}}</td>
 <td>{{m.satisfied|join(', ') or 'None'}}{% if m.preferred %}<br>Preferred · {{m.preferred|join(', ')}}{% endif %}</td>
@@ -105,4 +112,23 @@
 {% for old in r.proposals %}<p>Engineer {{old.alias}} · Revision {{old.revision}} · {{old.status}}{% if old.released_hold_at %} · Hold released by recruiter{% endif %} {{r.rejected.get(old.alias,'')}}</p>{% endfor %}
 </details></section>{% endfor %}
 <section><h2>Activity · ICT</h2>{% for e in s.events|reverse %}<p>{{e.at[11:19]}} · {{e.source}} · {{clients.get(e.key,'Bench')}} · {{e.text}}</p>{% endfor %}</section>
-</main><script src="/assets/desk.js"></script></body></html>
+</main>
+{% include 'stage.html' %}
+{% include 'feedback.html' %}
+<dialog id="explore" class="decision" aria-label="What if">
+<button data-close aria-label="Close preview">×</button><h2>What if?</h2>
+<div id="requestSummary"></div>
+<p class="hint">Preview only — no changes applied.</p>
+<div id="presets"></div>
+<div class="fields">
+<label>Days from live start <input type="number" id="days" min="-3650" max="3650" placeholder="± days"></label>
+<label>Or start by (ICT) <input type="date" id="date"></label>
+<label>Skill <select id="skill"><option value="">Keep all skills</option>{% for skill in skills %}<option>{{skill}}</option>{% endfor %}</select></label>
+<label>Change to <select id="rule"><option>Preferred</option><option>Required</option><option>Remove</option></select></label>
+</div>
+<button id="calculate">Calculate preview</button>
+<div id="result" aria-live="polite"></div>
+<div class="actions"><button id="project" class="ask">Show on board</button><button id="clarify">Prepare clarification</button>
+<button id="clearPreview">Return board to live</button><button data-close>Close preview</button></div>
+<p id="draft" hidden></p><p class="error" role="alert"></p></dialog>
+<script src="/assets/decisions.js"></script><script src="/assets/feedback.js"></script><script src="/assets/desk.js"></script></body></html>

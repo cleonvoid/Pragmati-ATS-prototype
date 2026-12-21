@@ -66,6 +66,10 @@ def feedback(conn, s, r, action, form):
             changes["privacy"] = True
     if r["history"] and r["history"][-1]["reply"] == reply and all(r[k] == v for k,v in changes.items()):
         return
+    record_change(conn, s, r, changes, reply, "Recruiter" if action == "update" else "Simulator")
+
+
+def record_change(conn, s, r, changes, reply, source):
     previous = {k:r[k] for k in ("required","preferred","level","start","flexible","expires","clarify","privacy")}
     r["history"].append(dict(at=now(), before=previous, reply=reply, revision=r["revision"]))
     r.update(changes)
@@ -75,7 +79,7 @@ def feedback(conn, s, r, action, form):
         retire(conn, r, "superseded")
         event(s, "Proposal withdrawn", "Requirements changed. Fresh approval needed.", r["key"])
     event(s, "Requirements changed", "Client constraints updated", r["key"],
-          "Recruiter" if action=="update" else "Simulator")
+          source)
     if r["privacy"]:
         event(s, "Privacy protected", "Personal details withheld", r["key"])
 

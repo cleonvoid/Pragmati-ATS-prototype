@@ -30,3 +30,11 @@
 ## Thirty-second fallback
 
 Say “I’m using synthetic inputs on this laptop. The matching and privacy checks are live.” Show the initial board, release D using the simulator or labelled local control, switch between the two strategies, and make the production Kubernetes request. Show the approval count. If there is no volunteer, leave the proposal awaiting approval. Never narrate an email, guest acceptance or Dot action that did not occur.
+
+## Decision support
+
+- **Board does not change.** Use the same local browser profile, sign-in and 127.0.0.1 host. Select Show on board or run a challenge. Merely calculating a desk preview keeps it private. Reload both tabs after a service restart. A separate browser profile intentionally sees a different stage.
+- **Stale preview.** Recalculate, or Return to live and start again. After a reset, expiry or restart create a new preview. Dismiss a stale feedback review, refresh status and preview again before requesting fresh consent.
+- **No optimization gain.** Compare immediately after the signed D release, before approvals or deadline changes. Check the activity rail for ERP and make sure neither assignment is reserved. Return to live does not change any requirements. Reset both requests starts a fresh synthetic run and retires outstanding reviews.
+- **Dot cannot reach the local browser.** Say you are running the manual simulation. Use the desk and projector controls yourself. Do not substitute another profile, email or a public tunnel. The same prompts and computations work locally.
+- **A question is ambiguous or unsupported.** Ask for the client, full date, skill or evidence. Use Insufficient data when the records cannot establish the answer. Never infer staffing cost, identity, availability or a placement from a recommendation.

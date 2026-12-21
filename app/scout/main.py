@@ -7,13 +7,16 @@ from datetime import date
 from html import escape
 from pathlib import Path
 import re
+import secrets
 import time
 from urllib.parse import urlsplit
 
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
+from fastapi.exceptions import RequestValidationError
+from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -24,7 +27,7 @@ from app.core import shortlists, placements, screening
 from app.db.session import tenant_tx
 from app.web import auth, guest
 from app.web.access_log import add_access_log
-from app.scout import ledger, review, workflow
+from app.scout import decisions, ledger, presentation, requirements, review, workflow
 from app.scout.matching import SKILLS, LEVELS
 from app.scout.ledger import Conflict, add_request, edit, event, read, refresh, snapshot
 from app.scout.scenario import CLIENTS, PRIVACY, RECRUITER, SEAT, enabled, new_state
@@ -196,6 +199,8 @@ def recruiter(request: Request):
 
 @app.exception_handler(Conflict)
 def conflict(request, exc):
+    if request.headers.get("content-type", "").startswith("application/json"):
+        return JSONResponse({"detail": str(exc)}, 409)
     target = "operator" if getattr(request.state, "operator", False) else "desk"
     return HTMLResponse(
         '<!doctype html><meta charset="utf-8"><title>Bench Scout · Review action</title>'
@@ -224,13 +229,44 @@ def enter(view: str = "operator"):
     response = RedirectResponse(dest, 303)
     response.set_cookie(SESSION_COOKIE, auth.issue_token(SEAT), path="/scout", httponly=True,
                         samesite="strict", max_age=auth.TOKEN_SECONDS)
+    stage_cookie(response)
     return response
 
 
-@app.get("/scout/state")
-def data(persona=Depends(recruiter), since: int = 0):
+def stage_cookie(response):
+    response.set_cookie(presentation.COOKIE, secrets.token_urlsafe(24), path="/scout", httponly=True,
+                        samesite="strict", max_age=auth.TOKEN_SECONDS)
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(request, exc):
+    if request.url.path.startswith("/scout/"):
+        return JSONResponse({"detail": "Unsupported input. Check the selected fields."}, 422)
+    return await request_validation_exception_handler(request, exc)
+
+
+@app.post("/scout/preview")
+def what_if(patch: decisions.Patch, persona=Depends(recruiter)):
     with tenant_tx(persona) as conn:
-        result = snapshot(read(conn))
+        state = read(conn)
+    requests = decisions.active(state)
+    return dict(**decisions.preview(requests, state["pool"], patch), version=state["version"],
+                presets=decisions.presets(requests, state["pool"], patch.key))
+
+
+@app.post("/scout/challenge")
+def challenge(request: Request, command: presentation.Command, persona=Depends(recruiter)):
+    with tenant_tx(persona) as conn:
+        state = read(conn)
+    return presentation.run(request, state, command)
+
+
+@app.get("/scout/state")
+def data(request: Request, persona=Depends(recruiter), since: int = 0):
+    with tenant_tx(persona) as conn:
+        state = read(conn)
+        result = snapshot(state)
+    result["presentation"] = presentation.screen(request, state)
     result["events"] = [e for e in result["events"] if e["seq"] > since]
     return {**result, "monitor":monitor_active()}
 
@@ -245,12 +281,18 @@ def show(request: Request):
         view = "board" if path == "/scout" else path.split("/")[-1]
         return templates.TemplateResponse(request, "enter.html", {"view":view}, status_code=403 if persona else 401)
     if path == "/scout":
-        return templates.TemplateResponse(request, "board.html", {})
+        response = templates.TemplateResponse(request, "board.html", {"skills": SKILLS})
+        if not request.cookies.get(presentation.COOKIE):
+            stage_cookie(response)
+        return response
     with tenant_tx(persona) as conn:
         state = read(conn)
-    return templates.TemplateResponse(request, "desk.html", {"s":state,"d":snapshot(state),"clients":CLIENTS,
+    response = templates.TemplateResponse(request, "desk.html", {"s":state,"d":snapshot(state),"clients":CLIENTS,
                                                               "operator":path.endswith("/operator"), "skills":SKILLS, "levels":LEVELS,
                                                               "privacy":PRIVACY, "remote":bool(REVIEW_HOST), "monitor":monitor_active()})
+    if not request.cookies.get(presentation.COOKIE):
+        stage_cookie(response)
+    return response
 
 
 def release(expected_run):
@@ -307,3 +349,22 @@ def perform(request, action, key, persona, form):
             "remote":bool(REVIEW_HOST), "proposal":proposal,
         })
     return RedirectResponse("/scout/operator" if form.get("operator") else "/scout/desk", 303)
+
+
+@app.post("/scout/requirements/preview")
+def propose(request: Request, proposal: requirements.Proposal, persona=Depends(recruiter)):
+    with tenant_tx(persona) as conn:
+        state = read(conn)
+    return requirements.prepare(request, state, proposal)
+
+
+@app.post("/scout/requirements/discard")
+def dismiss(request: Request, ref: requirements.Reference, persona=Depends(recruiter)):
+    with tenant_tx(persona) as conn:
+        state = read(conn)
+    return requirements.discard(request, state, ref)
+
+
+@app.post("/scout/requirements/confirm")
+def confirm(request: Request, ref: requirements.Confirmation, persona=Depends(recruiter)):
+    return requirements.confirm(request, persona, ref)

@@ -5,6 +5,8 @@
   <meta name="referrer" content="no-referrer"><meta name="theme-color" content="#091321">
   <title>Bench Scout · Live allocation</title>
   <link rel="stylesheet" href="/assets/board.css">
+  <link rel="stylesheet" href="/assets/decisions.css">
+  <script src="/assets/decisions.js" defer></script>
   <script src="/assets/board.js" defer></script>
 </head>
 <body>
@@ -18,6 +20,7 @@
     </svg>
     <div class="wordmark"><h1>Bench Scout</h1><span>Autonomous Staffing Agent</span></div>
     <div class="network"><span id="health" role="status">Connecting</span><time id="sync">Waiting for ATS</time></div>
+    <button class="ask" id="challenge">Challenge Dot</button>
     <button id="fullscreen" aria-label="Enter fullscreen" title="Enter fullscreen"></button>
   </header>
   <div id="metrics" aria-label="Live business metrics"></div>
@@ -27,7 +30,7 @@
         <div class="heading"><h2>Allocation map</h2>
           <div id="comparison" role="group" aria-label="Compare allocation strategies"></div>
         </div>
-        <div class="canvas"><div class="labels"><span>Client requests</span><span>Engineer matches</span></div>
+        <div class="canvas"><div id="impact" hidden></div><div class="labels"><span>Client requests</span><span>Engineer matches</span></div>
           <div id="routes"></div>
         </div>
         <div id="reserves"></div>
@@ -41,4 +44,5 @@
   </div>
 </main>
 <dialog><form method="dialog"><button aria-label="Close">×</button></form><div id="detail"></div></dialog>
+{% include 'stage.html' %}
 </body></html>

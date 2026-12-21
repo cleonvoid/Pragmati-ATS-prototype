@@ -31,11 +31,11 @@ const when = iso => new Date(iso+'T00:00:00+07:00').toLocaleDateString('en-US',{
 const time = iso => iso.slice(11,19)
 let data, mode='optimized', last='', focusKey=null
 const client = key => data.requests.find(r=>r.key===key)?.client || ({lotus:'Lotus Test Co.',mekong:'Mekong Finance'})[key] || ''
-const chips = skills => skills.filter(s=>s!=='Kubernetes'||!skills.includes('Production Kubernetes')).map(s=>'<span>'+(s==='Production Kubernetes'?'K8s · Prod':esc(s))+'</span>').join('')
+const chips = skills => skills.filter(s=>s!=='Kubernetes'||!skills.includes('Production Kubernetes')).map(s=>'<span'+(s===data.plan.impact.decisive[0]?.skill?' class="scarce"':'')+'>'+(s==='Production Kubernetes'?'K8s · Prod':esc(s))+'</span>').join('')
 function metrics() {
   const m=data.metrics
   const values=[['case','Active requests',m.active],['team','Available engineers',m.available],['match','Eligible matches',m.eligible],
-    ['eye','Monitoring',m.monitored],['clock','Pending approval',m.pending],['chart','Coverage',Object.keys(data.plan[mode]).length+'<small> / '+esc(m.active)+'</small>']]
+    ['eye','Monitoring',m.monitored],['clock','Pending approval',m.pending],['chart','Coverage',m.active ? Object.keys(data.plan[mode]).length+'<small> / '+esc(m.active)+'</small>' : '—']]
   $('metrics').innerHTML=values.map(([symbol,label,value])=>'<div><span>'+icon(symbol)+label+'</span><strong>'+(symbol==='chart'?value:esc(value))+'</strong></div>').join('')
 }
 function nextStep(r) {
@@ -80,8 +80,14 @@ function engineer(r, alias) {
 function renderMap(){
   const p = data.plan
   const count = data.requests.length
+  const x=p.impact
+  $('impact').hidden=!(x.gain || x.preference_gain)
+  $('impact').innerHTML=x.gain ? `<b>+${x.gain} request${x.gain===1?'':'s'} matched</b>
+    <strong>${x.before.percent}% → ${x.after.percent}% coverage</strong>
+    <span>${esc(x.decisive[0]?.skill || 'Shared capacity')}</span>` : esc(x.explanation)
   $('comparison').innerHTML = [['baseline','First come'],['optimized','Optimized']].map(([key,label])=>
     `<button data-mode="${key}" aria-pressed="${mode===key}">${label} <b>${Object.keys(p[key]).length} / ${count}</b></button>`).join('')
+  if(!count) $('comparison').replaceChildren()
   const shown = new Set()
   const links = []
   $('routes').innerHTML=data.requests.map((r,i)=>{
@@ -91,7 +97,7 @@ function renderMap(){
     else if(alias||other) shown.add(alias||other.alias)
     if(count===2 && alias && p.contested.includes(alias)) links.push(i)
     const style=alias?'exact':other?'possible':'unfilled'
-    return `<div class="pair ${style}">${requestCard(r)}
+    return `<div class="pair ${style} ${x.changed.some(c=>c.key===r.key)?'changed':''} ${x.additional.includes(r.key)?'gained':''}">${requestCard(r)}
     <div class="connector"><span>${icon(alias?'check':other?'clock':'pause')}</span></div>${engineer(r,alias)}</div>`
   }).join('') || '<div class="empty">No active requests. Waiting for a client brief.</div>'
   if(links.length) $('routes').insertAdjacentHTML('beforeend',
@@ -118,8 +124,8 @@ function brief() {
     title='Personal contact details stay private'
     text=(p.optimized[change.key]?'Verified the revised requirements. ':'Rechecking the revised requirements. ')+'Offer a mediated introduction and ask for approval.'
   } else if (mode==='baseline' && m.coverage>Object.keys(p.baseline).length){
-    title='First come leaves one client without a match'
-    text='Engineer '+p.contested[0]+' goes to '+client(Object.keys(p.baseline)[0])+'. Select Optimized to cover both requests.'
+    title='First come leaves '+(m.active-p.impact.before.matched)+' unmatched'
+    text=p.impact.explanation
   } else if (m.pending) {
     title=m.pending+(m.pending===1?' proposal needs':' proposals need')+' recruiter approval'
     text='Review the anonymous profile, recipient and message in Dot before sharing.'
@@ -127,9 +133,8 @@ function brief() {
     title='Ready for private handoff'
     text='Issue the approved review once. Only the intended reviewer should open the link.'
   } else if (m.coverage>Object.keys(p.baseline).length) {
-    const key=Object.keys(p.optimized).find(k=>!p.baseline[k])
-    title='Both requests can be filled'
-    text='Reserve Engineer '+p.optimized[key]+' for '+client(key)+', where '+(rs.find(r=>r.key===key).required.includes('Banking')?'banking is mandatory':'there is only one exact match')+'. Review both proposals in Dot.'
+    title=p.impact.remaining.length ? p.impact.remaining.length+' still unmatched' : 'Every request has a match'
+    text=p.impact.explanation
   } else if(waiting && alt?.late && !alt.missing.length && !alt.unverified.length) {
     title=waiting.flexible?'Confirm a start date with '+waiting.client:'A '+alt.late+'-day shift opens another option'
     const gap = waiting.alternatives.find(m=>m.unverified.length && !m.late && !m.missing.length)
@@ -174,7 +179,9 @@ function inspect(key) {
 }
 document.addEventListener('click',e=>{
   const modeButton=e.target.closest('[data-mode]'), tile=e.target.closest('[data-inspect]')
-  if(modeButton){mode=modeButton.dataset.mode;metrics();renderMap();brief();$('comparison').querySelector('[aria-pressed=true]').focus()}
+  if(modeButton){mode=modeButton.dataset.mode;metrics();renderMap();brief()
+    if(mode==='optimized' && data.plan.impact.gain) $('metrics').lastElementChild.classList.add('lift')
+    $('comparison').querySelector('[aria-pressed=true]').focus()}
   if(tile) inspect(tile.dataset.inspect)
 })
 $('history').onclick=()=>{if(data)inspect('history')}
@@ -198,6 +205,7 @@ async function sync(){
     const d=await res.json()
     health(d.monitor,d.monitor?'Monitoring on':'Monitor paused')
     $('sync').textContent='Synced '+time(d.synced)+' ICT'
+    Scout.sync(d)
     const mark=d.version+'-'+d.events.at(-1)?.at
     if(last!==mark){
       if(data && d.events[0]?.at !== data.events[0]?.at) mode="optimized"

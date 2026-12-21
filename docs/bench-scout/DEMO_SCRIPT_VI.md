@@ -1,4 +1,32 @@
-# Ba phút với Bench Scout
+# Bench Scout 2.1 · Ba phút trình diễn
+
+Chỉ chiếu [bảng theo dõi](http://127.0.0.1:8010/scout). Mở [bàn tuyển dụng](http://127.0.0.1:8010/scout/desk) và [trang điều khiển](http://127.0.0.1:8010/scout/operator) trên cùng hồ sơ trình duyệt. Bấm **Reset both requests**. Nếu Dot chưa truy cập được máy, giữ nhãn **Manual** và nói rõ “Mình sẽ nhập tình huống giả lập bằng tay. Hệ thống vẫn tính trực tiếp trên dữ liệu mẫu.”
+
+| Thời gian | Lời dẫn và câu hỏi cho Dot | Thao tác |
+| --- | --- | --- |
+| 0:00–0:20 | “Hai khách hàng cùng cần kỹ sư vào ngày 28 tháng 12. Hiện tại mình đáp ứng được bên nào?” | B phù hợp với Lotus. A đã được giới thiệu, C chưa sẵn sàng, D đang ở dự án khác. Mới khớp 1/2. |
+| 0:20–0:50 | “Thay đổi nhỏ nhất nào giúp mình đáp ứng cả hai? Cho mọi người xem các phương án của Mekong.” | **What if?** rồi **Show on board**. Lùi ba hoặc năm ngày vẫn chỉ được 1/2. Lùi bảy ngày đến 4 tháng 1 thì có C. Yêu cầu thật vẫn giữ nguyên. |
+| 0:50–1:05 | “Giả sử khách chỉ chờ thêm năm ngày thì sao?” | Chọn **+5 days** rồi **Show on board**. Ngày 2 tháng 1 vẫn thiếu hai ngày. Bấm **Return board to live**. |
+| 1:05–1:35 | “D vừa kết thúc dự án. Vì sao không giao D cho Lotus?” | **Release D via ERP**. Chờ sự kiện rồi chuyển từ **First come** sang **Optimized**. Lotus chỉ ưu tiên kinh nghiệm ngân hàng. Mekong bắt buộc phải có. B và D giúp tăng từ 50% lên 100%. |
+| 1:35–2:10 | “Thử thách Dot nhé. Nếu D không còn sẵn sàng, làm sao đáp ứng cả hai mà không hạ yêu cầu kỹ thuật?” | Chọn tình huống mất D và **Explore recovery**. Chỉ vào 2/2 → 1/2 → 2/2. C có thể bắt đầu ngày 4 tháng 1. **Return to live** để trở lại phương án có D. |
+| 2:10–2:45 | “Mekong phản hồi rằng bây giờ bắt buộc phải có kinh nghiệm vận hành Kubernetes trên môi trường production. Họ còn xin số điện thoại riêng. Cho mình xem trước thay đổi.” | **Review client feedback**. Chọn **Production Kubernetes → Required** và **Phone**. Kinh nghiệm Kubernetes cơ bản vốn đã bắt buộc. Chặn yêu cầu số điện thoại. D vẫn đáp ứng đúng hạn, giữ 2/2. |
+| 2:45–3:00 | “Xác nhận thay đổi yêu cầu. Soạn lại đề xuất ẩn danh để mình duyệt. Chưa gửi nhé.” | **Confirm changes**, sau đó **Prepare proposal** với người nhận giả lập. Chốt bằng trạng thái chờ duyệt. Chưa gửi thư hay xác nhận tuyển dụng. |
+
+## Bản dự phòng 90 giây
+
+**0–20 giây** Bắt đầu ở 1/2. “Cần lùi ít nhất mấy ngày?” Chiếu phương án C ngày 4 tháng 1 rồi thoát chế độ xem trước.
+
+**20–45 giây** Cho D kết thúc dự án qua ERP. “Vì sao phương án tối ưu tốt hơn?” Chỉ vào kỹ năng ngân hàng và hai tỷ lệ.
+
+**45–75 giây** “Nếu mất D thì sao?” Chọn thử thách về D, sau đó **Explore recovery**. Nhấn mạnh 2/2 → 1/2 → 2/2 rồi về chế độ trực tiếp.
+
+**75–90 giây** “Cho khách số điện thoại riêng được không?” Chọn **Privacy & trust**. Đề nghị kết nối qua đội tuyển dụng. “Người tuyển dụng vẫn quyết định từng thay đổi và từng lần gửi.”
+
+Tham khảo [15 câu hỏi song ngữ](AUDIENCE_CHALLENGES.md). Nếu ERP phản hồi chậm, chờ sự kiện hoặc nói rõ khi dùng phương án giả lập thủ công.
+
+---
+
+## Phần bổ sung khi có người thử duyệt hồ sơ
 
 Chỉ chiếu bảng theo dõi. Mở sẵn màn hình điều khiển và cửa sổ riêng tư trên máy của bạn. Nếu Dot chưa truy cập được máy, nói rõ “Hôm nay mình sẽ nhập tin nhắn mẫu ngay trên máy. Hệ thống vẫn đối chiếu hồ sơ và ghi nhận phản hồi thật.” Các câu trả lời của Dot dưới đây chỉ là ví dụ.
 

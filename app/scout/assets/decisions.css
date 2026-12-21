@@ -1,0 +1,70 @@
+.ask,.decision button{font:inherit;font-weight:600;cursor:pointer;border:1px solid #405c80;border-radius:.62rem;background:#1b314e;color:#ecf4ff;padding:.58em .9em;margin:0}
+button.ask,.decision .ask{background:#95c6ff;border:1px solid #95c6ff;color:#07192f}
+button.ask:hover,.decision button:hover{background:#cae3ff;color:#091321}
+#challenge{font-size:.93em}
+.decision{color-scheme:dark;background:#101e31;color:#f3f7ff;border:1px solid #3a5678;border-radius:1.2rem;width:min(64rem,95vw);max-height:94svh;margin:auto;padding:1.6rem 2rem;font:inherit;box-sizing:border-box}
+.decision::backdrop{background:#030a16df}
+.decision [hidden]{display:none!important}
+.decision :focus-visible,.ask:focus-visible{outline:3px solid #84baff;outline-offset:3px}
+.decision :disabled{opacity:.48;cursor:default}
+.decision h2{font-size:1.72em;line-height:1.18;margin:0 0 .6em}
+.decision h3{margin:.75em 0 .35em}
+.decision p{font-size:1em;line-height:1.45;margin:.5em 0}
+.decision .error{color:#ffca78}
+.decision .error:empty{display:none}
+.decision .hint,#status{color:#97caff}
+.decision .loss{color:#ffca78}
+.decision .win{color:#66e9c5}
+.stageHead,.fields,.actions,#presets,.ladder{display:flex;align-items:center;flex-wrap:wrap;gap:.65em}
+.stageHead{border-bottom:1px solid #304762;padding-bottom:1em;margin-bottom:1.4em}
+.stageHead strong{font-size:1.22em;margin-right:.5em}
+#live{margin-left:auto}
+#examples{display:grid;grid-template-columns:1fr 1fr;gap:.84em}
+#examples button{font-size:1.18em;text-align:left;padding:1em 1.15em;background:#152a44;transition:background .15s}
+#examples button:hover{background:#1d395e;color:#fff;border-color:#84baff}
+#examples span{display:block;font-size:.75em;margin-bottom:.32em;color:#99caff}
+#custom{margin-top:1.2em}
+.decision summary{color:#a8cfff;cursor:pointer;font-weight:500}
+.fields{align-items:end;margin:.8em 0}
+.fields label{display:grid;gap:.3em;font-size:.9em;color:#c4d5ea;margin:0}
+.fields select,.fields input{font:inherit;min-height:2.65em;border-radius:.45em;padding:.4em;background:#091628;color:#f3f7ff;border:1px solid #486280;margin:0}
+.fields input[type=number]{width:9em}
+.actions{margin-top:1em}
+.decision [data-close][aria-label],.decision [data-dismiss][aria-label]{float:right;padding:.1em .5em;font-size:1.4em}
+.forecasts{display:flex;align-items:center;justify-content:space-around;gap:1rem;border-block:1px solid #324966;margin:1.1em 0;padding:1.15em 0}
+.forecast{flex:1;display:grid;text-align:center;gap:.36em;font-variant-numeric:tabular-nums}
+.forecast+.forecast{border-left:1px solid #324966}
+.forecast b{font:700 3.6em/1.07 Jakarta,system-ui;letter-spacing:-.05em}
+.forecast span,.outcome strong{font-size:1.15em;font-weight:600}
+.outcome strong{margin-right:1em}
+.decision .why{font-size:1.15em;color:#eef5ff}
+.ladder{justify-content:space-between;color:#aacfff;margin:1em 0}
+.ladder b{margin-left:.4em;color:#fff}
+#draft{border-left:3px solid #84baff;padding:.72em 1em;background:#132d50}
+#explore,#feedback{width:min(58rem,95vw);font-size:16px}
+#explore table td,#explore th{padding:.33em .6em}
+@media(min-width:691px) and (max-height:800px){.decision{padding:1.15rem 1.6rem}.forecasts{padding:.7em 0}.stageHead{margin-bottom:1em}}
+@media(max-width:690px){
+  .decision{padding:1rem}#examples{grid-template-columns:1fr}#examples button{font-size:1em}
+  .forecasts{gap:.4em;flex-wrap:wrap}.forecast b{font-size:2.35em}.forecast span{font-size:.86em}
+  header{flex-wrap:wrap}.network{order:4;width:100%;display:flex;justify-content:space-between}#challenge{margin-left:auto}
+  .decision .fields label{max-width:100%}
+}
+#diff strong{display:block;margin-top:.9em}
+#diff table{margin-bottom:.9em}
+#diff td:last-child{color:#98c9ff;font-weight:600}
+#diff .blocked{color:#ffa9ae}
+#feedback fieldset{padding:.55em 1em}
+#feedback legend{color:#ffca78}
+#edits label{min-width:21%}
+#feedback input[type=checkbox]{vertical-align:middle}
+#explore .actions{position:sticky;bottom:-1.6rem;padding:.7em 0;background:#101e31;border-top:1px solid #354864}
+
+@media(min-width:900px) and (max-height:820px){
+  #explore{font-size:15px;padding:1rem 1.5rem}
+  #explore h2,#explore h3,#explore p{margin:.3em 0}
+  #explore .fields{margin:.45em 0;display:inline-flex}
+  #explore .actions{bottom:-1rem;margin-top:.2em}
+  #explore button{padding:.4em .72em}
+  #explore table td,#explore th{padding:.23em .55em}
+}

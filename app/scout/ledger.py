@@ -7,7 +7,7 @@ from datetime import datetime
 from app.core import shortlists
 from app.core.locks import lock_for_update
 from app.db.session import tenant_tx
-from app.scout.matching import SKILLS, allocate
+from app.scout.matching import SKILLS, allocate, impact
 from app.scout.scenario import ICT, RECRUITER, enabled, initial, now
 
 NOTE = "a5a04b62-4de8-42a9-bc91-22b9e5b2d460"
@@ -265,5 +265,5 @@ def snapshot(state):
                                                    and e["alias"] not in plan["holds"].values() for e in state["pool"]),
                    eligible=sum(len(r["exact"]) for r in cards), monitored=sum(r["status"]=="Monitoring" for r in cards),
                    pending=sum(r["status"]=="Awaiting approval" for r in cards), coverage=len(plan["optimized"]))
-    return dict(requests=cards, pool=state["pool"], events=state["events"], metrics=metrics, plan=plan,
+    return dict(requests=cards, pool=state["pool"], events=state["events"], metrics=metrics, plan={**plan, 'impact': impact(cards, plan)},
                 queue=state["queue"], version=state["version"], synced=now())

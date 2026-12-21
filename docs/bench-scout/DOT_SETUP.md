@@ -1,5 +1,23 @@
 # Connect Dot to Bench Scout
 
+## Update an existing Dot for 2.1
+
+1. Start Scout using the [local runbook](DEMO_RUNBOOK.md). In the same browser profile open the operator, desk and board using **127.0.0.1** for each. Enter as demo recruiter once. Keep the first two tabs private.
+2. In your existing Dot conversation paste the entire plain text of [DOT_UPDATE_2_1.md](DOT_UPDATE_2_1.md) as additional standing instructions. Keep your existing role and permissions. If you maintain the role manually, append the same block at the end. No new account, API key, plugin or webhook is required by Scout.
+3. Ask “Use the connected Mac's local Bench Scout desk. Read both requests and compare the allocation counts. Do not write, contact anyone or open links.” After a default reset expect 1/2 for each strategy. Then ask “Show the minimum concession for Mekong on the board, then return to live.” Watch the board for the +7 result and its removal. Check that requests have not changed.
+4. If the desktop task cannot share the authorized profile or access loopback, keep **Manual** selected and operate locally. The speaker can still ask Dot to interpret synthetic examples. Describe exactly which parts ran. The source selector is an operator-declared label. There is no native Dot identity or callback.
+
+| Intent | Desk control | Result |
+| --- | --- | --- |
+| Why optimized wins | Refresh status | Counts, assignments, verified explanation above the queue |
+| Compare delays, minimum concession | What if? | Date-only table, best useful concession, separate trade-offs |
+| One custom projection | Days or date plus optional skill, Calculate preview | Eligibility and assignment changes. Show on board publishes only the controlled summary |
+| Ask for flexibility | Prepare clarification | Local unsent text for the selected scenario, or the recommendation when no change is selected |
+| Interpret feedback | Review client feedback, Preview changes | Private diff. Edit proposal or Dismiss cancels the review. Confirm changes requires a separate human decision |
+| Audience question | Challenge Dot, Custom challenge | Select the category. Run challenge starts a chain. Follow up preserves scenario assumptions. Return to live clears it |
+
+The integration uses the existing authorized browser. The [structured contracts](ARCHITECTURE.md#decision-support-in-21) are provided for maintenance. Dot never needs cookie values, form identifiers or a terminal.
+
 ## What is verified
 
 The repository on `hackathon-base` has a browser workflow for a recruiter, signed ERP callbacks and guest reviews. Its older rehearsal notes refer to a cloud browser agent. There is no native Dot callback, mailbox listener or Dot API client in the branch. This app supplies a focused browser desk and a persistent opportunity queue.
@@ -23,7 +41,7 @@ The repository on `hackathon-base` has a browser workflow for a recruiter, signe
 | --- | --- |
 | Open requests, eligible engineers, alternatives, trade-offs | Refresh status and read both matrices and the allocation comparison |
 | Record an email | Start with empty demo slots and use Record [client] request. Include the safe conversation reference |
-| Review or change requirements | Conversation and proposal history, then Update confirmed requirements |
+| Review or change requirements | Check history, then Review client feedback and Preview changes |
 | Flag ambiguity or stop tracking | Await clarification, Close request or Expire request |
 | Check new work | Pending opportunities and Activity. Mark reviewed consumes just that item |
 | Propose | Prepare proposal or Revise draft with the selected introduction and reviewer |

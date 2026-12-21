@@ -2,12 +2,18 @@
 
 **Use the local rehearsal as the dependable path.** It needs Docker and the existing project image. The browser, fonts, database, rules, simulator, guest review and activity feed can run without external services once those assets are cached. Dot and email need separate access.
 
+## Decision-support presentation
+
+After editing Python, run `bash scripts/scout.sh restart` and reload existing tabs. The local repository is mounted into the containers. For a missing or outdated image, use `docker compose -p ats-fullapp build init` before restarting. The 2.1 changes do not need an image rebuild.
+
+For the three-minute or 90-second run, follow the [English](DEMO_SCRIPT.md) or [Vietnamese](DEMO_SCRIPT_VI.md) opening sequence. Add the [incremental Dot role](DOT_UPDATE_2_1.md) and use the [challenge list](AUDIENCE_CHALLENGES.md). Keep both proposals unapproved until after the challenge. The longer private-review path below is optional.
+
 ## Start and reset
 
 Run from the existing Mac checkout.
 
 ```bash
-cd /Users/cleon/Development/artifact10
+cd /Users/tathoang/go/src/github.com/cleonvoid/Pragmati-ATS-prototype
 bash scripts/scout.sh up
 bash scripts/scout.sh reset
 ```
@@ -32,7 +38,7 @@ The launcher uses the existing Compose project, local image, database server and
 - [ ] Pick a volunteer for a local private-window review. Agree on the two synthetic messages. Never use a real candidate. Prepare a fresh private window off the projector. Use the English or Vietnamese script.
 - [ ] Ask the volunteer to use only the intended guest page and leave the private session afterward. Dot must not follow the link.
 
-## Live cues
+## Optional extended review rehearsal
 
 1. Start with both requests, no holds. Keep the Lotus recommendation as a draft until after comparison.
 2. **Release D via ERP** on the operator. Wait for the ERP entry. Choose **First come**, then **Optimized** on the board. Explain how a preference can consume the only qualified person.

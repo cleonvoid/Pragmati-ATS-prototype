@@ -1,0 +1,37 @@
+<dialog class="decision" id="stage" aria-label="Challenge Dot">
+  <div class="stageHead"><strong>Challenge Dot</strong><span id="status"></span>
+    <button id="live">Return to live</button></div>
+  <div id="stageResult" aria-live="polite"></div>
+  <div id="suggestions">
+    <h2>What would you like to change?</h2>
+    <div id="examples"></div>
+  </div>
+  <details id="custom">
+    <summary>Custom challenge · Ask Dot or choose a scenario</summary>
+    <div class="fields">
+      <label>Question <select id="kind">
+        <option value="change">Change requirements</option><option value="unavailable">Unavailable</option>
+        <option value="earlier">Available earlier</option><option value="critical">Most critical engineer</option>
+        <option value="why">Why this engineer?</option><option value="optimize">Why optimize?</option>
+        <option value="priority">Give first pick</option><option value="reverse">Swap assignments</option>
+        <option value="bottleneck">Biggest skill gap</option><option value="minimum">Minimum concession</option>
+        <option value="compare">Compare delays</option><option value="privacy">Privacy &amp; trust</option>
+        <option value="unsupported">Insufficient data</option>
+      </select></label>
+      <label>Request <select id="who"></select></label>
+      <label>Engineer <select id="engineer"></select></label>
+      <label>Days from live <input type="number" min="-3650" max="3650" id="extra" placeholder="± days"></label>
+      <label>Or date (ICT) <input type="date" id="start"></label>
+      <label>Skill <select id="ability"><option value="">Keep skills</option>{% for skill in skills %}<option>{{skill}}</option>{% endfor %}</select></label>
+      <label>Change to <select id="strength"><option>Required</option><option>Preferred</option><option>Remove</option></select></label>
+      <label>Protection <select id="protection"><option value="identity">Personal details</option><option value="send">Approval</option>
+        <option value="conflict">Other submissions</option><option value="link">Private review</option></select></label>
+    </div>
+    <button class="ask" id="run">Run challenge</button>
+  </details>
+  <div id="stageActions" class="actions">
+    <button id="recover" class="ask">Explore recovery</button><button id="next">Follow up</button>
+    <button id="undo">Undo</button><button id="another">Reset challenge</button>
+  </div>
+  <p class="error" role="alert"></p>
+</dialog>

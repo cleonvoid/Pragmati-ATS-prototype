@@ -1,3 +1,35 @@
+# Bench Scout 2.1 verification · December 21, 2026
+
+Local checkout based on `c650809` on `hackathon-base`. No hosted deployment or push. The runs below overlap and must not be added together.
+
+| Check | Result |
+| --- | --- |
+| Unchanged Scout baseline in Docker on pragmati_test | 44 passed, 1 warning in 100.82s |
+| Focused impact, synthetic projection and ERP regression | 5 passed, 42 deselected, 1 warning in 11.57s |
+| Selected Scout and ATS regression run | 639 passed, 1 warning in 547.90s. Included 44 existing Scout tests, the first 14 decision tests and the 581 neighboring cases listed in the earlier record below |
+| Final Scout rerun after refinements | 61 passed, 1 warning in 117.30s. All 44 existing tests plus 17 decision tests |
+| Chrome browser automation using local, synthetic pragmati_scout | Passed the integrated path and reset. Both monitor and ERP simulator reported healthy afterward |
+
+The warning is the existing FastAPI OpenTelemetry deprecation. The full ATS suite, hosted proofs, live Dot session, mailbox, physical projector and public guest access were not run. No rehearsal guest link was followed. Existing tests act as synthetic guests exclusively on the isolated test DB.
+
+Reproduce the final Scout run with the local Compose database up.
+
+```sh
+docker compose -p ats-fullapp run --rm --no-deps -e AI_SCORING_LIVE=0 -e AI_SCORING=standin -e OPENROUTER_API_KEY= app pytest -o addopts='' -q --tb=line --show-capture=no tests/test_scout_decisions.py tests/test_bench_scout.py
+```
+
+The new tests cover decisive and inconclusive swaps, neutral, empty and preference-only plans, non-preset availability boundaries, skill and timing trade-offs, busy and held engineers, competing eligible matches, stale availability before monitor refresh, missing consent, repeated confirmations, superseded approvals and link revocation. They also exercise independent browser sessions, expiry, reset, privacy refusals, unsupported input, chaining, undo, recalculation, held reservations and normalized equivalent feedback. English and Vietnamese normalization is supplied to the tests as structured fields. They do not test language understanding.
+
+An initial new-test run caught an app-lifespan restart in a second-session test and a misleading recovery that matched a different request. The test now opens an independent client without restarting the service. Recovery must restore the lost request. Both pass in the final run.
+
+## Browser rehearsal
+
+Repeated in isolated headless Chrome with the existing Playwright installation. Verified the local recruiter login, What if? table, temporary board projection, five-day result, unsent clarification and unchanged ledger version. Triggered D's signed ERP release, toggled both strategies and opened the audience evidence detail. Tested disruption, recovery, replacing seven days with five, undo, reset challenge, privacy and return to live. On the desk verified disabled confirmation for ambiguity, dismissal, review, edit, confirmation and a revised anonymous draft held for approval. Used a desk-driven earlier-availability challenge and a live recheck to verify stale detection and recalculation. Finished with a clean synthetic reset.
+
+Measured the map and disruption view at 1280×720, 1440×900 and 1920×1080. Neither the document nor those views overflowed at any of the three sizes. The 390×844 board stacked with vertical scrolling and no horizontal overflow. Screenshots led to removing dominated skill concessions, compacting the desk table and showing the gain from the previous disruption on recovery. No browser page errors in the final run.
+
+---
+
 # Verification record · 20 December 2026
 
 Ran from the existing checkout on `hackathon-base`. The selected pytest run used `pragmati_test` in Docker. No mailbox, live model or hosted deployment was used. The local rehearsal ran separately against `pragmati_scout`.
